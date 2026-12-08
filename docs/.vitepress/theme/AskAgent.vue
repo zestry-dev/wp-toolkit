@@ -50,8 +50,7 @@ const note = computed( () => {
 // often gets wrong when it guesses.
 const FACTS =
 	'In short: it is copied into the plugin under the plugin\'s own namespace' +
-	' and is not a runtime dependency; it needs PHP 8.1+, WordPress 6.9+ and' +
-	' WP-CLI; it is pre-1.0 (0.x).';
+	' and is not a runtime dependency; it is pre-1.0.';
 
 function prompt() {
 	return (
@@ -59,8 +58,8 @@ function prompt() {
 		BRIEF +
 		' and follow it. ' +
 		FACTS +
-		' If you cannot see my plugin, ask me the questions at the end of' +
-		' that page first, then give a verdict: yes, not yet, or no.\n\n' +
+		' If you cannot see my plugin, ask me what you need to know once,' +
+		' then give a verdict: yes, not yet, or no.\n\n' +
 		note.value
 	);
 }
