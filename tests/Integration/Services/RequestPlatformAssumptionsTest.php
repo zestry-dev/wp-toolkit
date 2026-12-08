@@ -199,6 +199,11 @@ final class RequestPlatformAssumptionsTest extends TestCase {
 	 * The filter `Abilities` runs the `validate:` rules from: from 7.1 it is
 	 * handed the input as it was sent, after the schema check and before 7.2's
 	 * cast.
+	 *
+	 * Its first call, that is. Since core r65739 (Trac #66665) a value that
+	 * sanitizing changed is validated again, so the filter can be called a
+	 * second time with the sanitized value -- `42` for a sent `'42'`. The rules
+	 * then run on both, which is why a rule must accept its value in either form.
 	 */
 	public function test_the_validate_input_filter_sees_the_value_as_it_was_sent(): void {
 		if ( ! function_exists( 'wp_register_ability' ) ) {
@@ -251,7 +256,14 @@ final class RequestPlatformAssumptionsTest extends TestCase {
 			$this->reset_ability_registries();
 		}
 
-		$this->assertSame( version_compare( $GLOBALS['wp_version'], '7.1-alpha', '>=' ) ? array( '42' ) : array(), $seen );
+		if ( version_compare( $GLOBALS['wp_version'], '7.1-alpha', '<' ) ) {
+			$this->assertSame( array(), $seen );
+
+			return;
+		}
+
+		$this->assertSame( '42', $seen[0] ?? null, 'The first call sees the value as it was sent.' );
+		$this->assertContains( $seen, array( array( '42' ), array( '42', 42 ) ), 'r65739 validates the sanitized value again.' );
 	}
 
 	/**
