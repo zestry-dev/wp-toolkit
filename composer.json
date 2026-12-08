@@ -1,6 +1,6 @@
 {
   "name": "zestry-dev/wp-toolkit",
-  "description": "A toolkit for building WordPress plugins where a file in a directory is a feature: a per-plugin service container plus opt-in modules for CLI commands, admin pages, REST routes, post types, cron, blocks, migrations and more, copied into your plugin under your own namespace.",
+  "description": "A toolkit for building WordPress plugins where a file in a directory is a feature: one container per plugin and opt-in modules for WP-CLI commands, admin pages, REST routes, abilities, post types, cron, blocks, migrations, queues and more, copied into your plugin under your own namespace.",
   "type": "library",
   "keywords": [
     "wordpress",

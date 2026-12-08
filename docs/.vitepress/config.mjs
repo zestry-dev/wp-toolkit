@@ -1,0 +1,138 @@
+/**
+ * The documentation site, built from docs/ as it is and published to GitHub Pages
+ * by .github/workflows/pages.yml.
+ *
+ * The pages are written for GitHub's renderer first: a `README.md` is a folder's
+ * index, a link points at a `.md` file or a folder, and notes are GitHub alert
+ * blocks. VitePress reads all three as they are, so nothing here rewrites a page,
+ * and the sidebar is read from the files rather than listed by hand, so a page
+ * `composer docs` adds appears without an edit here.
+ */
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { defineConfig } from 'vitepress';
+
+const ROOT = new URL( '..', import.meta.url ).pathname;
+
+/**
+ * The guide pages, in the order a reader meets them.
+ */
+const GUIDE = [
+	'getting-started',
+	'first-plugin',
+	'plugin',
+	'javascript',
+	'testing',
+	'shipping',
+	'troubleshooting',
+	'errors',
+	'cheat-sheet',
+	'rules',
+];
+
+function title( file ) {
+	const heading = readFileSync( file, 'utf8' ).match( /^# (.+)$/m );
+
+	return heading ? heading[ 1 ].replace( /`/g, '' ) : file;
+}
+
+function link( file ) {
+	return (
+		'/' +
+		relative( ROOT, file )
+			.replace( /(^|\/)README\.md$/, '$1' )
+			.replace( /\.md$/, '' )
+	);
+}
+
+function pages( dir ) {
+	return readdirSync( dir )
+		.filter( ( name ) => name.endsWith( '.md' ) && name !== 'README.md' )
+		.sort()
+		.map( ( name ) => join( dir, name ) )
+		.map( ( file ) => ( { text: title( file ), link: link( file ) } ) );
+}
+
+function section( dir, text ) {
+	const path = join( ROOT, dir );
+	const items = [ { text: 'Overview', link: link( join( path, 'README.md' ) ) } ];
+
+	for ( const name of readdirSync( path ).sort() ) {
+		const sub = join( path, name );
+
+		if ( ! statSync( sub ).isDirectory() ) {
+			continue;
+		}
+
+		items.push( {
+			text: title( join( sub, 'README.md' ) ),
+			link: link( join( sub, 'README.md' ) ),
+			collapsed: true,
+			items: pages( sub ),
+		} );
+	}
+
+	return { text, collapsed: true, items: items.concat( pages( path ) ) };
+}
+
+export default defineConfig( {
+	title: 'Zestry WP Toolkit',
+	description:
+		'Build WordPress plugins where a file is a feature, with modules copied into your plugin under your own namespace.',
+	base: '/wp-toolkit/',
+	cleanUrls: true,
+	lastUpdated: true,
+
+	// A folder's README.md is its index, as on GitHub.
+	rewrites: {
+		'README.md': 'index.md',
+		':path(.*)/README.md': ':path/index.md',
+	},
+
+	srcExclude: [ 'assets/**' ],
+
+	// A few pages link to source files outside docs/, which exist on GitHub
+	// but not on the site.
+	ignoreDeadLinks: [ /^\.\.\/(\.\.\/)*(src|resources|bin|tests)\// ],
+
+	markdown: {
+		theme: { light: 'github-light', dark: 'github-dark' },
+	},
+
+	themeConfig: {
+		nav: [
+			{ text: 'Guide', link: '/getting-started' },
+			{ text: 'Commands', link: '/commands/' },
+			{ text: 'Modules', link: '/modules/' },
+			{ text: 'Kernel', link: '/kernel/' },
+		],
+
+		sidebar: [
+			{
+				text: 'Guide',
+				items: GUIDE.map( ( name ) => {
+					const file = join( ROOT, name + '.md' );
+
+					return { text: title( file ), link: link( file ) };
+				} ),
+			},
+			section( 'commands', 'Commands' ),
+			section( 'modules', 'Modules' ),
+			section( 'kernel', 'Kernel' ),
+		],
+
+		search: { provider: 'local' },
+		outline: 'deep',
+
+		socialLinks: [
+			{ icon: 'github', link: 'https://github.com/zestry-dev/wp-toolkit' },
+		],
+
+		editLink: {
+			pattern:
+				'https://github.com/zestry-dev/wp-toolkit/blob/main/docs/:path',
+			text: 'View the source of this page',
+		},
+	},
+} );

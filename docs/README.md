@@ -1,5 +1,10 @@
 # Zestry WP Toolkit
 
+[![CI](https://github.com/zestry-dev/wp-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/zestry-dev/wp-toolkit/actions/workflows/ci.yml)
+[![Packagist version](https://img.shields.io/packagist/v/zestry-dev/wp-toolkit)](https://packagist.org/packages/zestry-dev/wp-toolkit)
+[![PHP](https://img.shields.io/packagist/dependency-v/zestry-dev/wp-toolkit/php)](https://github.com/zestry-dev/wp-toolkit/blob/main/composer.json)
+[![License](https://img.shields.io/github/license/zestry-dev/wp-toolkit)](https://github.com/zestry-dev/wp-toolkit/blob/main/LICENSE)
+
 A toolkit for building WordPress plugins where a file in a directory *is* a feature — drop one in `resources/commands/` and it is a WP-CLI command, one in `resources/admin-pages/` and it is a menu page — copied into your plugin under your own namespace, so it becomes your code rather than a dependency.
 
 ## Quickstart
