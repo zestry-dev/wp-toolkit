@@ -124,6 +124,28 @@ Reading them here rather than from `handle()`'s own parameter is what lets a hel
 
 <br>
 
+### `plain( $text )`
+
+Text a terminal prints as it is.
+
+```php
+final public function plain( string $text ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$text` — The text to print |
+| **Return** | The text without control characters |
+| **Throws** | — |
+
+Drops control characters, which is what an escape sequence hidden in a stored title would use to recolour, move or clear the terminal, and the carriage return, which would let the rest of a line print over its start. Line feeds and tabs stay. log(), success(), error(), error_box() and warning() already pass every message through it, so call it yourself only for text printed another way — a row handed to `WP_CLI\Utils\format_items()`, when its values come from the database, a file or a remote source.
+
+```php
+$rows[] = array( 'title' => $this->plain( $post->post_title ) );
+```
+
+<br>
+
 ### `log( $message )`
 
 Log a message.

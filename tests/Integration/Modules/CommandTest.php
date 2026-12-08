@@ -58,6 +58,38 @@ final class CommandTest extends TestCase {
 		$this->assertSame( array( 'careful' ), \WP_CLI::last( 'warning' ) );
 	}
 
+	/**
+	 * A stored title carrying an escape sequence must not reach the terminal
+	 * intact, where it could recolour or clear it. A carriage return goes too,
+	 * since alone it lets the rest of a line print over what came before it.
+	 * Line feeds and tabs are text, and stay.
+	 */
+	public function test_plain_drops_control_characters_and_keeps_line_breaks(): void {
+		$this->assertSame(
+			"[31mRed\tline\nnext\nend",
+			$this->command()->plain( "\e[31mRed\tline\nnext\r\nend\x00\x7f" )
+		);
+	}
+
+	public function test_every_message_is_printed_plain(): void {
+		$command = $this->command();
+
+		$command->log( "\e[2Jlogged" );
+		$command->success( "\e[2Jdone" );
+		$command->warning( "\e[2Jcareful" );
+		$command->error( "\e[2Jbroken", false );
+		$command->error_box( array( "\e[2Jfirst", new \WP_Error( 'x', 'second' ) ), false );
+
+		$this->assertSame( array( '[2Jlogged' ), \WP_CLI::last( 'log' ) );
+		$this->assertSame( array( '[2Jdone' ), \WP_CLI::last( 'success' ) );
+		$this->assertSame( array( '[2Jcareful' ), \WP_CLI::last( 'warning' ) );
+		$this->assertSame( '[2Jbroken', \WP_CLI::last( 'error' )[0] );
+
+		$lines = \WP_CLI::last( 'error_multi_line' )[0];
+		$this->assertSame( '[2Jfirst', $lines[0] );
+		$this->assertInstanceOf( \WP_Error::class, $lines[1], 'A line that is not a string is passed on as it is.' );
+	}
+
 	public function test_error_forwards_the_message_and_exit_flag(): void {
 		$this->command()->error( 'boom', false );
 

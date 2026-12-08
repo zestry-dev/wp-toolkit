@@ -148,13 +148,35 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	}
 
 	/**
+	 * Text a terminal prints as it is.
+	 *
+	 * Drops control characters, which is what an escape sequence hidden in a
+	 * stored title would use to recolour, move or clear the terminal, and the
+	 * carriage return, which would let the rest of a line print over its start.
+	 * Line feeds and tabs stay. log(), success(), error(), error_box() and
+	 * warning() already pass every message through it, so call it yourself only
+	 * for text printed another way -- a row handed to `WP_CLI\Utils\format_items()`,
+	 * when its values come from the database, a file or a remote source.
+	 *
+	 * ```
+	 * $rows[] = array( 'title' => $this->plain( $post->post_title ) );
+	 * ```
+	 *
+	 * @param string $text The text to print.
+	 * @return string The text without control characters.
+	 */
+	final public function plain( string $text ): string {
+		return (string) \preg_replace( '/[\x00-\x08\x0b-\x1f\x7f]/', '', $text );
+	}
+
+	/**
 	 * Log a message.
 	 *
 	 * @param string $message The message to log.
 	 * @return void
 	 */
 	final public function log( string $message ): void {
-		\WP_CLI::log( $message );
+		\WP_CLI::log( $this->plain( $message ) );
 	}
 
 	/**
@@ -164,7 +186,7 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * @return void
 	 */
 	final public function success( string $message ): void {
-		\WP_CLI::success( $message );
+		\WP_CLI::success( $this->plain( $message ) );
 	}
 
 	/**
@@ -175,7 +197,7 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * @return void
 	 */
 	final public function error( string $message, bool $exit_on_error = true ): void {
-		\WP_CLI::error( $message, $exit_on_error );
+		\WP_CLI::error( $this->plain( $message ), $exit_on_error );
 	}
 
 	/**
@@ -192,7 +214,10 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	final public function error_box( $message, bool|int $exit_code = true ): void {
 		$message = \is_string( $message ) ? \explode( "\n", $message ) : $message;
 		$message = \is_array( $message ) ? $message : array( $message );
-		\WP_CLI::error_multi_line( $message );
+		$plain   = function ( $line ) {
+			return \is_string( $line ) ? $this->plain( $line ) : $line;
+		};
+		\WP_CLI::error_multi_line( \array_map( $plain, $message ) );
 
 		$exit_code = $exit_code === true ? 1 : $exit_code;
 		if ( \is_int( $exit_code ) ) {
@@ -207,7 +232,7 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * @return void
 	 */
 	final public function warning( string $message ): void {
-		\WP_CLI::warning( $message );
+		\WP_CLI::warning( $this->plain( $message ) );
 	}
 
 	/**
