@@ -28,6 +28,7 @@
 /.gitignore         export-ignore
 /.nvmrc             export-ignore
 /.wp-env.test.json  export-ignore
+/.wp-env.plugin-check.json export-ignore
 /package-lock.json  export-ignore
 /package.json       export-ignore
 /phpcs.xml          export-ignore
