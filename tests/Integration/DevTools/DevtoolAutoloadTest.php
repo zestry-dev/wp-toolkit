@@ -1,0 +1,111 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\Tests\Integration\DevTools;
+
+use Zestry\WPToolkit\Tests\Support\TestCase;
+
+/**
+ * Which plugin `wp zt` acts on when WP-CLI runs from outside every plugin.
+ *
+ * WordPress Studio's `studio wp` always starts in the site's root, so the shim
+ * cannot read the plugin from the current directory there. Each case runs the
+ * shim in a subprocess: it defines constants that last for the whole process,
+ * and the `devtool.php` it finally requires is a stand-in that reports where
+ * it was reached from.
+ *
+ * @coversNothing
+ */
+final class DevtoolAutoloadTest extends TestCase {
+
+	private string $plugins_dir;
+
+	public function set_up(): void {
+		parent::set_up();
+
+		$this->plugins_dir = $this->plugin_dir . '/plugins';
+		mkdir( $this->plugins_dir, 0777, true );
+	}
+
+	/**
+	 * Called from inside a plugin, nothing moves: a command run from a
+	 * subdirectory still sees that subdirectory.
+	 */
+	public function test_leaves_the_directory_alone_inside_a_plugin(): void {
+		$this->install( 'acme' );
+
+		$this->assertSame( 'loaded from lib', $this->run_shim( $this->plugins_dir . '/acme/lib', array( 'acme/acme.php' ) ) );
+	}
+
+	public function test_from_outside_every_plugin_uses_the_one_active_plugin_that_requires_it(): void {
+		$this->install( 'acme' );
+		mkdir( $this->plugins_dir . '/other' );
+
+		$this->assertSame( 'loaded from acme', $this->run_shim( $this->plugin_dir, array( 'other/other.php', 'acme/acme.php' ) ) );
+	}
+
+	/**
+	 * An inactive plugin is not a candidate: WordPress never loads its autoloader,
+	 * so `wp zt` acting on it would act on a plugin the site is not running.
+	 */
+	public function test_an_inactive_plugin_is_not_a_candidate(): void {
+		$this->install( 'acme' );
+
+		$this->assertStringContainsString( 'no active plugin requires', $this->run_shim( $this->plugin_dir, array() ) );
+	}
+
+	public function test_names_every_candidate_when_several_could_be_meant(): void {
+		$this->install( 'acme' );
+		$this->install( 'beta' );
+
+		$output = $this->run_shim( $this->plugin_dir, array( 'acme/acme.php', 'beta/beta.php' ) );
+
+		$this->assertStringContainsString( 'several active plugins require zestry-dev/wp-toolkit: acme, beta', $output );
+		$this->assertStringNotContainsString( 'loaded from', $output );
+	}
+
+	/**
+	 * Give a plugin a stand-in for this package's `devtool.php`.
+	 *
+	 * @param string $folder The plugin's directory name.
+	 */
+	private function install( string $folder ): void {
+		$dir = $this->plugins_dir . '/' . $folder . '/vendor/zestry-dev/wp-toolkit';
+		mkdir( $dir, 0777, true );
+		mkdir( $this->plugins_dir . '/' . $folder . '/lib' );
+
+		file_put_contents( $dir . '/devtool.php', '<?php echo "loaded from " . basename( getcwd() );' );
+	}
+
+	/**
+	 * Run the shim from a directory with the given plugins active.
+	 *
+	 * @param string   $cwd    Where WP-CLI was started.
+	 * @param string[] $active The `active_plugins` option.
+	 * @return string What the shim printed, debug lines included.
+	 */
+	private function run_shim( string $cwd, array $active ): string {
+		$script = sprintf(
+			'define( "WP_CLI", true ); define( "WP_PLUGIN_DIR", %1$s );'
+				. ' class WP_CLI { public static function debug( $m ) { echo $m; } }'
+				. ' function trailingslashit( $p ) { return rtrim( $p, "/" ) . "/"; }'
+				. ' function wp_normalize_path( $p ) { return $p; }'
+				. ' function get_option( $n, $d = false ) { return %2$s; }'
+				. ' chdir( %3$s ); require %4$s;',
+			var_export( realpath( $this->plugins_dir ), true ),
+			var_export( $active, true ),
+			var_export( realpath( $cwd ), true ),
+			var_export( dirname( __DIR__, 3 ) . '/devtool-autoload.php', true )
+		);
+
+		$output = array();
+		$status = 0;
+
+		exec( sprintf( '%s -r %s 2>&1', escapeshellarg( PHP_BINARY ), escapeshellarg( $script ) ), $output, $status );
+
+		$this->assertSame( 0, $status, implode( "\n", $output ) );
+
+		return trim( implode( "\n", $output ) );
+	}
+}

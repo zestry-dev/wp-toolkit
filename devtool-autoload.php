@@ -45,7 +45,9 @@
  * - The current working directory must be inside a plugin directory under
  *   `WP_PLUGIN_DIR` — a developer runs `wp zt init`/`add` from inside (or
  *   below) the plugin they are working on, exactly as they would run
- *   `composer require` there.
+ *   `composer require` there. Run from outside every plugin, as WordPress
+ *   Studio's `studio wp` always is, the one active plugin requiring this
+ *   package stands in for it, and the shim moves into its directory.
  * - That plugin must actually have this package installed — checked by the
  *   presence of its own `vendor/{package-name}/devtool.php` on disk, not by
  *   parsing its composer.json/composer.lock, since the file's existence is
@@ -77,15 +79,38 @@ $zestry_devtool_plugins_dir = trailingslashit( wp_normalize_path( WP_PLUGIN_DIR 
 $zestry_devtool_cwd         = trailingslashit( wp_normalize_path( (string) getcwd() ) );
 
 if ( ! str_starts_with( $zestry_devtool_cwd, $zestry_devtool_plugins_dir ) ) {
-	WP_CLI::debug(
-		sprintf(
-			'zt: run this from inside your plugin directory. Current directory %s is not under %s.',
-			$zestry_devtool_cwd,
-			$zestry_devtool_plugins_dir
-		),
-		'zt'
-	);
-	return;
+	/*
+	 * Outside every plugin, which is where a host's own WP-CLI runs: WordPress
+	 * Studio's `studio wp` always starts in the site's root. When exactly one
+	 * active plugin requires this package, that plugin is the only one `wp zt`
+	 * can mean, so the commands run from its directory as if called there.
+	 */
+	$zestry_devtool_candidates = array();
+
+	foreach ( (array) get_option( 'active_plugins', array() ) as $zestry_devtool_active ) {
+		$zestry_devtool_folder = explode( '/', (string) $zestry_devtool_active )[0];
+
+		if ( is_file( $zestry_devtool_plugins_dir . $zestry_devtool_folder . '/vendor/' . $zestry_devtool_package . '/devtool.php' ) ) {
+			$zestry_devtool_candidates[] = $zestry_devtool_folder;
+		}
+	}
+
+	if ( 1 !== count( $zestry_devtool_candidates ) || ! chdir( $zestry_devtool_plugins_dir . $zestry_devtool_candidates[0] ) ) {
+		WP_CLI::debug(
+			sprintf(
+				'zt: run this from inside your plugin directory. Current directory %s is not under %s, and %s.',
+				$zestry_devtool_cwd,
+				$zestry_devtool_plugins_dir,
+				array() === $zestry_devtool_candidates
+					? 'no active plugin requires ' . $zestry_devtool_package
+					: 'several active plugins require ' . $zestry_devtool_package . ': ' . implode( ', ', $zestry_devtool_candidates )
+			),
+			'zt'
+		);
+		return;
+	}
+
+	$zestry_devtool_cwd = trailingslashit( wp_normalize_path( (string) getcwd() ) );
 }
 
 $zestry_devtool_relative      = substr( $zestry_devtool_cwd, strlen( $zestry_devtool_plugins_dir ) );

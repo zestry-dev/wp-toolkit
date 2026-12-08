@@ -31,7 +31,7 @@ Three conditions have to hold at once, and failing any one of them produces this
 
 1. **The plugin is active.** WordPress loads a plugin's `vendor/autoload.php` only for an active plugin, and that autoload is what registers `wp zt`.
 2. **The plugin requires this package.** `composer require zestry-dev/wp-toolkit --dev`, in that plugin, so that `vendor/zestry-dev/wp-toolkit/devtool.php` exists on disk.
-3. **Your working directory is inside that plugin.** `wp zt` resolves which plugin to operate on from the current directory: the nearest ancestor sitting directly under `WP_PLUGIN_DIR`. Running from the plugins directory itself, or anywhere outside it, targets nothing.
+3. **Your working directory is inside that plugin, or it is the only active one with the toolkit.** `wp zt` resolves which plugin to operate on from the current directory: the nearest ancestor sitting directly under `WP_PLUGIN_DIR`. Run from anywhere outside every plugin (WordPress Studio's `studio wp` always runs from the site's root), it uses the one active plugin that requires the toolkit. With two or more, it cannot tell which you mean, so run it from inside the one you want.
 
 ```bash
 cd wp-content/plugins/acme-plugin

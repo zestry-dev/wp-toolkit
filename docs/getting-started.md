@@ -38,7 +38,7 @@ wp plugin activate acme-plugin
 **Declare both version headers now.** WordPress checks them before it will activate the plugin anywhere, and `wp zt add` reads `Requires at least:` to decide whether a module is safe to give you — see step 4.
 
 > [!IMPORTANT]
-> **`wp zt` — short for *zestry toolkit* — only exists inside a plugin that requires this package, and only while that plugin is active.** Run it from inside the plugin's own directory. Anything else reports `'zt' is not a registered wp command`; add `--debug` to any `wp` command to see which condition failed.
+> **`wp zt` — short for *zestry toolkit* — only exists inside a plugin that requires this package, and only while that plugin is active.** Run it from inside the plugin's own directory, or from anywhere on the site when it is the only active plugin with the toolkit, which is how `studio wp zt` works in WordPress Studio. Anything else reports `'zt' is not a registered wp command`; add `--debug` to any `wp` command to see which condition failed.
 
 ## 3. Initialize
 
