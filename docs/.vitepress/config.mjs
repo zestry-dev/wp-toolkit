@@ -84,6 +84,18 @@ export default defineConfig( {
 	cleanUrls: true,
 	lastUpdated: true,
 
+	head: [
+		// Proves ownership of the site to Google Search Console. Public by
+		// design: it grants nothing, it only has to be present.
+		[
+			'meta',
+			{
+				name: 'google-site-verification',
+				content: 'RW9hfkNGIZ4vazDJmwvvgChQagZmatZ844M8P7e7cq4',
+			},
+		],
+	],
+
 	// A folder's README.md is its index, as on GitHub.
 	rewrites: {
 		'README.md': 'index.md',
