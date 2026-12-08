@@ -110,8 +110,8 @@ final class TestMirror {
 				throw new \InvalidArgumentException(
 					\sprintf(
 						'"%s" in %s cannot become part of a class name. Give the test a class name instead: `wp zt make test <ClassName>`.',
-						$segment,
-						$relative
+						\esc_html( $segment ),
+						\esc_html( $relative )
 					)
 				);
 			}
@@ -145,7 +145,7 @@ final class TestMirror {
 		}
 
 		if ( ! \is_dir( $absolute ) ) {
-			throw new \InvalidArgumentException( \sprintf( 'There is no "%s" in this plugin.', $relative ) );
+			throw new \InvalidArgumentException( \sprintf( 'There is no "%s" in this plugin.', \esc_html( $relative ) ) );
 		}
 
 		$main = self::read_main( $absolute );
@@ -155,7 +155,7 @@ final class TestMirror {
 
 			if ( ! \is_file( Str::join_path( $plugin_root, $script ) ) ) {
 				throw new \InvalidArgumentException(
-					\sprintf( '%s/package.json names "%s" as its main, and there is no such file.', $relative, $main )
+					\sprintf( '%s/package.json names "%s" as its main, and there is no such file.', \esc_html( $relative ), \esc_html( $main ) )
 				);
 			}
 
@@ -176,8 +176,8 @@ final class TestMirror {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Nothing to test in %s: it has no package.json "main" and no index.{%s}.',
-					$relative,
-					\implode( ',', self::SCRIPT_EXTENSIONS )
+					\esc_html( $relative ),
+					\esc_html( \implode( ',', self::SCRIPT_EXTENSIONS ) )
 				)
 			);
 		}
@@ -186,10 +186,10 @@ final class TestMirror {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'%s has %s. Name the one to test: `wp zt make test %s/%s`.',
-					$relative,
-					\implode( ' and ', $found ),
-					$relative,
-					$found[0]
+					\esc_html( $relative ),
+					\esc_html( \implode( ' and ', $found ) ),
+					\esc_html( $relative ),
+					\esc_html( $found[0] )
 				)
 			);
 		}
@@ -261,8 +261,8 @@ final class TestMirror {
 		throw new \InvalidArgumentException(
 			\sprintf(
 				'%s is not a script Jest runs a test for: only .%s are collected, so a test for it would pass by never running.',
-				$relative,
-				\implode( ', .', self::SCRIPT_EXTENSIONS )
+				\esc_html( $relative ),
+				\esc_html( \implode( ', .', self::SCRIPT_EXTENSIONS ) )
 			)
 		);
 	}

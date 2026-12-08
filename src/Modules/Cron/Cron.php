@@ -394,7 +394,7 @@ class Cron extends Module implements Bootable {
 
 		if ( ! \is_file( $file ) ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'No schedule file found for "%s": %s does not exist.', $name, $file )
+				\sprintf( 'No schedule file found for "%s": %s does not exist.', \esc_html( $name ), \esc_html( $file ) )
 			);
 		}
 
@@ -416,9 +416,9 @@ class Cron extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$file,
+					\esc_html( $file ),
 					Schedule::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 				)
 			);
 		}
@@ -562,9 +562,9 @@ class Cron extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Schedule "%s" has an unregistered recurrence "%s". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (%s).',
-					$name,
-					$recurrence,
-					\implode( ', ', self::BUILTIN_INTERVALS )
+					\esc_html( $name ),
+					\esc_html( $recurrence ),
+					\esc_html( \implode( ', ', self::BUILTIN_INTERVALS ) )
 				)
 			);
 		}

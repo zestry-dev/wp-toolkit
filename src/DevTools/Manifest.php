@@ -112,7 +112,7 @@ class Manifest extends Module {
 		$data    = false === $content ? null : \json_decode( $content, true );
 
 		if ( ! \is_array( $data ) ) {
-			throw new \RuntimeException( 'zestry.lock.json is malformed: ' . $path );
+			throw new \RuntimeException( 'zestry.lock.json is malformed: ' . \esc_html( $path ) );
 		}
 
 		$version = $data['version'] ?? null;
@@ -246,7 +246,7 @@ class Manifest extends Module {
 		);
 
 		if ( false === $content || false === \file_put_contents( $path, $content . "\n" ) ) {
-			throw new \RuntimeException( 'Failed to write zestry.lock.json: ' . $path );
+			throw new \RuntimeException( 'Failed to write zestry.lock.json: ' . \esc_html( $path ) );
 		}
 	}
 

@@ -175,8 +175,8 @@ class Log extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Unknown log level "%s". Expected one of: %s.',
-					$level,
-					\implode( ', ', self::LEVELS )
+					\esc_html( $level ),
+					\esc_html( \implode( ', ', self::LEVELS ) )
 				)
 			);
 		}
@@ -293,8 +293,8 @@ class Log extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Unknown log level "%s". Expected one of: %s.',
-					$level,
-					\implode( ', ', self::LEVELS )
+					\esc_html( $level ),
+					\esc_html( \implode( ', ', self::LEVELS ) )
 				)
 			);
 		}

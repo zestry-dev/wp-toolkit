@@ -197,9 +197,9 @@ class RestApi extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$route_file,
+						\esc_html( $route_file ),
 						Route::class,
-						\is_object( $definition ) ? $definition::class : \gettype( $definition )
+						\esc_html( \is_object( $definition ) ? $definition::class : \gettype( $definition ) )
 					)
 				);
 			}
@@ -348,8 +348,8 @@ class RestApi extends Module implements Bootable {
 		throw new \InvalidArgumentException(
 			\sprintf(
 				'The file "%s" has a pattern placeholder with no matching declared property: %s. Give the route a property of that name with #[Property] or a rule.',
-				$route_file,
-				\implode( ', ', $unbound )
+				\esc_html( $route_file ),
+				\esc_html( \implode( ', ', $unbound ) )
 			)
 		);
 	}

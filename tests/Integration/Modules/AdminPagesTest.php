@@ -61,7 +61,7 @@ final class AdminPagesTest extends TestCase {
 		$this->write_page( 'settings&more', $this->top_level_page( 'Settings' ) );
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'would register as "zestry-test-settings&more"' );
+		$this->expectExceptionMessage( 'would register as "zestry-test-settings&amp;more"' );
 		$this->admin_pages();
 		do_action( 'admin_menu' );
 	}

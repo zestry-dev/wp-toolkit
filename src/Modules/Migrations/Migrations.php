@@ -518,7 +518,7 @@ class Migrations extends Module implements Bootable {
 		$lines[] = 'Rename the file back, or force the run to execute it as a new migration'
 			. ' (--force on the command, run_pending( true ) in PHP).';
 
-		throw new RenamedMigrationException( \implode( "\n", $lines ) );
+		throw new RenamedMigrationException( \esc_html( \implode( "\n", $lines ) ) );
 	}
 
 	/**
@@ -606,7 +606,7 @@ class Migrations extends Module implements Bootable {
 		}
 
 		if ( 1 < \count( $found ) ) {
-			throw ManyBaselinesException::for_identifiers( $found );
+			throw ManyBaselinesException::for_identifiers( \array_map( 'esc_html', $found ) );
 		}
 
 		return $found[0] ?? null;
@@ -651,9 +651,9 @@ class Migrations extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$file,
+					\esc_html( $file ),
 					Migration::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 				)
 			);
 		}

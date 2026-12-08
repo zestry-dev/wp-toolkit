@@ -240,7 +240,7 @@ class Abilities extends Module implements Bootable {
 
 			if ( $is_config && ! isset( $category['label'] ) ) {
 				throw new \InvalidArgumentException(
-					\sprintf( 'Ability category "%s" needs a label.', (string) $slug )
+					\sprintf( 'Ability category "%s" needs a label.', \esc_html( (string) $slug ) )
 				);
 			}
 
@@ -285,9 +285,9 @@ class Abilities extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$path,
+						\esc_html( $path ),
 						Ability::class,
-						\is_object( $instance ) ? $instance::class : \gettype( $instance )
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
 				);
 			}
@@ -304,7 +304,7 @@ class Abilities extends Module implements Bootable {
 			// name outside its charset with a _doing_it_wrong() that names no
 			// file, and nothing here rewrites the name to fit.
 			if ( ! $this->is_registrable_segment( $name ) ) {
-				throw DiscoveryException::unregistrable_ability_name( $file, $this->get_ability_name( $name ) );
+				throw DiscoveryException::unregistrable_ability_name( \esc_html( $file ), \esc_html( $this->get_ability_name( $name ) ) );
 			}
 
 			$instances[ $name ] = $instance;
@@ -394,7 +394,7 @@ class Abilities extends Module implements Bootable {
 		// miss with _doing_it_wrong() and the exception below says it better.
 		if ( ! \wp_has_ability( $full ) ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'The ability "%s" is not registered.', $full )
+				\sprintf( 'The ability "%s" is not registered.', \esc_html( $full ) )
 			);
 		}
 
@@ -666,7 +666,7 @@ class Abilities extends Module implements Bootable {
 				\sprintf(
 					'The ability %1$s declares an upload, %2$s. An ability\'s input is JSON, so only a REST route can take a file.',
 					$ability::class,
-					\implode( ', ', \array_keys( $files ) )
+					\esc_html( \implode( ', ', \array_keys( $files ) ) )
 				)
 			);
 		}
@@ -703,8 +703,8 @@ class Abilities extends Module implements Bootable {
 			__METHOD__,
 			// Deliberately not translated: this runs before `init`, where a
 			// __() call would itself trigger _load_textdomain_just_in_time.
-			'The Abilities module requires WordPress ' . self::REQUIRED_WP_VERSION . ' or newer. Nothing was registered.',
-			self::REQUIRED_WP_VERSION . '.0'
+			'The Abilities module requires WordPress ' . \esc_html( self::REQUIRED_WP_VERSION ) . ' or newer. Nothing was registered.',
+			\esc_html( self::REQUIRED_WP_VERSION ) . '.0'
 		);
 	}
 }

@@ -177,6 +177,16 @@
 	<!-- Verify that placeholders in prepared queries are used correctly. -->
 	<rule ref="WordPress.DB.PreparedSQLPlaceholders" />
 
+	<!-- Output and exception messages are escaped, which is what wordpress.org's
+	Plugin Check holds every plugin built on this to: the copied source lands in
+	their lib/Core/ and fails it there otherwise. In an exception only the values
+	are wrapped, never the literal text, so a message reads the same unless a
+	value itself holds & < > " '. bin/ is left out: it is never shipped, and it
+	runs outside WordPress, where esc_html() does not exist. -->
+	<rule ref="WordPress.Security.EscapeOutput">
+		<exclude-pattern>*/bin/*</exclude-pattern>
+	</rule>
+
 	<!-- Nonces. These are triggered on any GET/POST access items. -->
 	<rule ref="WordPress.Security.NonceVerification">
 		<type>warning</type>

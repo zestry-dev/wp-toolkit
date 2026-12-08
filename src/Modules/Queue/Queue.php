@@ -306,7 +306,7 @@ class Queue extends Module implements Bootable {
 	public function set_memory_limit_fraction( float $fraction ): void {
 		if ( $fraction <= 0 || $fraction > 1 ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'The memory limit fraction must be greater than 0 and at most 1. Got: %s', $fraction )
+				\sprintf( 'The memory limit fraction must be greater than 0 and at most 1. Got: %s', \esc_html( $fraction ) )
 			);
 		}
 
@@ -377,8 +377,8 @@ class Queue extends Module implements Bootable {
 				\sprintf(
 					'The payload for job "%s" could not be encoded as JSON: %s. A payload holds what JSON holds --'
 						. ' put an id in it and load the object in handle().',
-					$job,
-					\json_last_error_msg()
+					\esc_html( $job ),
+					\esc_html( \json_last_error_msg() )
 				)
 			);
 		}
@@ -404,8 +404,8 @@ class Queue extends Module implements Bootable {
 			throw new \RuntimeException(
 				\sprintf(
 					'Could not queue job "%s". %s',
-					$job,
-					'' !== $wpdb->last_error ? 'MySQL said: ' . $wpdb->last_error : 'MySQL reported no error.'
+					\esc_html( $job ),
+					'' !== $wpdb->last_error ? 'MySQL said: ' . \esc_html( $wpdb->last_error ) : 'MySQL reported no error.'
 				)
 			);
 		}
@@ -875,7 +875,7 @@ class Queue extends Module implements Bootable {
 		$db = $this->with( DB::class );
 
 		if ( ! $db->table_exists( self::TABLE_NAME ) ) {
-			throw MissingQueueTableException::for_table( $db->get_table( self::TABLE_NAME ), $this->get_plugin()->get_slug() );
+			throw MissingQueueTableException::for_table( \esc_html( $db->get_table( self::TABLE_NAME ) ), \esc_html( $this->get_plugin()->get_slug() ) );
 		}
 
 		return $db->get_table( self::TABLE_NAME );
@@ -1183,9 +1183,9 @@ class Queue extends Module implements Bootable {
 			throw new \RuntimeException(
 				\sprintf(
 					'The stored payload for job "%s" (#%d) is not valid JSON: %s',
-					(string) $row['job'],
+					\esc_html( (string) $row['job'] ),
 					(int) $row['id'],
-					\json_last_error_msg()
+					\esc_html( \json_last_error_msg() )
 				)
 			);
 		}
@@ -1233,8 +1233,8 @@ class Queue extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'No job found for "%s". Expected %s to return a %s, and its is_enabled() to be true.',
-					$name,
-					$this->with( Path::class )->get_plugin_path( self::JOBS_ROOT ) . '/' . $name . '.php',
+					\esc_html( $name ),
+					\esc_html( $this->with( Path::class )->get_plugin_path( self::JOBS_ROOT ) . '/' . $name . '.php' ),
 					Job::class
 				)
 			);
@@ -1258,9 +1258,9 @@ class Queue extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$file,
+					\esc_html( $file ),
 					Job::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\is_object( $instance ) ? \esc_html( $instance::class ) : \esc_html( \gettype( $instance ) )
 				)
 			);
 		}
@@ -1285,8 +1285,8 @@ class Queue extends Module implements Bootable {
 		throw new \InvalidArgumentException(
 			\sprintf(
 				'Unknown queue status "%s". Use one of: %s.',
-				$status,
-				\implode( ', ', self::get_statuses() )
+				\esc_html( $status ),
+				\esc_html( \implode( ', ', self::get_statuses() ) )
 			)
 		);
 	}

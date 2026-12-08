@@ -308,9 +308,9 @@ class SiteHealth extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$path,
-						$expected,
-						\is_object( $instance ) ? $instance::class : \gettype( $instance )
+						\esc_html( $path ),
+						\esc_html( $expected ),
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
 				);
 			}

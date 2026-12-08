@@ -349,7 +349,7 @@ class Validation extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'%s carries a rule of its own, and it answers calls rather than being built from one. Move the properties into a Structure, and the rule onto that.',
-					$class_name
+					\esc_html( $class_name )
 				)
 			);
 		}
@@ -622,7 +622,7 @@ class Validation extends Module {
 			// One value shared by every instance, so filling it would carry one
 			// caller's value into the next one's call.
 			throw new \InvalidArgumentException(
-				\sprintf( '%s is static. A declared property belongs to one value, and a static one belongs to every value at once.', $label )
+				\sprintf( '%s is static. A declared property belongs to one value, and a static one belongs to every value at once.', \esc_html( $label ) )
 			);
 		}
 
@@ -630,7 +630,7 @@ class Validation extends Module {
 
 		if ( ! $type instanceof \ReflectionNamedType || 'mixed' === $type->getName() ) {
 			throw new \InvalidArgumentException(
-				\sprintf( '%s needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.', $label )
+				\sprintf( '%s needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.', \esc_html( $label ) )
 			);
 		}
 
@@ -642,19 +642,19 @@ class Validation extends Module {
 		};
 
 		if ( null !== $list && null !== $map ) {
-			throw new \InvalidArgumentException( \sprintf( '%s says it is both a list and a map. Keep one of ListOf and MapOf.', $label ) );
+			throw new \InvalidArgumentException( \sprintf( '%s says it is both a list and a map. Keep one of ListOf and MapOf.', \esc_html( $label ) ) );
 		}
 
 		if ( 'array' !== $name && ( null !== $list || null !== $map ) ) {
-			throw new \InvalidArgumentException( \sprintf( '%s is typed %s, so ListOf or MapOf describes nothing. Type it as an array, or remove them.', $label, $name ) );
+			throw new \InvalidArgumentException( \sprintf( '%s is typed %s, so ListOf or MapOf describes nothing. Type it as an array, or remove them.', \esc_html( $label ), \esc_html( $name ) ) );
 		}
 
 		if ( null !== $each && null === $list && null === $map ) {
-			throw new \InvalidArgumentException( \sprintf( '%s has Each without ListOf or MapOf, so there are no items for it to apply to.', $label ) );
+			throw new \InvalidArgumentException( \sprintf( '%s has Each without ListOf or MapOf, so there are no items for it to apply to.', \esc_html( $label ) ) );
 		}
 
 		if ( null !== $keys && null === $map ) {
-			throw new \InvalidArgumentException( \sprintf( '%s has Keys without MapOf. Only a map has keys of the caller\'s choosing.', $label ) );
+			throw new \InvalidArgumentException( \sprintf( '%s has Keys without MapOf. Only a map has keys of the caller\'s choosing.', \esc_html( $label ) ) );
 		}
 
 		if ( 'array' === $name ) {
@@ -662,7 +662,7 @@ class Validation extends Module {
 				throw new \InvalidArgumentException(
 					\sprintf(
 						'%s is an array that does not say what it holds. Add #[ListOf( Thing::class )] for a list, or #[MapOf( Thing::class )] for keys of the caller\'s choosing. For fixed keys, write a Structure.',
-						$label
+						\esc_html( $label )
 					)
 				);
 			}
@@ -670,7 +670,7 @@ class Validation extends Module {
 			$item = $this->get_item_node( ( $list ?? $map )->type, null !== $each ? $each->rules : array(), $label );
 
 			if ( null !== $map && \in_array( $item['kind'], array( 'file', 'files' ), true ) ) {
-				throw new \InvalidArgumentException( \sprintf( '%s is a map of files. Uploads arrive as a list: use ListOf.', $label ) );
+				throw new \InvalidArgumentException( \sprintf( '%s is a map of files. Uploads arrive as a list: use ListOf.', \esc_html( $label ) ) );
 			}
 
 			$node = array(
@@ -765,8 +765,8 @@ class Validation extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'%s is typed %s, which is neither string, int, float, bool, an enum, a date, nor a Structure.',
-					$label,
-					$type
+					\esc_html( $label ),
+					\esc_html( $type )
 				)
 			);
 		}
@@ -789,14 +789,14 @@ class Validation extends Module {
 	private function get_root_node( string $class_name ): array {
 		if ( ! \is_a( $class_name, Structure::class, true ) ) {
 			throw new \InvalidArgumentException(
-				\sprintf( '%1$s is not a Structure. Extend %2$s to build one from an array.', $class_name, Structure::class )
+				\sprintf( '%1$s is not a Structure. Extend %2$s to build one from an array.', \esc_html( $class_name ), Structure::class )
 			);
 		}
 
 		if ( array() === $this->get_slots( $class_name ) ) {
 			// Nothing to check against, so every value would pass.
 			throw new \InvalidArgumentException(
-				\sprintf( '%s declares no properties, so nothing describes it. Give its properties #[Property] or a rule.', $class_name )
+				\sprintf( '%s declares no properties, so nothing describes it. Give its properties #[Property] or a rule.', \esc_html( $class_name ) )
 			);
 		}
 
@@ -827,9 +827,9 @@ class Validation extends Module {
 				\sprintf(
 					'The rule %1$s on %2$s states "%3$s", which a rule cannot say. The shape -- type, items, properties, required -- comes from the property\'s type, ListOf and MapOf; a rule says only what WordPress checks: %4$s.',
 					$rule::class,
-					$label,
-					\implode( '", "', $unknown ),
-					\implode( ', ', self::RULE_KEYWORDS )
+					\esc_html( $label ),
+					\esc_html( \implode( '", "', $unknown ) ),
+					\esc_html( \implode( ', ', self::RULE_KEYWORDS ) )
 				)
 			);
 		}
@@ -841,9 +841,9 @@ class Validation extends Module {
 				\sprintf(
 					'The rule %1$s on %2$s states the format "%3$s", which WordPress does not check. Checked formats are %4$s; "uri" is allowed in a rule with a check() of its own.',
 					$rule::class,
-					$label,
-					\is_scalar( $format ) ? (string) $format : \gettype( $format ),
-					\implode( ', ', self::CHECKED_FORMATS )
+					\esc_html( $label ),
+					\esc_html( \is_scalar( $format ) ? (string) $format : \gettype( $format ) ),
+					\esc_html( \implode( ', ', self::CHECKED_FORMATS ) )
 				)
 			);
 		}
@@ -893,10 +893,10 @@ class Validation extends Module {
 					throw new \InvalidArgumentException(
 						\sprintf(
 							'The rules %1$s and %2$s on %3$s both state "%4$s", and a schema holds one. Keep one of them, or write the combined limit as one rule.',
-							$stated_by[ $keyword ]::class,
+							\esc_html( $stated_by[ $keyword ]::class ),
 							$rule::class,
-							$label,
-							$keyword
+							\esc_html( $label ),
+							\esc_html( $keyword )
 						)
 					);
 				}
@@ -934,7 +934,7 @@ class Validation extends Module {
 						\sprintf(
 							'The rule %1$s on %2$s states a format, and the property\'s type already makes it "date-time". Remove the rule, or type the property as a string.',
 							$rule::class,
-							$label
+							\esc_html( $label )
 						)
 					);
 				}
@@ -948,9 +948,9 @@ class Validation extends Module {
 							\sprintf(
 								'The rule %1$s on %2$s allows "%3$s", which is not a case of %4$s. A rule can narrow an enum\'s cases, never add to them.',
 								$rule::class,
-								$label,
-								\implode( '", "', \array_map( 'strval', $foreign ) ),
-								$node['type']
+								\esc_html( $label ),
+								\esc_html( \implode( '", "', \array_map( 'strval', $foreign ) ) ),
+								\esc_html( $node['type'] )
 							)
 						);
 					}
@@ -973,10 +973,10 @@ class Validation extends Module {
 					\sprintf(
 						'The rule %1$s on %2$s states "%3$s", which WordPress checks only on %4$s values, so on %5$s it would be published and never enforced. Remove the rule, or change the property\'s type.',
 						$rule::class,
-						$label,
-						$keyword,
-						$applies_to,
-						$this->get_kind_label( $node )
+						\esc_html( $label ),
+						\esc_html( $keyword ),
+						\esc_html( $applies_to ),
+						\esc_html( $this->get_kind_label( $node ) )
 					)
 				);
 			}
@@ -1033,7 +1033,7 @@ class Validation extends Module {
 	private function get_object_schema( string $class_name, int $depth ): array {
 		if ( $depth > self::MAX_DEPTH ) {
 			throw new \InvalidArgumentException(
-				\sprintf( '%s nests more than %d deep. A class that contains itself has no schema.', $class_name, self::MAX_DEPTH )
+				\sprintf( '%s nests more than %d deep. A class that contains itself has no schema.', \esc_html( $class_name ), (int) self::MAX_DEPTH )
 			);
 		}
 
@@ -1150,7 +1150,7 @@ class Validation extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'%s declares no properties, so nothing describes it. Give its properties #[Property] or a rule, or type the value as object.',
-					$class_name
+					\esc_html( $class_name )
 				)
 			);
 		}
@@ -1692,9 +1692,9 @@ class Validation extends Module {
 			return $rule->check( $value );
 		} catch ( \TypeError $e ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'The rule %1$s on "%2$s" cannot check the value it was given: %3$s', $rule::class, $path, $e->getMessage() ),
+				\sprintf( 'The rule %1$s on "%2$s" cannot check the value it was given: %3$s', \esc_html( $rule::class ), \esc_html( $path ), \esc_html( $e->getMessage() ) ),
 				0,
-				$e
+				$e // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, chained for its trace, is never printed.
 			);
 		}
 	}
@@ -1713,9 +1713,9 @@ class Validation extends Module {
 			return $rule->sanitize( $value );
 		} catch ( \TypeError $e ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'The rule %1$s on "%2$s" cannot clean the value it was given: %3$s', $rule::class, $path, $e->getMessage() ),
+				\sprintf( 'The rule %1$s on "%2$s" cannot clean the value it was given: %3$s', \esc_html( $rule::class ), \esc_html( $path ), \esc_html( $e->getMessage() ) ),
 				0,
-				$e
+				$e // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, chained for its trace, is never printed.
 			);
 		}
 	}
@@ -1755,7 +1755,7 @@ class Validation extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'"%s" is readonly on an object that answers more than one call, so it can only ever be set once. Drop readonly, or move it into a Structure of its own.',
-					$name
+					\esc_html( $name )
 				)
 			);
 		}
@@ -1770,7 +1770,7 @@ class Validation extends Module {
 			)( $target, $name, $value );
 		} catch ( \TypeError $e ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'The value given for "%s" is not what it was declared as: %s', $name, $e->getMessage() )
+				\sprintf( 'The value given for "%s" is not what it was declared as: %s', \esc_html( $name ), \esc_html( $e->getMessage() ) )
 			);
 		}
 	}

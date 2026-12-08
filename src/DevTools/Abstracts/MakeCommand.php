@@ -535,14 +535,14 @@ abstract class MakeCommand extends Command {
 	 */
 	protected function detect_collision( string $plugin_root, string $relative_path, string $destination ): void {
 		if ( \is_dir( $destination ) ) {
-			throw new \InvalidArgumentException( 'Cannot create "' . $relative_path . '" -- a directory already exists at that path.' );
+			throw new \InvalidArgumentException( 'Cannot create "' . \esc_html( $relative_path ) . '" -- a directory already exists at that path.' );
 		}
 
 		$directory = \dirname( $destination );
 
 		while ( ! \is_dir( $directory ) ) {
 			if ( \is_file( $directory ) ) {
-				throw new \InvalidArgumentException( 'Cannot create "' . $relative_path . '" -- "' . $directory . '" already exists as a file, not a directory.' );
+				throw new \InvalidArgumentException( 'Cannot create "' . \esc_html( $relative_path ) . '" -- "' . \esc_html( $directory ) . '" already exists as a file, not a directory.' );
 			}
 
 			$parent = \dirname( $directory );

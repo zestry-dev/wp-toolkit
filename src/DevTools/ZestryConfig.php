@@ -70,14 +70,14 @@ class ZestryConfig extends Module {
 		$path = $this->get_path( $plugin_root );
 
 		if ( ! \is_file( $path ) ) {
-			throw new \RuntimeException( 'zestry.json does not exist: ' . $path . '. Run `wp zt init` first.' );
+			throw new \RuntimeException( 'zestry.json does not exist: ' . \esc_html( $path ) . '. Run `wp zt init` first.' );
 		}
 
 		$content = \file_get_contents( $path );
 		$config  = false === $content ? null : \json_decode( $content, true );
 
 		if ( ! \is_array( $config ) || ! isset( $config['namespace'] ) || ! \is_string( $config['namespace'] ) ) {
-			throw new \RuntimeException( 'zestry.json is malformed: ' . $path );
+			throw new \RuntimeException( 'zestry.json is malformed: ' . \esc_html( $path ) );
 		}
 
 		$text_domain = $config['text_domain'] ?? null;
@@ -114,7 +114,7 @@ class ZestryConfig extends Module {
 		);
 
 		if ( false === $content || false === \file_put_contents( $path, $content ) ) {
-			throw new \RuntimeException( 'Failed to write zestry.json: ' . $path );
+			throw new \RuntimeException( 'Failed to write zestry.json: ' . \esc_html( $path ) );
 		}
 	}
 

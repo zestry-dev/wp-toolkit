@@ -171,8 +171,8 @@ class Ajax extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Nonce context "%s" must be a string or an int, %s given.',
-					$context_key,
-					\gettype( $context )
+					\esc_html( $context_key ),
+					\esc_html( \gettype( $context ) )
 				)
 			);
 		}
@@ -292,9 +292,9 @@ class Ajax extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$action_file,
+						\esc_html( $action_file ),
 						AjaxAction::class,
-						\is_object( $instance ) ? $instance::class : \gettype( $instance )
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
 				);
 			}

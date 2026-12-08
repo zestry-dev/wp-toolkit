@@ -240,7 +240,7 @@ class IconsLibrary extends Module implements Bootable {
 
 			if ( $is_config && ! isset( $collection['label'] ) ) {
 				throw new \InvalidArgumentException(
-					\sprintf( 'Icon collection "%s" needs a label.', (string) $slug )
+					\sprintf( 'Icon collection "%s" needs a label.', \esc_html( (string) $slug ) )
 				);
 			}
 
@@ -309,9 +309,9 @@ class IconsLibrary extends Module implements Bootable {
 			if ( isset( $this->discovered[ $name ] ) ) {
 				throw DiscoveryException::name_collision(
 					'icons',
-					$name,
-					\basename( $this->discovered[ $name ] ),
-					$file
+					\esc_html( $name ),
+					\esc_html( \basename( $this->discovered[ $name ] ) ),
+					\esc_html( $file )
 				);
 			}
 
@@ -429,7 +429,7 @@ class IconsLibrary extends Module implements Bootable {
 			// of yours registered -- and one naming nothing at all is refused
 			// here, while the file that asked for it is still in hand.
 			if ( ! $registry->is_registered( $icon['collection'] ) ) {
-				throw DiscoveryException::unknown_icon_collection( $icon['file'], $icon['collection'] );
+				throw DiscoveryException::unknown_icon_collection( \esc_html( $icon['file'] ), \esc_html( $icon['collection'] ) );
 			}
 
 			$icon_name = $this->get_icon_name( $icon['name'], $icon['collection'] );
@@ -541,7 +541,7 @@ class IconsLibrary extends Module implements Bootable {
 				$markup   = \trim( $included['buffer'] );
 
 				if ( '' === $markup ) {
-					throw DiscoveryException::empty_icon_template( $file );
+					throw DiscoveryException::empty_icon_template( \esc_html( $file ) );
 				}
 			}
 
@@ -552,13 +552,13 @@ class IconsLibrary extends Module implements Bootable {
 			// name outside its charset with a _doing_it_wrong() that names no
 			// file, and nothing here rewrites the name to fit.
 			if ( ! $this->is_registrable_segment( $name ) ) {
-				throw DiscoveryException::unregistrable_icon_name( $file, $this->get_icon_name( $name, $collection ) );
+				throw DiscoveryException::unregistrable_icon_name( \esc_html( $file ), \esc_html( $this->get_icon_name( $name, $collection ) ) );
 			}
 
 			$key = $collection . '/' . $name;
 
 			if ( isset( $claimed[ $key ] ) ) {
-				throw DiscoveryException::name_collision( 'icons', $key, $claimed[ $key ], $file );
+				throw DiscoveryException::name_collision( 'icons', \esc_html( $key ), \esc_html( $claimed[ $key ] ), \esc_html( $file ) );
 			}
 
 			$claimed[ $key ] = $file;
@@ -692,13 +692,13 @@ class IconsLibrary extends Module implements Bootable {
 			return;
 		}
 
-		throw DiscoveryException::stripped_icon_markup( $file, $lost );
+		throw DiscoveryException::stripped_icon_markup( \esc_html( $file ), \array_map( 'esc_html', $lost ) );
 	}
 
 	/**
 	 * Every element and attribute name some markup uses.
 	 *
-	 * Names only -- `<path>` and `path[stroke]` -- since the comparison this feeds
+	 * Names only -- `path` and `path[stroke]` -- since the comparison this feeds
 	 * is about what survived rather than about how it was written, and `wp_kses()`
 	 * rewrites quoting and spacing on everything it keeps.
 	 *
@@ -712,7 +712,7 @@ class IconsLibrary extends Module implements Bootable {
 
 		foreach ( $tags as $tag ) {
 			$element = \strtolower( $tag[1] );
-			$names[] = '<' . $element . '>';
+			$names[] = $element;
 
 			\preg_match_all( '/([a-z][a-z0-9:-]*)\s*=/i', $tag[2], $attributes );
 

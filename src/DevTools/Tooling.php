@@ -332,7 +332,7 @@ class Tooling extends Module {
 		}
 
 		if ( false === \file_put_contents( $path, $contents ) ) {
-			throw new \RuntimeException( 'Failed to write ' . $path );
+			throw new \RuntimeException( 'Failed to write ' . \esc_html( $path ) );
 		}
 
 		return true;
@@ -646,7 +646,7 @@ class Tooling extends Module {
 		$encoded = \json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 
 		if ( false === $encoded || false === \file_put_contents( $path, $encoded . "\n" ) ) {
-			throw new \RuntimeException( 'Failed to update ' . $path );
+			throw new \RuntimeException( 'Failed to update ' . \esc_html( $path ) );
 		}
 	}
 }

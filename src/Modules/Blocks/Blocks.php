@@ -211,7 +211,7 @@ class Blocks extends Module implements Bootable {
 
 			if ( $is_config && ! isset( $category['title'] ) ) {
 				throw new \InvalidArgumentException(
-					\sprintf( 'Block category "%s" needs a title.', (string) $slug )
+					\sprintf( 'Block category "%s" needs a title.', \esc_html( (string) $slug ) )
 				);
 			}
 
@@ -334,7 +334,7 @@ class Blocks extends Module implements Bootable {
 			// which would otherwise leave a built block simply absent from the
 			// inserter.
 			if ( false === \register_block_type( $directory ) ) {
-				throw DiscoveryException::registration_refused( 'block', \basename( $directory ) );
+				throw DiscoveryException::registration_refused( 'block', \esc_html( \basename( $directory ) ) );
 			}
 		}
 	}
@@ -598,9 +598,9 @@ class Blocks extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$file,
+					\esc_html( $file ),
 					Block::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 				)
 			);
 		}

@@ -182,12 +182,12 @@ class Views extends Module {
 		// request input, so this can surface to an attacker. Reported
 		// separately so a mistyped root is not blamed on the view name.
 		if ( false === $real_root ) {
-			throw new \InvalidArgumentException( 'Views root directory does not exist: ' . self::VIEWS_ROOT );
+			throw new \InvalidArgumentException( 'Views root directory does not exist: ' . \esc_html( self::VIEWS_ROOT ) );
 		}
 
 		if ( false === $real_view ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'View file does not exist: %s (in views root: %s)', $view, self::VIEWS_ROOT )
+				\sprintf( 'View file does not exist: %s (in views root: %s)', \esc_html( $view ), \esc_html( self::VIEWS_ROOT ) )
 			);
 		}
 

@@ -36,7 +36,7 @@ class StubRenderer extends Module {
 	 */
 	public function render( string $stub_path, array $values ): string {
 		if ( ! \is_file( $stub_path ) ) {
-			throw new \InvalidArgumentException( 'Stub file does not exist: ' . $stub_path );
+			throw new \InvalidArgumentException( 'Stub file does not exist: ' . \esc_html( $stub_path ) );
 		}
 
 		$contents = (string) \file_get_contents( $stub_path );

@@ -202,9 +202,9 @@ class PostTypes extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$root_dir . '/' . $file,
+						\esc_html( $root_dir . '/' . $file ),
 						PostType::class,
-						\is_object( $instance ) ? $instance::class : \gettype( $instance )
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
 				);
 			}
@@ -257,9 +257,9 @@ class PostTypes extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$root_dir . '/' . $file,
+						\esc_html( $root_dir . '/' . $file ),
 						Taxonomy::class,
-						\is_object( $instance ) ? $instance::class : \gettype( $instance )
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
 				);
 			}
@@ -312,6 +312,6 @@ class PostTypes extends Module implements Bootable {
 			return;
 		}
 
-		throw DiscoveryException::registration_refused( $kind, $name, $result->get_error_message() );
+		throw DiscoveryException::registration_refused( \esc_html( $kind ), \esc_html( $name ), \esc_html( $result->get_error_message() ) );
 	}
 }

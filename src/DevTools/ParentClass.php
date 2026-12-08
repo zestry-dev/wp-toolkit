@@ -81,7 +81,7 @@ class ParentClass extends Module {
 				throw new \InvalidArgumentException(
 					\sprintf(
 						'No class "%s" could be loaded. Check the spelling, and that Composer knows about it -- a class added since the last `composer dump-autoload` will not be found.',
-						$given
+						\esc_html( $given )
 					)
 				);
 			}
@@ -103,8 +103,8 @@ class ParentClass extends Module {
 		throw new \InvalidArgumentException(
 			\sprintf(
 				'No class "%s" could be loaded. Looked for %s. Give the full name if it lives somewhere else.',
-				$given,
-				\implode( ', ', $tried )
+				\esc_html( $given ),
+				\esc_html( \implode( ', ', $tried ) )
 			)
 		);
 	}
@@ -132,14 +132,14 @@ class ParentClass extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'This plugin has no %s, so nothing here can extend it. Add the module that owns it with `wp zt add <name>`, then try again.',
-					$base
+					\esc_html( $base )
 				)
 			);
 		}
 
 		if ( ( new \ReflectionClass( $ancestor ) )->isFinal() ) {
 			throw new \InvalidArgumentException(
-				\sprintf( '"%s" is final, so nothing can extend it.', $ancestor )
+				\sprintf( '"%s" is final, so nothing can extend it.', \esc_html( $ancestor ) )
 			);
 		}
 
@@ -147,8 +147,8 @@ class ParentClass extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'"%s" does not extend %s, so a file returning one would be refused at boot. Did you mean a different `make` type?',
-					$ancestor,
-					$base
+					\esc_html( $ancestor ),
+					\esc_html( $base )
 				)
 			);
 		}

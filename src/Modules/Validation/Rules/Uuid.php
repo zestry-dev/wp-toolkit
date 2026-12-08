@@ -47,7 +47,7 @@ final class Uuid extends Rule {
 	) {
 		if ( null !== $version && ( $version < 1 || $version > 8 ) ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'A UUID has a version from 1 to 8, not %d.', $version )
+				\sprintf( 'A UUID has a version from 1 to 8, not %d.', (int) $version )
 			);
 		}
 	}

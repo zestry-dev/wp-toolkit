@@ -249,9 +249,10 @@ Three destinations hold a filename to their own character set: an [admin page](m
 **An SVG icon WordPress would quietly alter.**
 
 ```
-WordPress would remove stroke, stroke-width from the icon "logo.svg", which leaves it
-rendering as less than it is. Only `<svg>`, `<path>` and `<polygon>` survive, with a
-few attributes each.
+WordPress would remove path[stroke], path[stroke-width] from the icon "logo.svg", which
+leaves it rendering as less than it is. Only the svg, path and polygon elements
+survive, plus rect and circle from WordPress 7.2, with a few attributes each: redraw
+the icon with filled paths.
 ```
 
 WordPress runs every icon through `wp_kses()` and keeps whatever survives, so an icon drawn as outlines loses `stroke`, keeps `fill="none"`, and registers as invisible. Raised only while your plugin's own debug constant is on — `wp zt debug on` — which is where a picture that renders blank is still cheap to fix. Redraw it with filled paths; most vector editors offer that as "outline stroke" or "expand".

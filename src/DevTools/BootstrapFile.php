@@ -166,16 +166,16 @@ class BootstrapFile extends Module {
 			\token_get_all( (string) \file_get_contents( $path ), TOKEN_PARSE );
 		} catch ( \ParseError $error ) {
 			throw new \RuntimeException(
-				\sprintf( '%s does not parse: %s', $path, $error->getMessage() ),
+				\sprintf( '%s does not parse: %s', \esc_html( $path ), \esc_html( $error->getMessage() ) ),
 				0,
-				$error
+				$error // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, chained for its trace, is never printed.
 			);
 		}
 
 		$declared = require $path;
 
 		if ( ! \is_array( $declared ) ) {
-			throw new \RuntimeException( 'Bootstrap file must return an array: ' . $path );
+			throw new \RuntimeException( 'Bootstrap file must return an array: ' . \esc_html( $path ) );
 		}
 
 		return $this->read_entries( $declared );

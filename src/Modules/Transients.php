@@ -209,9 +209,9 @@ class Transients extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'The transient key "%1$s" becomes %2$d characters once prefixed, and the limit is %3$d. Shorten it, or hash it with md5().',
-					$key,
-					\strlen( $prefixed ),
-					self::MAX_KEY_LENGTH
+					\esc_html( $key ),
+					(int) \strlen( $prefixed ),
+					(int) self::MAX_KEY_LENGTH
 				)
 			);
 		}

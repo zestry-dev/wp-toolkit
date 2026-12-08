@@ -101,7 +101,7 @@ return new class() extends MakeCommand {
 			$leaf_sibling = $directory . '.php';
 			if ( is_file( $leaf_sibling ) ) {
 				throw new \InvalidArgumentException(
-					'Cannot create "' . $relative_path . '" -- "' . $leaf_sibling . '" is already registered as a command '
+					'Cannot create "' . \esc_html( $relative_path ) . '" -- "' . \esc_html( $leaf_sibling ) . '" is already registered as a command '
 						. 'and cannot also be used as a command namespace.'
 				);
 			}
@@ -114,7 +114,7 @@ return new class() extends MakeCommand {
 		$namespace_sibling = substr( $destination, 0, -strlen( '.php' ) );
 		if ( is_dir( $namespace_sibling ) ) {
 			throw new \InvalidArgumentException(
-				'Cannot create "' . $relative_path . '" -- "' . $namespace_sibling . '" already exists as a command '
+				'Cannot create "' . \esc_html( $relative_path ) . '" -- "' . \esc_html( $namespace_sibling ) . '" already exists as a command '
 					. 'namespace and cannot also be used as a command name.'
 			);
 		}

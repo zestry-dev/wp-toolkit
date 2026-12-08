@@ -74,7 +74,7 @@ enum ParentMenu {
 
 		if ( null === $file ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'The %s admin menu has no "%s" section to nest a page under.', $menu->value, $this->name )
+				\sprintf( 'The %s admin menu has no "%s" section to nest a page under.', \esc_html( $menu->value ), \esc_html( $this->name ) )
 			);
 		}
 

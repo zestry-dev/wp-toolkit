@@ -181,7 +181,7 @@ class Path extends Module {
 
 		if ( ! \wp_mkdir_p( $base_dir ) ) {
 			// Do not return a path that callers cannot safely write to.
-			throw new \RuntimeException( 'Could not create upload directory: ' . $base_dir );
+			throw new \RuntimeException( 'Could not create upload directory: ' . \esc_html( $base_dir ) );
 		}
 
 		return $base_dir;
@@ -246,7 +246,7 @@ class Path extends Module {
 
 		if ( ! \wp_mkdir_p( $dir ) ) {
 			// Do not return a path that callers cannot safely write to.
-			throw new \RuntimeException( 'Could not create content directory: ' . $dir );
+			throw new \RuntimeException( 'Could not create content directory: ' . \esc_html( $dir ) );
 		}
 
 		return $dir;

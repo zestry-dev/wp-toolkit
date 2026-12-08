@@ -379,7 +379,7 @@ class Assets extends Module implements Bootable {
 
 			if ( ! \is_array( $entries ) ) {
 				throw new DiscoveryException(
-					'The build manifest "' . $path . '" must return an array of entries.'
+					'The build manifest "' . \esc_html( $path ) . '" must return an array of entries.'
 				);
 			}
 
@@ -571,8 +571,8 @@ class Assets extends Module implements Bootable {
 				\sprintf(
 					'No built %s named "%s". Built: %s',
 					'shared' === $source ? 'package' : 'entry',
-					$name,
-					array() === $built ? 'none' : \implode( ', ', \array_keys( $built ) )
+					\esc_html( $name ),
+					array() === $built ? 'none' : \esc_html( \implode( ', ', \array_keys( $built ) ) )
 				)
 			);
 		}
@@ -716,7 +716,7 @@ class Assets extends Module implements Bootable {
 					\sprintf(
 						'The build manifest "%s" was written by an older build configuration. Re-run '
 							. '`wp zt add assets --overwrite` to refresh webpack.config.js, then rebuild.',
-						$path
+						\esc_html( $path )
 					)
 				);
 			}
@@ -727,8 +727,8 @@ class Assets extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The build manifest row "%s" in "%s" declares no "name" to look it up by.',
-						$handle,
-						$path
+						\esc_html( $handle ),
+						\esc_html( $path )
 					)
 				);
 			}
@@ -783,7 +783,7 @@ class Assets extends Module implements Bootable {
 		$manifest_path = $this->with( Path::class )->get_plugin_path( self::BUILD_ROOT . '/' . $entry . '.asset.php' );
 
 		if ( ! \is_file( $manifest_path ) ) {
-			throw new \InvalidArgumentException( 'Asset manifest does not exist: ' . $manifest_path );
+			throw new \InvalidArgumentException( 'Asset manifest does not exist: ' . \esc_html( $manifest_path ) );
 		}
 
 		$manifest = require $manifest_path;
@@ -794,8 +794,8 @@ class Assets extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Asset manifest "%s" must return an array with "dependencies" (array) and "version" (string) keys. Got: %s',
-					$manifest_path,
-					\is_object( $manifest ) ? $manifest::class : \gettype( $manifest )
+					\esc_html( $manifest_path ),
+					\esc_html( \is_object( $manifest ) ? $manifest::class : \gettype( $manifest ) )
 				)
 			);
 		}

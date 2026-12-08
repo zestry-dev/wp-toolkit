@@ -71,8 +71,8 @@ class ConsumerPlugin extends Module {
 			throw new \RuntimeException(
 				\sprintf(
 					'The current directory ("%s") is not inside a plugin directory under "%s". Run `wp zt` from inside the plugin you want to set up.',
-					$cwd,
-					$plugins_dir
+					\esc_html( $cwd ),
+					\esc_html( $plugins_dir )
 				)
 			);
 		}

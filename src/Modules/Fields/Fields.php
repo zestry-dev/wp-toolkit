@@ -387,10 +387,10 @@ class Fields extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'No %1$s field declares the meta key "%2$s" for %3$s, so this plugin does not own it there. Declared for %3$s: %4$s. A field attaches to the subtypes its subtypes() names, and owns the key on those alone. Use get_metadata() for meta belonging to WordPress or another plugin.',
-					$type->value,
-					$key,
-					'' === $subtype ? 'every subtype' : '"' . $subtype . '"',
-					array() === $fields ? 'none' : \implode( ', ', \array_keys( $fields ) )
+					\esc_html( $type->value ),
+					\esc_html( $key ),
+					'' === $subtype ? 'every subtype' : '"' . \esc_html( $subtype ) . '"',
+					array() === $fields ? 'none' : \esc_html( \implode( ', ', \array_keys( $fields ) ) )
 				)
 			);
 		}
@@ -399,8 +399,8 @@ class Fields extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'The %1$s field "%2$s" is declared but switched off, so its meta is not registered and reading or writing it would not do what you mean. Check is_enabled() on the file that declares it.',
-					$type->value,
-					$key
+					\esc_html( $type->value ),
+					\esc_html( $key )
 				)
 			);
 		}
@@ -574,9 +574,9 @@ class Fields extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$file,
+					\esc_html( $file ),
 					Field::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\is_object( $instance ) ? \esc_html( $instance::class ) : \esc_html( \gettype( $instance ) )
 				)
 			);
 		}
@@ -636,8 +636,8 @@ class Fields extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'Two %1$s fields share the meta key "%2$s" and disagree about is_protected(). WordPress asks that question per object type, never per subtype, so one key has one answer -- make them agree, or let one return null and leave the key\'s spelling to decide.',
-						$type,
-						$key
+						\esc_html( $type ),
+						\esc_html( $key )
 					)
 				);
 			}
@@ -709,9 +709,9 @@ class Fields extends Module implements Bootable {
 		throw new DiscoveryException(
 			\sprintf(
 				'%1$s.php declares subtypes( %2$s ) on %3$s meta, which has no subtypes: WordPress answers "%3$s" for every one of them, so meta registered against that name is never matched and the field silently does nothing. Return an empty array to attach it to every %3$s.',
-				$file,
-				\implode( ', ', $subtypes ),
-				$field->object_type()->value
+				\esc_html( $file ),
+				\esc_html( \implode( ', ', $subtypes ) ),
+				\esc_html( $field->object_type()->value )
 			)
 		);
 	}
@@ -752,11 +752,11 @@ class Fields extends Module implements Bootable {
 					throw new DiscoveryException(
 						\sprintf(
 							'Both %1$s.php and %2$s.php declare the %3$s meta key "%4$s" for %5$s. One key, one file per subtype -- switching one of them off does not settle which owns the key. Give them different keys, or narrow subtypes() so they do not overlap.',
-							$overlapping[0],
-							$overlapping[1],
-							$type,
-							$key,
-							'' === $subtype ? 'every subtype' : '"' . $subtype . '"'
+							\esc_html( $overlapping[0] ),
+							\esc_html( $overlapping[1] ),
+							\esc_html( $type ),
+							\esc_html( $key ),
+							'' === $subtype ? 'every subtype' : '"' . \esc_html( $subtype ) . '"'
 						)
 					);
 				}

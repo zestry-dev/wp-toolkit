@@ -234,9 +234,9 @@ class Plugin {
 						. ' lowercase letter, then lowercase letters and digits, with single dashes'
 						. ' between them. It came from %s, so pass the slug you want as the second'
 						. ' argument to %s.',
-					$this->slug,
-					null === $slug ? 'the directory "' . \basename( \dirname( $entry ) ) . '"' : 'the argument given',
-					self::class
+					\esc_html( $this->slug ),
+					null === $slug ? 'the directory "' . \esc_html( \basename( \dirname( $entry ) ) ) . '"' : 'the argument given',
+					\esc_html( self::class )
 				)
 			);
 		}
@@ -246,9 +246,9 @@ class Plugin {
 				\sprintf(
 					'The plugin slug "%s" is %d characters; %d is the most a registered name can'
 						. ' carry and leave room for your own half of it.',
-					$this->slug,
-					\strlen( $this->slug ),
-					self::MAX_SLUG_LENGTH
+					\esc_html( $this->slug ),
+					(int) \strlen( $this->slug ),
+					(int) self::MAX_SLUG_LENGTH
 				)
 			);
 		}
@@ -394,7 +394,7 @@ class Plugin {
 			}
 
 			if ( null !== $configurator && ! \is_callable( $configurator ) ) {
-				throw ModuleException::bootstrap_entry_shape( $name, \get_debug_type( $configurator ) );
+				throw ModuleException::bootstrap_entry_shape( \esc_html( $name ), \esc_html( \get_debug_type( $configurator ) ) );
 			}
 
 			if ( null !== $configurator ) {
@@ -463,7 +463,7 @@ class Plugin {
 		$declared = require $file;
 
 		if ( ! \is_array( $declared ) ) {
-			throw new ModuleException( 'Bootstrap file must return an array: ' . $file );
+			throw new ModuleException( 'Bootstrap file must return an array: ' . \esc_html( $file ) );
 		}
 
 		$this->declare_multiple( $declared );

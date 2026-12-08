@@ -221,7 +221,7 @@ final class IconsLibraryTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( '<ellipse>' );
+		$this->expectExceptionMessage( 'would remove ellipse, ellipse[cx]' );
 
 		$this->boot();
 	}
@@ -371,7 +371,7 @@ final class IconsLibraryTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( '<ellipse>' );
+		$this->expectExceptionMessage( 'would remove ellipse, ellipse[cx]' );
 
 		$this->boot();
 	}

@@ -76,14 +76,14 @@ class Copier extends Module {
 	 */
 	public function copy_directory( string $source, string $destination, string $target_namespace, ?string $target_text_domain = null ): array {
 		if ( ! \is_dir( $source ) ) {
-			throw new \InvalidArgumentException( 'Source directory does not exist: ' . $source );
+			throw new \InvalidArgumentException( 'Source directory does not exist: ' . \esc_html( $source ) );
 		}
 
 		if ( ! \is_dir( $destination ) && ! \wp_mkdir_p( $destination ) ) {
 			// An I/O failure, not a bad argument: copy_file() reports the
 			// byte-identical condition as \RuntimeException, as does
 			// Path::get_upload_path().
-			throw new \RuntimeException( 'Could not create destination directory: ' . $destination );
+			throw new \RuntimeException( 'Could not create destination directory: ' . \esc_html( $destination ) );
 		}
 
 		$written = array();
@@ -114,7 +114,7 @@ class Copier extends Module {
 	 */
 	public function render_directory( string $source, string $destination, string $target_namespace, ?string $target_text_domain = null ): array {
 		if ( ! \is_dir( $source ) ) {
-			throw new \InvalidArgumentException( 'Source directory does not exist: ' . $source );
+			throw new \InvalidArgumentException( 'Source directory does not exist: ' . \esc_html( $source ) );
 		}
 
 		$rendered = array();
@@ -143,11 +143,11 @@ class Copier extends Module {
 
 		$destination_dir = \dirname( $destination );
 		if ( ! \is_dir( $destination_dir ) && ! \wp_mkdir_p( $destination_dir ) ) {
-			throw new \RuntimeException( 'Could not create destination directory: ' . $destination_dir );
+			throw new \RuntimeException( 'Could not create destination directory: ' . \esc_html( $destination_dir ) );
 		}
 
 		if ( false === \file_put_contents( $destination, $rendered ) ) {
-			throw new \RuntimeException( \sprintf( 'Failed to copy "%s" to "%s".', $source, $destination ) );
+			throw new \RuntimeException( \sprintf( 'Failed to copy "%s" to "%s".', \esc_html( $source ), \esc_html( $destination ) ) );
 		}
 
 		return array( $destination => \hash( 'sha256', $rendered ) );
@@ -174,13 +174,13 @@ class Copier extends Module {
 	 */
 	public function render( string $source, string $target_namespace, ?string $target_text_domain = null ): string {
 		if ( ! \is_file( $source ) ) {
-			throw new \InvalidArgumentException( 'Source file does not exist: ' . $source );
+			throw new \InvalidArgumentException( 'Source file does not exist: ' . \esc_html( $source ) );
 		}
 
 		$code = \file_get_contents( $source );
 
 		if ( false === $code ) {
-			throw new \InvalidArgumentException( 'Source file could not be read: ' . $source );
+			throw new \InvalidArgumentException( 'Source file could not be read: ' . \esc_html( $source ) );
 		}
 
 		if ( 'php' !== \pathinfo( $source, PATHINFO_EXTENSION ) ) {
@@ -227,7 +227,7 @@ class Copier extends Module {
 		}
 
 		if ( ! isset( $registry[ $name ] ) ) {
-			throw new \InvalidArgumentException( 'Unknown module: ' . $name );
+			throw new \InvalidArgumentException( 'Unknown module: ' . \esc_html( $name ) );
 		}
 
 		foreach ( $registry[ $name ]['depends'] as $dependency ) {

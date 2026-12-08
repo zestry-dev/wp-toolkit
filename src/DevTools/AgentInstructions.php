@@ -148,7 +148,7 @@ class AgentInstructions extends Module {
 		$page = $this->with( Path::class )->get_plugin_path( self::RULES_PAGE );
 
 		if ( ! \is_file( $page ) ) {
-			throw new \RuntimeException( 'Cannot read the rules to render: ' . $page );
+			throw new \RuntimeException( 'Cannot read the rules to render: ' . \esc_html( $page ) );
 		}
 
 		$rules = array();
@@ -177,7 +177,7 @@ class AgentInstructions extends Module {
 		}
 
 		if ( array() === $rules ) {
-			throw new \RuntimeException( 'The rules page has no rules on it: ' . $page );
+			throw new \RuntimeException( 'The rules page has no rules on it: ' . \esc_html( $page ) );
 		}
 
 		return $rules;

@@ -147,7 +147,7 @@ class MetaBoxes extends Module implements Bootable {
 			// comment box may share a name, and they are two boxes.
 			if ( isset( $instances[ $type ][ $id ] ) ) {
 				throw new DiscoveryException(
-					\sprintf( 'Two %1$s meta boxes resolve to the identifier "%2$s". Rename one of them.', $type, $id )
+					\sprintf( 'Two %1$s meta boxes resolve to the identifier "%2$s". Rename one of them.', \esc_html( $type ), \esc_html( $id ) )
 				);
 			}
 
@@ -407,9 +407,9 @@ class MetaBoxes extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$file,
+					\esc_html( $file ),
 					MetaBox::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 				)
 			);
 		}

@@ -168,7 +168,7 @@ class CLI extends Module implements Bootable {
 			$name     = \implode( ' ', $words );
 
 			if ( isset( $seen[ $name ] ) ) {
-				throw DiscoveryException::name_collision( 'commands', $name, $seen[ $name ], $file );
+				throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $seen[ $name ] ), \esc_html( $file ) );
 			}
 
 			$seen[ $name ] = $file;
@@ -227,10 +227,10 @@ class CLI extends Module implements Bootable {
 						\sprintf(
 							'Command name collision: "%1$s" (%2$s) is also used as a subdirectory by "%3$s" (%4$s). '
 								. 'A command file cannot share its name with a folder of commands beneath it.',
-							\implode( ' ', $words ),
-							$command['file'],
-							\implode( ' ', $other_words ),
-							$other['file']
+							\esc_html( \implode( ' ', $words ) ),
+							\esc_html( $command['file'] ),
+							\esc_html( \implode( ' ', $other_words ) ),
+							\esc_html( $other['file'] )
 						)
 					);
 				}
@@ -265,9 +265,9 @@ class CLI extends Module implements Bootable {
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
-					$class_path,
+					\esc_html( $class_path ),
 					Command::class,
-					\is_object( $instance ) ? $instance::class : \gettype( $instance )
+					\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 				)
 			);
 		}

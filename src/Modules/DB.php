@@ -128,7 +128,7 @@ class DB extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Table prefix "%s" must contain only letters, digits and underscores.',
-					$prefix
+					\esc_html( $prefix )
 				)
 			);
 		}
@@ -154,7 +154,7 @@ class DB extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Table name "%s" must contain only letters, digits and underscores.',
-					$name
+					\esc_html( $name )
 				)
 			);
 		}
@@ -166,9 +166,9 @@ class DB extends Module {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'Table name "%s" is %d characters; MySQL allows %d. Shorten the local name, or set a shorter prefix with set_table_prefix().',
-					$table,
-					\strlen( $table ),
-					self::MAX_IDENTIFIER_LENGTH
+					\esc_html( $table ),
+					(int) \strlen( $table ),
+					(int) self::MAX_IDENTIFIER_LENGTH
 				)
 			);
 		}
@@ -212,7 +212,7 @@ class DB extends Module {
 
 		if ( ! \in_array( $name, \array_keys( $declared ), true ) && ! \in_array( $name, $declared, true ) ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'WordPress declares no core table named "%s".', $name )
+				\sprintf( 'WordPress declares no core table named "%s".', \esc_html( $name ) )
 			);
 		}
 
@@ -220,7 +220,7 @@ class DB extends Module {
 
 		if ( ! \is_string( $table ) || '' === $table ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'WordPress declares no core table named "%s".', $name )
+				\sprintf( 'WordPress declares no core table named "%s".', \esc_html( $name ) )
 			);
 		}
 

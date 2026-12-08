@@ -341,7 +341,7 @@ class Options extends Module {
 		if ( ! $this->write( $name ) ) {
 			// Leave is_dirty set so a later save() can retry persisting the
 			// change, and tell the caller now rather than let it vanish unnoticed.
-			throw new \RuntimeException( \sprintf( 'Options::save() failed to persist option "%s".', $name ) );
+			throw new \RuntimeException( \sprintf( 'Options::save() failed to persist option "%s".', \esc_html( $name ) ) );
 		}
 
 		$this->is_dirty = false;

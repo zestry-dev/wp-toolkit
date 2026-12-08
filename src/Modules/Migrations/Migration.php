@@ -110,8 +110,8 @@ abstract class Migration implements PluginAware {
 				throw new \RuntimeException(
 					\sprintf(
 						'dbDelta() reported creating "%s", but the table does not exist. %s',
-						$table,
-						'' !== $wpdb->last_error ? 'MySQL said: ' . $wpdb->last_error : 'MySQL reported no error.'
+						\esc_html( $table ),
+						'' !== $wpdb->last_error ? 'MySQL said: ' . \esc_html( $wpdb->last_error ) : 'MySQL reported no error.'
 					)
 				);
 			}

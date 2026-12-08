@@ -182,7 +182,7 @@ class ModulesRepository {
 		$this->validate_module_class( $name );
 
 		if ( ! isset( $this->declared[ $name ] ) ) {
-			throw ModuleException::not_declared( $name, $this->plugin->get_bootstrap_file() );
+			throw ModuleException::not_declared( \esc_html( $name ), \esc_html( $this->plugin->get_bootstrap_file() ) );
 		}
 
 		/*
@@ -193,7 +193,7 @@ class ModulesRepository {
 		 * own boot is already built above, so this cannot fire on itself.
 		 */
 		if ( isset( $this->deferred[ $name ] ) ) {
-			throw ModuleException::not_booted_yet( $name, $this->deferred[ $name ] );
+			throw ModuleException::not_booted_yet( \esc_html( $name ), \esc_html( $this->deferred[ $name ] ) );
 		}
 
 		return $this->build( $name, null, true );
@@ -316,9 +316,9 @@ class ModulesRepository {
 		}
 
 		throw ModuleException::boot_timing_undeclared(
-			$name,
-			$this->plugin->get_loaded_hook(),
-			$this->plugin->get_bootstrap_file()
+			\esc_html( $name ),
+			\esc_html( $this->plugin->get_loaded_hook() ),
+			\esc_html( $this->plugin->get_bootstrap_file() )
 		);
 	}
 
@@ -352,15 +352,15 @@ class ModulesRepository {
 	 */
 	private function validate_module_class( string $name ): void {
 		if ( ! \class_exists( $name ) ) {
-			throw new ModuleNotFoundException( "Class {$name} does not exist." );
+			throw new ModuleNotFoundException( 'Class ' . \esc_html( $name ) . ' does not exist.' );
 		}
 
 		if ( ! \is_subclass_of( $name, Module::class ) ) {
 			throw new ModuleNotFoundException(
 				\sprintf(
 					'Class %s must extend %s.',
-					$name,
-					Module::class
+					\esc_html( $name ),
+					\esc_html( Module::class )
 				)
 			);
 		}
@@ -391,8 +391,8 @@ class ModulesRepository {
 			throw new CircularDependencyException(
 				\sprintf(
 					'Circular module dependency detected: %s -> %s.',
-					\implode( ' -> ', \array_keys( $this->building ) ),
-					$name
+					\esc_html( \implode( ' -> ', \array_keys( $this->building ) ) ),
+					\esc_html( $name )
 				)
 			);
 		}

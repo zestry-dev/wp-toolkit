@@ -169,7 +169,7 @@ class SquashMigrationsCommand extends Command {
 						. ' Run `migrations run` first: %s',
 					\count( $pending ),
 					1 === \count( $pending ) ? ' is' : 's are',
-					\implode( ', ', $pending )
+					\esc_html( \implode( ', ', $pending ) )
 				)
 			);
 		}

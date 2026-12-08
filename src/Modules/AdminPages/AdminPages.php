@@ -277,9 +277,9 @@ class AdminPages extends Module implements Bootable {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						$page_file,
+						\esc_html( $page_file ),
 						AdminPage::class,
-						\is_object( $instance ) ? $instance::class : \gettype( $instance )
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
 				);
 			}
@@ -305,14 +305,14 @@ class AdminPages extends Module implements Bootable {
 			// query argument intact, and refusing them would be stricter than the
 			// destination is.
 			if ( \rawurlencode( $full ) !== $full ) {
-				throw DiscoveryException::unsafe_page_slug( $file, $full );
+				throw DiscoveryException::unsafe_page_slug( \esc_html( $file ), \esc_html( $full ) );
 			}
 
 			// Checked on the slug rather than the path, because two different
 			// paths can reach one: `dashboard.php` and `dashboard/index.php` both
 			// mean the dashboard page, and only one of them can be it.
 			if ( isset( $seen[ $full ] ) ) {
-				throw DiscoveryException::name_collision( 'admin pages', $full, $seen[ $full ], $file );
+				throw DiscoveryException::name_collision( 'admin pages', \esc_html( $full ), \esc_html( $seen[ $full ] ), \esc_html( $file ) );
 			}
 
 			$seen[ $full ]                = $file;
@@ -440,11 +440,6 @@ class AdminPages extends Module implements Bootable {
 			\wp_die( \esc_html__( 'You are not allowed to access this page.', 'zestry-toolkit' ), '', array( 'response' => 403 ) );
 		}
 
-		\ob_start();
-
-		$page->render();
-
-		$content            = \ob_get_clean();
 		$page_content_class = \implode(
 			' ',
 			array(
@@ -452,12 +447,18 @@ class AdminPages extends Module implements Bootable {
 				$this->get_base_css_classname() . '-content',
 			)
 		);
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		\printf(
-			'<div class="%s">%s</div>',
-			\esc_attr( $page_content_class ),
-			$content
-		);
+
+		/*
+		 * The page prints straight into the wrapper rather than being buffered
+		 * and printed back: its markup is the page itself, forms and all, which
+		 * no escaping function would leave intact, and what the page prints is
+		 * the page's to escape.
+		 */
+		\printf( '<div class="%s">', \esc_attr( $page_content_class ) );
+
+		$page->render();
+
+		echo '</div>';
 	}
 
 	/**
@@ -640,8 +641,8 @@ class AdminPages extends Module implements Bootable {
 					throw new DiscoveryException(
 						\sprintf(
 							'The page "%s" is nested under "%s", which is hidden and therefore on no menu for it to appear in.',
-							$slug,
-							$placement
+							\esc_html( $slug ),
+							\esc_html( $placement )
 						)
 					);
 				}
@@ -653,10 +654,10 @@ class AdminPages extends Module implements Bootable {
 					throw new DiscoveryException(
 						\sprintf(
 							'The page "%s" is nested under "%s", which is in the %s admin menu instead of the %s one.',
-							$slug,
-							$placement,
-							$this->pages[ $placement ]->menu()->value,
-							$page->menu()->value
+							\esc_html( $slug ),
+							\esc_html( $placement ),
+							\esc_html( $this->pages[ $placement ]->menu()->value ),
+							\esc_html( $page->menu()->value )
 						)
 					);
 				}

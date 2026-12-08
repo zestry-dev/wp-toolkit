@@ -273,7 +273,8 @@ class DiscoveryException extends ModuleException {
 		return new self(
 			\sprintf(
 				'WordPress would remove %1$s from the icon "%2$s", which leaves it rendering as less than'
-					. ' it is. Only `<svg>`, `<path>` and `<polygon>` survive, with a few attributes each.',
+					. ' it is. Only the svg, path and polygon elements survive, plus rect and circle from'
+					. ' WordPress 7.2, with a few attributes each: redraw the icon with filled paths.',
 				\implode( ', ', $lost ),
 				$file
 			)
