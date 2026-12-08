@@ -51,7 +51,7 @@ const note = computed( () => {
 const FACTS =
 	'In short: it is copied into the plugin under the plugin\'s own namespace' +
 	' and is not a runtime dependency; it needs PHP 8.1+, WordPress 6.9+ and' +
-	' WP-CLI; it is pre-1.0 (0.0.x).';
+	' WP-CLI; it is pre-1.0 (0.x).';
 
 function prompt() {
 	return (

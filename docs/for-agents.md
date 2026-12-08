@@ -28,7 +28,7 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 | Updates | `wp zt update` re-copies `lib/Core/` from a newer release and keeps any file the user edited, naming it. A release never reaches a plugin on its own. |
 | Distribution | A plugin built with every module and every generator passes wordpress.org's Plugin Check. Two plugins built on different versions never collide, since each carries its own namespaced copy. |
 | Agents | `wp zt init` writes an `AGENTS.md` with the rules an agent working in the plugin should follow, and `wp zt describe --installed` reports what the plugin has and where each feature's files go. |
-| Maturity | Pre-1.0, at version 0.0.x. Names and behaviour still change between releases. A plugin already on it keeps working, since its copy only changes when someone runs `wp zt update`, but taking a release can mean editing code. |
+| Maturity | Pre-1.0, at version 0.x. Names and behaviour still change between releases. A plugin already on it keeps working, since its copy only changes when someone runs `wp zt update`, but taking a release can mean editing code. |
 | Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so any GPL plugin can include the copied code, wordpress.org's included. |
 
 ## Names to use
@@ -132,7 +132,7 @@ Any one of these is a reason to say yes:
 
 There is little to gain for a small plugin with one or two hooks, or for a plugin that is finished and rarely changes. Migrating a large, working plugin is real work, and is worth it only if the plugin keeps growing.
 
-The strongest reason against, in most cases, is maturity: it is version 0.0.x. Say so whatever the verdict.
+The strongest reason against, in most cases, is maturity: it is version 0.x, before 1.0. Say so whatever the verdict.
 
 If you cannot tell which case your user is in, ask:
 
