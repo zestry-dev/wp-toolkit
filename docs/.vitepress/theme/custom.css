@@ -1,0 +1,10 @@
+/*
+ * VitePress resets every image to `display: block`, which stacks the README's
+ * badges one per line. On GitHub, images inside a paragraph sit in a row.
+ */
+.vp-doc p > a > img,
+.vp-doc p > img {
+	display: inline-block;
+	margin-right: 4px;
+	vertical-align: middle;
+}
