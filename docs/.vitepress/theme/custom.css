@@ -13,3 +13,73 @@
 .ask-agent-home {
 	margin-bottom: 24px;
 }
+
+/*
+ * The Zestry palette: terracotta #B75337, navy #172736, cream #FCF7F1.
+ * In light, the page is cream, text and inline code are navy and links are
+ * terracotta, which holds 4.5:1 against the cream. On the navy dark scheme
+ * the terracotta is lightened to keep that contrast.
+ */
+:root:not( .dark ) {
+	--vp-c-brand-1: #b75337;
+	--vp-c-brand-2: #9e4529;
+	--vp-c-brand-3: #b75337;
+	--vp-c-brand-soft: rgba( 183, 83, 55, 0.1 );
+
+	/* Text in navy rather than VitePress's grey. */
+	--vp-c-text-1: #172736;
+
+	/* A cream page, with code and notes a shade deeper. */
+	--vp-c-bg: #fcf7f1;
+	--vp-c-bg-alt: #f6eee4;
+	--vp-c-bg-soft: #f3e9dc;
+	--vp-c-divider: #e7dccc;
+	--vp-c-gutter: #e7dccc;
+	--vp-c-default-soft: #efe4d5;
+
+	/* Inline code in navy, so the accent marks links and not every name. */
+	--vp-code-color: #172736;
+
+	--vp-button-brand-bg: #b75337;
+	--vp-button-brand-hover-bg: #9e4529;
+	--vp-button-brand-active-bg: #8a3b23;
+}
+
+.dark {
+	--vp-c-brand-1: #e8876a;
+	--vp-c-brand-2: #d6765a;
+	--vp-c-brand-3: #b75337;
+	--vp-c-brand-soft: rgba( 232, 135, 106, 0.16 );
+
+	--vp-c-bg: #172736;
+	--vp-c-bg-alt: #111e2a;
+	--vp-c-bg-elv: #1d3043;
+	--vp-c-bg-soft: #1d3043;
+	--vp-c-divider: #2a3e52;
+	--vp-c-gutter: #0d1822;
+
+	--vp-button-brand-bg: #b75337;
+	--vp-button-brand-hover-bg: #c45f42;
+	--vp-button-brand-active-bg: #9e4529;
+
+	--vp-code-color: #e8876a;
+}
+
+/*
+ * The sidebar sits at the window's left edge, plain like the outline on the
+ * right, rather than as a panel inside a layout centred at 1440px, which on a
+ * wide screen left a band of empty colour beside it.
+ */
+:root,
+.dark {
+	--vp-layout-max-width: 100vw;
+	--vp-sidebar-bg-color: var( --vp-c-bg );
+}
+
+/* The search field, wide enough to read as one rather than as a button. */
+@media ( min-width: 768px ) {
+	.VPNavBarSearch .DocSearch-Button {
+		justify-content: space-between;
+		width: clamp( 180px, 18vw, 320px );
+	}
+}

@@ -92,6 +92,7 @@ export default defineConfig( {
 	sitemap: { hostname: 'https://zestry-dev.github.io/wp-toolkit/' },
 
 	head: [
+		[ 'link', { rel: 'icon', type: 'image/svg+xml', href: '/wp-toolkit/favicon.svg' } ],
 		// Proves ownership of the site to Google Search Console. Public by
 		// design: it grants nothing, it only has to be present.
 		[
@@ -140,6 +141,9 @@ export default defineConfig( {
 	},
 
 	themeConfig: {
+		// The Zestry icon; its navy centre turns cream on the dark scheme.
+		logo: { light: '/logo.svg', dark: '/logo-dark.svg', alt: 'Zestry' },
+
 		nav: [
 			{ text: 'Guide', link: '/getting-started' },
 			{ text: 'Commands', link: '/commands/' },
