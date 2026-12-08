@@ -23,7 +23,7 @@
   "support": {
     "issues": "https://github.com/zestry-dev/wp-toolkit/issues",
     "source": "https://github.com/zestry-dev/wp-toolkit",
-    "docs": "https://github.com/zestry-dev/wp-toolkit/blob/main/docs/README.md"
+    "docs": "https://zestry-dev.github.io/wp-toolkit/"
   },
   "require": {
     "php": ">=8.1"

@@ -8,3 +8,8 @@
 	margin-right: 4px;
 	vertical-align: middle;
 }
+
+/* The "Ask your agent" menu above the first page. */
+.ask-agent-home {
+	margin-bottom: 24px;
+}

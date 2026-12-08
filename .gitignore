@@ -2,10 +2,6 @@
 /vendor/
 /node_modules/
 
-# The documentation site, built by `npm run docs:build`
-/docs/.vitepress/dist/
-/docs/.vitepress/cache/
-
 # Test artifacts
 /.phpunit.result.cache
 /build/

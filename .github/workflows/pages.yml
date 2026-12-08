@@ -54,7 +54,7 @@ jobs:
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/.vitepress/dist
+          path: build/docs-site
 
   deploy:
     name: Deploy

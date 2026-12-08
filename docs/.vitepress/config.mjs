@@ -12,6 +12,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { defineConfig } from 'vitepress';
+import llmstxt from 'vitepress-plugin-llms';
 
 const ROOT = new URL( '..', import.meta.url ).pathname;
 
@@ -29,6 +30,7 @@ const GUIDE = [
 	'errors',
 	'cheat-sheet',
 	'rules',
+	'for-agents',
 ];
 
 function title( file ) {
@@ -109,12 +111,32 @@ export default defineConfig( {
 
 	srcExclude: [ 'assets/**' ],
 
+	// Outside docs/, which the docs build's own guards walk for pages: the site
+	// writes a Markdown copy of every page, and they would be read twice.
+	outDir: '../build/docs-site',
+	cacheDir: '../build/docs-site-cache',
+
 	// A few pages link to source files outside docs/, which exist on GitHub
 	// but not on the site.
 	ignoreDeadLinks: [ /^\.\.\/(\.\.\/)*(src|resources|bin|tests)\// ],
 
 	markdown: {
 		theme: { light: 'github-light', dark: 'github-dark' },
+	},
+
+	// llms.txt, llms-full.txt and a Markdown copy of every page, for an agent
+	// reading the site rather than a person. for-agents.md is one of those
+	// copies, and the "Ask your agent" menu points at it.
+	vite: {
+		plugins: [
+			llmstxt( {
+				domain: 'https://zestry-dev.github.io',
+				description:
+					'Build WordPress plugins where a file is a feature, with modules copied into your plugin under your own namespace.',
+				details:
+					'Deciding whether the toolkit fits a plugin? Start with [For agents](https://zestry-dev.github.io/wp-toolkit/for-agents.md).',
+			} ),
+		],
 	},
 
 	themeConfig: {
