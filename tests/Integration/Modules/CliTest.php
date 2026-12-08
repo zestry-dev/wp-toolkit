@@ -89,6 +89,45 @@ final class CliTest extends TestCase {
 	}
 
 	/**
+	 * A repeating argument keeps its dots, or WP-CLI refuses the second value
+	 * as "Too many positional arguments" -- `wp zt add path views` did. A
+	 * `[--no-x]` flag becomes `[--[no-]x]`, since WP-CLI reads `--no-x` as `x`
+	 * set to false and refused it as an unknown `--x` -- `wp zt init
+	 * --no-eslint` did.
+	 */
+	public function test_the_composed_synopsis_keeps_repeats_and_negations(): void {
+		$this->define_wp_cli();
+		$this->write_plugin_file(
+			'resources/commands/greet.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\CLI\\Command;\n"
+				. "return new class extends Command {\n"
+				. "    /**\n"
+				. "     * Greets everybody named.\n"
+				. "     *\n"
+				. "     * ## OPTIONS\n"
+				. "     *\n"
+				. "     * <who>...\n"
+				. "     * : The people.\n"
+				. "     *\n"
+				. "     * [<also>...]\n"
+				. "     * : More people.\n"
+				. "     *\n"
+				. "     * [--no-wave]\n"
+				. "     * : Do not wave.\n"
+				. "     */\n"
+				. "    public function handle( array \$args, array \$assoc_args ): void {}\n"
+				. "};\n"
+		);
+
+		$this->plugin->get( CLI::class );
+
+		$this->assertSame(
+			'<who>... [<also>...] [--[no-]wave]',
+			\WP_CLI::last( 'add_command' )[2]['synopsis']
+		);
+	}
+
+	/**
 	 * A command that states its own synopsis keeps it: composing one is the
 	 * fallback, not an override.
 	 */

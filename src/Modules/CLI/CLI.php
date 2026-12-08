@@ -381,17 +381,28 @@ class CLI extends Module implements Bootable {
 			 * argument from the `---` that fences a list of accepted values.
 			 * Getting that wrong is not cosmetic: a synopsis WP-CLI can parse is
 			 * also a synopsis it *enforces*, so a stray token refuses the
-			 * command with "Parameter errors" before it runs.
+			 * command with "Parameter errors" before it runs -- and so does a
+			 * token it misses. A repeating `<name>...` must reach it with its
+			 * dots, or the second value is "Too many positional arguments".
 			 */
 			$tokens = array();
 
 			\preg_match_all(
-				'/^(\[?<[^>]+>\]?|\[?--[a-z<][^\s\]]*\]?)$/m',
+				'/^(\[?<[^>]+>(?:\.\.\.)?\]?|\[?--[a-z<][^\s\]]*\]?)$/m',
 				$doc->get_longdesc(),
 				$tokens
 			);
 
-			$synopsis = \implode( ' ', $tokens[1] );
+			/*
+			 * WP-CLI reads `--no-x` as `x` set to false before it checks the
+			 * synopsis, so a flag declared as `[--no-x]` is one nobody can pass:
+			 * it is refused as an unknown `--x`. `[--[no-]x]` is WP-CLI's own
+			 * spelling for a flag that may be negated.
+			 */
+			$synopsis = \implode(
+				' ',
+				\preg_replace( '/^\[--no-([a-z][a-z0-9-]*)\]$/', '[--[no-]$1]', $tokens[1] )
+			);
 		}
 
 		if ( '' === $synopsis ) {
