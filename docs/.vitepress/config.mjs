@@ -84,6 +84,11 @@ export default defineConfig( {
 	cleanUrls: true,
 	lastUpdated: true,
 
+	// Written as sitemap.xml beside the pages. A project site cannot serve a
+	// robots.txt (only the domain root's is read), so the sitemap is submitted
+	// in Search Console instead.
+	sitemap: { hostname: 'https://zestry-dev.github.io/wp-toolkit/' },
+
 	head: [
 		// Proves ownership of the site to Google Search Console. Public by
 		// design: it grants nothing, it only has to be present.
