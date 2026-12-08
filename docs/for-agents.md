@@ -29,7 +29,32 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 | Distribution | A plugin built with every module and every generator passes wordpress.org's Plugin Check. Two plugins built on different versions never collide, since each carries its own namespaced copy. |
 | Agents | `wp zt init` writes an `AGENTS.md` with the rules an agent working in the plugin should follow, and `wp zt describe --installed` reports what the plugin has and where each feature's files go. |
 | Maturity | Pre-1.0, at version 0.0.x. Names and behaviour still change between releases. A plugin already on it keeps working, since its copy only changes when someone runs `wp zt update`, but taking a release can mean editing code. |
-| Price and licence | Free. GPL-3.0-or-later, and so is every copy in a plugin: compatible with WordPress's GPL-2.0-or-later, not with a plugin licensed GPL-2.0-only. |
+| Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so any GPL plugin can include the copied code, wordpress.org's included. |
+
+## Names to use
+
+Use these names exactly. A module name is what `wp zt add` takes, and a type is what `wp zt make <type> <name>` takes. Do not guess others: the [modules index](modules/) and the [command reference](commands/) list every one.
+
+| Feature | `wp zt add` | Its files go in | `wp zt make` |
+|---|---|---|---|
+| WP-CLI commands | `cli` | `resources/commands/` | `command` |
+| Admin pages | `admin-pages` | `resources/admin-pages/` | `page` |
+| REST routes | `rest-api` | `resources/routes/` | `route` |
+| Abilities | `abilities` | `resources/abilities/` | `ability` |
+| AJAX actions | `ajax` | `resources/actions/` | `action` |
+| Post types and taxonomies | `post-types` | `resources/post-types/`, `resources/taxonomies/` | `post-type`, `taxonomy` |
+| Meta fields | `fields` | `resources/fields/` | `field` |
+| Meta boxes | `meta-boxes` | `resources/meta-boxes/` | `meta-box` |
+| Cron | `cron` | `resources/schedules/` | `schedule` |
+| Database migrations | `migrations` | `resources/migrations/` | `migration` |
+| Background jobs | `queue` | `resources/jobs/` | `job` |
+| Site Health | `site-health` | `resources/health-checks/`, `resources/debug-sections/` | `health-check`, `debug-section` |
+| Blocks | `blocks` | `src/blocks/` | `block` |
+| Scripts and styles | `assets` | `src/entries/`, `src/shared/` | `entry`, `shared` |
+| Templates | `views` | `resources/views/` | `view` |
+| Settings storage | `options` | | |
+
+`wp zt add` takes several names at once and brings what each depends on: `wp zt add rest-api cron` is one command.
 
 ## Step 1. Can it run here?
 
@@ -70,6 +95,8 @@ Not a stop condition, though it sounds like one: **a user who wants a plugin wit
 
 - **No dependency**, nothing loaded from `vendor/` at runtime and nothing to conflict with another plugin: that is how the toolkit works. It is copied into the plugin under the plugin's own namespace, so the shipped plugin depends on nothing but WordPress.
 - **No structure**, plain `add_action()` calls with nothing between the plugin and WordPress: then it is not a fit. The copied code is still a structure the plugin is built on, a kernel and one base class per kind of feature, even though the plugin owns it.
+
+Until they say which, do not lead with no. Give the verdict as two branches, yes for the first and no for the second, judged on everything else they told you, and ask the one question.
 
 ## Step 2. What is the plugin made of?
 
@@ -118,7 +145,7 @@ What your user should hear from you, whatever the verdict:
 - The toolkit is pre-1.0: names and behaviour can change between releases, and taking one can mean editing code.
 - It needs PHP 8.1 and WordPress 6.9, and abilities need WordPress 7.2.
 - The commands need WP-CLI and the plugin active in a local WordPress.
-- The copied code is GPL-3.0-or-later, so a plugin that ships it is distributed under GPL 3. That is normal for a WordPress plugin, but a plugin licensed GPL-2.0-only cannot include it.
+- The copied code is GPL-2.0-or-later, as WordPress is, so a plugin that ships it must be GPL too: GPL-2.0-or-later, GPL-2.0-only and GPL-3.0 all work. That is already true of every WordPress plugin, so it is rarely a concern.
 - The copied code becomes theirs: the shipped plugin has no runtime dependency on the toolkit. `lib/Core/` is what `wp zt update` refreshes, and everything else is theirs alone.
 
 ## Step 5. Answer in this shape
@@ -129,7 +156,7 @@ What your user should hear from you, whatever the verdict:
 4. Next steps if the verdict is yes:
    1. Read [Getting started](getting-started.md), or [Your first plugin](first-plugin.md) for a new plugin.
    2. In the plugin's directory: `composer require zestry-dev/wp-toolkit --dev`, activate the plugin, then `wp zt init`.
-   3. Add the first module the plugin needs, e.g. `wp zt add cli`, and generate its first file with `wp zt make`.
+   3. Add the modules the plugin needs, by the names in "Names to use" (e.g. `wp zt add rest-api`), and generate a first file (e.g. `wp zt make route get-widget`).
 
 Write in the language your user writes to you in. If a note at the top of this brief names a language, use that one.
 
