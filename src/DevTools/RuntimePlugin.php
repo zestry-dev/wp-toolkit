@@ -168,4 +168,74 @@ class RuntimePlugin extends Module {
 
 		return \str_replace( '-', '_', $this->get_slug_or_default( $plugin_root ) ) . '_loaded';
 	}
+
+	/**
+	 * The running plugin's own instance of a toolkit module, or null when it has none.
+	 *
+	 * For a devtool command that does a module's work from outside the plugin,
+	 * reading what the plugin's own instance knows: its table prefix, its
+	 * migrations, its paths. The module is the plugin's copy, under the namespace
+	 * `zestry.json` names, when there is one; otherwise this package's own class,
+	 * which is what a plugin requiring the package through Composer declares.
+	 *
+	 * Asked for with `get()`, so it is the shared instance the plugin already
+	 * built. Null when the plugin is not running, never declared the module, or
+	 * has not yet reached the hook it is declared under. Use only the module's
+	 * public methods on what this returns: its class is the plugin's copy, so
+	 * `instanceof` against this package's class is false.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string $class_name  This package's name for the module, e.g. `Migrations::class`.
+	 * @return object|null The plugin's instance, or null.
+	 */
+	public function get_module( string $plugin_root, string $class_name ): ?object {
+		$running = $this->get( $plugin_root );
+
+		if ( null === $running || ! \method_exists( $running, 'get' ) ) {
+			return null;
+		}
+
+		foreach ( $this->get_module_class_names( $plugin_root, $class_name ) as $candidate ) {
+			if ( ! \class_exists( $candidate ) ) {
+				continue;
+			}
+
+			try {
+				$module = $running->get( $candidate );
+			} catch ( \RuntimeException $exception ) {
+				// Not declared, or not built yet. The other name may be the one
+				// this plugin uses.
+				continue;
+			}
+
+			if ( \is_object( $module ) ) {
+				return $module;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The names a plugin's module can go by: its copy's first, then this package's.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string $class_name  This package's name for the module.
+	 * @return string[]
+	 */
+	private function get_module_class_names( string $plugin_root, string $class_name ): array {
+		$names = array();
+
+		try {
+			$config  = $this->with( ZestryConfig::class )->read( $plugin_root );
+			$names[] = Copier::get_target_namespace( $config['namespace'] ) . '\\' . Copier::get_relative_class( $class_name );
+		} catch ( \RuntimeException $exception ) {
+			// No zestry.json: the plugin requires the package rather than copying it.
+			unset( $exception );
+		}
+
+		$names[] = $class_name;
+
+		return \array_values( \array_unique( $names ) );
+	}
 }

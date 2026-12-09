@@ -9,18 +9,19 @@ use Zestry\WPToolkit\Modules\DB;
 use Zestry\WPToolkit\Modules\Migrations\ManyBaselinesException;
 use Zestry\WPToolkit\Modules\Migrations\Migrations;
 use Zestry\WPToolkit\Modules\Options;
-use Zestry\WPToolkit\Modules\Migrations\SquashMigrationsCommand;
+use Zestry\WPToolkit\DevTools\RuntimePlugin;
+use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
  * Baselines: which site runs one and which records it without running, what a
- * baseline subsumes, and the `migrations squash` command that writes one --
+ * baseline subsumes, and the `wp zt migrations squash` command that writes one --
  * including a round trip, where a real table is dumped and the generated file
  * is run back against a database that does not have it.
  *
  * @covers \Zestry\WPToolkit\Modules\Migrations\Migrations
  * @covers \Zestry\WPToolkit\Modules\Migrations\Baseline
- * @covers \Zestry\WPToolkit\Modules\Migrations\SquashMigrationsCommand
+ * @covers \Zestry\WPToolkit\DevTools\RuntimePlugin
  */
 final class MigrationsBaselineTest extends TestCase {
 
@@ -237,10 +238,16 @@ final class MigrationsBaselineTest extends TestCase {
 		$this->run_squash();
 
 		$this->assertStringContainsString(
-			'Run `migrations run` first',
+			'Run `wp zestry-baseline migrations run` first',
 			(string) \WP_CLI::last( 'error' )[0],
 			'A schema dumped halfway through a batch is a schema no release ever has.'
 		);
+	}
+
+	public function test_squash_refuses_a_plugin_that_is_not_running(): void {
+		$this->run_squash( array(), false );
+
+		$this->assertStringContainsString( 'is not running on this site', (string) \WP_CLI::last( 'error' )[0] );
 	}
 
 	public function test_squash_refuses_when_the_plugin_owns_no_tables(): void {
@@ -445,18 +452,51 @@ final class MigrationsBaselineTest extends TestCase {
 	}
 
 	/**
-	 * Run the real squash command against the test plugin.
+	 * Run the real `wp zt migrations squash` against the test plugin.
+	 *
+	 * The command finds the plugin the way it does in a real run: from the
+	 * working directory, a folder under WP_PLUGIN_DIR, and then the running
+	 * plugin published for that folder. The test plugin's own files stay in its
+	 * temp directory, which is what proves the command writes through the
+	 * plugin's own Path module rather than the folder it was run from.
 	 *
 	 * @param array<string, mixed> $assoc_args Flags, as WP-CLI would pass them.
+	 * @param bool                 $running    Whether the test plugin is published as running.
 	 * @return void
 	 */
-	private function run_squash( array $assoc_args = array() ): void {
+	private function run_squash( array $assoc_args = array(), bool $running = true ): void {
 		\WP_CLI::reset();
 
-		$command = new SquashMigrationsCommand();
-		$this->plugin->wire( $command );
+		$root = untrailingslashit( WP_PLUGIN_DIR ) . '/zestry-squash-test-' . uniqid();
+		mkdir( $root, 0777, true );
+
+		$previous_registry = $GLOBALS[ RuntimePlugin::REGISTRY ] ?? null;
+		$previous_cwd      = (string) getcwd();
+
+		$GLOBALS[ RuntimePlugin::REGISTRY ] = $running ? array( $root => $this->plugin ) : array();
+
+		$package_plugin = ( new Plugin( dirname( __DIR__, 3 ) . '/plugin.php', 'zestry-squash-devtool' ) )
+			->declare_multiple( $this->get_toolkit_modules() );
+
+		/** @var Command $command */
+		$command = require dirname( __DIR__, 3 ) . '/resources/commands/migrations/squash.php';
+		$package_plugin->wire( $command );
 		$command->set_arguments( array(), $assoc_args );
-		$command->handle( array(), $assoc_args );
+
+		chdir( $root );
+
+		try {
+			$command->handle( array(), $assoc_args );
+		} finally {
+			chdir( $previous_cwd );
+			rmdir( $root );
+
+			if ( null === $previous_registry ) {
+				unset( $GLOBALS[ RuntimePlugin::REGISTRY ] );
+			} else {
+				$GLOBALS[ RuntimePlugin::REGISTRY ] = $previous_registry;
+			}
+		}
 	}
 
 	/**

@@ -6,6 +6,7 @@ namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Kernel\Plugin;
+use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
@@ -174,6 +175,45 @@ final class RuntimePluginTest extends TestCase {
 
 		$this->assertSame( 'something-else', $this->runtime->get_slug( $this->plugin_dir ) );
 		$this->assertNotSame( basename( $this->plugin_dir ), 'something-else' );
+	}
+
+	public function test_get_module_returns_the_running_plugins_own_instance(): void {
+		$running = $this->publish( $this->plugin_dir . '/plugin.php', 'acme' );
+
+		$this->assertSame( $running->get( Path::class ), $this->runtime->get_module( $this->plugin_dir, Path::class ) );
+	}
+
+	public function test_get_module_is_null_when_the_plugin_is_not_running(): void {
+		$this->assertNull( $this->runtime->get_module( $this->plugin_dir, Path::class ) );
+	}
+
+	public function test_get_module_is_null_for_a_module_the_plugin_never_declared(): void {
+		$GLOBALS[ RuntimePlugin::REGISTRY ][ $this->plugin_dir ] = new Plugin( $this->plugin_dir . '/plugin.php', 'acme' );
+
+		$this->assertNull( $this->runtime->get_module( $this->plugin_dir, Path::class ) );
+	}
+
+	/**
+	 * A plugin that copied the toolkit declares its own class, under the
+	 * namespace `zestry.json` names, and that is the instance asked for.
+	 */
+	public function test_get_module_finds_the_plugins_copy_under_its_own_namespace(): void {
+		if ( ! class_exists( 'ZestryRuntimeCopy\\Core\\Modules\\Path', false ) ) {
+			// phpcs:ignore Squiz.PHP.Eval.Discouraged -- a copied class, which a test cannot ship as a file without autoloading it everywhere.
+			eval( 'namespace ZestryRuntimeCopy\\Core\\Modules; class Path extends \\Zestry\\WPToolkit\\Modules\\Path {}' );
+		}
+
+		file_put_contents( $this->plugin_dir . '/zestry.json', (string) wp_json_encode( array( 'namespace' => 'ZestryRuntimeCopy' ) ) );
+
+		$running = ( new Plugin( $this->plugin_dir . '/plugin.php', 'acme' ) )
+			->declare_multiple( array( 'ZestryRuntimeCopy\\Core\\Modules\\Path' ) );
+
+		$GLOBALS[ RuntimePlugin::REGISTRY ][ $this->plugin_dir ] = $running;
+
+		$module = $this->runtime->get_module( $this->plugin_dir, Path::class );
+
+		$this->assertInstanceOf( 'ZestryRuntimeCopy\\Core\\Modules\\Path', $module );
+		$this->assertSame( $running->get( 'ZestryRuntimeCopy\\Core\\Modules\\Path' ), $module );
 	}
 
 	/**

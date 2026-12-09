@@ -224,6 +224,11 @@ final class MigrationsTest extends TestCase {
 
 		$this->assertContains( 'zestry-test migrations run', $registered );
 		$this->assertContains( 'zestry-test migrations list', $registered );
+		$this->assertNotContains(
+			'zestry-test migrations squash',
+			$registered,
+			'Squash writes into the plugin\'s own directory, so it lives in the devtools and never ships.'
+		);
 	}
 
 	/**

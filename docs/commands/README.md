@@ -53,4 +53,5 @@ been initialized — see [Getting started](../getting-started.md).
 - [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
 - [`wp zt debug`](debug.md) — Turn this plugin's debug mode on or off.
 - [`wp zt describe`](describe.md) — Report what this plugin has, where each module looks, and what it expects.
+- [`wp zt migrations squash`](migrations-squash.md) — Write a baseline: one migration that creates the schema all the others build up to.
 - [`wp zt overwrite`](overwrite.md) — Copy one or more feature modules into an initialized plugin, replacing any of them (or their dependencies) already present.

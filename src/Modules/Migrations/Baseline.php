@@ -21,7 +21,7 @@ namespace Zestry\WPToolkit\Modules\Migrations;
  * On an activation hook that is slow enough to hit a timeout, and none of the
  * work was ever needed: there was no old schema to migrate.
  *
- * A baseline is that last step, written down. `wp {slug} migrations squash`
+ * A baseline is that last step, written down. `wp zt migrations squash`
  * generates one from the schema your migrations have actually produced, so what
  * it creates and what they build cannot disagree.
  *
@@ -48,7 +48,7 @@ namespace Zestry\WPToolkit\Modules\Migrations;
  * > **A baseline carries schema, and only schema.** If a migration it subsumes
  * > also seeded a default option, inserted a row or registered a term, a fresh
  * > install now never does that -- the migration is recorded as run without
- * > running. `migrations squash` lists everything it is about to subsume for
+ * > running. `wp zt migrations squash` lists everything it is about to subsume for
  * > exactly this reason: read that list, and carry anything non-schema into the
  * > baseline's own `up()` by hand.
  *
@@ -73,7 +73,7 @@ namespace Zestry\WPToolkit\Modules\Migrations;
 abstract class Baseline extends Migration {
 
 	/**
-	 * The name `wp {slug} migrations squash` writes this under, without `.php`.
+	 * The name `wp zt migrations squash` writes this under, without `.php`.
 	 *
 	 * Only ever used to decide where that command writes. Nothing reads it to
 	 * find a baseline -- discovery does that by class, so renaming the file

@@ -22,7 +22,7 @@ use Zestry\WPToolkit\Kernel\Exceptions\ModuleException;
  * running either -- nothing has run when you see it, so the site is exactly as
  * it was.
  *
- * Almost always a squash whose predecessor was left behind: `migrations squash`
+ * Almost always a squash whose predecessor was left behind: `wp zt migrations squash`
  * offers to remove the old baseline for you, and declining leaves both. Delete
  * the older of the two -- the newer one subsumes everything the older did, and
  * more.

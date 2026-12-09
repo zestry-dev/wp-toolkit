@@ -25,8 +25,8 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * > [!IMPORTANT]
  * > **Nothing here runs on its own. You decide when.** Booting this module
- * > only registers the `wp {slug} migrations run`/`migrations list`/`migrations
- * > squash` commands, and those are invoked by hand. Call {@see run_pending()} from whatever
+ * > only registers the `wp {slug} migrations run`/`migrations list` commands,
+ * > and those are invoked by hand. Call {@see run_pending()} from whatever
  * > fits your release process.
  *
  * A hook cannot close the gap between new code and its migration: WordPress
@@ -55,12 +55,14 @@ use Zestry\WPToolkit\Modules\Path;
  * second time. Both are reporting only -- identity is still the filename, and
  * a migration still cannot name itself.
  *
- * The three registered commands are `wp {slug} migrations run`, which runs every
- * pending migration and takes `--force`; `wp {slug} migrations list`, which
+ * The two registered commands are `wp {slug} migrations run`, which runs every
+ * pending migration and takes `--force`, and `wp {slug} migrations list`, which
  * prints each identifier with a `ran`, `pending` or `orphaned` status and takes
- * `--format=<table|csv|json|yaml|count>`, defaulting to `table`; and
- * `wp {slug} migrations squash`, which writes a [`Baseline`](baseline.md) from
- * the schema your migrations have produced and takes `--check` and `--yes`.
+ * `--format=<table|csv|json|yaml|count>`, defaulting to `table`. A third, `wp zt
+ * migrations squash`, writes a [`Baseline`](baseline.md) from the schema your
+ * migrations have produced. It is part of the devtools rather than of this
+ * module, because it writes into your plugin's own directory, which nothing a
+ * plugin ships may do.
  *
  * > [!WARNING]
  * > **Keep every migration's timestamp the same width.** Filenames are sorted
@@ -448,7 +450,7 @@ class Migrations extends Module implements Bootable {
 	}
 
 	/**
-	 * Register the `wp {slug} migrations run`/`list`/`squash` WP-CLI commands,
+	 * Register the `wp {slug} migrations run`/`list` WP-CLI commands,
 	 * under WP-CLI only.
 	 *
 	 * Deliberately the only thing this method does: this module never decides
@@ -469,7 +471,6 @@ class Migrations extends Module implements Bootable {
 		if ( $this->get_plugin()->is_wp_cli() ) {
 			CLI::register_command_for( $this->get_plugin(), 'migrations run', new RunMigrationsCommand() );
 			CLI::register_command_for( $this->get_plugin(), 'migrations list', new ListMigrationsCommand() );
-			CLI::register_command_for( $this->get_plugin(), 'migrations squash', new SquashMigrationsCommand() );
 		}
 	}
 

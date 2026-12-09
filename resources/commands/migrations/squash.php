@@ -1,30 +1,65 @@
 <?php
 
 /**
- * Migrations API: `wp {slug} migrations squash` command
+ * Devtool command: `wp zt migrations squash`.
+ *
+ * Writes a migrations baseline from the schema the plugin's migrations have
+ * produced on this site.
  */
 
 declare( strict_types=1 );
 
-namespace Zestry\WPToolkit\Modules\Migrations;
-
-// Loaded by WordPress, never requested directly.
-\defined( 'ABSPATH' ) || exit;
-
+use Zestry\WPToolkit\DevTools\ConsumerPlugin;
+use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\DB;
+use Zestry\WPToolkit\Modules\Migrations\Baseline;
+use Zestry\WPToolkit\Modules\Migrations\Migrations;
 use Zestry\WPToolkit\Modules\Path;
 
-/**
- * WP-CLI command: write a baseline from the schema your migrations produced.
- *
- * Registered directly by {@see Migrations::on_boot()} via
- * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()} -- not discovered from a
- * file in your own `resources/commands/` directory, since this command exists
- * the moment the Migrations module is added, with nothing to generate or
- * maintain.
- */
-class SquashMigrationsCommand extends Command {
+return new class() extends Command {
+
+	/**
+	 * The plugin's own Migrations module.
+	 *
+	 * @var object|null
+	 */
+	private ?object $migrations = null;
+
+	/**
+	 * The plugin's own DB module.
+	 *
+	 * @var object|null
+	 */
+	private ?object $db = null;
+
+	/**
+	 * The plugin's own migrations directory, absolute.
+	 *
+	 * @var string
+	 */
+	private string $migrations_dir = '';
+
+	/**
+	 * The plugin's own migrations directory, relative to the plugin, for messages.
+	 *
+	 * @var string
+	 */
+	private string $migrations_root = '';
+
+	/**
+	 * The plugin's own name for the Baseline class, which the written file extends.
+	 *
+	 * @var string
+	 */
+	private string $baseline_class = '';
+
+	/**
+	 * The plugin's slug, for naming its own commands in messages.
+	 *
+	 * @var string
+	 */
+	private string $slug = '';
 
 	/**
 	 * Write a baseline: one migration that creates the schema all the others
@@ -33,25 +68,28 @@ class SquashMigrationsCommand extends Command {
 	 * A fresh install currently runs every migration you have ever written, in
 	 * order, each one diffing tables through `dbDelta()` to reach a schema the
 	 * last one could have created outright. This dumps that schema and writes it
-	 * as a single {@see Baseline}, which a fresh install runs *instead of*
-	 * everything before it. An existing install is untouched: it has a history,
-	 * so it keeps migrating one step at a time.
+	 * as a single [`Baseline`](../modules/migrations/baseline.md), which a fresh
+	 * install runs *instead of* everything before it. An existing install is
+	 * untouched: it has a history, so it keeps migrating one step at a time.
 	 *
-	 * **This is an authoring command, not a deployment one.** It reads the
-	 * database you are pointed at and writes a file into your own
-	 * `resources/migrations/` directory, for you to review and commit like any
-	 * other source file. Nothing regenerates it later -- not `migrations run`,
-	 * which has to work on a read-only production tree and would be dumping the
-	 * wrong site's schema anyway.
+	 * Run it from inside your plugin's directory, on a development site where the
+	 * plugin is active and every migration has run. It reads the database that
+	 * site uses and writes `resources/migrations/baseline.php`, for you to review
+	 * and commit like any other source file.
+	 *
+	 * **This is an authoring command, so it is part of the devtools and never
+	 * ships in your plugin.** A plugin that writes into its own directory is
+	 * refused by wordpress.org, and nothing should regenerate a baseline on a
+	 * live site anyway: `wp {slug} migrations run` has to work on a read-only
+	 * production tree, and a dump there would be of the wrong site's schema.
 	 *
 	 * There is one baseline, `resources/migrations/baseline.php`, and squashing
-	 * again rewrites it in place -- so this shows up in review as a diff rather
-	 * than as one file appearing and another vanishing.
+	 * again rewrites it in place, so this shows up in review as a diff rather than
+	 * as one file appearing and another vanishing.
 	 *
 	 * Forgetting to run it again is safe: a migration the baseline does not name
 	 * still runs, so a stale baseline makes a fresh install slower than it could
-	 * be and never wrong. `--check` is how a build notices, without needing a
-	 * database.
+	 * be and never wrong. `--check` is how a build notices.
 	 *
 	 * > [!WARNING]
 	 * > **A baseline carries schema, and only schema.** Every migration it
@@ -65,9 +103,9 @@ class SquashMigrationsCommand extends Command {
 	 *
 	 * [--check]
 	 * : Report whether the committed baseline still covers every migration, and
-	 * exit non-zero when it does not. Reads files only -- no database, so it runs
-	 * in a build that has none. A plugin with no baseline at all passes, since
-	 * squashing is something you opt into.
+	 * exit non-zero when it does not. Reads files only and runs no query. A
+	 * plugin with no baseline at all passes, since squashing is something you
+	 * opt into.
 	 *
 	 * [--yes]
 	 * : Replace an existing baseline without asking, for an unattended run.
@@ -75,12 +113,12 @@ class SquashMigrationsCommand extends Command {
 	 * ## EXAMPLES
 	 *
 	 *     # Squash, on a development site whose migrations have all run.
-	 *     $ wp acme-plugin migrations squash
+	 *     $ wp zt migrations squash
 	 *     Dumped 3 tables. 12 migrations are now subsumed.
 	 *     Success: Wrote resources/migrations/baseline.php
 	 *
 	 *     # Fail a build when the committed baseline has fallen behind.
-	 *     $ wp acme-plugin migrations squash --check
+	 *     $ wp zt migrations squash --check
 	 *     Error: 5 migrations are newer than the baseline.
 	 *
 	 * @param array $args
@@ -88,6 +126,14 @@ class SquashMigrationsCommand extends Command {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
+		try {
+			$this->resolve_plugin();
+		} catch ( \RuntimeException $exception ) {
+			$this->error( $exception->getMessage() );
+
+			return;
+		}
+
 		if ( (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'check', false ) ) {
 			$this->check();
 
@@ -102,14 +148,58 @@ class SquashMigrationsCommand extends Command {
 	}
 
 	/**
+	 * Find the plugin this runs for, and the modules of its own this reads.
+	 *
+	 * Its own instances rather than new ones: the table prefix, the migrations
+	 * directory and what has run are all decided by how the plugin built them.
+	 *
+	 * @return void
+	 * @throws \RuntimeException When the plugin is not running, or does not use migrations.
+	 */
+	private function resolve_plugin(): void {
+		$plugin_root = $this->with( ConsumerPlugin::class )->get_plugin_root();
+		$runtime     = $this->with( RuntimePlugin::class );
+
+		if ( null === $runtime->get( $plugin_root ) ) {
+			throw new \RuntimeException(
+				\sprintf(
+					'%s is not running on this site, so there is no database to dump. Activate it, then run this again.',
+					\esc_html( \basename( $plugin_root ) )
+				)
+			);
+		}
+
+		$migrations = $runtime->get_module( $plugin_root, Migrations::class );
+		$db         = $runtime->get_module( $plugin_root, DB::class );
+		$path       = $runtime->get_module( $plugin_root, Path::class );
+
+		if ( null === $migrations || null === $db || null === $path ) {
+			throw new \RuntimeException(
+				'This plugin does not use the migrations module, or it is not built yet. Add it with'
+					. ' `wp zt add migrations`, and run this from WP-CLI, after the plugin has loaded.'
+			);
+		}
+
+		$module_class = \get_class( $migrations );
+		$namespace    = \substr( $module_class, 0, (int) \strrpos( $module_class, '\\' ) );
+
+		$this->migrations      = $migrations;
+		$this->db              = $db;
+		$this->migrations_root = (string) \constant( $module_class . '::MIGRATIONS_ROOT' );
+		$this->migrations_dir  = (string) $path->get_plugin_path( $this->migrations_root );
+		$this->baseline_class  = $namespace . '\\' . \substr( Baseline::class, (int) \strrpos( Baseline::class, '\\' ) + 1 );
+		$this->slug            = (string) $runtime->get_slug( $plugin_root );
+	}
+
+	/**
 	 * Report whether the baseline still covers every migration.
 	 *
 	 * @return void
 	 */
 	private function check(): void {
 		try {
-			$baseline = $this->migrations()->get_baseline();
-			$after    = $this->migrations()->get_migrations_after_baseline();
+			$baseline = $this->migrations->get_baseline();
+			$after    = $this->migrations->get_migrations_after_baseline();
 		} catch ( \Throwable $exception ) {
 			$this->error( $exception->getMessage() );
 
@@ -120,7 +210,7 @@ class SquashMigrationsCommand extends Command {
 			// Not a failure. A plugin that has never squashed is in the state
 			// every plugin was in before baselines existed, and a fresh install
 			// of it is slow rather than broken.
-			$this->success( 'No baseline. Fresh installs run every migration; `migrations squash` is how that changes.' );
+			$this->success( 'No baseline. Fresh installs run every migration; `wp zt migrations squash` is how that changes.' );
 
 			return;
 		}
@@ -155,9 +245,8 @@ class SquashMigrationsCommand extends Command {
 	 * @throws \RuntimeException When the database is not in a state worth dumping.
 	 */
 	private function squash(): void {
-		$migrations = $this->migrations();
-		$discovered = $migrations->get_discovered_migrations();
-		$pending    = $migrations->get_pending_migrations();
+		$discovered = $this->migrations->get_discovered_migrations();
+		$pending    = $this->migrations->get_pending_migrations();
 
 		// A schema dumped halfway through a batch is a schema no release ever
 		// has, and it would be recorded as the one every fresh install starts
@@ -166,9 +255,10 @@ class SquashMigrationsCommand extends Command {
 			throw new \RuntimeException(
 				\sprintf(
 					'%d migration%s still pending here, so this database is not the schema a baseline should describe.'
-						. ' Run `migrations run` first: %s',
+						. ' Run `wp %s migrations run` first: %s',
 					\count( $pending ),
 					1 === \count( $pending ) ? ' is' : 's are',
+					\esc_html( $this->slug ),
 					\esc_html( \implode( ', ', $pending ) )
 				)
 			);
@@ -183,7 +273,7 @@ class SquashMigrationsCommand extends Command {
 			);
 		}
 
-		$existing = $migrations->get_baseline();
+		$existing = $this->migrations->get_baseline();
 
 		if ( null !== $existing && ! $this->replace_existing( $existing ) ) {
 			return;
@@ -197,7 +287,7 @@ class SquashMigrationsCommand extends Command {
 		$subsumed = \array_values( \array_diff( $discovered, array( $identifier, $existing ) ) );
 
 		\file_put_contents(
-			$this->get_migrations_dir() . '/' . $identifier . '.php',
+			$this->migrations_dir . '/' . $identifier . '.php',
 			$this->render( $tables, $subsumed )
 		);
 
@@ -217,7 +307,7 @@ class SquashMigrationsCommand extends Command {
 				. " baseline's own up()."
 		);
 
-		$this->success( 'Wrote ' . Migrations::MIGRATIONS_ROOT . '/' . $identifier . '.php' );
+		$this->success( 'Wrote ' . $this->migrations_root . '/' . $identifier . '.php' );
 	}
 
 	/**
@@ -246,9 +336,8 @@ class SquashMigrationsCommand extends Command {
 	 * @return array<string, string> Local table name => normalised CREATE TABLE statement.
 	 */
 	private function get_table_definitions(): array {
-		$db     = $this->with( DB::class );
-		$wpdb   = $db->get_wpdb();
-		$prefix = $wpdb->prefix . $db->get_table_prefix();
+		$wpdb   = $this->db->get_wpdb();
+		$prefix = $wpdb->prefix . $this->db->get_table_prefix();
 
 		// esc_like(), because `_` is a single-character wildcard in LIKE and a
 		// table prefix is mostly underscores -- without it this matches tables
@@ -313,8 +402,8 @@ class SquashMigrationsCommand extends Command {
 	/**
 	 * The baseline file's source.
 	 *
-	 * Built here rather than rendered from a `.stub`: this module is copied into
-	 * your own tree, where the toolkit's stub directory does not exist.
+	 * Built here rather than rendered from a `.stub`, since the one thing that
+	 * varies is a list of statements.
 	 *
 	 * @param array<string, string> $tables   Local table name => CREATE TABLE statement.
 	 * @param string[]              $subsumed The identifiers this baseline stands in for.
@@ -326,8 +415,7 @@ class SquashMigrationsCommand extends Command {
 			'/**',
 			' * Baseline: the schema this plugin\'s migrations build up to, in one step.',
 			' *',
-			' * Generated by `wp ' . $this->get_plugin()->get_slug() . ' migrations squash` on '
-				. \gmdate( 'Y-m-d' ) . ', and yours from here on.',
+			' * Generated by `wp zt migrations squash` on ' . \gmdate( 'Y-m-d' ) . ', and yours from here on.',
 			' */',
 			'',
 			'declare( strict_types=1 );',
@@ -335,7 +423,7 @@ class SquashMigrationsCommand extends Command {
 			'// Loaded by WordPress, never requested directly.',
 			'\defined( \'ABSPATH\' ) || exit;',
 			'',
-			'use ' . Baseline::class . ';',
+			'use ' . $this->baseline_class . ';',
 			'',
 			'return new class() extends Baseline {',
 			'',
@@ -401,8 +489,7 @@ class SquashMigrationsCommand extends Command {
 			$line = \ltrim( $line );
 
 			// The closing paren sits a level out from the columns, where a reader
-			// expects it. MySQL's own indent is dropped above, or it would be
-			// added to this one.
+			// expects it.
 			$escaped .= ( \str_starts_with( $line, ')' ) ? "\n\t\t\t\t" : "\n\t\t\t\t\t" ) . $line;
 		}
 
@@ -415,25 +502,4 @@ class SquashMigrationsCommand extends Command {
 			$escaped
 		);
 	}
-
-	/**
-	 * The plugin's own migrations directory.
-	 *
-	 * @return string
-	 */
-	private function get_migrations_dir(): string {
-		return $this->with( Path::class )->get_plugin_path( Migrations::MIGRATIONS_ROOT );
-	}
-
-	/**
-	 * The module that registered this command.
-	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name.
-	 *
-	 * @return Migrations
-	 */
-	private function migrations(): Migrations {
-		return $this->with( Migrations::class );
-	}
-}
+};
