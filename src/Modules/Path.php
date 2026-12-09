@@ -222,6 +222,125 @@ class Path extends Module {
 	}
 
 	/**
+	 * Get the plugin's private directory, for files no browser should load.
+	 *
+	 * `uploads/<slug>/<private folder>`, without a trailing slash: logs, exports,
+	 * caches, anything a visitor must not be able to download. Creates the
+	 * directory if it does not exist, and guards it four ways, since no single
+	 * guard works on every server:
+	 *
+	 * - an `.htaccess` refusing every request, which Apache obeys;
+	 * - an empty `index.php`, so a server listing directories lists nothing;
+	 * - a folder name nobody can guess, made once per site and kept in the
+	 *   `<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this
+	 *   is the protection;
+	 * - permissions for its owner only (`0700`), set when a web request creates
+	 *   it. That stops a web server running as another user than PHP, as on
+	 *   cPanel, and does nothing where both are one user.
+	 *
+	 * Nothing here can stop a server that serves the folder anyway. When a file
+	 * must be unreadable even then, write it with {@see put_private_file()},
+	 * which encrypts it.
+	 *
+	 * Inside uploads, like {@see get_plugin_uploads_dir()}, because that is the
+	 * one place wordpress.org lets a plugin write files, and the place hosts
+	 * keep writable. On multisite each site has its own uploads directory, so
+	 * each gets its own private folder.
+	 *
+	 * @return string The plugin private directory path.
+	 * @throws \RuntimeException When the directory cannot be created.
+	 */
+	public function get_plugin_private_dir(): string {
+		$dir     = Str::join_path( $this->get_plugin_uploads_dir(), $this->get_private_folder_name() );
+		$created = ! \is_dir( $dir );
+
+		if ( ! \wp_mkdir_p( $dir ) ) {
+			// Do not return a path that callers cannot safely write to.
+			throw new \RuntimeException( 'Could not create private directory: ' . \esc_html( $dir ) );
+		}
+
+		// Owner only, so a web server running as another user than PHP cannot
+		// enter it. Not from WP-CLI, which may run as root or a deploy user and
+		// would lock the site's own PHP out of the folder it just made.
+		if ( $created && ! $this->get_plugin()->is_wp_cli() ) {
+			$this->restrict_to_owner( $dir );
+		}
+
+		$this->write_guards( $dir );
+
+		return $dir;
+	}
+
+	/**
+	 * Write a file to the private directory, encrypted.
+	 *
+	 * The one protection that holds on any server: even where the folder's
+	 * guards fail and somebody downloads the file, what they get is ciphertext.
+	 * {@see get_private_file()} reads it back. The key comes from the site's
+	 * salts and this plugin's slug, so nothing is stored to protect, and another
+	 * plugin cannot read your files.
+	 *
+	 * > [!WARNING]
+	 * > **Changing the site's salts makes every file written before unreadable.**
+	 * > Good for caches, exports and anything you can make again; for a record
+	 * > you must keep, such as an audit log, use the database.
+	 *
+	 * The file is written to a temporary name and renamed into place, so a
+	 * reader never sees half of it. A name with a slash nests, creating the
+	 * folders it needs.
+	 *
+	 * @param string $name     The file's path inside the private directory, e.g. `exports/2026-12.csv`.
+	 * @param string $contents What to store.
+	 * @return void
+	 * @throws \InvalidArgumentException When the name is empty or leaves the private directory.
+	 * @throws \RuntimeException When the file cannot be written.
+	 */
+	public function put_private_file( string $name, string $contents ): void {
+		$file = $this->get_private_file_path( $name );
+
+		if ( ! \wp_mkdir_p( \dirname( $file ) ) ) {
+			throw new \RuntimeException( 'Could not create private directory: ' . \esc_html( \dirname( $file ) ) );
+		}
+
+		$temp = \dirname( $file ) . '/.tmp-' . \bin2hex( \random_bytes( 8 ) );
+
+		// A plain rename() because it replaces the file in one step, so a reader
+		// sees the old contents or the new, never half; WP_Filesystem::move()
+		// promises no such thing over FTP or SSH.
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+		if ( false === \file_put_contents( $temp, $this->seal( $contents ) ) || ! \rename( $temp, $file ) ) {
+			if ( \is_file( $temp ) ) {
+				\wp_delete_file( $temp );
+			}
+
+			throw new \RuntimeException( 'Could not write private file: ' . \esc_html( $file ) );
+		}
+	}
+
+	/**
+	 * Read a file written by {@see put_private_file()}.
+	 *
+	 * Null for a file that is missing, and equally for one that does not decrypt:
+	 * edited, cut short, written before the salts changed, or not written by
+	 * this plugin. From here those are one event.
+	 *
+	 * @param string $name The file's path inside the private directory.
+	 * @return string|null The stored contents, or null.
+	 * @throws \InvalidArgumentException When the name is empty or leaves the private directory.
+	 */
+	public function get_private_file( string $name ): ?string {
+		$file = $this->get_private_file_path( $name );
+
+		if ( ! \is_file( $file ) ) {
+			return null;
+		}
+
+		$sealed = \file_get_contents( $file );
+
+		return false === $sealed ? null : $this->open( $sealed );
+	}
+
+	/**
 	 * Get the plugin-specific directory inside wp-content.
 	 *
 	 * Returns `WP_CONTENT_DIR[/<parent>]/<slug>` without a trailing slash, e.g.
@@ -231,6 +350,12 @@ class Path extends Module {
 	 * Unlike the uploads directory this is not per-site on multisite: every site
 	 * gets the same folder, so a caller that needs one per site adds a blog-id
 	 * folder itself.
+	 *
+	 * > [!WARNING]
+	 * > **wordpress.org accepts this only from a plugin that needs it,** such as
+	 * > a caching, backup or migration plugin. Any other plugin there writes
+	 * > files to {@see get_plugin_uploads_dir()}, or to
+	 * > {@see get_plugin_private_dir()} for files no browser should load.
 	 *
 	 * `$folder` must stay inside wp-content: an absolute path (a leading separator
 	 * or a drive letter), a parent-directory (`..`) segment and a NUL byte are
@@ -545,5 +670,168 @@ class Path extends Module {
 		}
 
 		return $this->url;
+	}
+
+	/**
+	 * The private folder's name on this site, made the first time it is asked for.
+	 *
+	 * @return string A folder name: `private-` and 24 random lowercase letters and digits.
+	 */
+	private function get_private_folder_name(): string {
+		$option = $this->get_plugin()->get_namespaced_name( 'private_folder', '_' );
+		$stored = \get_option( $option );
+
+		if ( \is_string( $stored ) && 1 === \preg_match( '/^private-[a-z0-9]+$/', $stored ) ) {
+			return $stored;
+		}
+
+		$name = 'private-' . \strtolower( \wp_generate_password( 24, false ) );
+
+		if ( false === $stored ) {
+			// Two first requests can race here. add_option() lets only one of
+			// them store a name, so the other reads back the winner's.
+			if ( \add_option( $option, $name ) ) {
+				return $name;
+			}
+
+			$stored = \get_option( $option );
+
+			return \is_string( $stored ) && '' !== $stored ? $stored : $name;
+		}
+
+		// A value that is not a name this method made: replace it.
+		\update_option( $option, $name );
+
+		return $name;
+	}
+
+	/**
+	 * Write the private folder's `.htaccess` and `index.php`, each only if missing.
+	 *
+	 * The `.htaccess` covers both Apache 2.4 and 2.2, since a host may run either.
+	 *
+	 * @param string $dir Absolute path to the private folder.
+	 * @return void
+	 */
+	private function write_guards( string $dir ): void {
+		$guards = array(
+			'.htaccess' => \implode(
+				"\n",
+				array(
+					'<IfModule mod_authz_core.c>',
+					'	Require all denied',
+					'</IfModule>',
+					'<IfModule !mod_authz_core.c>',
+					'	Deny from all',
+					'</IfModule>',
+					'',
+				)
+			),
+			'index.php' => "<?php\n// Silence is golden.\n",
+		);
+
+		foreach ( $guards as $file => $content ) {
+			$path = Str::join_path( $dir, $file );
+
+			if ( ! \is_file( $path ) ) {
+				\file_put_contents( $path, $content );
+			}
+		}
+	}
+
+	/**
+	 * The absolute path of a file in the private directory.
+	 *
+	 * @param string $name The file's path inside the private directory.
+	 * @return string
+	 * @throws \InvalidArgumentException When the name is empty or leaves the private directory.
+	 */
+	private function get_private_file_path( string $name ): string {
+		$name = \trim( $name, '/\\' );
+
+		if ( '' === $name || $this->is_escaping_root( $name ) ) {
+			throw new \InvalidArgumentException( 'A private file needs a name inside the private directory.' );
+		}
+
+		return Str::join_path( $this->get_plugin_private_dir(), $name );
+	}
+
+	/**
+	 * Encrypt a private file's contents.
+	 *
+	 * `sodium_crypto_secretbox()`, as {@see Cookie} uses: authenticated, so a
+	 * changed byte fails to open rather than opening wrong. The nonce is not a
+	 * secret and rides in front of the ciphertext.
+	 *
+	 * @param string $plain What to encrypt.
+	 * @return string The nonce and ciphertext, raw bytes.
+	 */
+	private function seal( string $plain ): string {
+		$key    = $this->get_private_file_key();
+		$nonce  = \random_bytes( \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
+		$sealed = $nonce . \sodium_crypto_secretbox( $plain, $nonce, $key );
+
+		\sodium_memzero( $key );
+
+		return $sealed;
+	}
+
+	/**
+	 * Decrypt what {@see seal()} wrote.
+	 *
+	 * @param string $sealed The nonce and ciphertext.
+	 * @return string|null The plaintext, or null when it does not authenticate.
+	 */
+	private function open( string $sealed ): ?string {
+		if ( \strlen( $sealed ) <= \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
+			return null;
+		}
+
+		$key   = $this->get_private_file_key();
+		$plain = \sodium_crypto_secretbox_open(
+			\substr( $sealed, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ),
+			\substr( $sealed, 0, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ),
+			$key
+		);
+
+		\sodium_memzero( $key );
+
+		return false === $plain ? null : $plain;
+	}
+
+	/**
+	 * The key for this plugin's private files.
+	 *
+	 * From the site's salts and the plugin's slug, as {@see Cookie}'s key is, but
+	 * with its own context, so a cookie value and a file are never sealed with
+	 * one key.
+	 *
+	 * @return string A 32-byte key.
+	 */
+	private function get_private_file_key(): string {
+		return \sodium_crypto_generichash(
+			$this->get_plugin()->get_slug() . ':private-files',
+			\substr( \wp_salt( 'secure_auth' ), 0, \SODIUM_CRYPTO_GENERICHASH_KEYBYTES_MAX ),
+			\SODIUM_CRYPTO_SECRETBOX_KEYBYTES
+		);
+	}
+
+	/**
+	 * Make a folder readable and writable by its owner only.
+	 *
+	 * Through the direct filesystem rather than `WP_Filesystem()`: the folder was
+	 * made by this PHP process, and an FTP or SSH filesystem would change it as
+	 * another user, the very one the permission is meant to keep out.
+	 *
+	 * @param string $dir Absolute path to the folder.
+	 * @return void
+	 */
+	private function restrict_to_owner( string $dir ): void {
+		if ( ! \class_exists( 'WP_Filesystem_Direct', false ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		}
+
+		( new \WP_Filesystem_Direct( null ) )->chmod( $dir, 0700 );
 	}
 }

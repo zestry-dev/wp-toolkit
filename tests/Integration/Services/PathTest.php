@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Zestry\WPToolkit\Tests\Integration\Services;
 
+use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
@@ -265,6 +266,154 @@ final class PathTest extends TestCase {
 		} finally {
 			unlink( $target );
 		}
+	}
+
+	public function test_get_plugin_private_dir_is_a_random_folder_inside_the_plugins_uploads_folder(): void {
+		$dir = $this->path()->get_plugin_private_dir();
+
+		try {
+			$this->assertSame( $this->path()->get_plugin_uploads_dir(), dirname( $dir ) );
+			$this->assertMatchesRegularExpression( '/^private-[a-z0-9]{24}$/', basename( $dir ) );
+			$this->assertDirectoryExists( $dir );
+			$this->assertStringContainsString( 'Require all denied', (string) file_get_contents( $dir . '/.htaccess' ) );
+			$this->assertFileExists( $dir . '/index.php' );
+		} finally {
+			$this->remove_dir( dirname( $dir ) );
+		}
+	}
+
+	/**
+	 * The name is the guard nginx relies on, so it is made once and kept: a new
+	 * one per request would scatter files across folders nothing reads again.
+	 */
+	public function test_get_plugin_private_dir_keeps_its_name(): void {
+		$first = $this->path()->get_plugin_private_dir();
+
+		try {
+			$this->assertSame( $first, $this->plugin->make( Path::class )->get_plugin_private_dir() );
+			$this->assertSame(
+				basename( $first ),
+				get_option( $this->plugin->get_namespaced_name( 'private_folder', '_' ) )
+			);
+		} finally {
+			$this->remove_dir( dirname( $first ) );
+		}
+	}
+
+	public function test_get_plugin_private_dir_replaces_a_stored_name_it_did_not_make(): void {
+		$option = $this->plugin->get_namespaced_name( 'private_folder', '_' );
+		update_option( $option, '../../escape' );
+
+		$dir = $this->path()->get_plugin_private_dir();
+
+		try {
+			$this->assertMatchesRegularExpression( '/^private-[a-z0-9]{24}$/', basename( $dir ) );
+			$this->assertSame( basename( $dir ), get_option( $option ) );
+		} finally {
+			$this->remove_dir( dirname( $dir ) );
+		}
+	}
+
+	/**
+	 * Owner-only from a web request; left alone from WP-CLI, which may run as
+	 * another user than the site's PHP and would lock it out.
+	 */
+	public function test_get_plugin_private_dir_is_owner_only_unless_wp_cli_made_it(): void {
+		$dir = $this->path()->get_plugin_private_dir();
+
+		try {
+			clearstatcache();
+			$mode = fileperms( $dir ) & 0777;
+
+			if ( $this->plugin->is_wp_cli() ) {
+				$this->assertNotSame( 0700, $mode );
+			} else {
+				$this->assertSame( 0700, $mode );
+			}
+		} finally {
+			$this->remove_dir( dirname( $dir ) );
+		}
+	}
+
+	public function test_a_private_file_reads_back_what_was_written_and_is_ciphertext_on_disk(): void {
+		$path = $this->path();
+
+		try {
+			$path->put_private_file( 'exports/report.csv', "id,email\n1,ana@example.com\n" );
+
+			$this->assertSame( "id,email\n1,ana@example.com\n", $path->get_private_file( 'exports/report.csv' ) );
+
+			$raw = (string) file_get_contents( $path->get_plugin_private_dir() . '/exports/report.csv' );
+
+			$this->assertStringNotContainsString( 'ana@example.com', $raw, 'A downloaded file must be ciphertext.' );
+			$this->assertSame( array(), glob( $path->get_plugin_private_dir() . '/exports/.tmp-*' ) );
+		} finally {
+			$this->remove_dir( $path->get_plugin_uploads_dir() );
+		}
+	}
+
+	public function test_a_private_file_that_is_missing_or_tampered_with_reads_as_null(): void {
+		$path = $this->path();
+
+		try {
+			$this->assertNull( $path->get_private_file( 'absent.txt' ) );
+
+			$path->put_private_file( 'note.txt', 'secret' );
+			$file  = $path->get_plugin_private_dir() . '/note.txt';
+			$bytes = (string) file_get_contents( $file );
+			file_put_contents( $file, substr( $bytes, 0, -1 ) . chr( ord( substr( $bytes, -1 ) ) ^ 1 ) );
+
+			$this->assertNull( $path->get_private_file( 'note.txt' ) );
+		} finally {
+			$this->remove_dir( $path->get_plugin_uploads_dir() );
+		}
+	}
+
+	/**
+	 * Keyed by slug, so two plugins built on the toolkit cannot read each other's files.
+	 */
+	public function test_another_plugin_cannot_read_a_private_file(): void {
+		$path = $this->path();
+
+		try {
+			$path->put_private_file( 'note.txt', 'secret' );
+			$file = $path->get_plugin_private_dir() . '/note.txt';
+
+			$other      = ( new Plugin( $this->entry_file, 'zestry-other' ) )->declare_multiple( $this->get_toolkit_modules() );
+			$other_path = $other->get( Path::class );
+
+			try {
+				copy( $file, $other_path->get_plugin_private_dir() . '/note.txt' );
+
+				$this->assertNull( $other_path->get_private_file( 'note.txt' ) );
+			} finally {
+				$this->remove_dir( $other_path->get_plugin_uploads_dir() );
+			}
+		} finally {
+			$this->remove_dir( $path->get_plugin_uploads_dir() );
+		}
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_bad_private_names(): array {
+		return array(
+			'empty'   => array( '' ),
+			'slashes' => array( '//' ),
+			'parent'  => array( '../escape.txt' ),
+			'nested'  => array( 'a/../../escape.txt' ),
+			'nul'     => array( "a\0b" ),
+		);
+	}
+
+	/**
+	 * @dataProvider provide_bad_private_names
+	 */
+	public function test_a_private_file_name_must_stay_inside_the_private_directory( string $name ): void {
+		$this->expectException( \InvalidArgumentException::class );
+
+		$this->path()->put_private_file( $name, 'x' );
 	}
 
 	public function test_get_plugin_path_empty_returns_base_dir(): void {

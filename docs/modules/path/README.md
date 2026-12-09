@@ -172,6 +172,76 @@ Constructs a URL to a resource in the plugin uploads directory. Path components 
 
 <br>
 
+### `get_plugin_private_dir()`
+
+Get the plugin's private directory, for files no browser should load.
+
+```php
+public function get_plugin_private_dir(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The plugin private directory path |
+| **Throws** | `RuntimeException` — When the directory cannot be created |
+
+`uploads/<slug>/<private folder>`, without a trailing slash: logs, exports, caches, anything a visitor must not be able to download. Creates the directory if it does not exist, and guards it four ways, since no single guard works on every server:
+
+- an `.htaccess` refusing every request, which Apache obeys;
+- an empty `index.php`, so a server listing directories lists nothing;
+- a folder name nobody can guess, made once per site and kept in the
+`<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this is the protection;
+- permissions for its owner only (`0700`), set when a web request creates
+it. That stops a web server running as another user than PHP, as on cPanel, and does nothing where both are one user.
+
+Nothing here can stop a server that serves the folder anyway. When a file must be unreadable even then, write it with `put_private_file()`, which encrypts it.
+
+Inside uploads, like `get_plugin_uploads_dir()`, because that is the one place wordpress.org lets a plugin write files, and the place hosts keep writable. On multisite each site has its own uploads directory, so each gets its own private folder.
+
+<br>
+
+### `put_private_file( $name, $contents )`
+
+Write a file to the private directory, encrypted.
+
+```php
+public function put_private_file( string $name, string $contents ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The file's path inside the private directory, e.g. `exports/2026-12.csv`<br>`$contents` — What to store |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the name is empty or leaves the private directory<br>`RuntimeException` — When the file cannot be written |
+
+The one protection that holds on any server: even where the folder's guards fail and somebody downloads the file, what they get is ciphertext. `get_private_file()` reads it back. The key comes from the site's salts and this plugin's slug, so nothing is stored to protect, and another plugin cannot read your files.
+
+> [!WARNING]
+> **Changing the site's salts makes every file written before unreadable.** Good for caches, exports and anything you can make again; for a record you must keep, such as an audit log, use the database.
+
+The file is written to a temporary name and renamed into place, so a reader never sees half of it. A name with a slash nests, creating the folders it needs.
+
+<br>
+
+### `get_private_file( $name )`
+
+Read a file written by `put_private_file()`.
+
+```php
+public function get_private_file( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The file's path inside the private directory |
+| **Return** | The stored contents, or null |
+| **Throws** | `InvalidArgumentException` — When the name is empty or leaves the private directory |
+
+Null for a file that is missing, and equally for one that does not decrypt: edited, cut short, written before the salts changed, or not written by this plugin. From here those are one event.
+
+<br>
+
 ### `get_plugin_content_dir( $folder )`
 
 Get the plugin-specific directory inside wp-content.
@@ -189,6 +259,9 @@ public function get_plugin_content_dir( string $folder = '' ): string
 Returns `WP_CONTENT_DIR[/<parent>]/<slug>` without a trailing slash, e.g. `get_plugin_content_dir( 'cache' )` is `wp-content/cache/<slug>`. Creates the directory if it does not exist.
 
 Unlike the uploads directory this is not per-site on multisite: every site gets the same folder, so a caller that needs one per site adds a blog-id folder itself.
+
+> [!WARNING]
+> **wordpress.org accepts this only from a plugin that needs it,** such as a caching, backup or migration plugin. Any other plugin there writes files to `get_plugin_uploads_dir()`, or to `get_plugin_private_dir()` for files no browser should load.
 
 `$folder` must stay inside wp-content: an absolute path (a leading separator or a drive letter), a parent-directory (`..`) segment and a NUL byte are rejected, there is no `$allow_escape` opt-out.
 

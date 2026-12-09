@@ -47,9 +47,12 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * fire, and an object-cache plugin sees every call. These never reach that
  * API, so none of those hooks fire and no object cache is involved.
  *
- * **Where:** `wp-content/cache/{slug}/{blog id}/`, outside uploads, where
- * security scanners flag PHP files and backups copy everything. Each site of
- * a multisite network gets its own folder.
+ * **Where:** a `cache` folder inside {@see Path::get_plugin_private_dir()},
+ * the plugin's private folder in uploads, which is where wordpress.org lets a
+ * plugin write. Each site of a multisite network has its own. A direct request
+ * for a file gets nothing: each one exits before its value unless WordPress
+ * loaded it. Some security scanners report any PHP file in uploads, so an
+ * administrator may ask about these.
  *
  * **Treat every value as optional**, as with any transient: {@see flush()} or
  * a deploy can remove it. Expired files are deleted by {@see prune()}, which
@@ -84,7 +87,7 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
 class FileTransients extends Module implements Bootable {
 
 	/**
-	 * The folder inside wp-content that holds the plugin's own folder.
+	 * The folder inside the plugin's private folder that holds the files.
 	 */
 	public const CACHE_FOLDER = 'cache';
 
@@ -323,11 +326,11 @@ class FileTransients extends Module implements Bootable {
 			try {
 				$folder = $this->get_folder();
 			} catch ( \RuntimeException $error ) {
-				return \__( 'The cache folder could not be created. Give the web server write access to wp-content/cache.', 'zestry-toolkit' );
+				return \__( 'The cache folder could not be created. Give the web server write access to the uploads folder.', 'zestry-toolkit' );
 			}
 
 			return \sprintf(
-				/* translators: %s: a folder path, such as /var/www/wp-content/cache/acme-plugin/1. */
+				/* translators: %s: a folder path, such as /var/www/wp-content/uploads/acme-plugin/private-x7k2/cache. */
 				\__( 'The cache folder is not writable: %s. Give the web server write access to it.', 'zestry-toolkit' ),
 				$folder
 			);
@@ -350,11 +353,10 @@ class FileTransients extends Module implements Bootable {
 		$blog = \get_current_blog_id();
 
 		if ( ! isset( $this->folders[ $blog ] ) ) {
-			// The plugin's content folder is shared by every site of a network,
-			// so each one gets a folder of its own inside it.
+			// Per blog, since switch_to_blog() changes the uploads folder.
 			$this->folders[ $blog ] = Str::join_path(
-				$this->with( Path::class )->get_plugin_content_dir( self::CACHE_FOLDER ),
-				(string) $blog
+				$this->with( Path::class )->get_plugin_private_dir(),
+				self::CACHE_FOLDER
 			);
 		}
 

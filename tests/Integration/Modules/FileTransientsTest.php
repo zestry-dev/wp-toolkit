@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\Modules;
 
 use Zestry\WPToolkit\Modules\FileTransients;
+use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
@@ -21,7 +22,8 @@ final class FileTransientsTest extends TestCase {
 		$store = $this->store( true );
 		$store->flush();
 
-		$plugin_folder = dirname( $store->get_folder() );
+		// cache/ sits in the private folder, which sits in the plugin's uploads folder.
+		$plugin_folder = dirname( $store->get_folder(), 2 );
 		$this->remove_dir( $plugin_folder );
 
 		parent::tear_down();
@@ -249,16 +251,17 @@ final class FileTransientsTest extends TestCase {
 		$this->assertSame( array(), glob( $store->get_folder() . '/.tmp-*' ) );
 	}
 
-	public function test_the_folder_is_per_site_inside_the_plugins_cache_folder_with_guards(): void {
+	public function test_the_folder_is_inside_the_plugins_private_folder_in_uploads(): void {
 		$store = $this->store( true );
 		$store->set( 'x', 1 );
 
 		$this->assertSame(
-			untrailingslashit( WP_CONTENT_DIR ) . '/cache/zestry-test/' . get_current_blog_id(),
+			$this->plugin->get( Path::class )->get_plugin_private_dir() . '/cache',
 			$store->get_folder()
 		);
+		$this->assertStringStartsWith( wp_upload_dir()['basedir'], $store->get_folder() );
 		$this->assertFileExists( $store->get_folder() . '/index.php' );
-		$this->assertFileExists( dirname( $store->get_folder() ) . '/index.php' );
+		$this->assertFileExists( dirname( $store->get_folder() ) . '/.htaccess' );
 
 		if ( is_multisite() ) {
 			$here = $store->get_folder();
@@ -268,13 +271,16 @@ final class FileTransientsTest extends TestCase {
 			$other = $store->get_folder();
 			restore_current_blog();
 
-			$this->assertNotSame( $here, $other );
-			$this->assertStringEndsWith( '/' . $blog, $other );
+			$this->assertNotSame( $here, $other, 'Each site has its own uploads, so its own folder.' );
 		}
 	}
 
 	public function test_files_on_writes_no_option_row(): void {
 		global $wpdb;
+
+		// The private folder's name is one option row per site, made once on
+		// first use. Made here, so what is counted is the rows a value adds.
+		$this->plugin->get( Path::class )->get_plugin_private_dir();
 
 		$rows_before = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options}" );
 
@@ -287,6 +293,10 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_files_off_stores_nothing_anywhere_and_says_why(): void {
 		global $wpdb;
+
+		// The private folder's name is one option row per site, made once on
+		// first use. Made here, so what is counted is the rows a value adds.
+		$this->plugin->get( Path::class )->get_plugin_private_dir();
 
 		$rows_before = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options}" );
 		$store       = $this->store( false );
@@ -455,7 +465,7 @@ final class FileTransientsTest extends TestCase {
 	}
 
 	public function test_a_folder_that_cannot_be_created_breaks_nothing(): void {
-		$blocker = untrailingslashit( WP_CONTENT_DIR ) . '/cache/zestry-test';
+		$blocker = $this->plugin->get( Path::class )->get_plugin_uploads_dir();
 
 		if ( is_dir( $blocker ) ) {
 			$this->remove_dir( $blocker );

@@ -17,7 +17,7 @@ The same four verbs as `Transients` — `get`, `set`, `has`, `delete` — for a 
 
 **No transient hooks.** `Transients` goes through `set_transient()`, so WordPress's own `pre_transient_{$key}`, `set_transient_{$key}` and the rest fire, and an object-cache plugin sees every call. These never reach that API, so none of those hooks fire and no object cache is involved.
 
-**Where:** `wp-content/cache/{slug}/{blog id}/`, outside uploads, where security scanners flag PHP files and backups copy everything. Each site of a multisite network gets its own folder.
+**Where:** a `cache` folder inside `Path::get_plugin_private_dir()`, the plugin's private folder in uploads, which is where wordpress.org lets a plugin write. Each site of a multisite network has its own. A direct request for a file gets nothing: each one exits before its value unless WordPress loaded it. Some security scanners report any PHP file in uploads, so an administrator may ask about these.
 
 **Treat every value as optional**, as with any transient: `flush()` or a deploy can remove it. Expired files are deleted by `prune()`, which runs with WordPress's own daily cleanup of expired transients.
 
@@ -66,7 +66,7 @@ $index = $this->with( FileTransients::class )->remember(
 const CACHE_FOLDER = 'cache';
 ```
 
-The folder inside wp-content that holds the plugin's own folder.
+The folder inside the plugin's private folder that holds the files.
 
 ## Methods
 

@@ -85,7 +85,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | [`db`](modules/db/) | — | — | — |
 | [`globals`](modules/globals/) | — | — | — |
 | [`transients`](modules/transients/) | — | — | — |
-| [`file-transients`](modules/file-transients/) | `wp-content/cache/{slug}/` | — | — |
+| [`file-transients`](modules/file-transients/) | `uploads/{slug}/private-…/cache/` | — | — |
 | [`cookie`](modules/cookie/) | — | — | — |
 | [`request`](modules/request/) | — | — | — |
 | [`validation`](modules/validation/) | — | — | [`make rule`](commands/make-rule.md) |
