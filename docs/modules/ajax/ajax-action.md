@@ -66,8 +66,16 @@ return new class() extends AjaxAction {
 	// Return false to reject the request with a 403 -- a nonce proves the
 	// request was intended, not that the user is permitted, so both checks
 	// run independently. Replace 'manage_options' with whatever capability
-	// (optionally scoped to a specific resource, e.g. current_user_can(
-	// 'edit_post', $post_id )) this action actually requires.
+	// this action actually requires.
+	//
+	// An action that acts on one thing asks about that thing, not only the
+	// kind: 'edit_posts' lets any author through to every post, including
+	// another author's, by changing the id. Properties are bound before this
+	// runs, so:
+	//
+	// return \current_user_can( 'edit_post', $this->post_id );
+	//
+	// If it is not a post, check that the row belongs to the current user.
 	public function capability_check(): bool {
 		return \current_user_can( 'manage_options' );
 	}

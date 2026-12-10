@@ -28,6 +28,15 @@ return new class() extends AdminPage {
 
 	// WP capability required to see and open this page -- enforced by the
 	// AdminPages module before render()/handle_submit() ever run.
+	//
+	// It covers the page, not what the page acts on. A page that edits one
+	// thing named in the URL (?id=12) checks that thing itself, in both
+	// render() and handle_submit(), or anyone who can open the page can edit
+	// any row by changing the id:
+	//
+	// if ( ! \current_user_can( 'edit_post', $id ) ) {
+	//     \wp_die( \esc_html__( 'You cannot edit this item.', '{{text_domain}}' ), 403 );
+	// }
 	public function capability(): string {
 		return 'manage_options';
 	}

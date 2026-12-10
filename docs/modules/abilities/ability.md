@@ -155,8 +155,13 @@ return new class() extends Ability {
 	// The gate, checked on every way in -- REST, MCP and your own PHP. Returns
 	// a plain bool: WordPress replaces a refusal with a message of its own, so
 	// that a check cannot leak why it said no.
+	//
+	// Ask about the one being acted on, not only the kind: 'edit_posts' lets
+	// any author through to every post, including another author's, by
+	// changing the id. $this->id is already bound here. If yours is not a
+	// post, check that the row belongs to the current user before handle().
 	public function permission_check( mixed $input ): bool {
-		return \current_user_can( 'edit_posts' );
+		return \current_user_can( 'edit_post', $this->id );
 	}
 
 	// Reached only once the input validated and the check above passed. Return
