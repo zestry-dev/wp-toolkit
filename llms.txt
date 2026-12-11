@@ -1,0 +1,202 @@
+# Zestry WP Toolkit
+
+> Build WordPress plugins where a file is a feature, with modules copied into your plugin under your own namespace.
+
+Deciding whether the toolkit fits a plugin? Start with [For agents](https://zestry-dev.github.io/wp-toolkit/for-agents.md).
+
+## Table of Contents
+
+### Guide
+
+- [Getting started](https://zestry-dev.github.io/wp-toolkit/getting-started.md)
+- [Your first plugin](https://zestry-dev.github.io/wp-toolkit/first-plugin.md)
+- [Plugin](https://zestry-dev.github.io/wp-toolkit/plugin.md)
+- [JavaScript](https://zestry-dev.github.io/wp-toolkit/javascript.md)
+- [Testing](https://zestry-dev.github.io/wp-toolkit/testing.md)
+- [Shipping](https://zestry-dev.github.io/wp-toolkit/shipping.md)
+- [Troubleshooting](https://zestry-dev.github.io/wp-toolkit/troubleshooting.md)
+- [Errors](https://zestry-dev.github.io/wp-toolkit/errors.md)
+- [Cheat sheet](https://zestry-dev.github.io/wp-toolkit/cheat-sheet.md)
+- [Rules](https://zestry-dev.github.io/wp-toolkit/rules.md)
+- [For agents](https://zestry-dev.github.io/wp-toolkit/for-agents.md)
+
+### Commands
+
+- [Command reference](https://zestry-dev.github.io/wp-toolkit/commands.md)
+- [wp zt add](https://zestry-dev.github.io/wp-toolkit/commands/add.md)
+- [wp zt debug](https://zestry-dev.github.io/wp-toolkit/commands/debug.md)
+- [wp zt describe](https://zestry-dev.github.io/wp-toolkit/commands/describe.md)
+- [wp zt doctor](https://zestry-dev.github.io/wp-toolkit/commands/doctor.md)
+- [wp zt init](https://zestry-dev.github.io/wp-toolkit/commands/init.md)
+- [wp zt make ability](https://zestry-dev.github.io/wp-toolkit/commands/make-ability.md)
+- [wp zt make abstract](https://zestry-dev.github.io/wp-toolkit/commands/make-abstract.md)
+- [wp zt make action](https://zestry-dev.github.io/wp-toolkit/commands/make-action.md)
+- [wp zt make activation](https://zestry-dev.github.io/wp-toolkit/commands/make-activation.md)
+- [wp zt make block](https://zestry-dev.github.io/wp-toolkit/commands/make-block.md)
+- [wp zt make command](https://zestry-dev.github.io/wp-toolkit/commands/make-command.md)
+- [wp zt make debug-section](https://zestry-dev.github.io/wp-toolkit/commands/make-debug-section.md)
+- [wp zt make entry](https://zestry-dev.github.io/wp-toolkit/commands/make-entry.md)
+- [wp zt make field](https://zestry-dev.github.io/wp-toolkit/commands/make-field.md)
+- [wp zt make health-check](https://zestry-dev.github.io/wp-toolkit/commands/make-health-check.md)
+- [wp zt make job](https://zestry-dev.github.io/wp-toolkit/commands/make-job.md)
+- [wp zt make meta-box](https://zestry-dev.github.io/wp-toolkit/commands/make-meta-box.md)
+- [wp zt make migration](https://zestry-dev.github.io/wp-toolkit/commands/make-migration.md)
+- [wp zt make module](https://zestry-dev.github.io/wp-toolkit/commands/make-module.md)
+- [wp zt make page](https://zestry-dev.github.io/wp-toolkit/commands/make-page.md)
+- [wp zt make post-type](https://zestry-dev.github.io/wp-toolkit/commands/make-post-type.md)
+- [wp zt make route](https://zestry-dev.github.io/wp-toolkit/commands/make-route.md)
+- [wp zt make rule](https://zestry-dev.github.io/wp-toolkit/commands/make-rule.md)
+- [wp zt make schedule](https://zestry-dev.github.io/wp-toolkit/commands/make-schedule.md)
+- [wp zt make shared](https://zestry-dev.github.io/wp-toolkit/commands/make-shared.md)
+- [wp zt make taxonomy](https://zestry-dev.github.io/wp-toolkit/commands/make-taxonomy.md)
+- [wp zt make test](https://zestry-dev.github.io/wp-toolkit/commands/make-test.md)
+- [wp zt make update](https://zestry-dev.github.io/wp-toolkit/commands/make-update.md)
+- [wp zt make view](https://zestry-dev.github.io/wp-toolkit/commands/make-view.md)
+- [wp zt migrations squash](https://zestry-dev.github.io/wp-toolkit/commands/migrations-squash.md)
+- [wp zt overwrite](https://zestry-dev.github.io/wp-toolkit/commands/overwrite.md)
+- [wp zt tests](https://zestry-dev.github.io/wp-toolkit/commands/tests.md)
+- [wp zt update](https://zestry-dev.github.io/wp-toolkit/commands/update.md)
+
+### Modules
+
+- [Modules](https://zestry-dev.github.io/wp-toolkit/modules.md)
+- [ActivationHandler](https://zestry-dev.github.io/wp-toolkit/modules/activation-handler.md)
+- [Module](https://zestry-dev.github.io/wp-toolkit/modules/module.md)
+- [UpdateHandler](https://zestry-dev.github.io/wp-toolkit/modules/update-handler.md)
+
+#### Abilities
+
+- [Ability](https://zestry-dev.github.io/modules/abilities/ability.md)
+- [Effect](https://zestry-dev.github.io/modules/abilities/effect.md)
+
+#### AdminPages
+
+- [AdminMenu](https://zestry-dev.github.io/modules/admin-pages/admin-menu.md)
+- [AdminPage](https://zestry-dev.github.io/modules/admin-pages/admin-page.md)
+- [ModernAdminPage](https://zestry-dev.github.io/modules/admin-pages/modern-admin-page.md)
+- [ParentMenu](https://zestry-dev.github.io/modules/admin-pages/parent-menu.md)
+- [RendersCriticalStyles](https://zestry-dev.github.io/modules/admin-pages/renders-critical-styles.md)
+
+#### Ajax
+
+- [AjaxAction](https://zestry-dev.github.io/modules/ajax/ajax-action.md)
+
+#### Blocks
+
+- [Block](https://zestry-dev.github.io/modules/blocks/block.md)
+
+#### CLI
+
+- [Command](https://zestry-dev.github.io/modules/cli/command.md)
+
+#### Cron
+
+- [Schedule](https://zestry-dev.github.io/modules/cron/schedule.md)
+
+#### Fields
+
+- [Field](https://zestry-dev.github.io/modules/fields/field.md)
+- [MetaType](https://zestry-dev.github.io/modules/fields/meta-type.md)
+
+#### MetaBoxes
+
+- [Context](https://zestry-dev.github.io/modules/meta-boxes/context.md)
+- [MetaBoxType](https://zestry-dev.github.io/modules/meta-boxes/meta-box-type.md)
+- [MetaBox](https://zestry-dev.github.io/modules/meta-boxes/meta-box.md)
+- [Priority](https://zestry-dev.github.io/modules/meta-boxes/priority.md)
+
+#### Migrations
+
+- [Baseline](https://zestry-dev.github.io/modules/migrations/baseline.md)
+- [Migration](https://zestry-dev.github.io/modules/migrations/migration.md)
+
+#### PostTypes
+
+- [PostType](https://zestry-dev.github.io/modules/post-types/post-type.md)
+- [Taxonomy](https://zestry-dev.github.io/modules/post-types/taxonomy.md)
+
+#### Queue
+
+- [Job](https://zestry-dev.github.io/modules/queue/job.md)
+
+#### Request
+
+- [UploadedFile](https://zestry-dev.github.io/modules/request/uploaded-file.md)
+
+#### RestApi
+
+- [RestRoute](https://zestry-dev.github.io/modules/rest-api/rest-route.md)
+- [Route](https://zestry-dev.github.io/modules/rest-api/route.md)
+
+#### SiteHealth
+
+- [BadgeColor](https://zestry-dev.github.io/modules/site-health/badge-color.md)
+- [DebugSection](https://zestry-dev.github.io/modules/site-health/debug-section.md)
+- [HealthCheck](https://zestry-dev.github.io/modules/site-health/health-check.md)
+
+#### Validation
+
+- [Count](https://zestry-dev.github.io/modules/validation/count.md)
+- [Distinct](https://zestry-dev.github.io/modules/validation/distinct.md)
+- [Each](https://zestry-dev.github.io/modules/validation/each.md)
+- [Email](https://zestry-dev.github.io/modules/validation/email.md)
+- [HexColor](https://zestry-dev.github.io/modules/validation/hex-color.md)
+- [Ip](https://zestry-dev.github.io/modules/validation/ip.md)
+- [Keys](https://zestry-dev.github.io/modules/validation/keys.md)
+- [Length](https://zestry-dev.github.io/modules/validation/length.md)
+- [ListOf](https://zestry-dev.github.io/modules/validation/list-of.md)
+- [MapOf](https://zestry-dev.github.io/modules/validation/map-of.md)
+- [NotBlank](https://zestry-dev.github.io/modules/validation/not-blank.md)
+- [OneOf](https://zestry-dev.github.io/modules/validation/one-of.md)
+- [Pattern](https://zestry-dev.github.io/modules/validation/pattern.md)
+- [Property](https://zestry-dev.github.io/modules/validation/property.md)
+- [Range](https://zestry-dev.github.io/modules/validation/range.md)
+- [Rule](https://zestry-dev.github.io/modules/validation/rule.md)
+- [Sanitize](https://zestry-dev.github.io/modules/validation/sanitize.md)
+- [Structure](https://zestry-dev.github.io/modules/validation/structure.md)
+- [Url](https://zestry-dev.github.io/modules/validation/url.md)
+- [Uuid](https://zestry-dev.github.io/modules/validation/uuid.md)
+
+### Kernel
+
+- [Kernel reference](https://zestry-dev.github.io/wp-toolkit/kernel.md)
+- [Arr](https://zestry-dev.github.io/wp-toolkit/kernel/arr.md)
+- [Bootable](https://zestry-dev.github.io/wp-toolkit/kernel/bootable.md)
+- [CircularDependencyException](https://zestry-dev.github.io/wp-toolkit/kernel/circular-dependency-exception.md)
+- [DiscoveryException](https://zestry-dev.github.io/wp-toolkit/kernel/discovery-exception.md)
+- [ModuleException](https://zestry-dev.github.io/wp-toolkit/kernel/module-exception.md)
+- [ModuleNotFoundException](https://zestry-dev.github.io/wp-toolkit/kernel/module-not-found-exception.md)
+- [PluginAware](https://zestry-dev.github.io/wp-toolkit/kernel/plugin-aware.md)
+- [Str](https://zestry-dev.github.io/wp-toolkit/kernel/str.md)
+- [WithEnablement](https://zestry-dev.github.io/wp-toolkit/kernel/with-enablement.md)
+- [WithFolderWalker](https://zestry-dev.github.io/wp-toolkit/kernel/with-folder-walker.md)
+- [WithPlugin](https://zestry-dev.github.io/wp-toolkit/kernel/with-plugin.md)
+
+### Other
+
+- [Abilities](https://zestry-dev.github.io/wp-toolkit/modules/abilities/README.md)
+- [AdminPages](https://zestry-dev.github.io/wp-toolkit/modules/admin-pages/README.md)
+- [Ajax](https://zestry-dev.github.io/wp-toolkit/modules/ajax/README.md)
+- [Assets](https://zestry-dev.github.io/wp-toolkit/modules/assets/README.md)
+- [Blocks](https://zestry-dev.github.io/wp-toolkit/modules/blocks/README.md)
+- [CLI](https://zestry-dev.github.io/wp-toolkit/modules/cli/README.md)
+- [Cookie](https://zestry-dev.github.io/wp-toolkit/modules/cookie/README.md)
+- [Cron](https://zestry-dev.github.io/wp-toolkit/modules/cron/README.md)
+- [DB](https://zestry-dev.github.io/wp-toolkit/modules/db/README.md)
+- [Fields](https://zestry-dev.github.io/wp-toolkit/modules/fields/README.md)
+- [FileTransients](https://zestry-dev.github.io/wp-toolkit/modules/file-transients/README.md)
+- [Globals](https://zestry-dev.github.io/wp-toolkit/modules/globals/README.md)
+- [IconsLibrary](https://zestry-dev.github.io/wp-toolkit/modules/icons-library/README.md)
+- [Log](https://zestry-dev.github.io/wp-toolkit/modules/log/README.md)
+- [MetaBoxes](https://zestry-dev.github.io/wp-toolkit/modules/meta-boxes/README.md)
+- [Migrations](https://zestry-dev.github.io/wp-toolkit/modules/migrations/README.md)
+- [Options](https://zestry-dev.github.io/wp-toolkit/modules/options/README.md)
+- [Path](https://zestry-dev.github.io/wp-toolkit/modules/path/README.md)
+- [PostTypes](https://zestry-dev.github.io/wp-toolkit/modules/post-types/README.md)
+- [Queue](https://zestry-dev.github.io/wp-toolkit/modules/queue/README.md)
+- [Request](https://zestry-dev.github.io/wp-toolkit/modules/request/README.md)
+- [RestApi](https://zestry-dev.github.io/wp-toolkit/modules/rest-api/README.md)
+- [SiteHealth](https://zestry-dev.github.io/wp-toolkit/modules/site-health/README.md)
+- [Transients](https://zestry-dev.github.io/wp-toolkit/modules/transients/README.md)
+- [Validation](https://zestry-dev.github.io/wp-toolkit/modules/validation/README.md)
+- [Views](https://zestry-dev.github.io/wp-toolkit/modules/views/README.md)
