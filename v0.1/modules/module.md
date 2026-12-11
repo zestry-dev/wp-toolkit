@@ -1,0 +1,164 @@
+---
+url: https://zestry-dev.github.io/wp-toolkit/v0.1/modules/module.md
+---
+# Module
+
+[One that only works when called](#one-that-only-works-when-called)  ·  [One that acts on its own](#one-that-acts-on-its-own)  ·  [One that takes configuration](#one-that-takes-configuration)  ·  [Doing something on `init`](#doing-something-on-init)  ·  [Methods](#methods)
+
+Base class for everything a plugin is made of.
+
+`Path` resolves paths, `Options` stores settings, `Ajax` binds hooks: all three extend this, are listed in `bootstrap.php`, are built by the plugin and are reached the same way.
+
+**Listing it in `bootstrap.php` is what makes it exist.** Nothing else builds a module, and asking for one that is not listed throws rather than quietly constructing it — so that file is the whole inventory of what a plugin is made of, and reading it tells you what the plugin has.
+
+```php
+$path = $this->with( Path::class );
+```
+
+`WithPlugin::with()` is how a module reaches another, and how a discovered file reaches any of them. There is nothing to construct and nothing to declare in advance.
+
+**Implement `Bootable` to do something without being called.** A `Bootable` module binds hooks, registers a post type or walks a directory when the plugin builds it; one without it sits there until something calls it. It is also what decides where the module's `bootstrap.php` entry goes — under the hook it acts on, rather than at the top level.
+
+**Your class may not declare a constructor.** `__construct()` is `final` here and takes no arguments, so every module is built as `new YourModule()`. Configuration comes from the callback its `bootstrap.php` entry names, and dependencies from `with()`. A class that genuinely needs constructor arguments is a value object rather than a module: write it as a plain class, and if it also needs the plugin, have it `use WithPlugin` and pass it through `$plugin->wire( $object )`.
+
+## One that only works when called
+
+No `Bootable`, so nothing happens until something calls it.
+
+```php
+namespace Acme\Plugin\Modules;
+
+use Acme\Plugin\Core\Kernel\Abstracts\Module;
+use Acme\Plugin\Core\Modules\Path;
+
+class Cache extends Module {
+
+    public function remember( string $key, callable $compute ): mixed {
+        $file = $this->with( Path::class )->get_plugin_path( 'cache/' . $key );
+
+        // ...
+    }
+}
+
+// bootstrap.php
+return array(
+    Cache::class,
+);
+```
+
+## One that acts on its own
+
+`on_boot()` runs once, when the plugin builds the module — and a module that acts is listed under the hook it acts on, which is what decides when that is. Left at the top level it throws.
+
+```php
+use Acme\Plugin\Core\Kernel\Abstracts\Module;
+use Acme\Plugin\Core\Kernel\Contracts\Bootable;
+
+class Shortcode extends Module implements Bootable {
+
+    public function on_boot(): void {
+        add_shortcode( 'acme_form', array( $this, 'render' ) );
+    }
+}
+
+// bootstrap.php
+return array(
+    'acme_plugin_loaded' => array(
+        Shortcode::class,
+    ),
+);
+```
+
+## One that takes configuration
+
+A class entry's value is the callback that configures it, run after the module is built and before `on_boot()` — so `on_boot()` can rely on whatever it set. A module needing no configuration stays bare, as `CLI::class` does here.
+
+```php
+// bootstrap.php
+return array(
+    'init' => array(
+        Cron::class => static function ( Cron $cron ): void {
+            $cron->add_custom_interval( 'every_15_minutes', 900, 'Every 15 Minutes' );
+        },
+        CLI::class,
+    ),
+);
+```
+
+## Doing something on `init`
+
+Almost everything WordPress wants registered — a post type, a block, a taxonomy — has to be registered on `init`, and a module can be built on either side of it: an entry file that runs the plugin as it loads is ahead of `init`, one that runs it from a later hook is behind. `on_wp_init()` behaves the same either way, so a module never has to care which, and a plain `add_action( 'init', ... )` would silently never run in the second case.
+
+It is also the answer to `_load_textdomain_just_in_time`: a `__()` at plugin load asks WordPress for translations before it is ready to give them.
+
+```php
+public function on_boot(): void {
+    $this->on_wp_init( function ( self $module ): void {
+        register_post_type( 'acme_report', array(
+            'label' => __( 'Reports', 'acme-plugin' ),
+        ) );
+    } );
+}
+```
+
+## Methods
+
+### `on_wp_init( $callback, $priority )`
+
+Run a callback on `init`, or immediately if `init` has already fired.
+
+```php
+final public function on_wp_init( callable $callback, int $priority = 10 ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Return** | — |
+| **Throws** | — |
+
+Reach for this wherever a plain `add_action( 'init', ... )` would go: that callback never runs once `init` has passed, and a module can be built on either side of it.
+
+The callback receives the module, so a closure declared elsewhere needs no `use` to reach it:
+
+```php
+public function on_boot(): void {
+    $this->on_wp_init( function ( self $module ): void {
+        $module->register_widgets();
+    } );
+}
+```
+
+`$priority` is WordPress's own, for ordering against something else on `init` — another plugin's registration, or a post type a taxonomy of yours attaches to. **It applies only while `init` is still ahead**: a module built after `init` has fired runs its callback immediately, in registration order, whatever priority it asked for. Ordering that has to hold either way belongs inside one callback.
+
+### `get_plugin()`
+
+*Inherited from [`WithPlugin`](../kernel/with-plugin.md).*
+
+Get the plugin this class belongs to.
+
+```php
+final public function get_plugin(): Plugin
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The plugin instance |
+| **Throws** | — |
+
+### `with( $name )`
+
+*Inherited from [`WithPlugin`](../kernel/with-plugin.md).*
+
+Reach another module.
+
+```php
+final public function with( string $name ): object
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The module class to reach |
+| **Return** | The shared instance |
+| **Throws** | `ModuleException` — If it is not declared, or has not booted yet |
