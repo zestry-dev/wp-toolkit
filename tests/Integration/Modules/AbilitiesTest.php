@@ -546,17 +546,18 @@ final class AbilitiesTest extends TestCase {
 	}
 
 	/**
-	 * Why the argument above can only go stale through a second *array* input:
-	 * WordPress refuses anything that is not an object before either callback
-	 * runs, so an ability declaring arguments is never executed with none.
+	 * A run with no input after one with arguments sees none of the earlier
+	 * call's values, whichever way WordPress treats the missing input.
 	 *
-	 * The callbacks bind unconditionally all the same -- what clears the last
-	 * call must not depend on the shape of this one's input -- and this is what
-	 * says the platform is holding that line today rather than the toolkit.
+	 * WordPress 7.2 refuses it before either callback runs. Since 7.3 an
+	 * ability whose properties are all optional runs with an empty array
+	 * (core changeset 65987), so the callbacks do run -- and binding has to
+	 * clear the last call's values rather than leave them standing, which
+	 * the empty-array test above covers on every version.
 	 *
 	 * @return void
 	 */
-	public function test_wordpress_refuses_a_run_with_no_input_when_the_ability_declares_arguments(): void {
+	public function test_a_run_with_no_input_sees_nothing_of_the_last_one(): void {
 		$this->write_ability(
 			'read-entity',
 			'return array( \'slug\' => $this->slug );',
@@ -568,11 +569,14 @@ final class AbilitiesTest extends TestCase {
 
 		$abilities->run( 'read-entity', array( 'slug' => 'our-team' ) );
 
-		$refused = $abilities->run( 'read-entity' );
+		$result = $abilities->run( 'read-entity' );
 
-		$this->assertInstanceOf( \WP_Error::class, $refused );
-		$this->assertSame( 'ability_invalid_input', $refused->get_error_code() );
-		$this->assertStringContainsString( 'not of type object', $refused->get_error_message() );
+		if ( $result instanceof \WP_Error ) {
+			$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+			return;
+		}
+
+		$this->assertSame( array( 'slug' => null ), $result );
 	}
 
 	/**
