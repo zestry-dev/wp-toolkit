@@ -27,9 +27,11 @@ along with the upstream changes, without needing `--force`. A file whose whole m
 discard your work for no gain, so it is **kept as it is**.
 - **conflict** — both. Only these need a decision.
 
-Edited and conflicted files are the ones named individually, since they are the ones something of yours is at stake in. The upstream and missing ones are only counted.
+Only conflicted files are named individually: they are the ones where a fix from upstream is waiting behind something of yours. Upstream and missing files are counted, and so are edited ones, which have nothing to take — they are named only with `--force`, the run that would discard them.
 
 Telling the two apart needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none: the command says so and falls back to reporting only that a file differs, which cannot say whether you or upstream changed it.
+
+A conflicted file is kept with its entry in `zestry.lock.json` as it was: the hash and toolkit version from when it was copied. So it is named again on every run, until `--force` replaces it with the upstream version. A file the toolkit has not changed since it was copied is never reported, however many releases ago that was, and whether or not you edited it.
 
 ## Options
 
@@ -37,7 +39,10 @@ Telling the two apart needs `zestry.lock.json`, written by `init` and every `add
   Report and stop. Writes nothing, and exits zero whatever it finds.
 
 - **`[--force]`**  
-  Replace edited and conflicted files too, discarding those changes. Without this they are kept and named in the summary.
+  Replace edited and conflicted files too, discarding those changes. Without this they are kept. With it, edited files are named too, since this is the run that would discard them.
+
+- **`[--diff]`**  
+  Show what replacing each named file would change, as a unified diff: an upstream file's changes, and for a conflict, what `--force` would do to your version. With `--force`, edited files too.
 
 - **`[--yes]`**  
   Answer the confirmation prompt affirmatively, for an unattended run.
@@ -47,11 +52,18 @@ Telling the two apart needs `zestry.lock.json`, written by `init` and every `add
 ```bash
 # See what a later release would change, before changing anything.
 $ wp zt update --dry-run
-Copied from wp-toolkit 1.2.0; 1.4.0 is installed.
+Behind wp-toolkit 1.4.0: 3 files from 1.2.0, 1 from 1.3.0.
 3 files to update, 1 you have edited, 1 conflicted.
   conflict  lib/Core/Kernel/Abstracts/Module.php
-  edited    lib/Core/Modules/Ajax/Ajax.php
 Success: Dry run; nothing written.
+
+# The same, with what each of those files would become.
+$ wp zt update --dry-run --diff
+...
+--- lib/Core/Kernel/Abstracts/Module.php (yours)
++++ lib/Core/Kernel/Abstracts/Module.php (wp-toolkit 1.4.0)
+@@ -40,7 +40,7 @@
+...
 
 # A module deleted from the plugin. This copies what you have, so it
 # says so rather than offering to put back what you took out.

@@ -117,10 +117,37 @@ class Copier extends Module {
 			throw new \InvalidArgumentException( 'Source directory does not exist: ' . \esc_html( $source ) );
 		}
 
+		return \array_map(
+			static function ( string $contents ): string {
+				return \hash( 'sha256', $contents );
+			},
+			$this->render_contents( $source, $destination, $target_namespace, $target_text_domain )
+		);
+	}
+
+	/**
+	 * Exactly what copying a file or a directory would write, file by file,
+	 * without writing it.
+	 *
+	 * The contents behind {@see render_directory()}'s hashes, for a caller that
+	 * has to show what would change rather than only know that something would.
+	 *
+	 * @param string      $source             Absolute path to the source file or directory.
+	 * @param string      $destination        Absolute path a copy would write to.
+	 * @param string      $target_namespace   The namespace to rewrite `Zestry\WPToolkit` to.
+	 * @param string|null $target_text_domain The text domain to rewrite `wp-toolkit` to, or null to leave them untouched.
+	 * @return array<string, string> Destination path => what a copy would write there.
+	 * @throws \InvalidArgumentException When the source does not exist.
+	 */
+	public function render_contents( string $source, string $destination, string $target_namespace, ?string $target_text_domain = null ): array {
+		if ( ! \is_dir( $source ) ) {
+			return array( $destination => $this->render( $source, $target_namespace, $target_text_domain ) );
+		}
+
 		$rendered = array();
 
 		foreach ( $this->collect_files( $source, $destination ) as $source_path => $destination_path ) {
-			$rendered[ $destination_path ] = \hash( 'sha256', $this->render( $source_path, $target_namespace, $target_text_domain ) );
+			$rendered[ $destination_path ] = $this->render( $source_path, $target_namespace, $target_text_domain );
 		}
 
 		return $rendered;

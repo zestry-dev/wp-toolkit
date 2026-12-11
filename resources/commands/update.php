@@ -14,6 +14,7 @@ declare( strict_types=1 );
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\Copier;
+use Zestry\WPToolkit\DevTools\Diff;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\Modules\CLI\Command;
@@ -50,14 +51,22 @@ return new class() extends Command {
 	 *   discard your work for no gain, so it is **kept as it is**.
 	 * - **conflict** -- both. Only these need a decision.
 	 *
-	 * Edited and conflicted files are the ones named individually, since they
-	 * are the ones something of yours is at stake in. The upstream and missing
-	 * ones are only counted.
+	 * Only conflicted files are named individually: they are the ones where a
+	 * fix from upstream is waiting behind something of yours. Upstream and
+	 * missing files are counted, and so are edited ones, which have nothing to
+	 * take -- they are named only with `--force`, the run that would discard
+	 * them.
 	 *
 	 * Telling the two apart needs `zestry.lock.json`, written by `init` and every
 	 * `add` since. A plugin that never committed it has none: the
 	 * command says so and falls back to reporting only that a file differs,
 	 * which cannot say whether you or upstream changed it.
+	 *
+	 * A conflicted file is kept with its entry in `zestry.lock.json` as it was:
+	 * the hash and toolkit version from when it was copied. So it is named again
+	 * on every run, until `--force` replaces it with the upstream version. A file
+	 * the toolkit has not changed since it was copied is never reported, however
+	 * many releases ago that was, and whether or not you edited it.
 	 *
 	 * ## OPTIONS
 	 *
@@ -66,7 +75,13 @@ return new class() extends Command {
 	 *
 	 * [--force]
 	 * : Replace edited and conflicted files too, discarding those changes.
-	 * Without this they are kept and named in the summary.
+	 * Without this they are kept. With it, edited files are named too, since
+	 * this is the run that would discard them.
+	 *
+	 * [--diff]
+	 * : Show what replacing each named file would change, as a unified diff: an
+	 * upstream file's changes, and for a conflict, what `--force` would do to
+	 * your version. With `--force`, edited files too.
 	 *
 	 * [--yes]
 	 * : Answer the confirmation prompt affirmatively, for an unattended run.
@@ -75,11 +90,18 @@ return new class() extends Command {
 	 *
 	 *     # See what a later release would change, before changing anything.
 	 *     $ wp zt update --dry-run
-	 *     Copied from wp-toolkit 1.2.0; 1.4.0 is installed.
+	 *     Behind wp-toolkit 1.4.0: 3 files from 1.2.0, 1 from 1.3.0.
 	 *     3 files to update, 1 you have edited, 1 conflicted.
 	 *       conflict  lib/Core/Kernel/Abstracts/Module.php
-	 *       edited    lib/Core/Modules/Ajax/Ajax.php
 	 *     Success: Dry run; nothing written.
+	 *
+	 *     # The same, with what each of those files would become.
+	 *     $ wp zt update --dry-run --diff
+	 *     ...
+	 *     --- lib/Core/Kernel/Abstracts/Module.php (yours)
+	 *     +++ lib/Core/Kernel/Abstracts/Module.php (wp-toolkit 1.4.0)
+	 *     @@ -40,7 +40,7 @@
+	 *     ...
 	 *
 	 *     # A module deleted from the plugin. This copies what you have, so it
 	 *     # says so rather than offering to put back what you took out.
@@ -118,7 +140,13 @@ return new class() extends Command {
 			$this->warning( 'No zestry.lock.json, so an edited file cannot be told from an upstream change. Every difference is reported as "upstream".' );
 		}
 
-		$rendered = $this->render_current( $plugin_root, $config, $sources );
+		$contents = $this->render_current( $plugin_root, $config, $sources );
+		$rendered = array_map(
+			static function ( string $content ): string {
+				return hash( 'sha256', $content );
+			},
+			$contents
+		);
 		$statuses = $this->with( Manifest::class )->compare( $plugin_root, $rendered );
 		$grouped  = $this->group_by_status( $statuses );
 
@@ -132,10 +160,14 @@ return new class() extends Command {
 		$gone                         = array_merge( array(), ...array_values( $removed ) );
 		$grouped[ Manifest::MISSING ] = array_values( array_diff( $grouped[ Manifest::MISSING ] ?? array(), $gone ) );
 
-		$this->report_version( $plugin_root );
+		$this->report_behind( $plugin_root, $grouped );
 		$this->report_counts( $grouped );
-		$this->report_files( $grouped );
+		$this->report_files( $grouped, $this->is_flag( $assoc_args, 'force' ) );
 		$this->report_removed( $removed );
+
+		if ( $this->is_flag( $assoc_args, 'diff' ) ) {
+			$this->report_diffs( $plugin_root, $grouped, $contents, $this->is_flag( $assoc_args, 'force' ) );
+		}
 
 		// The lock records what was copied here, and these no longer are --
 		// left in, they are reported again on every run for as long as the
@@ -174,7 +206,13 @@ return new class() extends Command {
 			$change = array_merge( $change, $risky );
 		}
 
+		// Files whose copy the installed toolkit still writes byte for byte, so
+		// their entry is as current as anything copied today -- an edited one
+		// included, since its entry describes the copy, not the edit.
+		$current = array_merge( $grouped[ Manifest::UNCHANGED ] ?? array(), $force ? array() : $grouped[ Manifest::EDITED ] ?? array() );
+
 		if ( array() === $change ) {
+			$this->with( Manifest::class )->stamp( $plugin_root, $current );
 			$this->success( 'Already up to date.' );
 			return;
 		}
@@ -208,11 +246,12 @@ return new class() extends Command {
 
 		$this->restore_kept( $plugin_root, $kept );
 
-		// Recorded from what the copy wrote, then corrected for the restored
-		// files: the manifest has to describe the tree as it now stands, or the
-		// next run reports every kept file as freshly edited.
-		$this->with( Manifest::class )->record( $plugin_root, $written );
-		$this->record_kept( $plugin_root, $kept );
+		// A kept file keeps the entry it had: the hash and release it was copied
+		// as are what the next run compares it against. Recording what is on disk
+		// instead made the edit read as the copy, so the next run saw only an
+		// upstream change and replaced the file without asking.
+		$this->with( Manifest::class )->record( $plugin_root, $this->without_kept( $plugin_root, $written, $kept ) );
+		$this->with( Manifest::class )->stamp( $plugin_root, $current );
 
 		$this->success(
 			sprintf(
@@ -327,31 +366,29 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Hash what the installed toolkit would write, keyed as the manifest is.
+	 * What the installed toolkit would write, keyed as the manifest is.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string> $config      The project's zestry.json.
 	 * @param array<string, string> $sources     Source path => destination path.
-	 * @return array<string, string> Plugin-relative path => sha256.
+	 * @return array<string, string> Plugin-relative path => contents.
 	 */
 	private function render_current( string $plugin_root, array $config, array $sources ): array {
 		$namespace = Copier::get_target_namespace( $config['namespace'] );
 		$rendered  = array();
 
 		foreach ( $sources as $source => $destination ) {
-			$rendered += is_dir( $source )
-				? $this->with( Copier::class )->render_directory( $source, $destination, $namespace, $config['text_domain'] )
-				: array( $destination => hash( 'sha256', $this->with( Copier::class )->render( $source, $namespace, $config['text_domain'] ) ) );
+			$rendered += $this->with( Copier::class )->render_contents( $source, $destination, $namespace, $config['text_domain'] );
 		}
 
 		$relative = array();
 		$root     = rtrim( wp_normalize_path( $plugin_root ), '/' ) . '/';
 
-		foreach ( $rendered as $absolute => $hash ) {
+		foreach ( $rendered as $absolute => $contents ) {
 			$absolute = wp_normalize_path( $absolute );
 			$key      = str_starts_with( $absolute, $root ) ? substr( $absolute, strlen( $root ) ) : $absolute;
 
-			$relative[ $key ] = $hash;
+			$relative[ $key ] = $contents;
 		}
 
 		return $relative;
@@ -374,24 +411,65 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Report which release the copy came from, and which is installed now.
+	 * Report the files the toolkit has changed since they were copied, by the
+	 * release each was copied from.
 	 *
-	 * @param string $plugin_root Absolute path to the plugin root.
+	 * Only those. A file the installed toolkit still writes exactly as it was
+	 * copied is not behind, however old its `from` -- nothing upstream has
+	 * happened to it -- so it is left out rather than shown as an old release.
+	 *
+	 * @param string                  $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string[]> $grouped     Status => plugin-relative paths.
 	 * @return void
 	 */
-	private function report_version( string $plugin_root ): void {
-		$was = $this->with( Manifest::class )->read( $plugin_root )['version'];
-		$now = $this->with( Manifest::class )->get_toolkit_version();
+	private function report_behind( string $plugin_root, array $grouped ): void {
+		$files  = $this->with( Manifest::class )->read( $plugin_root )['files'];
+		$counts = array();
 
-		if ( null === $was && null === $now ) {
+		foreach ( array_merge( $grouped[ Manifest::UPSTREAM ] ?? array(), $grouped[ Manifest::CONFLICT ] ?? array() ) as $relative ) {
+			// A file new upstream was never copied, so it has no release to be behind from.
+			if ( ! isset( $files[ $relative ] ) ) {
+				continue;
+			}
+
+			$from            = $files[ $relative ]['from'] ?? 'an unrecorded version';
+			$counts[ $from ] = ( $counts[ $from ] ?? 0 ) + 1;
+		}
+
+		if ( array() === $counts ) {
 			return;
+		}
+
+		// Oldest first: unrecorded, then releases, then a branch such as
+		// `dev-main`, which version_compare() would put before every release.
+		$rank = static function ( string $from ): int {
+			if ( 'an unrecorded version' === $from ) {
+				return 0;
+			}
+
+			return 1 === preg_match( '/^v?\d/', $from ) ? 1 : 2;
+		};
+
+		uksort(
+			$counts,
+			static function ( string $a, string $b ) use ( $rank ): int {
+				return $rank( $a ) === $rank( $b ) ? version_compare( $a, $b ) : $rank( $a ) <=> $rank( $b );
+			}
+		);
+
+		$parts = array();
+
+		foreach ( $counts as $from => $count ) {
+			$parts[] = array() === $parts
+				? sprintf( '%d file%s from %s', $count, 1 === $count ? '' : 's', $from )
+				: sprintf( '%d from %s', $count, $from );
 		}
 
 		$this->log(
 			sprintf(
-				'Copied from wp-toolkit %s; %s is installed.',
-				$was ?? 'an unrecorded version',
-				$now ?? 'an unnamed version'
+				'Behind wp-toolkit %s: %s.',
+				$this->with( Manifest::class )->get_toolkit_version() ?? 'as installed',
+				implode( ', ', $parts )
 			)
 		);
 	}
@@ -428,19 +506,96 @@ return new class() extends Command {
 	/**
 	 * Name the files that need a decision.
 	 *
-	 * Only edited and conflicted ones. A list of every file an update touches
-	 * is noise -- taking them is the point of running this -- while these are
-	 * the ones where something of the consumer's is at stake.
+	 * Conflicted ones: an upstream change is waiting behind an edit of yours.
+	 * An edited file has no upstream change to take, so it is only counted --
+	 * unless `--force` is about to discard it, when it is named too.
 	 *
 	 * @param array<string, string[]> $grouped Status => plugin-relative paths.
+	 * @param bool                    $force   Whether edited files are about to be replaced.
 	 * @return void
 	 */
-	private function report_files( array $grouped ): void {
-		foreach ( array( Manifest::CONFLICT, Manifest::EDITED ) as $status ) {
+	private function report_files( array $grouped, bool $force ): void {
+		foreach ( $force ? array( Manifest::CONFLICT, Manifest::EDITED ) : array( Manifest::CONFLICT ) as $status ) {
 			foreach ( $grouped[ $status ] ?? array() as $relative ) {
 				$this->log( sprintf( '  %-9s %s', $status, $relative ) );
 			}
 		}
+	}
+
+	/**
+	 * Print what the update would do to each file it names, as a unified diff.
+	 *
+	 * From the file on disk to what the installed toolkit writes, which is
+	 * exactly what replacing it does. For an upstream file that is the upstream
+	 * change alone, since the file on disk is still the copy. For a conflict it
+	 * is what `--force` would do: your edit going, the upstream change arriving,
+	 * in one diff. An edited file has nothing to take and is shown only under
+	 * `--force`, which would discard it.
+	 *
+	 * @param string                  $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string[]> $grouped     Status => plugin-relative paths.
+	 * @param array<string, string>   $contents    Plugin-relative path => what the toolkit writes now.
+	 * @param bool                    $force       Whether edited files are about to be replaced.
+	 * @return void
+	 */
+	private function report_diffs( string $plugin_root, array $grouped, array $contents, bool $force ): void {
+		$root     = rtrim( $plugin_root, '/\\' ) . '/';
+		$version  = $this->with( Manifest::class )->get_toolkit_version() ?? 'installed';
+		$statuses = $force
+			? array( Manifest::UPSTREAM, Manifest::CONFLICT, Manifest::EDITED )
+			: array( Manifest::UPSTREAM, Manifest::CONFLICT );
+
+		foreach ( $statuses as $status ) {
+			foreach ( $grouped[ $status ] ?? array() as $relative ) {
+				if ( ! isset( $contents[ $relative ] ) ) {
+					continue;
+				}
+
+				$on_disk = is_file( $root . $relative ) ? (string) file_get_contents( $root . $relative ) : '';
+				$lines   = $this->with( Diff::class )->get_unified(
+					$on_disk,
+					$contents[ $relative ],
+					$relative . ( is_file( $root . $relative ) ? ' (yours)' : ' (new file)' ),
+					$relative . ' (wp-toolkit ' . $version . ')'
+				);
+
+				if ( array() === $lines ) {
+					continue;
+				}
+
+				\WP_CLI::log( '' );
+
+				foreach ( $lines as $line ) {
+					\WP_CLI::log( $this->colorize_diff_line( $this->plain( $line ) ) );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Colour a diff line the way `git diff` does, when the terminal takes colour.
+	 *
+	 * The line is cleaned of control characters before it gets here, so the only
+	 * escape codes in the output are the ones added now. WP-CLI drops them when
+	 * the output is not a terminal.
+	 *
+	 * @param string $line One line of a unified diff.
+	 * @return string
+	 */
+	private function colorize_diff_line( string $line ): string {
+		if ( ! method_exists( \WP_CLI::class, 'colorize' ) ) {
+			return $line;
+		}
+
+		$color = match ( true ) {
+			str_starts_with( $line, '---' ), str_starts_with( $line, '+++' ) => '%W',
+			str_starts_with( $line, '@@' ) => '%c',
+			str_starts_with( $line, '+' ) => '%g',
+			str_starts_with( $line, '-' ) => '%r',
+			default => null,
+		};
+
+		return null === $color ? $line : \WP_CLI::colorize( $color ) . $line . \WP_CLI::colorize( '%n' );
 	}
 
 	/**
@@ -479,24 +634,23 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Record the kept files under their own hashes, not the copy's.
+	 * What the copy wrote, less the files that were put back afterwards.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $written     Absolute path => sha256, as the Copier returns it.
 	 * @param array<string, string> $kept        Plugin-relative path => contents.
-	 * @return void
+	 * @return array<string, string>
 	 */
-	private function record_kept( string $plugin_root, array $kept ): void {
-		if ( array() === $kept ) {
-			return;
-		}
+	private function without_kept( string $plugin_root, array $written, array $kept ): array {
+		$root = rtrim( wp_normalize_path( $plugin_root ), '/' ) . '/';
 
-		$manifest = $this->with( Manifest::class )->read( $plugin_root );
-
-		foreach ( $kept as $relative => $contents ) {
-			$manifest['files'][ $relative ] = hash( 'sha256', $contents );
-		}
-
-		$this->with( Manifest::class )->write( $plugin_root, $this->with( Manifest::class )->get_toolkit_version(), $manifest['files'] );
+		return array_filter(
+			$written,
+			static function ( string $absolute ) use ( $root, $kept ): bool {
+				return ! array_key_exists( substr( wp_normalize_path( $absolute ), strlen( $root ) ), $kept );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
 	}
 
 	/**

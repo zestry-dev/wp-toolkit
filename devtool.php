@@ -31,6 +31,7 @@ use Zestry\WPToolkit\DevTools\AgentInstructions;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\Copier;
+use Zestry\WPToolkit\DevTools\Diff;
 use Zestry\WPToolkit\DevTools\Formatter;
 use Zestry\WPToolkit\DevTools\GitIgnore;
 use Zestry\WPToolkit\DevTools\Manifest;
@@ -62,6 +63,7 @@ if ( ! function_exists( 'zestry_devtool' ) ) {
 						BootstrapFile::class,
 						ConsumerPlugin::class,
 						Copier::class,
+						Diff::class,
 						Formatter::class,
 						GitIgnore::class,
 						Manifest::class,

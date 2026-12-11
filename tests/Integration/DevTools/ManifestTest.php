@@ -131,6 +131,126 @@ final class ManifestTest extends TestCase {
 	}
 
 	/**
+	 * `version` is the lock's format, and each file says which release wrote it.
+	 */
+	public function test_each_file_records_its_hash_and_the_release_that_wrote_it(): void {
+		$this->record_file( 'lib/Core/Kernel/Plugin.php', 'original' );
+
+		$decoded = json_decode( (string) file_get_contents( $this->plugin_dir . '/zestry.lock.json' ), true );
+
+		$this->assertSame( Manifest::FORMAT, $decoded['version'] );
+		$this->assertSame(
+			array(
+				'hash' => hash( 'sha256', 'original' ),
+				'from' => $this->manifest->get_toolkit_version(),
+			),
+			$decoded['files']['lib/Core/Kernel/Plugin.php']
+		);
+	}
+
+	/**
+	 * A format 1 lock held a bare hash per file and the release of its last
+	 * write at the top. That release was never true of every file, so it is not
+	 * carried into `from`.
+	 */
+	public function test_a_format_1_lock_reads_as_entries_with_no_release(): void {
+		$this->write_lock(
+			array(
+				'version' => '0.1.0',
+				'files'   => array( 'lib/Core/Kernel/Plugin.php' => hash( 'sha256', 'original' ) ),
+			)
+		);
+
+		$manifest = $this->manifest->read( $this->plugin_dir );
+
+		$this->assertSame( 1, $manifest['format'] );
+		$this->assertSame(
+			array(
+				'hash' => hash( 'sha256', 'original' ),
+				'from' => null,
+			),
+			$manifest['files']['lib/Core/Kernel/Plugin.php']
+		);
+	}
+
+	/**
+	 * Recording into a format 1 lock writes it back as the current format, and
+	 * keeps the entries it did not touch.
+	 */
+	public function test_recording_into_a_format_1_lock_upgrades_it(): void {
+		$this->write_lock(
+			array(
+				'version' => '0.1.0',
+				'files'   => array( 'lib/Core/Kernel/Plugin.php' => hash( 'sha256', 'original' ) ),
+			)
+		);
+
+		$this->record_file( 'lib/Core/Modules/Path.php', 'path' );
+
+		$decoded = json_decode( (string) file_get_contents( $this->plugin_dir . '/zestry.lock.json' ), true );
+
+		$this->assertSame( Manifest::FORMAT, $decoded['version'] );
+		$this->assertSame(
+			array(
+				'hash' => hash( 'sha256', 'original' ),
+				'from' => null,
+			),
+			$decoded['files']['lib/Core/Kernel/Plugin.php']
+		);
+	}
+
+	/**
+	 * Stamping gives unchanged files the installed release, and leaves alone a
+	 * file it was not given.
+	 */
+	public function test_stamping_sets_the_release_of_only_the_files_named(): void {
+		$this->write_lock(
+			array(
+				'version' => '0.1.0',
+				'files'   => array(
+					'lib/Core/Kernel/Plugin.php' => hash( 'sha256', 'original' ),
+					'lib/Core/Modules/Path.php'  => hash( 'sha256', 'path' ),
+				),
+			)
+		);
+
+		$this->manifest->stamp( $this->plugin_dir, array( 'lib/Core/Kernel/Plugin.php' ) );
+
+		$files = $this->manifest->read( $this->plugin_dir )['files'];
+
+		$this->assertSame( $this->manifest->get_toolkit_version(), $files['lib/Core/Kernel/Plugin.php']['from'] );
+		$this->assertNull( $files['lib/Core/Modules/Path.php']['from'] );
+	}
+
+	/**
+	 * A lock from a newer toolkit is refused rather than read as something it
+	 * is not, which would lose whatever the newer format records.
+	 */
+	public function test_a_lock_in_a_newer_format_is_refused(): void {
+		$this->write_lock(
+			array(
+				'version' => Manifest::FORMAT + 1,
+				'files'   => array(),
+			)
+		);
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'Update zestry-dev/wp-toolkit' );
+
+		$this->manifest->read( $this->plugin_dir );
+	}
+
+	/**
+	 * Write a lock file as given.
+	 *
+	 * @param array<string, mixed> $data The decoded lock.
+	 * @return void
+	 */
+	private function write_lock( array $data ): void {
+		file_put_contents( $this->plugin_dir . '/zestry.lock.json', (string) json_encode( $data ) );
+	}
+
+	/**
 	 * Write a file and record it, exactly as a copy would.
 	 *
 	 * @param string $relative Plugin-relative path.

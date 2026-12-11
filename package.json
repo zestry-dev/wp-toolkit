@@ -7,6 +7,7 @@
     "env": "wp-env --config .wp-env.test.json",
     "env:start": "wp-env --config .wp-env.test.json start",
     "env:stop": "wp-env --config .wp-env.test.json stop",
+    "demo:update-diff": "wp-env --config .wp-env.test.json run --env-cwd='wp-content/plugins/wp-toolkit' cli -- wp eval 'require \"bin/demo-update-diff.php\";'",
     "test:php:base": "wp-env --config .wp-env.test.json run --env-cwd='wp-content/plugins/wp-toolkit' wordpress vendor/bin/phpunit -c phpunit.xml.dist < /dev/null",
     "test:php:coverage": "wp-env --config .wp-env.test.json run --env-cwd='wp-content/plugins/wp-toolkit' wordpress php -d xdebug.mode=coverage vendor/bin/phpunit -c phpunit.xml.dist --coverage-text --coverage-clover build/clover.xml < /dev/null",
     "test:php:ms:base": "wp-env --config .wp-env.test.json run --env-cwd='wp-content/plugins/wp-toolkit' wordpress bash -c 'WP_MULTISITE=1 vendor/bin/phpunit -c phpunit.xml.dist' < /dev/null",

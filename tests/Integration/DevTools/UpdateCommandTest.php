@@ -95,7 +95,7 @@ final class UpdateCommandTest extends TestCase {
 		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
 
 		$this->assertStringContainsString( '1 you have edited', $this->stdout() );
-		$this->assertStringContainsString( 'edited    lib/Core/Modules/Path.php', $this->stdout() );
+		$this->assertStringNotContainsString( 'lib/Core/Modules/Path.php', $this->stdout(), 'Nothing upstream to take, so not named.' );
 		$this->assertStringContainsString(
 			'hand-edited',
 			(string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' )
@@ -117,6 +117,228 @@ final class UpdateCommandTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A kept file has to survive the next run too.
+	 *
+	 * Recording a kept file under its edited hash made the second run read the
+	 * edit as the copy and the toolkit as having moved on, so the file came back
+	 * as an upstream change and was replaced without `--force` or a mention.
+	 * It takes a second file with an upstream change to get there: with nothing
+	 * to replace, the first run stops before recording anything.
+	 *
+	 * @dataProvider provide_kept_states
+	 *
+	 * @param bool        $upstream Whether the toolkit also changed the file.
+	 * @param string      $reported What the second run says about it.
+	 * @param string|null $from     The release its entry ends at; null for the installed one.
+	 */
+	public function test_a_kept_file_is_still_kept_on_the_next_run( bool $upstream, string $reported, ?string $from ): void {
+		$this->run_command( 'add.php', array( 'globals' ), array() );
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Globals.php' );
+
+		if ( $upstream ) {
+			$this->pretend_upstream_changed( 'lib/Core/Modules/Path.php' );
+		}
+
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertStringContainsString( $reported, $this->stdout() );
+		$this->assertStringContainsString(
+			'hand-edited',
+			(string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' )
+		);
+
+		$entry = $this->read_manifest()['files']['lib/Core/Modules/Path.php'];
+		$this->assertNotSame( hash( 'sha256', '<?php // hand-edited' ), $entry['hash'], 'Still the copy, not the edit.' );
+
+		$this->assertSame( $from ?? ( new Manifest() )->get_toolkit_version(), $entry['from'] );
+	}
+
+	/**
+	 * A lock from before `from` existed is written back in the current format
+	 * by an update with nothing to do, and every file it confirms gets the
+	 * installed release.
+	 */
+	public function test_an_update_with_nothing_to_do_upgrades_an_old_lock(): void {
+		$files = array();
+
+		foreach ( $this->read_manifest()['files'] as $relative => $entry ) {
+			$files[ $relative ] = $entry['hash'];
+		}
+
+		file_put_contents(
+			$this->target_plugin_dir . '/zestry.lock.json',
+			(string) json_encode(
+				array(
+					'version' => '0.1.0',
+					'files'   => $files,
+				)
+			)
+		);
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertStringContainsString( 'Already up to date', (string) \WP_CLI::last( 'success' )[0] );
+
+		$manifest = $this->read_manifest();
+		$this->assertSame( Manifest::FORMAT, $manifest['version'] );
+		$this->assertSame(
+			array(
+				'hash' => $files['lib/Core/Modules/Path.php'],
+				'from' => ( new Manifest() )->get_toolkit_version(),
+			),
+			$manifest['files']['lib/Core/Modules/Path.php']
+		);
+	}
+
+	/**
+	 * A dry run reads an old lock and leaves it as it was.
+	 */
+	public function test_a_dry_run_does_not_upgrade_an_old_lock(): void {
+		$lock = (string) json_encode(
+			array(
+				'version' => '0.1.0',
+				'files'   => array( 'lib/Core/Modules/Path.php' => $this->read_manifest()['files']['lib/Core/Modules/Path.php']['hash'] ),
+			)
+		);
+
+		file_put_contents( $this->target_plugin_dir . '/zestry.lock.json', $lock );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertSame( $lock, (string) file_get_contents( $this->target_plugin_dir . '/zestry.lock.json' ) );
+	}
+
+	/**
+	 * The report names the release each file behind was copied from, and only
+	 * those: a file the toolkit still writes as it was copied is not behind,
+	 * however old its entry.
+	 */
+	public function test_the_report_names_only_the_files_behind(): void {
+		$this->run_command( 'add.php', array( 'globals' ), array() );
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Globals.php' );
+
+		$manifest = $this->read_manifest();
+		$manifest['files']['lib/Core/Modules/Path.php']['from'] = '0.0.0';
+		file_put_contents( $this->target_plugin_dir . '/zestry.lock.json', (string) json_encode( $manifest ) );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertMatchesRegularExpression( '/^Behind wp-toolkit \S+: 1 file from 0\.0\.1\.$/m', $this->stdout() );
+		$this->assertStringNotContainsString( '0.0.0', $this->stdout() );
+	}
+
+	public function test_nothing_behind_reports_no_release_line(): void {
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertStringNotContainsString( 'Behind', $this->stdout() );
+	}
+
+	/**
+	 * The two states an update keeps a file in.
+	 *
+	 * An edited file is only counted, and its entry moves to the installed
+	 * release, since the toolkit still writes its copy exactly. A conflict is
+	 * named, and its entry stays at the release it was copied from.
+	 *
+	 * @return array<string, array{bool, string, string|null}>
+	 */
+	public static function provide_kept_states(): array {
+		return array(
+			'edited'   => array( false, '1 you have edited', null ),
+			'conflict' => array( true, 'conflict  lib/Core/Modules/Path.php', '0.0.1' ),
+		);
+	}
+
+	/**
+	 * An upstream file's diff is the upstream change alone, since the file on
+	 * disk is still the copy.
+	 */
+	public function test_diff_shows_an_upstream_change(): void {
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Path.php' );
+
+		$this->run_command(
+			'update.php',
+			array(),
+			array(
+				'dry-run' => true,
+				'diff'    => true,
+			)
+		);
+
+		$this->assertStringContainsString( '--- lib/Core/Modules/Path.php (yours)', $this->stdout() );
+		$this->assertMatchesRegularExpression( '/^\+\+\+ lib\/Core\/Modules\/Path\.php \(wp-toolkit .+\)$/m', $this->stdout() );
+		$this->assertStringContainsString( "\n-what an earlier release wrote\n", $this->stdout() );
+		$this->assertStringContainsString( "\n+namespace Acme\\Plugin\\Core\\Modules;", $this->stdout() );
+	}
+
+	/**
+	 * A conflict's diff is what `--force` would do: the edit going, upstream
+	 * arriving.
+	 */
+	public function test_diff_shows_what_force_would_do_to_a_conflict(): void {
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Path.php' );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_command(
+			'update.php',
+			array(),
+			array(
+				'dry-run' => true,
+				'diff'    => true,
+			)
+		);
+
+		$this->assertStringContainsString( "\n-<?php // hand-edited\n", $this->stdout() );
+	}
+
+	/**
+	 * An edited file has nothing to take, so it has no diff -- unless `--force`
+	 * is about to discard it.
+	 *
+	 * @dataProvider provide_force
+	 *
+	 * @param bool $force Whether `--force` is given.
+	 */
+	public function test_diff_shows_an_edited_file_only_under_force( bool $force ): void {
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_command(
+			'update.php',
+			array(),
+			array(
+				'dry-run' => true,
+				'diff'    => true,
+				'force'   => $force,
+			)
+		);
+
+		$this->assertSame( $force, str_contains( $this->stdout(), '-<?php // hand-edited' ) );
+	}
+
+	/**
+	 * With and without `--force`.
+	 *
+	 * @return array<string, array{bool}>
+	 */
+	public static function provide_force(): array {
+		return array(
+			'without --force' => array( false ),
+			'with --force'    => array( true ),
+		);
+	}
+
+	public function test_no_diff_without_the_flag(): void {
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Path.php' );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertStringNotContainsString( '--- ', $this->stdout() );
+	}
+
 	public function test_force_replaces_an_edited_file(): void {
 		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
 
@@ -128,6 +350,8 @@ final class UpdateCommandTest extends TestCase {
 				'force' => true,
 			)
 		);
+
+		$this->assertStringContainsString( 'edited    lib/Core/Modules/Path.php', $this->stdout(), 'Named, since this run discards it.' );
 
 		$contents = (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' );
 		$this->assertStringNotContainsString( 'hand-edited', $contents );
@@ -310,7 +534,10 @@ final class UpdateCommandTest extends TestCase {
 	private function pretend_upstream_changed( string $relative ): void {
 		$manifest = $this->read_manifest();
 
-		$manifest['files'][ $relative ] = hash( 'sha256', 'what an earlier release wrote' );
+		$manifest['files'][ $relative ] = array(
+			'hash' => hash( 'sha256', 'what an earlier release wrote' ),
+			'from' => '0.0.1',
+		);
 
 		file_put_contents(
 			$this->target_plugin_dir . '/zestry.lock.json',
@@ -324,7 +551,7 @@ final class UpdateCommandTest extends TestCase {
 	/**
 	 * The manifest as JSON.
 	 *
-	 * @return array{version: string|null, files: array<string, string>}
+	 * @return array{version: int, files: array<string, array{hash: string, from: string|null}>}
 	 */
 	private function read_manifest(): array {
 		return (array) json_decode( (string) file_get_contents( $this->target_plugin_dir . '/zestry.lock.json' ), true );

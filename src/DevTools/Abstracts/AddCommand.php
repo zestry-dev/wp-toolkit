@@ -556,14 +556,14 @@ abstract class AddCommand extends Command {
 		$root        = \rtrim( \wp_normalize_path( $plugin_root ), '/' ) . '/';
 		$edited      = array();
 
-		foreach ( $recorded as $relative => $hash ) {
+		foreach ( $recorded as $relative => $entry ) {
 			$absolute = $root . $relative;
 
 			if ( ! \is_file( $absolute ) || ! $this->is_under_any( $absolute, $destinations ) ) {
 				continue;
 			}
 
-			if ( \hash_file( 'sha256', $absolute ) !== $hash ) {
+			if ( \hash_file( 'sha256', $absolute ) !== $entry['hash'] ) {
 				$edited[] = $relative;
 			}
 		}

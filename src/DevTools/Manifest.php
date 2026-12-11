@@ -49,6 +49,24 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * rewrites. Hashing this package's own source instead would report every file
  * as changed, since rewriting is precisely what makes a copy differ from it.
  *
+ * ## What each entry says
+ *
+ * ```json
+ * {
+ *     "version": 2,
+ *     "files": {
+ *         "lib/Core/Modules/Path.php": { "hash": "…", "from": "0.1.2" }
+ *     }
+ * }
+ * ```
+ *
+ * `version` is the format of this file, not a toolkit release. `from` is the
+ * toolkit release that wrote the bytes `hash` describes, which is not always
+ * what is on disk: a file you edited keeps the hash and the release it started
+ * from, because that is the base both comparisons are made against. Null means
+ * nobody recorded it, which is every entry of a lock written before the format
+ * had the field.
+ *
  * @see \Zestry\WPToolkit\DevTools\Copier::render() The rewrite these hashes are taken over.
  */
 class Manifest extends Module {
@@ -79,6 +97,12 @@ class Manifest extends Module {
 	public const MISSING = 'missing';
 
 	/**
+	 * The format this class writes. An older lock is read through
+	 * `migrate()` and written back in this one.
+	 */
+	public const FORMAT = 2;
+
+	/**
 	 * Whether a project has a manifest at all.
 	 *
 	 * Absent is not an error: every command that reads one has to keep working
@@ -94,17 +118,21 @@ class Manifest extends Module {
 	/**
 	 * Read a project's manifest.
 	 *
+	 * A lock in the previous format is read as this one, each entry with no
+	 * `from`. `format` says which was on disk, so a caller can tell a lock that
+	 * needs writing back.
+	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
-	 * @return array{version: string|null, files: array<string, string>} Empty `files` when there is no manifest.
-	 * @throws \RuntimeException When the file exists but does not decode to an array.
+	 * @return array{format: int, files: array<string, array{hash: string, from: string|null}>} Empty `files` when there is no manifest.
+	 * @throws \RuntimeException When the file exists but does not decode to an array, or was written in a newer format.
 	 */
 	public function read( string $plugin_root ): array {
 		$path = $this->get_path( $plugin_root );
 
 		if ( ! \is_file( $path ) ) {
 			return array(
-				'version' => null,
-				'files'   => array(),
+				'format' => self::FORMAT,
+				'files'  => array(),
 			);
 		}
 
@@ -115,12 +143,33 @@ class Manifest extends Module {
 			throw new \RuntimeException( 'zestry.lock.json is malformed: ' . \esc_html( $path ) );
 		}
 
-		$version = $data['version'] ?? null;
-		$files   = $data['files'] ?? array();
+		$format = self::get_format( $data );
+
+		if ( $format > self::FORMAT ) {
+			throw new \RuntimeException(
+				\sprintf(
+					'zestry.lock.json is format %d, and this toolkit reads up to %d. Update zestry-dev/wp-toolkit: %s',
+					(int) $format,
+					(int) self::FORMAT,
+					\esc_html( $path )
+				)
+			);
+		}
+
+		$files = array();
+
+		foreach ( self::migrate( $data )['files'] as $relative => $entry ) {
+			if ( \is_array( $entry ) && \is_string( $entry['hash'] ?? null ) ) {
+				$files[ (string) $relative ] = array(
+					'hash' => $entry['hash'],
+					'from' => \is_string( $entry['from'] ?? null ) ? $entry['from'] : null,
+				);
+			}
+		}
 
 		return array(
-			'version' => \is_string( $version ) ? $version : null,
-			'files'   => \is_array( $files ) ? \array_filter( $files, 'is_string' ) : array(),
+			'format' => $format,
+			'files'  => $files,
 		);
 	}
 
@@ -152,7 +201,7 @@ class Manifest extends Module {
 			return;
 		}
 
-		$this->write( $plugin_root, $manifest['version'], $files );
+		$this->write( $plugin_root, $files );
 	}
 
 	/**
@@ -162,6 +211,11 @@ class Manifest extends Module {
 	 * only what it just wrote would drop every module added before it, and the
 	 * next `update` would report those as never copied.
 	 *
+	 * Each file is recorded as written by the installed toolkit. Leave out a
+	 * file that was put back afterwards, such as one `update` kept: its entry
+	 * still describes what it was copied as, which is what tells the next run
+	 * it was edited.
+	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<string, string> $written     Absolute destination path => sha256, as the Copier returns it.
 	 * @return void
@@ -169,18 +223,51 @@ class Manifest extends Module {
 	 */
 	public function record( string $plugin_root, array $written ): void {
 		$manifest = $this->read( $plugin_root );
-		$root     = \rtrim( \wp_normalize_path( $plugin_root ), '/' ) . '/';
+		$from     = $this->get_toolkit_version();
 
 		foreach ( $written as $absolute => $hash ) {
-			$absolute = \wp_normalize_path( $absolute );
-			$relative = \str_starts_with( $absolute, $root ) ? \substr( $absolute, \strlen( $root ) ) : $absolute;
-
-			$manifest['files'][ $relative ] = $hash;
+			$manifest['files'][ $this->get_relative_path( $plugin_root, $absolute ) ] = array(
+				'hash' => $hash,
+				'from' => $from,
+			);
 		}
 
-		\ksort( $manifest['files'] );
+		$this->write( $plugin_root, $manifest['files'] );
+	}
 
-		$this->write( $plugin_root, $this->get_toolkit_version(), $manifest['files'] );
+	/**
+	 * Record that the installed toolkit writes these files exactly as they are.
+	 *
+	 * For files an update found unchanged: their bytes are what this release
+	 * writes, so they are as current as a file it has just copied, and saying
+	 * so keeps `from` meaning the same thing for every entry. Also writes a lock
+	 * in the previous format back in this one, which is why it runs even when
+	 * nothing else was written.
+	 *
+	 * @param string   $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string[] $paths       Plugin-relative paths, already recorded.
+	 * @return void
+	 * @throws \RuntimeException When the manifest cannot be written.
+	 */
+	public function stamp( string $plugin_root, array $paths ): void {
+		if ( ! $this->exists( $plugin_root ) ) {
+			return;
+		}
+
+		$manifest = $this->read( $plugin_root );
+		$from     = $this->get_toolkit_version();
+		$changed  = self::FORMAT !== $manifest['format'];
+
+		foreach ( $paths as $relative ) {
+			if ( isset( $manifest['files'][ $relative ] ) && $from !== $manifest['files'][ $relative ]['from'] ) {
+				$manifest['files'][ $relative ]['from'] = $from;
+				$changed                                = true;
+			}
+		}
+
+		if ( $changed ) {
+			$this->write( $plugin_root, $manifest['files'] );
+		}
 	}
 
 	/**
@@ -200,7 +287,9 @@ class Manifest extends Module {
 		$root     = \rtrim( $plugin_root, '/\\' ) . '/';
 		$statuses = array();
 
-		foreach ( $recorded as $relative => $hash ) {
+		foreach ( $recorded as $relative => $entry ) {
+			$hash = $entry['hash'];
+
 			if ( ! \is_file( $root . $relative ) ) {
 				$statuses[ $relative ] = self::MISSING;
 				continue;
@@ -227,19 +316,20 @@ class Manifest extends Module {
 	}
 
 	/**
-	 * Write a project's manifest.
+	 * Write a project's manifest, always in the current format.
 	 *
-	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
-	 * @param string|null           $version     The toolkit version the files came from.
-	 * @param array<string, string> $files       Plugin-relative path => sha256.
+	 * @param string                                                 $plugin_root Absolute path to the consuming plugin's root.
+	 * @param array<string, array{hash: string, from: string|null}> $files       Plugin-relative path => entry.
 	 * @return void
 	 * @throws \RuntimeException When the file cannot be written.
 	 */
-	public function write( string $plugin_root, ?string $version, array $files ): void {
+	public function write( string $plugin_root, array $files ): void {
+		\ksort( $files );
+
 		$path    = $this->get_path( $plugin_root );
 		$content = \json_encode(
 			array(
-				'version' => $version,
+				'version' => self::FORMAT,
 				'files'   => $files,
 			),
 			JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
@@ -296,6 +386,20 @@ class Manifest extends Module {
 	}
 
 	/**
+	 * A written file's path relative to the plugin, as the manifest keys it.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string $absolute    Absolute path to the file.
+	 * @return string
+	 */
+	private function get_relative_path( string $plugin_root, string $absolute ): string {
+		$root     = \rtrim( \wp_normalize_path( $plugin_root ), '/' ) . '/';
+		$absolute = \wp_normalize_path( $absolute );
+
+		return \str_starts_with( $absolute, $root ) ? \substr( $absolute, \strlen( $root ) ) : $absolute;
+	}
+
+	/**
 	 * Build the absolute path to a project's manifest.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
@@ -303,5 +407,68 @@ class Manifest extends Module {
 	 */
 	private function get_path( string $plugin_root ): string {
 		return \rtrim( $plugin_root, '/\\' ) . '/zestry.lock.json';
+	}
+
+	/**
+	 * Bring a decoded lock up to the current format, one step at a time.
+	 *
+	 * Each step takes the format before it and returns the one after, so a
+	 * lock several formats old passes through every step in order, and adding a
+	 * format means adding one step. Nothing else reads an older format.
+	 *
+	 * @param array<string, mixed> $data The decoded lock, at most the current format.
+	 * @return array{version: int, files: array<string, mixed>}
+	 */
+	private static function migrate( array $data ): array {
+		for ( $format = self::get_format( $data ); $format < self::FORMAT; $format++ ) {
+			$data = match ( $format ) {
+				1 => self::migrate_v1_to_v2( $data ),
+			};
+		}
+
+		$data['files'] = \is_array( $data['files'] ?? null ) ? $data['files'] : array();
+
+		return $data;
+	}
+
+	/**
+	 * Format 1 to 2: a bare hash per file becomes `{ hash, from }`.
+	 *
+	 * `from` starts empty. Format 1's top-level `version` held the toolkit
+	 * release of the last write, overwritten by every `add`, so it was never
+	 * true of a file copied earlier, and is not carried into any entry.
+	 *
+	 * @param array<string, mixed> $data A format 1 lock.
+	 * @return array<string, mixed> The same lock in format 2.
+	 */
+	private static function migrate_v1_to_v2( array $data ): array {
+		$files = array();
+
+		foreach ( \is_array( $data['files'] ?? null ) ? $data['files'] : array() as $relative => $hash ) {
+			if ( \is_string( $hash ) ) {
+				$files[ $relative ] = array(
+					'hash' => $hash,
+					'from' => null,
+				);
+			}
+		}
+
+		return array(
+			'version' => 2,
+			'files'   => $files,
+		);
+	}
+
+	/**
+	 * Which format a decoded lock is in.
+	 *
+	 * Format 1 had no integer `version`: it held the toolkit release instead,
+	 * or nothing at all.
+	 *
+	 * @param array<string, mixed> $data The decoded lock.
+	 * @return int
+	 */
+	private static function get_format( array $data ): int {
+		return \is_int( $data['version'] ?? null ) ? $data['version'] : 1;
 	}
 }
