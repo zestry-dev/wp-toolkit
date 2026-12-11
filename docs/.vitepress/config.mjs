@@ -17,6 +17,22 @@ import llmstxt from 'vitepress-plugin-llms';
 const ROOT = new URL( '..', import.meta.url ).pathname;
 
 /**
+ * Where this build is published, set by .github/workflows/pages.yml.
+ *
+ * The docs are published per minor version: `/wp-toolkit/v0.2/` holds the
+ * newest 0.2.x release, and the site root is the latest of them. DOCS_RELEASE
+ * names the tag a build is of; DOCS_VERSIONED puts it under its minor version
+ * rather than at the root. A local build sets neither and is the unreleased
+ * docs at the root.
+ */
+const SITE = 'https://zestry-dev.github.io';
+const SITE_ROOT = '/wp-toolkit/';
+const RELEASE = process.env.DOCS_RELEASE || null;
+const VERSION = RELEASE ? RELEASE.replace( /^(v\d+\.\d+)\..*$/, '$1' ) : null;
+const VERSIONED = Boolean( VERSION && process.env.DOCS_VERSIONED );
+const BASE = SITE_ROOT + ( VERSIONED ? VERSION + '/' : '' );
+
+/**
  * The guide pages, in the order a reader meets them.
  */
 const GUIDE = [
@@ -82,17 +98,19 @@ export default defineConfig( {
 	title: 'Zestry WP Toolkit',
 	description:
 		'Build WordPress plugins where a file is a feature, with modules copied into your plugin under your own namespace.',
-	base: '/wp-toolkit/',
+	base: BASE,
 	cleanUrls: true,
 	lastUpdated: true,
 
 	// Written as sitemap.xml beside the pages. A project site cannot serve a
 	// robots.txt (only the domain root's is read), so the sitemap is submitted
-	// in Search Console instead.
-	sitemap: { hostname: 'https://zestry-dev.github.io/wp-toolkit/' },
+	// in Search Console instead. Only the root's: a version under its own
+	// folder is kept out of search, so results land on the latest.
+	sitemap: VERSIONED ? undefined : { hostname: SITE + SITE_ROOT },
 
 	head: [
-		[ 'link', { rel: 'icon', type: 'image/svg+xml', href: '/wp-toolkit/favicon.svg' } ],
+		[ 'link', { rel: 'icon', type: 'image/svg+xml', href: BASE + 'favicon.svg' } ],
+		...( VERSIONED ? [ [ 'meta', { name: 'robots', content: 'noindex, follow' } ] ] : [] ),
 		// Proves ownership of the site to Google Search Console. Public by
 		// design: it grants nothing, it only has to be present.
 		[
@@ -141,6 +159,11 @@ export default defineConfig( {
 	},
 
 	themeConfig: {
+		// Read by the version dropdown and banner (theme/versions.js).
+		docsVersion: VERSION,
+		docsRelease: RELEASE,
+		docsSiteRoot: SITE_ROOT,
+
 		// The Zestry icon; its navy centre turns cream on the dark scheme.
 		logo: { light: '/logo.svg', dark: '/logo-dark.svg', alt: 'Zestry' },
 
@@ -173,8 +196,11 @@ export default defineConfig( {
 		],
 
 		editLink: {
+			// The page as it is in the release this build is of.
 			pattern:
-				'https://github.com/zestry-dev/wp-toolkit/blob/main/docs/:path',
+				'https://github.com/zestry-dev/wp-toolkit/blob/' +
+				( RELEASE || 'main' ) +
+				'/docs/:path',
 			text: 'View the source of this page',
 		},
 	},

@@ -1,60 +1,238 @@
 name: Pages
 
-# Publishes docs/ as https://zestry-dev.github.io/wp-toolkit/. The pages are the
-# same files GitHub renders in the repository; VitePress builds them as they
-# are, from docs/.vitepress/config.mjs. A dead link between pages fails the
-# build, so a broken site is never published over a working one.
+# Publishes the docs of one release to https://zestry-dev.github.io/wp-toolkit/.
+#
+# The docs are published per minor version: `/wp-toolkit/v0.2/` holds the newest
+# 0.2.x release, so a patch release replaces its minor version's pages rather
+# than adding a folder. The latest minor version is also published at the root,
+# so a link to a page keeps working from one release to the next.
+# `versions.json` at the root lists them, for the version dropdown and the
+# banner on an older version. Pre-releases are not published.
+#
+# Only releases are published: the Tag workflow calls this once it has cut one.
+# A release it makes cannot trigger a workflow by itself -- GitHub starts none
+# from an event the workflow token caused -- hence the call, not a `release`
+# trigger. Run it by hand, from main, to publish an older release or redo one.
+#
+# A Pages deployment replaces the whole site and remembers nothing, so every
+# version built so far is kept on the `gh-pages` branch. A run builds its one
+# release, puts it there beside the others, and publishes the lot. No other
+# version is rebuilt or touched; a build that fails, a dead link included,
+# publishes nothing.
+#
+# A release's pages are its own, from its tag. The site around them -- the
+# VitePress config, theme and images in docs/.vitepress and docs/public -- is
+# main's, so an older release gets the dropdown it was published without.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - docs/**
-      - package.json
-      - package-lock.json
-      - .github/workflows/pages.yml
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag to publish, e.g. v0.2.1.
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v0.2.1'
+        required: true
+        type: string
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
-# One deployment at a time, and a newer push never cancels one under way.
+# One at a time: two runs writing gh-pages at once would lose one's version.
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+      # The minor version the release is published under, e.g. v0.2.
+      version: ${{ steps.check.outputs.version }}
+
+    steps:
+      - name: Refuse to publish from anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The site's shell is main's. This run was dispatched against ${GITHUB_REF}."
+          exit 1
+
+      - name: Check the tag is a published release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'; then
+            echo "::error::'${TAG}' is not a release tag."
+            exit 1
+          fi
+
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft == false' | grep -q true; then
+            echo "::error::${TAG} has no published release."
+            exit 1
+          fi
+
+          # A pre-release would sit in its minor version's folder looking final.
+          if printf '%s' "$TAG" | grep -q -- '-'; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "${TAG} is a pre-release: its docs are not published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "version=$(printf '%s' "$TAG" | sed -E 's/^(v[0-9]+\.[0-9]+)\..*$/\1/')" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Check out
+      - name: Check out main
         uses: actions/checkout@v7
         with:
+          path: shell
+
+      - name: Check out the release
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release
           # The "last updated" date on each page comes from its git history.
           fetch-depth: 0
+
+      - name: Check out the published site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          if git ls-remote --exit-code --heads "$remote" gh-pages >/dev/null; then
+            git clone --quiet --single-branch --branch gh-pages --depth 1 "$remote" site
+          else
+            git init --quiet --initial-branch gh-pages site
+            git -C site remote add origin "$remote"
+          fi
+
+          [ -f site/versions.json ] || echo '{ "latest": null, "versions": [] }' > site/versions.json
+
+      - name: Decide where the release goes
+        id: place
+        working-directory: site
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          # An older patch must not replace a newer one's pages: re-running
+          # 0.2.0 after 0.2.1 would quietly take the fix back out.
+          published=$(jq -r --arg v "$VERSION" '.versions[] | select(.version == $v) | .release' versions.json)
+
+          if [ -n "$published" ] && [ "$(printf '%s\n%s\n' "$published" "$TAG" | sort -V | tail -n1)" != "$TAG" ]; then
+            echo "::error::${VERSION} already holds ${published}, which is newer than ${TAG}."
+            exit 1
+          fi
+
+          # The highest minor version, published or this one, is the root.
+          latest=$( { jq -r '.versions[].version' versions.json; echo "$VERSION"; } | sort -V | tail -n1 )
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+          echo "is_latest=$( [ "$latest" = "$VERSION" ] && echo true || echo false )" >> "$GITHUB_OUTPUT"
+
+      - name: Put main's site shell around the release's pages
+        run: |
+          rm -rf release/docs/.vitepress release/docs/public
+          cp -R shell/docs/.vitepress release/docs/.vitepress
+          cp -R shell/docs/public release/docs/public
+          # The toolchain that builds the shell is main's too.
+          cp shell/package.json shell/package-lock.json shell/.nvmrc release/
 
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: release/.nvmrc
           cache: npm
+          cache-dependency-path: release/package-lock.json
 
       - name: Install Node dependencies
+        working-directory: release
         run: npm ci
+
+      - name: Build the release under its minor version
+        working-directory: release
+        env:
+          DOCS_RELEASE: ${{ inputs.tag }}
+          DOCS_VERSIONED: '1'
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          npm run docs:build
+          rm -rf "../site/${VERSION}"
+          cp -R build/docs-site "../site/${VERSION}"
+
+      - name: Build the release at the root
+        if: steps.place.outputs.is_latest == 'true'
+        working-directory: release
+        env:
+          DOCS_RELEASE: ${{ inputs.tag }}
+        run: |
+          rm -rf build/docs-site
+          npm run docs:build
+
+          # Everything at the root that is not a version folder or the list,
+          # then the new root in its place.
+          find ../site -mindepth 1 -maxdepth 1 \
+            ! -name '.git' ! -name 'v[0-9]*' ! -name 'versions.json' -exec rm -rf {} +
+          cp -R build/docs-site/. ../site/
+
+      - name: List the published versions
+        working-directory: site
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+          LATEST: ${{ steps.place.outputs.latest }}
+        run: |
+          touch .nojekyll
+
+          # This version's entry replaced, then newest first by version.
+          jq --arg v "$VERSION" --arg r "$TAG" --arg latest "$LATEST" '
+            .latest = $latest
+            | .versions = ( [ .versions[] | select(.version != $v) ] + [ { version: $v, release: $r } ] )
+            | .versions |= sort_by( .version | ltrimstr("v") | split(".") | map(tonumber) ) | .versions |= reverse
+          ' versions.json > versions.json.new
+          mv versions.json.new versions.json
+          cat versions.json
+
+      - name: Keep the site on gh-pages
+        working-directory: site
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+
+          # Publishing a release again unchanged has nothing to record.
+          if ! git diff --cached --quiet; then
+            git commit --quiet -m "docs: publish ${TAG}"
+            git push --quiet origin gh-pages
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
 
-      - name: Build the site
-        run: npm run docs:build
-
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5
         with:
-          path: build/docs-site
+          path: site
 
   deploy:
     name: Deploy

@@ -11,7 +11,8 @@ name: Tag
 # where pushing a bare tag gave neither.
 #
 # Packagist's webhook does the rest. Nothing here talks to Packagist, and
-# nothing needs to: it is watching the repository for the tag.
+# nothing needs to: it is watching the repository for the tag. The docs site is
+# published last, by the Pages workflow, for the release just cut.
 #
 # There is deliberately no zip to build or upload. Composer downloads GitHub's
 # own archive of the tag, and what that archive holds is decided by
@@ -126,3 +127,19 @@ jobs:
             echo "holds is decided by \`export-ignore\` in \`.gitattributes\`,"
             echo "so there is no artifact to attach here."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The release's docs, under its tag and -- when it is the latest -- at the
+  # root. A call rather than a `release` trigger: the release above was made
+  # with this workflow's token, and GitHub starts no workflow from that.
+  docs:
+    name: Publish the docs
+    needs:
+      - check
+      - tag
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}
