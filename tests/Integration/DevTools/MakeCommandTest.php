@@ -556,7 +556,7 @@ final class MakeCommandTest extends TestCase {
 	 * own. This is the convention the generated build config adds.
 	 */
 	public function test_entry_type_writes_a_script_and_its_stylesheet(): void {
-		$this->run_make( array( 'settings' ), array(), 'entry' );
+		$this->run_make( array( 'settings' ), array(), 'script' );
 
 		$dir = $this->target_plugin_dir . '/src/entries/settings';
 
@@ -569,7 +569,7 @@ final class MakeCommandTest extends TestCase {
 	 * under the same handle -- so dropping the import loses it silently.
 	 */
 	public function test_entry_type_imports_its_own_stylesheet(): void {
-		$this->run_make( array( 'settings' ), array(), 'entry' );
+		$this->run_make( array( 'settings' ), array(), 'script' );
 
 		$source = (string) file_get_contents( $this->target_plugin_dir . '/src/entries/settings/index.ts' );
 
@@ -578,7 +578,7 @@ final class MakeCommandTest extends TestCase {
 	}
 
 	public function test_entry_type_declares_nothing_for_a_classic_script(): void {
-		$this->run_make( array( 'settings' ), array(), 'entry' );
+		$this->run_make( array( 'settings' ), array(), 'script' );
 
 		// A `package.json` is how an entry says it is a module; a classic script
 		// is the default, and a file saying so would be noise in every plugin.
@@ -586,7 +586,7 @@ final class MakeCommandTest extends TestCase {
 	}
 
 	public function test_entry_type_module_declares_its_kind(): void {
-		$this->run_make( array( 'cart' ), array( 'kind' => 'module' ), 'entry' );
+		$this->run_make( array( 'cart' ), array( 'kind' => 'module' ), 'script' );
 
 		$manifest = (array) json_decode(
 			(string) file_get_contents( $this->target_plugin_dir . '/src/entries/cart/package.json' ),
@@ -602,7 +602,7 @@ final class MakeCommandTest extends TestCase {
 	 * plugin's JavaScript.
 	 */
 	public function test_shared_type_writes_a_workspace_directory(): void {
-		$this->run_make( array( 'formatting' ), array( 'kind' => 'script' ), 'shared' );
+		$this->run_make( array( 'formatting' ), array( 'kind' => 'script', 'shared' => true ), 'script' );
 
 		$dir = $this->target_plugin_dir . '/src/shared/formatting';
 
@@ -617,7 +617,7 @@ final class MakeCommandTest extends TestCase {
 	 * build writes the handle into every importer's own `.asset.php`.
 	 */
 	public function test_shared_type_scopes_the_name_to_the_text_domain(): void {
-		$this->run_make( array( 'formatting' ), array( 'kind' => 'script' ), 'shared' );
+		$this->run_make( array( 'formatting' ), array( 'kind' => 'script', 'shared' => true ), 'script' );
 
 		$manifest = $this->read_shared_manifest( 'formatting' );
 
@@ -633,7 +633,7 @@ final class MakeCommandTest extends TestCase {
 	 * already been decided.
 	 */
 	public function test_shared_type_declares_only_how_wordpress_loads_it(): void {
-		$this->run_make( array( 'formatting' ), array( 'kind' => 'script' ), 'shared' );
+		$this->run_make( array( 'formatting' ), array( 'kind' => 'script', 'shared' => true ), 'script' );
 
 		$manifest = $this->read_shared_manifest( 'formatting' );
 
@@ -641,7 +641,7 @@ final class MakeCommandTest extends TestCase {
 	}
 
 	public function test_shared_type_module_declares_only_its_kind(): void {
-		$this->run_make( array( 'runtime' ), array( 'kind' => 'module' ), 'shared' );
+		$this->run_make( array( 'runtime' ), array( 'kind' => 'module', 'shared' => true ), 'script' );
 
 		$manifest = $this->read_shared_manifest( 'runtime' );
 
@@ -658,7 +658,7 @@ final class MakeCommandTest extends TestCase {
 	 * scripts a plugin normally has.
 	 */
 	public function test_shared_type_yes_takes_the_documented_kind_default(): void {
-		$this->run_make( array( 'formatting' ), array( 'yes' => true ), 'shared' );
+		$this->run_make( array( 'formatting' ), array( 'yes' => true, 'shared' => true ), 'script' );
 
 		$manifest = $this->read_shared_manifest( 'formatting' );
 
@@ -670,7 +670,7 @@ final class MakeCommandTest extends TestCase {
 	 * under the same name the manifest publishes.
 	 */
 	public function test_shared_type_source_imports_under_the_published_name(): void {
-		$this->run_make( array( 'formatting' ), array( 'kind' => 'script' ), 'shared' );
+		$this->run_make( array( 'formatting' ), array( 'kind' => 'script', 'shared' => true ), 'script' );
 
 		$source = (string) file_get_contents( $this->target_plugin_dir . '/src/shared/formatting/index.ts' );
 
@@ -1802,8 +1802,7 @@ final class MakeCommandTest extends TestCase {
 			'block'              => 'block.php',
 			'page'               => 'page.php',
 			'view'               => 'view.php',
-			'shared'             => 'shared.php',
-			'entry'              => 'entry.php',
+			'script'             => 'script.php',
 			'field'              => 'field.php',
 			'ability'            => 'ability.php',
 			'abstract'           => 'abstract.php',

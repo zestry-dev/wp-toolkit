@@ -26,7 +26,7 @@ which copies the [`assets`](modules/assets/) module and writes the `webpack.conf
 ## Your own scripts
 
 ```bash
-wp zt make entry settings
+wp zt make script settings
 npm run build
 ```
 
@@ -72,7 +72,7 @@ Two things that make `after` the right position:
 ### An entry can be a module
 
 ```bash
-wp zt make entry cart --kind=module
+wp zt make script cart --kind=module
 ```
 
 which adds a `package.json` saying so. It is then built as an ES module and registered with `wp_register_script_module()` — what you want for Interactivity API code that is not inside a block.
@@ -86,7 +86,7 @@ Use `enqueue_entry()` either way: it picks the right registry, so changing an en
 When two entries need the same code, the obvious move quietly costs you: webpack copies that file into every entry that imports it, so an admin screen and a block on the same page each ship their own.
 
 ```bash
-wp zt make shared formatting --kind=script
+wp zt make script formatting --shared --kind=script
 npm install
 npm run build
 ```
@@ -170,7 +170,7 @@ An asset that compiles to nothing is deleted by the build and left out of the ma
 
 That last one matters most, because it is not yours to fix by hand: `blocks-manifest.php` is generated from those files after the build, so removing the field is what stops WordPress registering the empty stylesheet.
 
-This is why a freshly generated entry costs nothing until you write something. `wp zt make entry` scaffolds a `style.scss` with no rules in it, and an empty scaffold should not be a request on every page load.
+This is why a freshly generated entry costs nothing until you write something. `wp zt make script` scaffolds a `style.scss` with no rules in it, and an empty scaffold should not be a request on every page load.
 
 ## Tips
 
@@ -186,5 +186,5 @@ This is why a freshly generated entry costs nothing until you write something. `
 
 - [`assets`](modules/assets/) — the module reference: asset URLs, script and style registration, entries and shared packages.
 - [`blocks`](modules/blocks/) — the third directory, which WordPress registers itself.
-- [`wp zt make entry`](commands/make-entry.md) &nbsp;·&nbsp; [`wp zt make shared`](commands/make-shared.md) &nbsp;·&nbsp; [`wp zt make block`](commands/make-block.md)
+- [`wp zt make script`](commands/make-script.md) &nbsp;·&nbsp; [`wp zt make block`](commands/make-block.md)
 - [Shipping](shipping.md) — what belongs in the zip.

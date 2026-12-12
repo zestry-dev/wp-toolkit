@@ -509,7 +509,7 @@ abstract class AddCommand extends Command {
 
 		if ( $written ) {
 			$this->with( Formatter::class )->format( $plugin_root, array( $root . '/webpack.config.js' ) );
-			$this->log( 'Write shared code with `wp zt make shared <name>`.' );
+			$this->log( 'Write shared code with `wp zt make script <name> --shared`.' );
 		}
 	}
 

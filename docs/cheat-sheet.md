@@ -77,7 +77,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | [`blocks`](modules/blocks/) | `build/blocks/` | [`Block`](modules/blocks/block.md) | [`make block`](commands/make-block.md) |
 | [`migrations`](modules/migrations/) | `resources/migrations/` | [`Migration`](modules/migrations/migration.md) | [`make migration`](commands/make-migration.md) |
 | [`queue`](modules/queue/) | `resources/jobs/` | [`Job`](modules/queue/job.md) | [`make job`](commands/make-job.md) |
-| [`assets`](modules/assets/) | `assets/`, `build/` (via its manifest) | — | [`make entry`](commands/make-entry.md), [`make shared`](commands/make-shared.md) |
+| [`assets`](modules/assets/) | `assets/`, `build/` (via its manifest) | — | [`make script`](commands/make-script.md) |
 | [`options`](modules/options/) | — | — | — |
 | [`log`](modules/log/) | — | — | — |
 | [`path`](modules/path/) | — | — | — |
@@ -102,8 +102,8 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | `src/` | Built to | Registered by | Generate with |
 | --- | --- | --- | --- |
 | `blocks/{name}/` | `build/blocks/{name}/` | WordPress, from `block.json` | [`make block`](commands/make-block.md) |
-| `entries/{name}/` | `build/entries/{name}` | `assets`, as `{slug}-{name}` | [`make entry`](commands/make-entry.md) |
-| `shared/{name}/` | `build/shared/{name}` | `assets`, under the build's handle | [`make shared`](commands/make-shared.md) |
+| `entries/{name}/` | `build/entries/{name}` | `assets`, as `{slug}-{name}` | [`make script`](commands/make-script.md) |
+| `shared/{name}/` | `build/shared/{name}` | `assets`, under the build's handle | [`make script --shared`](commands/make-script.md) |
 
 - **`wp zt add assets` writes the build.** `webpack.config.js`, the `src/shared/*` npm workspace, and `npm run build`/`start`. Without that config `@wordpress/scripts` builds *one* of the three — adding a block silently stops `src/index` being built.
 - **`build/assets-manifest.php` is what PHP reads.** One `require`: every entry, its dependencies and version, its stylesheet, and which entries are shared packages. Build output — gitignored, never committed.
@@ -241,8 +241,7 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`migration`](commands/make-migration.md) | `resources/migrations/` | a schema change, timestamp-prefixed |
 | [`job`](commands/make-job.md) | `resources/jobs/` | a background job. `--queue=` |
 | [`block`](commands/make-block.md) | `src/blocks/` | a block. `--dynamic`, `--view=none\|script\|module`, `--js` |
-| [`entry`](commands/make-entry.md) | `src/entries/` | your own script. `--kind=script\|module` |
-| [`shared`](commands/make-shared.md) | `src/shared/` | a package two entries can share. `--kind=script\|module` |
+| [`script`](commands/make-script.md) | `src/entries/`, or `src/shared/` with `--shared` | your own script, or a package your scripts share. `--shared`, `--kind=script\|module` |
 | [`module`](commands/make-module.md) | `lib/Modules/` | your own module, **declared in `bootstrap.php`**. `--bootable` |
 | [`activation`](commands/make-activation.md) | `lib/Modules/` | an activation handler, **declared** too |
 | [`update`](commands/make-update.md) | `lib/Modules/` | an update handler, **declared** too |
@@ -253,7 +252,7 @@ Each type writes one file into the directory its module discovers, so the genera
 `module`, `activation`, `rule` and `abstract` land beside the copied `lib/Core/` tree, never inside it — that tree is what [`wp zt update`](commands/update.md) may replace. Every type writes to one directory, fixed by the module that reads it; a name with a slash nests inside it, so `make command reports/daily` writes `resources/commands/reports/daily.php`.
 
 <!-- zestry:include generator="prompting-generators" -->
-**6 of the 24 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`shared`](commands/make-shared.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 18 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
+**6 of the 23 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`script`](commands/make-script.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 17 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
 <!-- /zestry:include -->
 
 `make module` and `make activation` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.

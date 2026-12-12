@@ -50,7 +50,7 @@ Use these names exactly. A module name is what `wp zt add` takes, and a type is 
 | Background jobs | `queue` | `resources/jobs/` | `job` |
 | Site Health | `site-health` | `resources/health-checks/`, `resources/debug-sections/` | `health-check`, `debug-section` |
 | Blocks | `blocks` | `src/blocks/` | `block` |
-| Scripts and styles | `assets` | `src/entries/`, `src/shared/` | `entry`, `shared` |
+| Scripts and styles | `assets` | `src/entries/`, `src/shared/` | `script` |
 | Templates | `views` | `resources/views/` | `view` |
 | Settings storage | `options` | | |
 

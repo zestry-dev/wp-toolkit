@@ -93,7 +93,7 @@ TXT
 	zt make block thing-card --dynamic --yes
 	zt make command sync --yes
 	zt make debug-section status --yes
-	zt make entry dashboard --yes
+	zt make script dashboard --yes
 	zt make field thing_color --yes
 	zt make health-check cache-ok --yes
 	zt make job send-receipt --yes
@@ -105,7 +105,7 @@ TXT
 	zt make route things --yes
 	zt make rule Slug --yes
 	zt make schedule nightly --yes
-	zt make shared formatter --yes
+	zt make script formatter --shared --yes
 	zt make taxonomy zt_kind --yes
 	zt make update Updates --yes
 	zt make view partials/notice --yes

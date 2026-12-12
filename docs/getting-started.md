@@ -223,7 +223,7 @@ Nothing so far touched the front end. When you want it:
 
 ```bash
 wp zt add assets
-wp zt make entry settings
+wp zt make script settings
 npm install && npm run build
 ```
 

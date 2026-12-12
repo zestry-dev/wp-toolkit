@@ -117,7 +117,7 @@ Almost everything is the same two steps: **add** the feature once, then **make**
 | Give an AI agent a tool (WordPress 7.2+) | `wp zt add abilities`<br>then `wp zt make ability publish-post` | [`abilities`](modules/abilities/) |
 | Store settings | `wp zt add options` | [`options`](modules/options/) |
 | Render markup from a template | `wp zt add views`<br>then `wp zt make view emails/receipt` | [`views`](modules/views/) |
-| Share JavaScript between screens | `wp zt add assets`<br>then `wp zt make shared formatting` | [JavaScript](javascript.md) |
+| Share JavaScript between screens | `wp zt add assets`<br>then `wp zt make script formatting --shared` | [JavaScript](javascript.md) |
 
 Three that are not that shape:
 
