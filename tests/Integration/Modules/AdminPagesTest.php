@@ -262,6 +262,80 @@ final class AdminPagesTest extends TestCase {
 		$this->assertContains( 'zestry-test-child', $children, 'The deferred child registered under its parent.' );
 	}
 
+	/**
+	 * WordPress repeats a top-level page as the first item of its own submenu,
+	 * under the menu label. submenu_title() names that item instead.
+	 */
+	public function test_a_top_level_page_labels_its_own_submenu_entry(): void {
+		$this->write_page(
+			'shop/index',
+			$this->top_level_page( 'Shop' ) . "\npublic function submenu_title(): string { return 'Overview'; }"
+		);
+		$this->write_page( 'shop/orders', $this->top_level_page( 'Orders' ) );
+
+		$this->admin_pages();
+		do_action( 'admin_menu' );
+
+		global $submenu, $menu;
+		$this->assertSame( 'zestry-test-shop', $submenu['zestry-test-shop'][0][2], 'The page itself heads its submenu.' );
+		$this->assertSame( 'Overview', $submenu['zestry-test-shop'][0][0] );
+		$this->assertContains( 'Shop Title', array_column( $menu, 0 ), 'The top-level label is unchanged.' );
+	}
+
+	public function test_without_a_submenu_title_wordpress_repeats_the_menu_label(): void {
+		$this->write_page( 'store/index', $this->top_level_page( 'Store' ) );
+		$this->write_page( 'store/orders', $this->top_level_page( 'Orders' ) );
+
+		$this->admin_pages();
+		do_action( 'admin_menu' );
+
+		global $submenu;
+		$this->assertSame( 'Store Title', $submenu['zestry-test-store'][0][0] );
+	}
+
+	/**
+	 * Registering the entry up front would give a page with nothing under it a
+	 * one-item submenu; relabelling what WordPress added does not.
+	 */
+	public function test_a_page_with_nothing_under_it_gets_no_submenu(): void {
+		$this->write_page(
+			'lonely',
+			$this->top_level_page( 'Lonely' ) . "\npublic function submenu_title(): string { return 'Overview'; }"
+		);
+
+		$this->admin_pages();
+		do_action( 'admin_menu' );
+
+		global $submenu;
+		$this->assertEmpty( $submenu['zestry-test-lonely'] ?? array() );
+	}
+
+	/**
+	 * A child need not be a page of this plugin -- a post type's
+	 * `show_in_menu` adds one the same way -- and the label applies either way.
+	 */
+	public function test_the_label_applies_under_a_child_added_by_other_code(): void {
+		$this->write_page(
+			'hub',
+			$this->top_level_page( 'Hub' ) . "\npublic function submenu_title(): string { return 'Overview'; }"
+		);
+
+		add_action(
+			'admin_menu',
+			static function (): void {
+				add_submenu_page( 'zestry-test-hub', 'Books', 'Books', 'manage_options', 'edit.php?post_type=book' );
+			},
+			20
+		);
+
+		$this->admin_pages();
+		do_action( 'admin_menu' );
+
+		global $submenu;
+		$this->assertSame( 'Overview', $submenu['zestry-test-hub'][0][0] );
+		$this->assertSame( 'edit.php?post_type=book', $submenu['zestry-test-hub'][1][2] );
+	}
+
 	public function test_a_folder_index_becomes_a_top_level_page_named_for_the_folder(): void {
 		$this->write_page( 'reports/index', $this->top_level_page( 'Reports' ) );
 

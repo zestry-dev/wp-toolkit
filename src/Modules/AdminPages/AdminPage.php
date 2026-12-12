@@ -100,6 +100,30 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
+	 * The label of this page's own entry at the top of its submenu. Defaults to
+	 * the menu label.
+	 *
+	 * WordPress lists a top-level page again as the first item of its own
+	 * submenu, under the menu's label -- so a menu called "Acme" opens onto an
+	 * "Acme" item above "Settings". Return what that item should say instead:
+	 *
+	 * ```php
+	 * public function submenu_title(): string {
+	 *     return __( 'Dashboard', 'acme' );
+	 * }
+	 * ```
+	 *
+	 * Read only for a top-level page, and shown only once something is nested
+	 * under it: a page of yours, a post type whose `show_in_menu` names this
+	 * page, or another plugin's.
+	 *
+	 * @return string
+	 */
+	public function submenu_title(): string {
+		return $this->menu_title();
+	}
+
+	/**
 	 * Where the page is placed in the admin menu.
 	 *
 	 * Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified

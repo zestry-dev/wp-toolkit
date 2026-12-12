@@ -127,6 +127,16 @@ class AdminPages extends Module implements Bootable {
 	private array $folder_parent = array();
 
 	/**
+	 * Pages added as a top-level menu, indexed by full plugin page slug.
+	 *
+	 * The ones whose `submenu_title()` can apply: only a top-level page heads a
+	 * submenu of its own.
+	 *
+	 * @var array<string, AdminPage>
+	 */
+	private array $top_level = array();
+
+	/**
 	 * What the request before this one flashed, read before any output.
 	 *
 	 * @var mixed
@@ -256,6 +266,7 @@ class AdminPages extends Module implements Bootable {
 		$this->pages         = array();
 		$this->registered    = array();
 		$this->folder_parent = array();
+		$this->top_level     = array();
 
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::PAGES_ROOT );
 
@@ -511,10 +522,44 @@ class AdminPages extends Module implements Bootable {
 		// admin_menu, not as well as.
 		foreach ( AdminMenu::cases() as $menu ) {
 			\add_action( $menu->get_menu_hook(), array( $this, 'register_pages' ) );
+
+			// Last, so whatever else nests under a page -- a post type's
+			// `show_in_menu`, another plugin -- has already been added.
+			\add_action( $menu->get_menu_hook(), array( $this, 'label_first_submenu_items' ), PHP_INT_MAX );
 		}
 
 		\add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_page_assets' ) );
 		\add_filter( 'admin_body_class', array( $this, 'filter_admin_body_class' ) );
+	}
+
+	/**
+	 * Give each top-level page's own submenu entry its `submenu_title()`.
+	 *
+	 * WordPress adds that entry itself, the first time anything is nested under
+	 * the page, copying the menu label -- so it is relabelled where it lies
+	 * rather than registered ahead of time, which would put a one-item submenu
+	 * on a page nothing is nested under.
+	 *
+	 * @return void
+	 *
+	 * @internal
+	 */
+	public function label_first_submenu_items(): void {
+		foreach ( $this->top_level as $slug => $page ) {
+			$label = $page->submenu_title();
+
+			if ( $label === $page->menu_title() || empty( $GLOBALS['submenu'][ $slug ] ) ) {
+				continue;
+			}
+
+			foreach ( $GLOBALS['submenu'][ $slug ] as $index => $item ) {
+				if ( $slug === ( $item[2] ?? null ) ) {
+					// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- relabelling the entry WordPress added for this page, which no API reaches.
+					$GLOBALS['submenu'][ $slug ][ $index ][0] = $label;
+					break;
+				}
+			}
+		}
 	}
 
 	/**
@@ -720,6 +765,8 @@ class AdminPages extends Module implements Bootable {
 		}
 
 		if ( null === $placement ) {
+			$this->top_level[ $slug ] = $page;
+
 			$hook = \add_menu_page(
 				$page->title(),
 				$page->menu_title(),
