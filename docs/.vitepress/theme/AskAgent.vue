@@ -240,7 +240,9 @@ hr {
 	border-top: 1px solid var( --vp-c-divider );
 }
 
-@media ( max-width: 767px ) {
+/* Below 960px the top bar has no room for it; the home page keeps the full
+   button. */
+@media ( max-width: 959px ) {
 	.compact {
 		display: none;
 	}

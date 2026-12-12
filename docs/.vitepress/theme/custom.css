@@ -76,10 +76,27 @@
 	--vp-sidebar-bg-color: var( --vp-c-bg );
 }
 
-/* The search field, wide enough to read as one rather than as a button. */
-@media ( min-width: 768px ) {
+/* The search field, wide enough to read as one rather than as a button, where
+   the top bar has the room. */
+@media ( min-width: 960px ) {
 	.VPNavBarSearch .DocSearch-Button {
 		justify-content: space-between;
 		width: clamp( 180px, 18vw, 320px );
+	}
+}
+
+/* Where the full menu first shows, the shortcut hint does not fit beside it.
+   The shortcut itself still works. */
+@media ( min-width: 768px ) and ( max-width: 959px ) {
+	.VPNavBarSearch .DocSearch-Button-Keys {
+		display: none;
+	}
+}
+
+/* On the narrowest phones the site title, the search, the version switcher and
+   the menu button do not fit in one bar. The logo stays and still links home. */
+@media ( max-width: 399px ) {
+	.VPNavBarTitle .title span {
+		display: none;
 	}
 }

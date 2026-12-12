@@ -13,9 +13,7 @@ const { list, version, go } = useVersions();
 const open = ref( false );
 const root = ref( null );
 
-const label = computed( () =>
-	version.value === list.value?.latest ? version.value + ' (latest)' : version.value
-);
+const latest = computed( () => version.value === list.value?.latest );
 
 function close( event ) {
 	if ( root.value && ! root.value.contains( event.target ) ) {
@@ -50,7 +48,7 @@ onBeforeUnmount( () => {
 			aria-label="Documentation version"
 			@click="open = ! open"
 		>
-			{{ label }}
+			<span>{{ version }}<span v-if="latest" class="latest">&nbsp;(latest)</span></span>
 			<span class="chevron" aria-hidden="true">{{ open ? '▴' : '▾' }}</span>
 		</button>
 
@@ -94,6 +92,22 @@ onBeforeUnmount( () => {
 	font-weight: 500;
 	white-space: nowrap;
 	transition: border-color 0.2s;
+}
+
+/* Below 960px the bar is full: with the full label it ran off the screen, and
+   the page scrolled sideways on phones and tablets. */
+@media ( max-width: 959px ) {
+	.version-switcher {
+		margin-left: 8px;
+	}
+
+	.trigger {
+		padding: 4px 8px;
+	}
+
+	.latest {
+		display: none;
+	}
 }
 
 .trigger:hover {
