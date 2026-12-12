@@ -4,20 +4,22 @@ declare( strict_types=1 );
 
 namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 
+use Zestry\WPToolkit\DevTools\TestSuite;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
- * `wp zt tests`, run against a throwaway plugin.
+ * The test suites `wp zt init` writes, run against a throwaway plugin.
  *
  * The fixture is hand-written rather than produced by running `wp zt init`:
- * this command reads `zestry.json` and looks for module files on disk, and
+ * TestSuite reads `zestry.json` and looks for module files on disk, and
  * copying the whole kernel per test to provide those would be most of the run
  * time for none of the coverage.
  *
+ * @covers \Zestry\WPToolkit\DevTools\TestSuite
  * @covers \Zestry\WPToolkit\DevTools\Tooling
  */
-final class TestsCommandTest extends TestCase {
+final class TestSuiteTest extends TestCase {
 
 	/**
 	 * Every file the command writes, relative to the plugin root.
@@ -261,7 +263,7 @@ final class TestsCommandTest extends TestCase {
 	}
 
 	public function test_no_wp_env_skips_the_config_and_its_scripts(): void {
-		$this->run_tests( array( 'wp-env' => false ) );
+		$this->run_tests( array( 'wp-env-test' => false ) );
 
 		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/.wp-env.test.json' );
 
@@ -447,7 +449,7 @@ final class TestsCommandTest extends TestCase {
 	}
 
 	public function test_no_php_skips_the_phpunit_suite_and_composer(): void {
-		$this->run_tests( array( 'php' => false ) );
+		$this->run_tests( array( 'php-tests' => false ) );
 
 		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/phpunit.xml.dist' );
 		$this->assertDirectoryDoesNotExist( $this->target_plugin_dir . '/tests/php' );
@@ -465,8 +467,8 @@ final class TestsCommandTest extends TestCase {
 
 		$this->run_tests(
 			array(
-				'unit' => false,
-				'e2e'  => false,
+				'js-tests' => false,
+				'e2e-tests' => false,
 			)
 		);
 
@@ -487,8 +489,8 @@ final class TestsCommandTest extends TestCase {
 	public function test_unit_alone_provisions_no_wordpress(): void {
 		$this->run_tests(
 			array(
-				'php' => false,
-				'e2e' => false,
+				'php-tests' => false,
+				'e2e-tests' => false,
 			)
 		);
 
@@ -499,9 +501,9 @@ final class TestsCommandTest extends TestCase {
 	public function test_turning_every_suite_off_is_refused(): void {
 		$this->run_tests(
 			array(
-				'php'  => false,
-				'unit' => false,
-				'e2e'  => false,
+				'php-tests' => false,
+				'js-tests' => false,
+				'e2e-tests' => false,
 			)
 		);
 
@@ -591,7 +593,7 @@ final class TestsCommandTest extends TestCase {
 		$package_plugin = ( new Plugin( dirname( __DIR__, 3 ) . '/plugin.php', 'zestry-tests-demo' ) )
 			->declare_multiple( $this->get_toolkit_modules() );
 
-		$command = require dirname( __DIR__, 3 ) . '/resources/commands/tests.php';
+		$command = new TestSuite();
 		$package_plugin->wire( $command );
 
 		$assoc_args = array_merge( array( 'yes' => true ), $overrides );

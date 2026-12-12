@@ -85,7 +85,7 @@ return new class() extends Command {
 	 *   `wp zt update --dry-run --diff`.
 	 * - What the plugin has, where each module looks and what a file there must
 	 *   return: `wp zt describe`.
-	 * - A test suite: `wp zt tests`.
+	 * - A new test for one of your files: `wp zt make test`.
 	 * - Whether the migrations baseline has fallen behind:
 	 *   `wp zt migrations squash --check`.
 	 *

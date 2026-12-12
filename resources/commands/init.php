@@ -27,6 +27,7 @@ use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\DevTools\StubRenderer;
+use Zestry\WPToolkit\DevTools\TestSuite;
 use Zestry\WPToolkit\DevTools\Formatter;
 use Zestry\WPToolkit\DevTools\Tooling;
 use Zestry\WPToolkit\Modules\CLI\Command;
@@ -101,6 +102,17 @@ return new class() extends Command {
 	 *   description of your plugin -- `wp zt describe` answers that from the
 	 *   plugin itself.
 	 *
+	 * - The test suites: PHPUnit in `tests/php/`, Jest in `tests/js/`,
+	 *   Playwright in `tests/e2e/`, and a `.wp-env.test.json` to run them
+	 *   against, plus the Composer and npm entries that run them. The
+	 *   [testing guide](../testing.md) lists every file. The PHP base test case
+	 *   declares the modules installed now, which at this point is none: add
+	 *   each one to its list as you `wp zt add` it.
+	 *
+	 * - `.distignore`, what `wp dist-archive` leaves out of the release zip:
+	 *   `src/`, the tests and every config file above. Not optional, and never
+	 *   rewritten once it exists.
+	 *
 	 * Dependencies are added unversioned. The pin belongs in your lock file,
 	 * written the first time you install.
 	 *
@@ -131,6 +143,19 @@ return new class() extends Command {
 	 * [--no-prettier]
 	 * : Skip the Prettier config and its npm dev dependencies.
 	 *
+	 * [--no-php-tests]
+	 * : Skip the PHPUnit suite and its Composer entries.
+	 *
+	 * [--no-js-tests]
+	 * : Skip Jest: no `test:unit` scripts.
+	 *
+	 * [--no-e2e-tests]
+	 * : Skip Playwright: no config, no spec, no `test:e2e` scripts.
+	 *
+	 * [--no-wp-env-test]
+	 * : Skip `.wp-env.test.json`, `@wordpress/env` and the scripts that start
+	 * it. For a plugin that already has a WordPress to test against.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # A full run. The copied source becomes the plugin's own code, so a
@@ -147,14 +172,20 @@ return new class() extends Command {
 	 *     Wrote .prettierrc.js
 	 *     Wrote .prettierignore
 	 *     Added to package.json: eslint, @wordpress/eslint-plugin, prettier, ...
+	 *     Wrote .distignore
+	 *     Wrote phpunit.xml.dist
+	 *     Wrote tests/php/bootstrap.php
+	 *     ...
+	 *     Wrote .wp-env.test.json
+	 *     Success: Run `composer update`, `npm install` and `npx playwright install chromium`, then `npm run env:start`, `npm run test:php`, `npm run test:unit` and `npm run test:e2e`.
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *
-	 *     # Unattended, taking every inferred default and setting up all four.
+	 *     # Unattended, taking every inferred default and setting up everything.
 	 *     $ wp zt init --yes
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *
-	 *     # Unattended, and without the JS tooling.
-	 *     $ wp zt init --yes --no-eslint --no-prettier
+	 *     # Unattended, without the JS tooling or the browser tests.
+	 *     $ wp zt init --yes --no-eslint --no-prettier --no-e2e-tests
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *
 	 * @param array $args
@@ -220,6 +251,8 @@ return new class() extends Command {
 		$this->write_bootstrap_file( $plugin_root, $text_domain );
 		$this->write_gitignore( $plugin_root );
 		$this->offer_tooling( $plugin_root, $root, $text_domain, $assoc_args );
+		$this->write_distignore( $plugin_root );
+		$this->set_up_tests( $assoc_args );
 
 		$this->success( 'Initialized. Run `wp zt add <name>` to copy in feature modules.' );
 	}
@@ -511,9 +544,11 @@ return new class() extends Command {
 	 * `--no-prettier` to skip one entirely.
 	 *
 	 * All three lint the source `init` has just copied, which is the whole
-	 * reason they are offered here. Nothing sets up a local WordPress: reaching
-	 * this command at all took an active plugin in a running install, so there
-	 * is one already.
+	 * reason they are offered here. Nothing sets up a WordPress to develop
+	 * against: reaching this command at all took an active plugin in a running
+	 * install, so there is one already. The one the test suites get, in
+	 * set_up_tests(), is for a different reason -- that install carries no
+	 * PHPUnit suite and no database a test may destroy.
 	 *
 	 * @param string               $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string               $root        The plugin-relative directory the source was copied into.
@@ -591,6 +626,108 @@ return new class() extends Command {
 
 		if ( ! $this->is_declined( $assoc_args, 'agents' ) ) {
 			$this->write_agent_instructions( $plugin_root );
+		}
+	}
+
+	/**
+	 * Write the test suites.
+	 *
+	 * `TestSuite` reports as a command does, so it is run as one: built, wired
+	 * and handed this command's own flags, `--yes` with them.
+	 *
+	 * @param array<string, mixed> $assoc_args WP-CLI's named arguments.
+	 * @return void
+	 */
+	private function set_up_tests( array $assoc_args ): void {
+		$suites = array( 'php-tests', 'js-tests', 'e2e-tests' );
+
+		// All three declined is a choice, not the error TestSuite makes of it.
+		$wanted = \array_filter(
+			$suites,
+			function ( string $suite ) use ( $assoc_args ): bool {
+				return ! $this->is_declined( $assoc_args, $suite );
+			}
+		);
+
+		if ( array() === $wanted ) {
+			return;
+		}
+
+		$flags   = \array_intersect_key( $assoc_args, \array_flip( array_merge( $suites, array( 'wp-env-test', 'yes' ) ) ) );
+		$command = new TestSuite();
+
+		$this->get_plugin()->wire( $command );
+
+		$command->set_arguments( array(), $flags );
+		$command->handle( array(), $flags );
+	}
+
+	/**
+	 * Say what a release zip leaves out, for `wp dist-archive`.
+	 *
+	 * Everything else `init` writes is for developing the plugin,
+	 * and wordpress.org's Plugin Check refuses several of those files outright
+	 * -- a dotfile is an error there. Written only when absent, like
+	 * `.prettierignore`: a plugin with its own release list keeps it.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @return void
+	 */
+	private function write_distignore( string $plugin_root ): void {
+		$file = $plugin_root . '/.distignore';
+
+		if ( \is_file( $file ) ) {
+			return;
+		}
+
+		$written = \file_put_contents(
+			$file,
+			\implode(
+				"\n",
+				array(
+					'# What `wp dist-archive` leaves out of the release zip: everything here is',
+					'# for developing the plugin, and none of it runs on a site.',
+					'#',
+					'# vendor/ ships, since the autoloader is in it. Build the zip after',
+					'# `composer install --no-dev`, so the development packages are not.',
+					'#',
+					'# src/ does not ship, only what it builds into build/. wordpress.org asks',
+					'# that the source of built JavaScript stays available, so link your public',
+					'# repository from readme.txt.',
+					'',
+					'/.git',
+					'/.github',
+					'/.claude',
+					'/node_modules',
+					'/src',
+					'/tests',
+					'/artifacts',
+					'.distignore',
+					'.gitignore',
+					'.prettierignore',
+					'.prettierrc.js',
+					'.wp-env.json',
+					'.wp-env.test.json',
+					'.phpunit.result.cache',
+					'AGENTS.md',
+					'composer.json',
+					'composer.lock',
+					'eslint.config.mjs',
+					'package.json',
+					'package-lock.json',
+					'phpcs.xml',
+					'phpunit.xml.dist',
+					'tsconfig.json',
+					'webpack.config.js',
+					'zestry.json',
+					'zestry.lock.json',
+					'',
+				)
+			)
+		);
+
+		if ( false !== $written ) {
+			$this->log( 'Wrote .distignore' );
 		}
 	}
 

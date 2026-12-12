@@ -1739,7 +1739,7 @@ final class MakeCommandTest extends TestCase {
 		$this->run_make( array( 'Reports' ), array(), 'test.php.stub' );
 
 		$this->assertStringContainsString(
-			'wp zt tests',
+			'`wp zt init` writes it',
 			(string) ( \WP_CLI::last( 'error' )[0] ?? '' )
 		);
 
@@ -1764,7 +1764,7 @@ final class MakeCommandTest extends TestCase {
 	}
 
 	/**
-	 * Stand up just enough of what `wp zt tests` writes for `make test` to run.
+	 * Stand up just enough of the suite `wp zt init` writes for `make test` to run.
 	 *
 	 * @return void
 	 */

@@ -276,6 +276,91 @@ final class InitCommandTest extends TestCase {
 	}
 
 	/**
+	 * The suites are part of init now, with nothing left to run afterwards.
+	 */
+	public function test_writes_the_test_suites(): void {
+		$this->run_init();
+
+		$this->assertFileExists( $this->target_plugin_dir . '/phpunit.xml.dist' );
+		$this->assertFileExists( $this->target_plugin_dir . '/tests/php/Support/TestCase.php' );
+		$this->assertFileExists( $this->target_plugin_dir . '/tests/e2e/playwright.config.js' );
+		$this->assertFileExists( $this->target_plugin_dir . '/.wp-env.test.json' );
+		$this->assertArrayHasKey( 'test:unit', $this->read_target_json( 'package.json' )['scripts'] );
+	}
+
+	/**
+	 * Each flag reaches the suite it names, and only that one.
+	 */
+	public function test_each_suite_can_be_declined(): void {
+		$this->run_init(
+			array(
+				'php-tests'   => false,
+				'e2e-tests'   => false,
+				'wp-env-test' => false,
+			)
+		);
+
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/phpunit.xml.dist' );
+		$this->assertDirectoryDoesNotExist( $this->target_plugin_dir . '/tests/e2e' );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/.wp-env.test.json' );
+		$this->assertArrayHasKey( 'test:unit', $this->read_target_json( 'package.json' )['scripts'] );
+	}
+
+	/**
+	 * Run on its own, the suite step refuses to write nothing. Here declining
+	 * all three is a choice, so init carries on and succeeds.
+	 */
+	public function test_declining_every_suite_is_not_an_error(): void {
+		$this->run_init(
+			array(
+				'php-tests' => false,
+				'js-tests'  => false,
+				'e2e-tests' => false,
+			)
+		);
+
+		$this->assertNull( \WP_CLI::last( 'error' ) );
+		$this->assertDirectoryDoesNotExist( $this->target_plugin_dir . '/tests' );
+		$this->assertStringContainsString( 'Initialized', (string) \WP_CLI::last( 'success' )[0] );
+	}
+
+	/**
+	 * Plugin Check refuses a dotfile outright, and everything init writes for
+	 * development is one of those or sits beside them. vendor/ is not listed:
+	 * the autoloader in it is what the plugin runs on.
+	 */
+	public function test_writes_a_distignore_that_leaves_development_files_out(): void {
+		$this->run_init();
+
+		$lines = explode( "\n", (string) file_get_contents( $this->target_plugin_dir . '/.distignore' ) );
+
+		foreach ( array( '/src', '/tests', '.distignore', '.prettierrc.js', '.wp-env.test.json', 'AGENTS.md', 'zestry.json', 'zestry.lock.json' ) as $ignored ) {
+			$this->assertContains( $ignored, $lines );
+		}
+
+		$this->assertNotContains( '/vendor', $lines );
+		$this->assertNotContains( 'vendor', $lines );
+	}
+
+	public function test_an_existing_distignore_is_left_alone(): void {
+		file_put_contents( $this->target_plugin_dir . '/.distignore', "mine/\n" );
+
+		$this->run_init();
+
+		$this->assertSame( "mine/\n", (string) file_get_contents( $this->target_plugin_dir . '/.distignore' ) );
+	}
+
+	/**
+	 * Decode a JSON file in the throwaway plugin.
+	 *
+	 * @param string $relative Path relative to the plugin root.
+	 * @return array<string, mixed>
+	 */
+	private function read_target_json( string $relative ): array {
+		return (array) json_decode( (string) file_get_contents( $this->target_plugin_dir . '/' . $relative ), true );
+	}
+
+	/**
 	 * Run the real commands/init.php unattended, without the tooling scaffolds.
 	 *
 	 * @return void

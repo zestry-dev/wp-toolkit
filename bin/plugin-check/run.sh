@@ -114,13 +114,32 @@ else
 	$ENV start
 fi
 
-# Checked as a wordpress.org release would ship it. vendor/ holds this
-# repository itself (mounted where a Composer consumer has it), and the rest is
-# development tooling `wp zt init` writes beside the plugin's code: none of it
-# goes into a release zip, so a finding about it says nothing about the plugin.
+# Checked as a wordpress.org release would ship it: whatever the .distignore
+# `wp zt init` wrote leaves out, so a finding about a development file says
+# nothing about the plugin -- and a file that list forgets is a finding here.
+# vendor/ is excluded on top: it holds this repository itself, mounted where a
+# Composer consumer has it, where a release has `composer install --no-dev`.
+exclude_dirs=vendor
+exclude_files=
+
+while IFS= read -r line || [[ -n "$line" ]]; do
+	line="${line%%#*}"
+	line="${line//[[:space:]]/}"
+	[[ -z "$line" ]] && continue
+
+	path="${line#/}"
+	path="${path%/}"
+
+	if [[ -d "$FIXTURE/$path" ]]; then
+		exclude_dirs+=",$path"
+	elif [[ -e "$FIXTURE/$path" ]]; then
+		exclude_files+="${exclude_files:+,}$path"
+	fi
+done < "$FIXTURE/.distignore"
+
 $ENV run --env-cwd='wp-content/plugins' cli -- wp plugin check zt-check \
-	--exclude-directories=vendor,node_modules,.claude \
-	--exclude-files=.gitignore,.prettierignore,.prettierrc.js,AGENTS.md \
+	--exclude-directories="$exclude_dirs" \
+	--exclude-files="$exclude_files" \
 	--format=csv > "$REPORT" || true
 
 echo

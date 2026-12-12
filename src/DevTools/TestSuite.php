@@ -1,33 +1,34 @@
 <?php
 
 /**
- * Devtool command: `wp zt tests`.
- *
- * Writes the test suites a plugin built on this toolkit needs, one directory
- * per runner under `tests/`: PHPUnit in `tests/php/`, Jest in `tests/js/`,
- * Playwright in `tests/e2e/`, plus a `.wp-env.test.json` providing the
- * WordPress to run them against. Additive throughout: anything already on disk
- * is left exactly as it is.
+ * DevTools: the test suites `wp zt init` writes
  */
 
 declare( strict_types=1 );
 
-use Zestry\WPToolkit\DevTools\ConsumerPlugin;
-use Zestry\WPToolkit\DevTools\Copier;
-use Zestry\WPToolkit\DevTools\Formatter;
-use Zestry\WPToolkit\DevTools\GitIgnore;
-use Zestry\WPToolkit\DevTools\RuntimePlugin;
-use Zestry\WPToolkit\DevTools\StubRenderer;
-use Zestry\WPToolkit\DevTools\TestMirror;
-use Zestry\WPToolkit\DevTools\Tooling;
-use Zestry\WPToolkit\DevTools\ZestryConfig;
+namespace Zestry\WPToolkit\DevTools;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\Path;
 
-return new class() extends Command {
+/**
+ * Writes the test suites a plugin built on this toolkit needs, one directory
+ * per runner under `tests/`: PHPUnit in `tests/php/`, Jest in `tests/js/`,
+ * Playwright in `tests/e2e/`, plus a `.wp-env.test.json` providing the
+ * WordPress to run them against. Additive throughout: anything already on disk
+ * is left exactly as it is.
+ *
+ * A step of `wp zt init` rather than a command of its own. It is a `Command`
+ * because it reports as one -- each file it writes, each package it adds --
+ * and `init` runs it the way `make` runs `add`: built, wired, handed the flags.
+ */
+final class TestSuite extends Command {
 
 	/**
 	 * Where a plugin's own JavaScript packages live, searched in this order
@@ -38,7 +39,7 @@ return new class() extends Command {
 	private const SCRIPT_PACKAGE_DIRS = array( 'src/shared', 'src/entries' );
 
 	/**
-	 * Set this plugin up to run PHP, JavaScript and end-to-end tests.
+	 * Set the plugin up to run PHP, JavaScript and end-to-end tests.
 	 *
 	 * Every test lives under `tests/`, in one directory per runner, so each
 	 * runner collects its own directory and nothing else:
@@ -131,9 +132,7 @@ return new class() extends Command {
 	 *
 	 * Nothing here is overwritten. A file already on disk is left exactly as it
 	 * is, a dependency already required keeps whatever constraint it has, and an
-	 * existing script is never rewritten -- so running this a second time
-	 * changes nothing, and running it after adding a module is how the example
-	 * of what to declare gets refreshed.
+	 * existing script is never rewritten.
 	 *
 	 * ## RUNNING IT
 	 *
@@ -155,63 +154,23 @@ return new class() extends Command {
 	 * `WP_TESTS_DIR` for PHPUnit, and point `WP_BASE_URL` at any WordPress for
 	 * Playwright.
 	 *
-	 * ## OPTIONS
+	 * ## FLAGS
 	 *
-	 * [--no-php]
-	 * : Skip the PHPUnit suite and its Composer entries.
-	 *
-	 * [--no-unit]
-	 * : Skip Jest: no example test, no `test:unit` scripts.
-	 *
-	 * [--no-e2e]
-	 * : Skip Playwright: no config, no spec, no `test:e2e` scripts.
-	 *
-	 * [--no-wp-env]
-	 * : Skip `.wp-env.test.json`, `@wordpress/env` and the scripts that start
-	 * it. For a plugin that already has a WordPress to test against.
-	 *
-	 * [--yes]
-	 * : Assume yes to any prompt, for an unattended run.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     # All three suites.
-	 *     $ wp zt tests
-	 *     Wrote phpunit.xml.dist
-	 *     Wrote tests/php/bootstrap.php
-	 *     Wrote tests/php/Support/TestCase.php
-	 *     Wrote tests/php/Support/PluginTestCase.php
-	 *     Wrote tests/php/Support/wp-cli-stubs.php
-	 *     Wrote tests/php/ExampleTest.php
-	 *     Wrote tests/js/shared/collections/index.test.ts
-	 *     Wrote tests/e2e/playwright.config.js
-	 *     Wrote tests/e2e/specs/plugin.spec.js
-	 *     Wrote .wp-env.test.json
-	 *     Added to composer.json: phpunit/phpunit, yoast/phpunit-polyfills, ...
-	 *     Added autoload-dev: Acme\Plugin\Tests\ => tests/php/
-	 *     Added scripts: composer test
-	 *     Added to package.json: @wordpress/env, @wordpress/scripts, ...
-	 *     Added scripts: npm env:start, env:stop, test:php, test:unit, ...
-	 *     Added .phpunit.result.cache to .gitignore
-	 *     Added artifacts/ to .gitignore
-	 *     Success: Run `composer update`, `npm install` and `npx playwright install chromium`, then `npm run env:start`, `npm run test:php`, `npm run test:unit` and `npm run test:e2e`.
-	 *
-	 *     # PHPUnit only, against a WordPress you already have.
-	 *     $ wp zt tests --no-unit --no-e2e --no-wp-env
-	 *     ...
-	 *     Success: Run `composer update`, then `vendor/bin/phpunit` with WP_TESTS_DIR set.
+	 * `wp zt init`'s own, passed through: `--no-php-tests`, `--no-js-tests`,
+	 * `--no-e2e-tests` and `--no-wp-env-test` each skip what they name, and
+	 * `--yes` answers any prompt.
 	 *
 	 * @param array $args
 	 * @param array $assoc_args
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		$php  = false !== ( $assoc_args['php'] ?? null );
-		$unit = false !== ( $assoc_args['unit'] ?? null );
-		$e2e  = false !== ( $assoc_args['e2e'] ?? null );
+		$php  = false !== ( $assoc_args['php-tests'] ?? null );
+		$unit = false !== ( $assoc_args['js-tests'] ?? null );
+		$e2e  = false !== ( $assoc_args['e2e-tests'] ?? null );
 
 		if ( ! $php && ! $unit && ! $e2e ) {
-			$this->error( 'Nothing to write: --no-php, --no-unit and --no-e2e leave no suite.' );
+			$this->error( 'Nothing to write: --no-php-tests, --no-js-tests and --no-e2e-tests leave no suite.' );
 			return;
 		}
 
@@ -223,18 +182,18 @@ return new class() extends Command {
 			return;
 		}
 
-		$namespace  = rtrim( $config['namespace'], '\\' );
-		$directory  = basename( rtrim( $plugin_root, '/\\' ) );
+		$namespace  = \rtrim( $config['namespace'], '\\' );
+		$directory  = \basename( \rtrim( $plugin_root, '/\\' ) );
 		$slug       = $this->with( RuntimePlugin::class )->get_slug_or_default( $plugin_root );
 		$entry_file = $this->get_entry_file_name( $plugin_root, $directory );
 
 		// Only something that needs a WordPress gets one.
-		$wp_env = false !== ( $assoc_args['wp-env'] ?? null ) && ( $php || $e2e );
+		$wp_env = false !== ( $assoc_args['wp-env-test'] ?? null ) && ( $php || $e2e );
 
 		$values = array(
 			'namespace'           => $namespace,
 			'copied_namespace'    => Copier::get_target_namespace( $namespace ),
-			'root'                => trim( $config['root'], '/\\' ),
+			'root'                => \trim( $config['root'], '/\\' ),
 			'title'               => $this->with( StubRenderer::class )->to_title( $slug ),
 			'plugin_dir'          => $directory,
 			/*
@@ -258,7 +217,7 @@ return new class() extends Command {
 		);
 
 		if ( $php ) {
-			$values = array_merge( $values, $this->get_module_values( $plugin_root, $config, $slug ) );
+			$values = \array_merge( $values, $this->get_module_values( $plugin_root, $config, $slug ) );
 
 			$this->write_php_suite( $plugin_root, $values );
 		}
@@ -282,7 +241,7 @@ return new class() extends Command {
 
 		$this->update_package_json( $plugin_root, $directory, $php, $unit, $e2e, $wp_env );
 
-		$ignored = array_merge(
+		$ignored = \array_merge(
 			$php ? array( '.phpunit.result.cache' ) : array(),
 			// Playwright's traces, screenshots and the saved login.
 			$e2e ? array( 'artifacts/' ) : array()
@@ -331,7 +290,7 @@ return new class() extends Command {
 		$script = $this->find_example_script( $plugin_root );
 
 		if ( null === $script ) {
-			$this->log( 'No package under ' . implode( '/ or ', self::SCRIPT_PACKAGE_DIRS ) . '/ to write an example unit test for.' );
+			$this->log( 'No package under ' . \implode( '/ or ', self::SCRIPT_PACKAGE_DIRS ) . '/ to write an example unit test for.' );
 			return;
 		}
 
@@ -341,7 +300,7 @@ return new class() extends Command {
 			$plugin_root,
 			$test,
 			'test.js.stub',
-			array_merge(
+			\array_merge(
 				$values,
 				array(
 					'source'      => $script,
@@ -362,14 +321,14 @@ return new class() extends Command {
 	 */
 	private function find_example_script( string $plugin_root ): ?string {
 		foreach ( self::SCRIPT_PACKAGE_DIRS as $packages ) {
-			$found = glob( Str::join_path( $plugin_root, $packages ) . '/*', GLOB_ONLYDIR );
+			$found = \glob( Str::join_path( $plugin_root, $packages ) . '/*', GLOB_ONLYDIR );
 			$found = false === $found ? array() : $found;
 
-			sort( $found );
+			\sort( $found );
 
 			foreach ( $found as $package ) {
 				try {
-					return TestMirror::resolve_script( $plugin_root, $packages . '/' . basename( $package ) );
+					return TestMirror::resolve_script( $plugin_root, $packages . '/' . \basename( $package ) );
 				} catch ( \InvalidArgumentException $exception ) {
 					continue;
 				}
@@ -391,13 +350,13 @@ return new class() extends Command {
 	private function write_file( string $plugin_root, string $name, string $stub, array $values ): void {
 		$destination = Str::join_path( $plugin_root, $name );
 
-		if ( is_file( $destination ) ) {
+		if ( \is_file( $destination ) ) {
 			$this->log( $name . ' already exists -- left as it is.' );
 			return;
 		}
 
-		if ( ! is_dir( dirname( $destination ) ) && ! wp_mkdir_p( dirname( $destination ) ) ) {
-			$this->warning( 'Could not create ' . dirname( $name ) );
+		if ( ! \is_dir( \dirname( $destination ) ) && ! \wp_mkdir_p( \dirname( $destination ) ) ) {
+			$this->warning( 'Could not create ' . \dirname( $name ) );
 			return;
 		}
 
@@ -406,7 +365,7 @@ return new class() extends Command {
 			$values
 		);
 
-		if ( false === file_put_contents( $destination, $contents ) ) {
+		if ( false === \file_put_contents( $destination, $contents ) ) {
 			$this->warning( 'Failed to write ' . $name );
 			return;
 		}
@@ -428,13 +387,13 @@ return new class() extends Command {
 	 * @return string
 	 */
 	private function get_next_steps( bool $php, bool $unit, bool $e2e, bool $wp_env ): string {
-		$install = array_merge(
+		$install = \array_merge(
 			$php ? array( '`composer update`' ) : array(),
 			$unit || $e2e || $wp_env ? array( '`npm install`' ) : array(),
 			$e2e ? array( '`npx playwright install chromium`' ) : array()
 		);
 
-		$run = array_merge(
+		$run = \array_merge(
 			$php && $wp_env ? array( '`npm run env:start`', '`npm run test:php`' ) : array(),
 			$php && ! $wp_env ? array( '`vendor/bin/phpunit` with WP_TESTS_DIR set' ) : array(),
 			$unit ? array( '`npm run test:unit`' ) : array(),
@@ -451,9 +410,9 @@ return new class() extends Command {
 	 * @return string
 	 */
 	private function join_list( array $items ): string {
-		$last = array_pop( $items );
+		$last = \array_pop( $items );
 
-		return array() === $items ? (string) $last : implode( ', ', $items ) . ' and ' . $last;
+		return array() === $items ? (string) $last : \implode( ', ', $items ) . ' and ' . $last;
 	}
 
 	/**
@@ -470,7 +429,7 @@ return new class() extends Command {
 	private function get_entry_file_name( string $plugin_root, string $directory ): string {
 		$entry_file = $this->with( ConsumerPlugin::class )->get_entry_file( $plugin_root );
 
-		return null === $entry_file ? $directory . '.php' : basename( $entry_file );
+		return null === $entry_file ? $directory . '.php' : \basename( $entry_file );
 	}
 
 	/**
@@ -502,7 +461,7 @@ return new class() extends Command {
 		$acting    = array();
 
 		foreach ( $registry as $entry ) {
-			if ( ! is_a( $entry['source'], Module::class, true ) ) {
+			if ( ! \is_a( $entry['source'], Module::class, true ) ) {
 				continue;
 			}
 
@@ -514,19 +473,19 @@ return new class() extends Command {
 			 * package's own namespace and so has no `Core/` segment, which is
 			 * exactly where a copy lands. PSR-4 does the rest.
 			 */
-			$relative = trim( $config['root'], '/\\' ) . '/'
-				. str_replace( '\\', '/', substr( $class_name, strlen( rtrim( $config['namespace'], '\\' ) ) + 1 ) ) . '.php';
+			$relative = \trim( $config['root'], '/\\' ) . '/'
+				. \str_replace( '\\', '/', \substr( $class_name, \strlen( \rtrim( $config['namespace'], '\\' ) ) + 1 ) ) . '.php';
 
-			if ( ! is_file( Str::join_path( $plugin_root, $relative ) ) ) {
+			if ( ! \is_file( Str::join_path( $plugin_root, $relative ) ) ) {
 				continue;
 			}
 
 			$imports[] = 'use ' . $class_name . ';';
-			$short     = substr( (string) strrchr( $class_name, '\\' ), 1 );
+			$short     = \substr( (string) \strrchr( $class_name, '\\' ), 1 );
 
 			// A module that acts on its own has to sit under a heading: one left
 			// at the top level throws at run().
-			if ( is_a( $entry['source'], Bootable::class, true ) ) {
+			if ( \is_a( $entry['source'], Bootable::class, true ) ) {
 				$acting[] = "\t\t\t\t" . $short . '::class,';
 				continue;
 			}
@@ -538,12 +497,12 @@ return new class() extends Command {
 			return array();
 		}
 
-		sort( $imports );
-		sort( $plain );
-		sort( $acting );
+		\sort( $imports );
+		\sort( $plain );
+		\sort( $acting );
 
 		return array(
-			'module_imports'      => implode( "\n", $imports ) . "\n",
+			'module_imports'      => \implode( "\n", $imports ) . "\n",
 			'module_declarations' => $this->get_declarations( $plain, $acting, $slug . '-test' ),
 		);
 	}
@@ -573,7 +532,7 @@ return new class() extends Command {
 			$lines[] = "\t\t\t\t),";
 		}
 
-		return implode( "\n", $lines ) . "\n";
+		return \implode( "\n", $lines ) . "\n";
 	}
 
 	/**
@@ -627,13 +586,13 @@ return new class() extends Command {
 		}
 
 		if ( $unit ) {
-			$packages = array_merge( $packages, Tooling::UNIT_TEST_PACKAGES );
-			$scripts  = array_merge( $scripts, Tooling::UNIT_TEST_SCRIPTS );
+			$packages = \array_merge( $packages, Tooling::UNIT_TEST_PACKAGES );
+			$scripts  = \array_merge( $scripts, Tooling::UNIT_TEST_SCRIPTS );
 		}
 
 		if ( $e2e ) {
-			$packages = array_merge( $packages, Tooling::E2E_TEST_PACKAGES );
-			$scripts  = array_merge( $scripts, Tooling::E2E_TEST_SCRIPTS );
+			$packages = \array_merge( $packages, Tooling::E2E_TEST_PACKAGES );
+			$scripts  = \array_merge( $scripts, Tooling::E2E_TEST_SCRIPTS );
 		}
 
 		if ( array() === $packages ) {
@@ -642,7 +601,7 @@ return new class() extends Command {
 
 		$this->report(
 			'Added to package.json: ',
-			$this->with( Tooling::class )->add_npm_dev_dependencies( $plugin_root, array_values( array_unique( $packages ) ) )
+			$this->with( Tooling::class )->add_npm_dev_dependencies( $plugin_root, \array_values( \array_unique( $packages ) ) )
 		);
 
 		$this->report(
@@ -663,6 +622,6 @@ return new class() extends Command {
 			return;
 		}
 
-		$this->log( $lead . implode( ', ', $added ) );
+		$this->log( $lead . \implode( ', ', $added ) );
 	}
-};
+}

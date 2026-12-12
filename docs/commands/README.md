@@ -14,7 +14,6 @@ been initialized — see [Getting started](../getting-started.md).
 ## Set the plugin up
 
 - [`wp zt init`](init.md) — Set up a plugin to receive wp-toolkit source.
-- [`wp zt tests`](tests.md) — Set this plugin up to run PHP, JavaScript and end-to-end tests.
 
 ## Generate your own code
 

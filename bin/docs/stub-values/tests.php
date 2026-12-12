@@ -10,7 +10,7 @@ declare( strict_types=1 );
  * The module list a sample plugin's TestCase would carry. Two of them, one of
  * each kind, because the split is the thing a reader has to see: a module that
  * acts on its own goes under a heading, and one left at the top level throws at
- * run(). Composed here the way `wp zt tests` composes it from what is on disk.
+ * run(). Composed here the way `wp zt init` composes it from what is on disk.
  */
 return array(
 	'{{root}}'                => 'lib',

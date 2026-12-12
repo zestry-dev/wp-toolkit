@@ -72,8 +72,8 @@ abstract class TestCase extends WPTestCase {
 
 		/*
 		 * Nothing is built that is not declared, so this lists what tests may
-		 * reach for -- the modules this plugin has installed, as of when
-		 * `wp zt tests` wrote this file. Add to it as you add modules.
+		 * reach for -- the modules this plugin had installed when `wp zt init`
+		 * wrote this file. Add to it as you add modules.
 		 *
 		 * A module that acts on its own goes under a heading, because one left
 		 * at the top level throws at run(). The heading is nominal for a test

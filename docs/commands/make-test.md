@@ -20,7 +20,7 @@ keeping its extension: `src/shared/collections/index.ts` gives `tests/js/shared/
 
 Anything else is a class name, written under `tests/php/` as before.
 
-A PHP test needs `wp zt tests` to have run: it extends that suite's `TestCase`, which is what gives it `$this->plugin` and a throwaway directory to write fixtures into. A Jest test needs nothing of it but the `test:unit` script.
+A PHP test needs the suite `wp zt init` writes: it extends that suite's `TestCase`, which is what gives it `$this->plugin` and a throwaway directory to write fixtures into. A Jest test needs nothing of it but the `test:unit` script.
 
 The PHP class name carries the `Test` suffix `phpunit.xml.dist` collects on — so `make test Reports` writes `ReportsTest.php`, and giving the suffix yourself is accepted rather than doubled.
 

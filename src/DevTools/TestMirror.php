@@ -22,7 +22,7 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * the path of the file it covers, so finding one from the other is never a
  * search.
  *
- * Shared by `wp zt tests` and `wp zt make test`, which is the reason it exists:
+ * Shared by the suite `wp zt init` writes and `wp zt make test`, which is the reason it exists:
  * both have to agree on where a test goes, and a second copy of the mapping
  * would be the first thing to drift.
  *

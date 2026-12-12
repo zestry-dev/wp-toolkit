@@ -3,7 +3,7 @@
 /**
  * Devtool command: `wp zt make test <name>`.
  *
- * Generates one test: a PHPUnit class extending the suite `wp zt tests` writes,
+ * Generates one test: a PHPUnit class extending the suite `wp zt init` writes,
  * or a Jest test for a script. Given a source file, the test lands at the path
  * that mirrors it.
  */
@@ -54,7 +54,7 @@ return new class() extends MakeCommand {
 	 *
 	 * Anything else is a class name, written under `tests/php/` as before.
 	 *
-	 * A PHP test needs `wp zt tests` to have run: it extends that suite's
+	 * A PHP test needs the suite `wp zt init` writes: it extends that suite's
 	 * `TestCase`, which is what gives it `$this->plugin` and a throwaway
 	 * directory to write fixtures into. A Jest test needs nothing of it but the
 	 * `test:unit` script.
@@ -115,7 +115,7 @@ return new class() extends MakeCommand {
 			}
 
 			if ( ! $this->has_unit_script( $plugin_root ) ) {
-				$this->log( 'There is no `test:unit` script in package.json yet. Run `wp zt tests` to add one.' );
+				$this->log( 'There is no `test:unit` script in package.json yet. `wp zt init` adds one unless it was run with --no-js-tests.' );
 			}
 
 			/*
@@ -139,7 +139,7 @@ return new class() extends MakeCommand {
 		if ( ! \is_file( Str::join_path( $plugin_root, self::BASE_TEST_CASE ) ) ) {
 			$this->error(
 				'There is no test suite here yet -- ' . self::BASE_TEST_CASE
-					. ' is what this extends. Run `wp zt tests` first.'
+					. ' is what this extends, and `wp zt init` writes it unless it was run with --no-php-tests.'
 			);
 			return;
 		}
@@ -195,7 +195,7 @@ return new class() extends MakeCommand {
 	 * The runner's own directory, fixed rather than read from zestry.json.
 	 *
 	 * A test is not a class the plugin reaches by namespace: a PHP one is
-	 * autoloaded through the `autoload-dev` entry `wp zt tests` writes, which
+	 * autoloaded through the `autoload-dev` entry `wp zt init` writes, which
 	 * maps `tests/php/` whatever the plugin's own source root is called.
 	 *
 	 * @param array{namespace: string, root: string} $config The project's zestry.json.
