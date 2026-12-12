@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 
+use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\CLI\Command;
@@ -279,6 +280,118 @@ final class DoctorCommandTest extends TestCase {
 		$this->assertSame( array( 0 ), \WP_CLI::last( 'halt' ) );
 	}
 
+	/**
+	 * A plugin with no copied source has nothing to have drifted, which is every
+	 * fixture above: none of them should learn about `wp zt update`.
+	 */
+	public function test_a_plugin_without_copied_source_gets_no_hints(): void {
+		$this->write_wired_plugin();
+
+		$this->run_doctor();
+
+		$this->assertStringNotContainsString( 'Also worth a look', $this->stdout() );
+	}
+
+	public function test_copied_source_that_matches_its_lock_gets_no_hints(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n" );
+
+		$this->run_doctor();
+
+		$this->assertStringNotContainsString( 'Also worth a look', $this->stdout() );
+	}
+
+	/**
+	 * Two readers asked whether doctor warns about this, which is why it does:
+	 * one line, and the command that shows the change.
+	 */
+	public function test_a_copied_file_changed_since_it_was_copied_is_hinted(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n" );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Kernel/Plugin.php', "<?php\n// edited\n" );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( '1 copied file changed since it was copied', $this->stdout() );
+		$this->assertStringContainsString( '`wp zt update --dry-run --diff`', $this->stdout() );
+	}
+
+	/**
+	 * A hint is never a problem: a build gating on doctor must not fail because
+	 * the copied source is old.
+	 */
+	public function test_a_hint_does_not_fail_the_run(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n" );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Kernel/Plugin.php', "<?php\n// edited\n" );
+
+		$this->run_doctor();
+
+		$this->assertNull( \WP_CLI::last( 'error' ) );
+		$this->assertStringContainsString( 'No problems found', (string) \WP_CLI::last( 'success' )[0] );
+	}
+
+	public function test_copied_source_from_another_release_is_hinted(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n", '0.0.1' );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( 'lib/Core/ was copied from 0.0.1, and ', $this->stdout() );
+		$this->assertStringContainsString( '`wp zt update --dry-run`', $this->stdout() );
+	}
+
+	public function test_a_copied_file_gone_from_disk_is_hinted(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n" );
+		$this->write_copied_file( 'lib/Core/Kernel/Helpers/Str.php', "<?php\n// copied\n" );
+		unlink( $this->target_plugin_dir . '/lib/Core/Kernel/Helpers/Str.php' );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( '1 copied file is no longer on disk', $this->stdout() );
+	}
+
+	public function test_copied_source_with_no_lock_is_hinted(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n" );
+		unlink( $this->target_plugin_dir . '/zestry.lock.json' );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( 'No zestry.lock.json', $this->stdout() );
+	}
+
+	/**
+	 * `update` stops on a lock it cannot read, so this one is a problem rather
+	 * than a hint.
+	 */
+	public function test_an_unreadable_lock_is_a_problem(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n" );
+		file_put_contents( $this->target_plugin_dir . '/zestry.lock.json', '{ not json' );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( 'zestry.lock.json cannot be read', $this->stdout() );
+		$this->assertNotNull( \WP_CLI::last( 'error' ) );
+	}
+
+	/**
+	 * A structured format is a list of problems a script parses; a hint has no
+	 * place in it, and must not turn a clean run into a failing one.
+	 */
+	public function test_hints_stay_out_of_a_structured_format(): void {
+		$this->write_wired_plugin();
+		$this->write_copied_file( 'lib/Core/Kernel/Plugin.php', "<?php\n// copied\n", '0.0.1' );
+
+		$this->run_doctor( array( 'format' => 'json' ) );
+
+		$this->assertSame( '', $this->stdout() );
+		$this->assertSame( array(), \WP_CLI::last( 'format_items' )[1] );
+		$this->assertSame( array( 0 ), \WP_CLI::last( 'halt' ) );
+	}
+
 	public function test_missing_zestry_json_asks_for_init(): void {
 		unlink( $this->target_plugin_dir . '/zestry.json' );
 
@@ -406,6 +519,44 @@ final class DoctorCommandTest extends TestCase {
 		}
 
 		return $rendered;
+	}
+
+	/**
+	 * A plugin doctor has nothing to say about: one module, declared.
+	 *
+	 * @return void
+	 */
+	private function write_wired_plugin(): void {
+		$this->write_module( 'Shortcode', 'Module' );
+		$this->write_bootstrap( array( '\\Acme\\Plugin\\Modules\\Shortcode::class' ) );
+	}
+
+	/**
+	 * Write a file as `wp zt add` would, and record it in the lock as copied.
+	 *
+	 * @param string      $relative Plugin-relative path under lib/Core/.
+	 * @param string      $content  What was copied.
+	 * @param string|null $from     The release that copied it; the installed one by default.
+	 * @return void
+	 */
+	private function write_copied_file( string $relative, string $content, ?string $from = null ): void {
+		$path = $this->target_plugin_dir . '/' . $relative;
+
+		if ( ! is_dir( dirname( $path ) ) ) {
+			mkdir( dirname( $path ), 0777, true );
+		}
+
+		file_put_contents( $path, $content );
+
+		$manifest = new Manifest();
+		$files    = $manifest->read( $this->target_plugin_dir )['files'];
+
+		$files[ $relative ] = array(
+			'hash' => hash( 'sha256', $content ),
+			'from' => $from ?? $manifest->get_toolkit_version(),
+		);
+
+		$manifest->write( $this->target_plugin_dir, $files );
 	}
 
 	/**

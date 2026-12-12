@@ -15,6 +15,7 @@ use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\DevTools\Copier;
+use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Modules\CLI\Command;
@@ -30,9 +31,16 @@ return new class() extends Command {
 	private array $problems = array();
 
 	/**
+	 * Things worth a look that are not problems, each with the command to run.
+	 *
+	 * @var array<int, array{text: string, next: string}>
+	 */
+	private array $hints = array();
+
+	/**
 	 * Check this plugin's module wiring for silent misconfiguration.
 	 *
-	 * Six checks, each targeting a mistake that produces no error at runtime:
+	 * Seven checks, each targeting a mistake that produces no error at runtime:
 	 *
 	 * - a `bootstrap.php` that declares modules where nothing built any of them,
 	 *   because the entry file never reached `->bootstrap()->run()` -- so every
@@ -44,7 +52,9 @@ return new class() extends Command {
 	 * - no `Requires at least:` header, so WordPress will activate the plugin on
 	 *   any version it likes;
 	 * - a module needing a newer WordPress than the plugin promises, which on an
-	 *   older site registers against an API that is not there.
+	 *   older site registers against an API that is not there;
+	 * - a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
+	 *   rather than guessing which copied files you changed.
 	 *
 	 * Needs an initialized plugin: with no `zestry.json` in the current directory
 	 * it exits non-zero telling you to run `wp zt init` first, and it stops the
@@ -52,12 +62,37 @@ return new class() extends Command {
 	 *
 	 * Reads only. Nothing here edits a file, so it is safe to run at any point.
 	 *
-	 * ## WHAT IS NOT CHECKED
+	 * ## ALSO WORTH A LOOK
 	 *
-	 * Whether a module's directory holds anything. Every module reads one fixed
-	 * directory, so this command can see them all -- but an empty one is what a
-	 * module looks like before its first file is written, which is ordinary and
-	 * not worth failing a build over.
+	 * After the problems, the report lists things that are not wrong but may be
+	 * worth your attention, each with the command that looks into it:
+	 *
+	 * - the copied source under `Core/` came from a different toolkit release
+	 *   than the one installed;
+	 * - copied files you have changed since they were copied;
+	 * - copied files that are no longer on disk;
+	 * - no `zestry.lock.json`, so an update cannot tell your edits from the
+	 *   toolkit's.
+	 *
+	 * These never change the exit code, and only the `report` format shows them.
+	 *
+	 * ## WHAT IT LEAVES TO OTHER COMMANDS
+	 *
+	 * This command checks wiring, and stays quick enough to run on every build.
+	 * The rest has a command of its own:
+	 *
+	 * - What an update would change in the copied source, file by file:
+	 *   `wp zt update --dry-run --diff`.
+	 * - What the plugin has, where each module looks and what a file there must
+	 *   return: `wp zt describe`.
+	 * - A test suite: `wp zt tests`.
+	 * - Whether the migrations baseline has fallen behind:
+	 *   `wp zt migrations squash --check`.
+	 *
+	 * Whether a module's directory holds anything is not checked. Every module
+	 * reads one fixed directory, so this command can see them all -- but an empty
+	 * one is what a module looks like before its first file is written, which is
+	 * ordinary and not worth failing a build over.
 	 *
 	 * ## OPTIONS
 	 *
@@ -140,6 +175,7 @@ return new class() extends Command {
 		$this->check_declared_modules( $plugin_root, $config, $declarations );
 		$this->check_undeclared_modules( $plugin_root, $config, $declarations );
 		$this->check_wordpress_version( $plugin_root, $config );
+		$this->check_copied_core( $plugin_root, $config );
 
 		$this->report_problems( $format );
 	}
@@ -378,6 +414,92 @@ return new class() extends Command {
 	}
 
 	/**
+	 * Point at `wp zt update` when the copied source has moved since it was copied.
+	 *
+	 * Cheap on purpose: the lock already records what was written and by which
+	 * release, so this hashes the files on disk against it and nothing more.
+	 * What the installed toolkit would write *now* takes rendering every file,
+	 * and that is `update --dry-run`'s job -- these lines name it rather than
+	 * repeat it.
+	 *
+	 * Missing files are counted, not explained. A file can be gone because its
+	 * whole module was removed or because it was deleted by mistake, and
+	 * telling those apart is `update`'s call against the registry; making it
+	 * here too would be a second answer that can disagree.
+	 *
+	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $config      The project's zestry.json.
+	 * @return void
+	 */
+	private function check_copied_core( string $plugin_root, array $config ): void {
+		$core = Copier::get_target_root( trim( $config['root'], '/\\' ) );
+
+		// Nothing copied, so nothing to have drifted.
+		if ( ! is_dir( Str::join_path( $plugin_root, $core ) ) ) {
+			return;
+		}
+
+		$manifest = $this->with( Manifest::class );
+
+		if ( ! $manifest->exists( $plugin_root ) ) {
+			$this->add_hint(
+				'No zestry.lock.json, so `wp zt update` cannot tell your edits from toolkit changes: it reports every difference as the toolkit\'s.',
+				'Read what it would replace first: `wp zt update --dry-run --diff`'
+			);
+			return;
+		}
+
+		try {
+			$files    = $manifest->read( $plugin_root )['files'];
+			$statuses = $manifest->compare( $plugin_root, array() );
+		} catch ( \RuntimeException $exception ) {
+			$this->add_problem(
+				'zestry.lock.json cannot be read.',
+				'It records what was copied into ' . $core . '/, and `wp zt update` stops without it. ' . $exception->getMessage(),
+				'zestry.lock.json'
+			);
+			return;
+		}
+
+		$installed = $manifest->get_toolkit_version();
+		$copied    = array();
+
+		foreach ( $files as $entry ) {
+			if ( null !== $entry['from'] && $entry['from'] !== $installed ) {
+				$copied[ $entry['from'] ] = true;
+			}
+		}
+
+		if ( null !== $installed && array() !== $copied ) {
+			$versions = array_keys( $copied );
+			sort( $versions );
+
+			$this->add_hint(
+				sprintf( '%s/ was copied from %s, and %s is installed.', $core, implode( ' and ', $versions ), $installed ),
+				'See what would change: `wp zt update --dry-run`'
+			);
+		}
+
+		$counts = array_count_values( $statuses );
+		$edited = $counts[ Manifest::EDITED ] ?? 0;
+		$gone   = $counts[ Manifest::MISSING ] ?? 0;
+
+		if ( $edited > 0 ) {
+			$this->add_hint(
+				sprintf( '%d copied file%s changed since %s copied. `wp zt update` keeps them unless you pass --force.', $edited, 1 === $edited ? '' : 's', 1 === $edited ? 'it was' : 'they were' ),
+				'See the changes: `wp zt update --dry-run --diff`'
+			);
+		}
+
+		if ( $gone > 0 ) {
+			$this->add_hint(
+				sprintf( '%d copied file%s no longer on disk.', $gone, 1 === $gone ? ' is' : 's are' ),
+				'See whether a module was removed or files would be restored: `wp zt update --dry-run`'
+			);
+		}
+	}
+
+	/**
 	 * The PSR-4 path of a class inside this project, relative to its root.
 	 *
 	 * @param string                                 $class_name The fully qualified class name.
@@ -424,6 +546,20 @@ return new class() extends Command {
 	}
 
 	/**
+	 * Record something worth a look, with the one command that looks at it.
+	 *
+	 * @param string $text What was noticed.
+	 * @param string $next The command to run about it, with a few words saying why.
+	 * @return void
+	 */
+	private function add_hint( string $text, string $next ): void {
+		$this->hints[] = array(
+			'text' => $text,
+			'next' => $next,
+		);
+	}
+
+	/**
 	 * Print every problem found, and exit non-zero if there were any.
 	 *
 	 * @param string $format One of the formats the command declares.
@@ -451,6 +587,12 @@ return new class() extends Command {
 		}
 
 		if ( array() === $this->problems ) {
+			$this->report_hints();
+
+			if ( array() !== $this->hints ) {
+				$this->log( '' );
+			}
+
 			$this->success( 'No problems found.' );
 			return;
 		}
@@ -473,6 +615,7 @@ return new class() extends Command {
 			}
 		}
 
+		$this->report_hints();
 		$this->log( '' );
 		$this->error(
 			sprintf(
@@ -481,5 +624,29 @@ return new class() extends Command {
 				1 === count( $this->problems ) ? '' : 's'
 			)
 		);
+	}
+
+	/**
+	 * Print the hints, in the report format only.
+	 *
+	 * Never part of the exit code: each one names a command that answers it
+	 * properly, and a build should not fail on a sign that something might be
+	 * worth looking at. A structured format is a list of problems and nothing
+	 * else, or a script reading it would have to learn a second shape.
+	 *
+	 * @return void
+	 */
+	private function report_hints(): void {
+		if ( array() === $this->hints ) {
+			return;
+		}
+
+		$this->log( '' );
+		$this->log( 'Also worth a look:' );
+
+		foreach ( $this->hints as $hint ) {
+			$this->log( '  - ' . $hint['text'] );
+			$this->log( '    ' . $hint['next'] );
+		}
 	}
 };
