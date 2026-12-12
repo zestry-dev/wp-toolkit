@@ -38,6 +38,32 @@ final class CookieTest extends TestCase {
 	}
 
 	/**
+	 * What the browser would hold for a cookie, before anything opens it.
+	 *
+	 * @param string $name The local name.
+	 * @return string
+	 */
+	private function raw( string $name ): string {
+		return (string) ( $_COOKIE[ $this->cookies()->get_cookie_name( $name ) ] ?? '' );
+	}
+
+	/**
+	 * Seal a string with this plugin's key, the way the module does.
+	 *
+	 * For a cookie no public method would write: one sealed with an expiry
+	 * already past, or in the flash format from before the expiry was sealed.
+	 *
+	 * @param string $plain What to seal.
+	 * @return string
+	 */
+	private function seal( string $plain ): string {
+		$encrypt = new \ReflectionMethod( Cookie::class, 'encrypt' );
+		$encrypt->setAccessible( true );
+
+		return (string) $encrypt->invoke( $this->cookies(), $plain );
+	}
+
+	/**
 	 * The service, for a test that writes.
 	 *
 	 * Every write here trips the headers-sent guard, because PHPUnit has already
@@ -131,7 +157,7 @@ final class CookieTest extends TestCase {
 
 		$cookies->set_encrypted( 'secretish', array( 'note' => 'sentinel-value-here' ) );
 
-		$raw = (string) $cookies->get( 'secretish' );
+		$raw = $this->raw( 'secretish' );
 
 		$this->assertNotSame( '', $raw );
 		$this->assertStringNotContainsString( 'sentinel-value-here', $raw );
@@ -149,13 +175,13 @@ final class CookieTest extends TestCase {
 
 		$cookies->set_encrypted( 'cart', array( 'total' => 10 ) );
 
-		$sealed = (string) $cookies->get( 'cart' );
+		$sealed = $this->raw( 'cart' );
 
 		// Flip a byte in the middle, leaving the length and the encoding intact.
 		$middle           = (int) ( strlen( $sealed ) / 2 );
 		$sealed[ $middle ] = 'A' === $sealed[ $middle ] ? 'B' : 'A';
 
-		$cookies->set( 'cart', $sealed );
+		$_COOKIE[ $cookies->get_cookie_name( 'cart' ) ] = $sealed;
 
 		$this->assertSame( 'fallback', $cookies->get_encrypted( 'cart', 'fallback' ) );
 	}
@@ -175,7 +201,7 @@ final class CookieTest extends TestCase {
 			->get( Cookie::class );
 
 		// Hand it the first plugin's sealed value under its own name.
-		$other->set( 'shared_name', (string) $this->cookies()->get( 'shared_name' ) );
+		$_COOKIE[ $other->get_cookie_name( 'shared_name' ) ] = $this->raw( 'shared_name' );
 
 		$this->assertNull( $other->get_encrypted( 'shared_name' ) );
 	}
@@ -220,7 +246,7 @@ final class CookieTest extends TestCase {
 		// the header cannot go out from inside PHPUnit. What it did is what matters.
 		$cookies->set_flash( $value );
 
-		$carried = (string) $cookies->get( Cookie::FLASH_COOKIE );
+		$carried = $this->raw( Cookie::FLASH_COOKIE );
 
 		$this->assertLessThan(
 			Cookie::MAX_COOKIE_BYTES,
@@ -244,7 +270,7 @@ final class CookieTest extends TestCase {
 
 		$cookies->set_flash( 'Settings saved.' );
 
-		$this->assertStringStartsWith( 'v', (string) $cookies->get( Cookie::FLASH_COOKIE ) );
+		$this->assertStringStartsWith( 'v', $this->raw( Cookie::FLASH_COOKIE ) );
 		$this->assertSame( 'Settings saved.', $cookies->get_flash() );
 	}
 
@@ -261,6 +287,81 @@ final class CookieTest extends TestCase {
 
 		$this->assertFalse( $cookies->set_encrypted( 'huge', str_repeat( 'x', Cookie::MAX_COOKIE_BYTES ) ) );
 		$this->assertFalse( $cookies->has( 'huge' ), 'Nothing was written.' );
+	}
+
+	/**
+	 * A plain cookie is one the browser can forge, so every value is sealed --
+	 * and the browser holds ciphertext for a plain string too.
+	 *
+	 * @return void
+	 */
+	public function test_a_plain_string_is_stored_sealed(): void {
+		$cookies = $this->writing_cookies();
+
+		$cookies->set( 'role', 'editor' );
+
+		$this->assertStringNotContainsString( 'editor', $this->raw( 'role' ) );
+		$this->assertSame( 'editor', $cookies->get( 'role' ) );
+	}
+
+	/**
+	 * A cookie this module did not seal reads as absent, through every reader:
+	 * `role=administrator` typed into the browser is nobody's role.
+	 *
+	 * @return void
+	 */
+	public function test_a_hand_written_cookie_reads_as_absent(): void {
+		$cookies = $this->cookies();
+
+		$_COOKIE[ $cookies->get_cookie_name( 'role' ) ] = 'administrator';
+
+		$this->assertNull( $cookies->get( 'role' ) );
+		$this->assertSame( 'none', $cookies->get( 'role', 'none' ) );
+		$this->assertFalse( $cookies->has( 'role' ) );
+		$this->assertNull( $cookies->get_encrypted( 'role' ) );
+	}
+
+	/**
+	 * A browser is the only thing that enforces a cookie's own expiry, so a
+	 * flash seals its own: a copy replayed later is refused here.
+	 *
+	 * @return void
+	 */
+	public function test_a_flash_past_its_time_is_refused(): void {
+		$cookies = $this->cookies();
+
+		$_COOKIE[ $cookies->get_cookie_name( Cookie::FLASH_COOKIE ) ] = 'v' . $this->seal( ( time() - 1 ) . ':' . maybe_serialize( 'Settings saved.' ) );
+
+		$this->assertSame( 'gone', $cookies->get_flash( 'gone' ) );
+	}
+
+	/**
+	 * A flash in the shape from before its expiry was sealed carries no time at
+	 * all, and is refused rather than trusted forever.
+	 *
+	 * @return void
+	 */
+	public function test_a_flash_with_no_sealed_expiry_is_refused(): void {
+		$cookies = $this->cookies();
+
+		$_COOKIE[ $cookies->get_cookie_name( Cookie::FLASH_COOKIE ) ] = 'v' . $this->seal( (string) maybe_serialize( 'Settings saved.' ) );
+
+		$this->assertSame( 'gone', $cookies->get_flash( 'gone' ) );
+	}
+
+	/**
+	 * Sealing a plain string makes it bigger too, so set() is held to the same
+	 * limit as set_encrypted().
+	 *
+	 * @return void
+	 */
+	public function test_an_oversized_string_is_refused_out_loud(): void {
+		$this->setExpectedIncorrectUsage( 'Zestry\WPToolkit\Modules\Cookie::set' );
+
+		$cookies = $this->cookies();
+
+		$this->assertFalse( $cookies->set( 'huge', str_repeat( 'x', Cookie::MAX_COOKIE_BYTES ) ) );
+		$this->assertFalse( $cookies->has( 'huge' ) );
 	}
 
 	/**

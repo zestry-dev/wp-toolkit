@@ -14,7 +14,7 @@ namespace Zestry\WPToolkit\Modules;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 
 /**
- * Reads and writes this plugin's cookies, encrypted when you want them to be.
+ * Reads and writes this plugin's cookies, every one of them encrypted.
  *
  * Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )`
  * writes `acme_plugin_seen_tour` and cannot collide with WordPress's own cookies
@@ -25,13 +25,20 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * HTTPS, and `SameSite=Lax`, which is what lets a cookie survive the redirect
  * that follows a form post.
  *
- * Three pairs, in order of how much they do:
+ * Every value is sealed before it is sent: the browser holds ciphertext, so it
+ * can neither read a value nor change it unnoticed, and a cookie that was
+ * edited, written by hand or sealed under old salts reads as absent. Three
+ * pairs, differing only in what they hold:
  *
  * | Write | Read | Holds |
  * |---|---|---|
- * | {@see set()} | {@see get()} | a string, as-is |
- * | {@see set_encrypted()} | {@see get_encrypted()} | any value, unreadable to the browser |
+ * | {@see set()} | {@see get()} | a string |
+ * | {@see set_encrypted()} | {@see get_encrypted()} | any value, which comes back as itself |
  * | {@see set_flash()} | {@see get_flash()} | the same, for exactly one more request |
+ *
+ * None of them is readable from JavaScript: they are `HttpOnly`, and a script
+ * could not open the seal anyway. A value your script needs goes into the page
+ * with `wp_add_inline_script()`.
  *
  * @example Reading and writing
  * A lifetime of `0` is a session cookie, gone when the browser closes.
@@ -92,10 +99,11 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * > [!IMPORTANT]
  * > Encryption stops the browser reading or forging the contents, and does
  * > nothing about size: browsers cap a cookie near 4 KB and drop a longer one
- * > without saying so. {@see set_flash()} handles that for you by moving a large
- * > payload into a transient. {@see set_encrypted()} cannot -- a cookie's
- * > lifetime is yours to choose and a transient could not honour it -- so it
- * > refuses and says so, past {@see MAX_COOKIE_BYTES}.
+ * > without saying so, and sealing adds about a third. {@see set_flash()}
+ * > handles that for you by moving a large payload into a transient.
+ * > {@see set()} and {@see set_encrypted()} cannot -- a cookie's lifetime is
+ * > yours to choose and a transient could not honour it -- so they refuse and
+ * > say so, past {@see MAX_COOKIE_BYTES}.
  *
  * @rationale
  * The payload lives in the cookie, keyed by the cookie rather than by the
@@ -112,6 +120,16 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * -- which is what makes it preferable to an OpenSSL path that would need a
  * fallback anyway. Signing alone is not enough: a serialized payload the browser
  * can read is one that will eventually carry something private.
+ *
+ * Every cookie, not only the ones a caller asks to protect: a plain one is
+ * a value the browser can forge, and the reader of `get( 'role' )` is not the
+ * person who decided whether it needed protecting. It costs a third more bytes
+ * and nothing else, since a cookie this module writes was never readable from
+ * JavaScript anyway.
+ *
+ * A flash seals its own expiry with its contents, because a browser is the only
+ * thing that enforces a cookie's: a copied cookie replayed later would
+ * otherwise open until the salts rotate.
  *
  * The key is derived per plugin, so two plugins built with this toolkit on one
  * site cannot read each other's cookies, and rotating the site's salts
@@ -174,45 +192,39 @@ class Cookie extends Module {
 	/**
 	 * Read one of this plugin's cookies.
 	 *
+	 * Only a value {@see set()} wrote comes back. A cookie edited in the browser,
+	 * written by hand or left from before the salts were rotated does not
+	 * authenticate, and reads exactly as an absent one.
+	 *
 	 * @param string      $name     The local name, without the plugin prefix.
-	 * @param string|null $fallback Returned when the browser sent no such cookie.
+	 * @param string|null $fallback Returned when there is nothing to read.
 	 * @return string|null The value, or the fallback.
 	 */
 	public function get( string $name, ?string $fallback = null ): ?string {
-		$full = $this->get_cookie_name( $name );
-
-		if ( ! isset( $_COOKIE[ $full ] ) ) {
-			return $fallback;
-		}
-
-		/*
-		 * Slashed on the way in like every other superglobal. Deliberately not
-		 * sanitised beyond that: an encrypted value has to arrive byte for byte or
-		 * it will not authenticate, so sanitising here would turn every tampered
-		 * cookie and every intact one into the same unreadable thing. What the
-		 * caller does with it is the caller's half -- get_encrypted() authenticates,
-		 * and a raw string reaches a template through esc_*() like any other.
-		 */
-		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		return \wp_unslash( $_COOKIE[ $full ] );
-		// phpcs:enable
+		return $this->open( $this->get_raw( $name ) ) ?? $fallback;
 	}
 
 	/**
-	 * Whether the browser sent one of this plugin's cookies.
+	 * Whether the browser sent one of this plugin's cookies, intact.
 	 *
 	 * The way to tell an empty string apart from an absent cookie, which
-	 * {@see get()} reports the same when its fallback is null.
+	 * {@see get()} reports the same when its fallback is null. A cookie that does
+	 * not authenticate counts as absent here too.
 	 *
 	 * @param string $name The local name, without the plugin prefix.
 	 * @return bool
 	 */
 	public function has( string $name ): bool {
-		return isset( $_COOKIE[ $this->get_cookie_name( $name ) ] );
+		return null !== $this->open( $this->get_raw( $name ) );
 	}
 
 	/**
-	 * Write one of this plugin's cookies.
+	 * Write one of this plugin's cookies, encrypted.
+	 *
+	 * The browser holds ciphertext, so it can neither read the value nor change
+	 * it unnoticed. To hand a value to your JavaScript, print it into the page
+	 * with `wp_add_inline_script()` instead: the cookie itself is `HttpOnly`, so
+	 * no script could read it anyway.
 	 *
 	 * The value is also put into `$_COOKIE`, so the rest of *this* request reads it
 	 * back -- PHP's own `setcookie()` does not, which is a reliable half hour of
@@ -224,11 +236,7 @@ class Cookie extends Module {
 	 * @return bool Whether the header was sent.
 	 */
 	public function set( string $name, string $value, int $lifetime = 0 ): bool {
-		$full = $this->get_cookie_name( $name );
-
-		$_COOKIE[ $full ] = $value;
-
-		return $this->send( $full, $value, 0 === $lifetime ? 0 : \time() + $lifetime );
+		return $this->write_sealed( __METHOD__, $name, $value, $lifetime );
 	}
 
 	/**
@@ -249,9 +257,8 @@ class Cookie extends Module {
 	/**
 	 * Store any value, serialized and encrypted.
 	 *
-	 * The browser holds ciphertext: it cannot read the value and cannot change it
-	 * without the change being detected on the way back. An array or an object
-	 * arrives as itself rather than as a string.
+	 * {@see set()} for a value that is not a string: an array or an object
+	 * arrives back as itself rather than as a string.
 	 *
 	 * @param mixed  $value    Anything `maybe_serialize()` can represent.
 	 * @param string $name     The local name, without the plugin prefix.
@@ -259,26 +266,7 @@ class Cookie extends Module {
 	 * @return bool Whether the header was sent.
 	 */
 	public function set_encrypted( string $name, mixed $value, int $lifetime = 0 ): bool {
-		$sealed = $this->encrypt( (string) \maybe_serialize( $value ) );
-
-		if ( \strlen( $sealed ) > self::MAX_COOKIE_BYTES ) {
-			\_doing_it_wrong(
-				__METHOD__,
-				\esc_html(
-					\sprintf(
-						/* translators: 1: encrypted size in bytes, 2: the maximum in bytes. */
-						\__( 'The encrypted value is %1$d bytes, over the %2$d a cookie can carry, and the browser would drop it without saying so. Store an identifier and read the rest back from where it already lives.', 'zestry-toolkit' ),
-						\strlen( $sealed ),
-						self::MAX_COOKIE_BYTES
-					)
-				),
-				'1.0.0'
-			);
-
-			return false;
-		}
-
-		return $this->set( $name, $sealed, $lifetime );
+		return $this->write_sealed( __METHOD__, $name, (string) \maybe_serialize( $value ), $lifetime );
 	}
 
 	/**
@@ -294,13 +282,7 @@ class Cookie extends Module {
 	 * @return mixed The stored value, or the fallback.
 	 */
 	public function get_encrypted( string $name, mixed $fallback = null ): mixed {
-		$sealed = $this->get( $name );
-
-		if ( null === $sealed || '' === $sealed ) {
-			return $fallback;
-		}
-
-		$plain = $this->decrypt( $sealed );
+		$plain = $this->open( $this->get_raw( $name ) );
 
 		return null === $plain ? $fallback : \maybe_unserialize( $plain );
 	}
@@ -309,19 +291,23 @@ class Cookie extends Module {
 	 * Store a value for the next request only.
 	 *
 	 * Survives exactly one redirect, encrypted like {@see set_encrypted()}, and
-	 * nothing of it reaches the URL.
+	 * nothing of it reaches the URL. Its expiry is sealed in with it, so a
+	 * copied cookie replayed after {@see FLASH_TTL} is refused here, not only
+	 * dropped by a browser that honours the cookie's own expiry.
 	 *
 	 * @param mixed  $value Anything `maybe_serialize()` can represent.
 	 * @param string $name  The cookie to travel in, when one flash is not enough.
 	 * @return bool Whether the header was sent.
 	 */
 	public function set_flash( mixed $value, string $name = self::FLASH_COOKIE ): bool {
-		$sealed = $this->encrypt( (string) \maybe_serialize( $value ) );
+		$plain   = (string) \maybe_serialize( $value );
+		$expires = \time() + self::FLASH_TTL;
+		$sealed  = $this->encrypt( $expires . ':' . $plain );
 
 		// Small enough to travel in the cookie, which is almost every flash: a
 		// notice, a count, a handful of names. No database, no cleanup.
 		if ( \strlen( $sealed ) + 1 <= self::MAX_COOKIE_BYTES ) {
-			return $this->set( $name, self::INLINE_PREFIX . $sealed, self::FLASH_TTL );
+			return $this->put( $name, self::INLINE_PREFIX . $sealed, self::FLASH_TTL );
 		}
 
 		/*
@@ -330,13 +316,14 @@ class Cookie extends Module {
 		 * The transient expires on its own, which is why this is worth doing for a
 		 * flash and not for set_encrypted(): a flash already has a lifetime measured
 		 * in seconds, where a cookie's is the caller's to choose and a transient
-		 * could not honour it.
+		 * could not honour it. The id is sealed with the same expiry, so this cookie
+		 * is no more replayable than the inline one.
 		 */
 		$id = \wp_generate_password( 20, false );
 
-		$this->with( Transients::class )->set( self::STORED_PREFIX . $id, $sealed, self::FLASH_TTL );
+		$this->with( Transients::class )->set( self::STORED_PREFIX . $id, $this->encrypt( $plain ), self::FLASH_TTL );
 
-		return $this->set( $name, self::STORED_PREFIX . $id, self::FLASH_TTL );
+		return $this->put( $name, self::STORED_PREFIX . $this->encrypt( $expires . ':' . $id ), self::FLASH_TTL );
 	}
 
 	/**
@@ -357,11 +344,11 @@ class Cookie extends Module {
 	 * @return mixed The flashed value, or the fallback.
 	 */
 	public function get_flash( mixed $fallback = null, string $name = self::FLASH_COOKIE ): mixed {
-		if ( ! $this->has( $name ) ) {
+		$carried = $this->get_raw( $name );
+
+		if ( null === $carried ) {
 			return $fallback;
 		}
-
-		$carried = (string) $this->get( $name );
 
 		/*
 		 * Read once whatever the outcome, so a value that fails below is not
@@ -377,25 +364,23 @@ class Cookie extends Module {
 			$this->forget( $name );
 		}
 
-		$sealed = \substr( $carried, 1 );
+		$kind    = \substr( $carried, 0, 1 );
+		$content = $this->open_unexpired( \substr( $carried, 1 ) );
 
-		if ( \str_starts_with( $carried, self::STORED_PREFIX ) ) {
-			$key    = $carried;
-			$sealed = (string) $this->with( Transients::class )->get( $key, '' );
+		// Neither shape -- a cookie from before this scheme, or one somebody
+		// wrote -- or a sealed one whose time has passed.
+		if ( null === $content || ( self::INLINE_PREFIX !== $kind && self::STORED_PREFIX !== $kind ) ) {
+			return $fallback;
+		}
+
+		if ( self::STORED_PREFIX === $kind ) {
+			$key     = self::STORED_PREFIX . $content;
+			$content = $this->open( (string) $this->with( Transients::class )->get( $key, '' ) );
 
 			$this->with( Transients::class )->delete( $key );
-		} elseif ( ! \str_starts_with( $carried, self::INLINE_PREFIX ) ) {
-			// Neither shape: a cookie from before this scheme, or one somebody wrote.
-			return $fallback;
 		}
 
-		if ( '' === $sealed ) {
-			return $fallback;
-		}
-
-		$plain = $this->decrypt( $sealed );
-
-		return null === $plain ? $fallback : \maybe_unserialize( $plain );
+		return null === $content ? $fallback : \maybe_unserialize( $content );
 	}
 
 	/**
@@ -410,6 +395,109 @@ class Cookie extends Module {
 	 */
 	public function get_cookie_name( string $name ): string {
 		return $this->get_plugin()->get_namespaced_name( $name, '_' );
+	}
+
+	/**
+	 * The cookie as the browser sent it, before anything is checked.
+	 *
+	 * @param string $name The local name, without the plugin prefix.
+	 * @return string|null The raw value, or null when there is none.
+	 */
+	private function get_raw( string $name ): ?string {
+		$full = $this->get_cookie_name( $name );
+
+		if ( ! isset( $_COOKIE[ $full ] ) ) {
+			return null;
+		}
+
+		/*
+		 * Slashed on the way in like every other superglobal. Deliberately not
+		 * sanitised beyond that: a sealed value has to arrive byte for byte or it
+		 * will not authenticate, so sanitising here would turn every tampered
+		 * cookie and every intact one into the same unreadable thing. Opening it
+		 * is the check.
+		 */
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		return \wp_unslash( $_COOKIE[ $full ] );
+		// phpcs:enable
+	}
+
+	/**
+	 * Store a value as it is, already sealed, in this request and the browser.
+	 *
+	 * @param string $name     The local name, without the plugin prefix.
+	 * @param string $raw      The cookie value, exactly as it is to be sent.
+	 * @param int    $lifetime Seconds from now; 0 for a session cookie.
+	 * @return bool Whether the header was sent.
+	 */
+	private function put( string $name, string $raw, int $lifetime ): bool {
+		$full = $this->get_cookie_name( $name );
+
+		$_COOKIE[ $full ] = $raw;
+
+		return $this->send( $full, $raw, 0 === $lifetime ? 0 : \time() + $lifetime );
+	}
+
+	/**
+	 * Seal a value and write it, unless the result is too big to be kept.
+	 *
+	 * A browser drops an oversized cookie without saying so, and sealing adds
+	 * about a third and 40 bytes, so the limit is checked on what is sent.
+	 *
+	 * @param string $method   The public method asked, for the notice.
+	 * @param string $name     The local name, without the plugin prefix.
+	 * @param string $plain    What to seal.
+	 * @param int    $lifetime Seconds from now; 0 for a session cookie.
+	 * @return bool Whether the header was sent.
+	 */
+	private function write_sealed( string $method, string $name, string $plain, int $lifetime ): bool {
+		$sealed = $this->encrypt( $plain );
+
+		if ( \strlen( $sealed ) > self::MAX_COOKIE_BYTES ) {
+			\_doing_it_wrong(
+				\esc_html( $method ),
+				\esc_html(
+					\sprintf(
+						/* translators: 1: encrypted size in bytes, 2: the maximum in bytes. */
+						\__( 'The encrypted value is %1$d bytes, over the %2$d a cookie can carry, and the browser would drop it without saying so. Store an identifier and read the rest back from where it already lives.', 'zestry-toolkit' ),
+						\strlen( $sealed ),
+						self::MAX_COOKIE_BYTES
+					)
+				),
+				'1.0.0'
+			);
+
+			return false;
+		}
+
+		return $this->put( $name, $sealed, $lifetime );
+	}
+
+	/**
+	 * Open a sealed value, treating nothing at all the same as a forged one.
+	 *
+	 * @param string|null $sealed The raw cookie value.
+	 * @return string|null The plaintext, or null.
+	 */
+	private function open( ?string $sealed ): ?string {
+		return null === $sealed || '' === $sealed ? null : $this->decrypt( $sealed );
+	}
+
+	/**
+	 * Open a value sealed with its expiry, and refuse it once that has passed.
+	 *
+	 * @param string $sealed The sealed `{expires}:{content}`.
+	 * @return string|null The content, or null when it is forged, malformed or late.
+	 */
+	private function open_unexpired( string $sealed ): ?string {
+		$plain = $this->open( $sealed );
+		$parts = null === $plain ? array() : \explode( ':', $plain, 2 );
+
+		if ( 2 !== \count( $parts ) || ! \ctype_digit( $parts[0] ) || (int) $parts[0] < \time() ) {
+			return null;
+		}
+
+		return $parts[1];
 	}
 
 	/**
