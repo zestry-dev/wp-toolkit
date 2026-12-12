@@ -187,7 +187,7 @@ return new class() extends MakeCommand {
 				"import { %s } from '@wordpress/block-editor';\n",
 				$dynamic ? 'InnerBlocks' : 'useBlockProps'
 			),
-			'save'             => $this->get_save( $dynamic, $pascal ),
+			'save'             => $this->get_save( $dynamic, $pascal, $this->uses_typescript( $assoc_args ) ),
 		);
 	}
 
@@ -208,13 +208,28 @@ return new class() extends MakeCommand {
 		}
 
 		/*
+		 * Each script has a TypeScript stub and a JavaScript one, and only the
+		 * language asked for is written. Renaming a TypeScript file to `.js`
+		 * is not enough: WordPress's Babel preset only reads TypeScript in a
+		 * `.ts` or `.tsx` file, so a type annotation in a `.js` one fails the
+		 * build. The classic view script has no types, so it serves both.
+		 */
+		if ( \in_array( $relative_stub, array( 'index.tsx.stub', 'edit.tsx.stub', 'view.ts.stub' ), true ) && ! $this->uses_typescript( $assoc_args ) ) {
+			return false;
+		}
+
+		if ( \in_array( $relative_stub, array( 'index.js.stub', 'edit.js.stub', 'view.js.stub' ), true ) && $this->uses_typescript( $assoc_args ) ) {
+			return false;
+		}
+
+		/*
 		 * Two view stubs, one written file. They are not interchangeable: the
 		 * Interactivity API arrives as a script module, and a classic script
 		 * naming `wp-interactivity` as a dependency is one WordPress refuses to
 		 * load at all. Writing the wrong one produces a block that builds,
 		 * registers and renders, with front-end JavaScript that never runs.
 		 */
-		if ( 'view.ts.stub' === $relative_stub ) {
+		if ( 'view.ts.stub' === $relative_stub || 'view.js.stub' === $relative_stub ) {
 			return 'module' === $this->resolve_view( $assoc_args );
 		}
 
@@ -229,11 +244,13 @@ return new class() extends MakeCommand {
 	 * Give each stub the name it is written under.
 	 *
 	 * Both view stubs become `view.ts`, since only one of them is ever written
-	 * and `block.json` names one file either way.
+	 * and `block.json` names one file either way. The classic one has no types,
+	 * so under `--js` it is written as `view.js`; every other script has its own
+	 * `.js` stub.
 	 *
-	 * Under `--js` the `.tsx` component becomes `.js` rather than `.jsx`:
-	 * `wp-scripts` resolves JSX in a plain `.js` file, and `create-block`'s own
-	 * JavaScript variant names it that way too.
+	 * Under `--js` the component is `.js` rather than `.jsx`: `wp-scripts`
+	 * resolves JSX in a plain `.js` file, and `create-block`'s own JavaScript
+	 * variant names it that way too.
 	 *
 	 * @param string $relative_stub The stub file's path relative to the stub directory.
 	 * @return string
@@ -246,11 +263,7 @@ return new class() extends MakeCommand {
 			return $name;
 		}
 
-		return str_replace(
-			array( 'index.tsx', 'edit.tsx', 'view.ts' ),
-			array( 'index.js', 'edit.js', 'view.js' ),
-			$name
-		);
+		return \str_replace( 'view.ts', 'view.js', $name );
 	}
 
 	/**
@@ -486,11 +499,12 @@ return new class() extends MakeCommand {
 	 * `edit.tsx` here, since the two are expected to agree -- a mismatch is
 	 * what triggers WordPress's block validation error.
 	 *
-	 * @param bool   $dynamic Whether the block renders in PHP.
-	 * @param string $pascal  The block's PascalCase name, for the attributes type.
+	 * @param bool   $dynamic    Whether the block renders in PHP.
+	 * @param string $pascal     The block's PascalCase name, for the attributes type.
+	 * @param bool   $typescript Whether the block is TypeScript, which types the argument.
 	 * @return string The `save` property, indented for the stub.
 	 */
-	private function get_save( bool $dynamic, string $pascal ): string {
+	private function get_save( bool $dynamic, string $pascal, bool $typescript ): string {
 		if ( $dynamic ) {
 			return "\t// Rendered in PHP by block.php. Only the inner blocks are saved,\n"
 				. "\t// and they arrive there as the render() method's \$content.\n"
@@ -498,9 +512,9 @@ return new class() extends MakeCommand {
 		}
 
 		return "\t// No PHP: what this returns is written into the post content and\n"
-			. "\t// served as-is, so it must agree with edit.tsx or WordPress\n"
+			. "\t// served as-is, so it must agree with edit." . ( $typescript ? 'tsx' : 'js' ) . " or WordPress\n"
 			. "\t// reports a block validation error.\n"
-			. "\tsave: ( { attributes }: { attributes: " . $pascal . "Attributes } ) => (\n"
+			. "\tsave: ( { attributes }" . ( $typescript ? ': { attributes: ' . $pascal . 'Attributes }' : '' ) . " ) => (\n"
 			. "\t\t<div { ...useBlockProps.save() }>{ attributes.title }</div>\n"
 			. "\t),";
 	}

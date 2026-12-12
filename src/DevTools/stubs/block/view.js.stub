@@ -1,0 +1,12 @@
+import { store, getContext } from '@wordpress/interactivity';
+
+// The namespace is the block's name from block.json. The markup this store
+// drives must name it too, in a data-wp-interactive attribute.
+store( '{{slug}}/{{name}}', {
+	actions: {
+		toggle() {
+			const context = getContext();
+			context.isOpen = ! context.isOpen;
+		},
+	},
+} );

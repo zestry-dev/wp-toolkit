@@ -1148,6 +1148,33 @@ final class MakeCommandTest extends TestCase {
 	}
 
 	/**
+	 * A `.js` file holding TypeScript fails the build, since WordPress's Babel
+	 * preset only reads types in `.ts` and `.tsx`. `--js` once renamed the
+	 * TypeScript files without changing what was in them.
+	 */
+	public function test_block_type_js_flag_writes_no_typescript(): void {
+		$variants = array(
+			'js-static-module'  => array( 'dynamic' => false, 'view' => 'module' ),
+			'js-dynamic-script' => array( 'dynamic' => true, 'view' => 'script' ),
+		);
+
+		foreach ( $variants as $name => $flags ) {
+			$this->run_make( array( $name ), $flags + array( 'js' => true ), 'block' );
+
+			foreach ( array( 'index.js', 'edit.js', 'view.js' ) as $file ) {
+				$source = (string) file_get_contents( $this->target_plugin_dir . '/src/blocks/' . $name . '/' . $file );
+
+				$this->assertDoesNotMatchRegularExpression(
+					'/\binterface\s|\bimport type\b|^\s*type\s|Attributes\b|getContext\s*</m',
+					$source,
+					sprintf( '%s/%s holds TypeScript.', $name, $file )
+				);
+				$this->assertStringNotContainsString( '.tsx', $source, sprintf( '%s/%s names a .tsx file.', $name, $file ) );
+			}
+		}
+	}
+
+	/**
 	 * Every file block.json points at must exist, whichever flags were given:
 	 * WordPress registers a handle for a missing one without any warning, so a
 	 * mismatch here would be invisible until someone looked for the asset.
