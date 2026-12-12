@@ -39,6 +39,7 @@ use Zestry\WPToolkit\DevTools\ParentClass;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\DevTools\StubRenderer;
 use Zestry\WPToolkit\DevTools\Tooling;
+use Zestry\WPToolkit\DevTools\UpgradeNotes;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\CLI\CLI;
@@ -71,6 +72,7 @@ if ( ! function_exists( 'zestry_devtool' ) ) {
 						RuntimePlugin::class,
 						StubRenderer::class,
 						Tooling::class,
+						UpgradeNotes::class,
 						ZestryConfig::class,
 
 						// On `init`, like every plugin CLI is added to: this file

@@ -1,0 +1,67 @@
+<?php
+
+/**
+ * DevTools: what each release asks a plugin to change by hand
+ */
+
+declare( strict_types=1 );
+
+// Required by the DevTools commands, never requested directly.
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The changes `wp zt update` cannot make, by the release that introduced them.
+ *
+ * `wp zt update` prints the ones a plugin needs, and the Upgrading page is built
+ * from the same list, so the two cannot disagree. Keyed by release, newest
+ * first. A release with nothing to do by hand has no entry.
+ *
+ * Each note has:
+ *
+ * - `title`: the heading on the Upgrading page.
+ * - `summary`: one line of plain text, which is all `update` prints. It must
+ *   make sense alone, since a terminal shows nothing else.
+ * - `body`: markdown for the page, under the summary. It never repeats it.
+ * - `modules` (optional): the note concerns only a plugin that has one of these
+ *   modules, by `wp zt add` name. Left out, every plugin gets it.
+ *
+ * Plain data, like `registry.php`, so reading it loads nothing.
+ *
+ * @rationale
+ * A release ships its own notes and every earlier one's, because the `update`
+ * that runs after `composer update` is the new release's code. A note added to
+ * a later release would never reach the plugin crossing the one it is about.
+ *
+ * @return array<string, array<int, array{title: string, summary: string, body: string, modules?: string[]}>>
+ */
+return array(
+	'0.3.0' => array(
+		array(
+			'title'   => 'Cookies set before the update read as absent',
+			'summary' => 'Every cookie is now encrypted, so one your plugin set with 0.2 reads as absent until the next `set()` replaces it.',
+			'body'    => 'In [`Cookie`](modules/cookie/), `set()`, `get()` and `has()` now work the way `set_encrypted()` and `get_encrypted()` always did. What to check:' . "\n\n"
+				. '- **Long-lived cookies reset once.** A `seen_tour` flag, a dismissed notice or a saved preference comes back for every visitor after the update. If that matters, rewrite them while people still have the old value, or accept the one reset.' . "\n"
+				. '- **JavaScript can\'t read them.** It couldn\'t before either, since every cookie was already `HttpOnly`. If a script needs a value, put it in the page with `wp_add_inline_script()`.' . "\n"
+				. '- **`set()` refuses a value over `Cookie::MAX_COOKIE_BYTES`.** Encryption makes a value about a third longer, so a string close to the old limit may no longer fit.',
+			'modules' => array( 'cookie' ),
+		),
+		array(
+			'title'   => 'Renamed and removed commands',
+			'summary' => '`wp zt overwrite` is now `add --force`, `make update` is `make update-handler`, `make entry` and `make shared` are `make script`, and `wp zt tests` is part of `init`.',
+			'body'    => '| 0.2 | 0.3 |' . "\n"
+				. '| --- | --- |' . "\n"
+				. '| `wp zt overwrite <module>` | [`wp zt add <module> --force`](commands/add.md) |' . "\n"
+				. '| `wp zt make update <name>` | [`wp zt make update-handler <name>`](commands/make-update-handler.md) |' . "\n"
+				. '| `wp zt make entry <name>` | [`wp zt make script <name>`](commands/make-script.md) |' . "\n"
+				. '| `wp zt make shared <name>` | [`wp zt make script <name> --shared`](commands/make-script.md) |' . "\n"
+				. '| `wp zt tests` | Part of [`wp zt init`](commands/init.md) |' . "\n\n"
+				. 'Update any script, CI step or notes that call the old names. Generated files land where they did before, and `enqueue_entry()` and `enqueue_shared()` are unchanged.',
+		),
+		array(
+			'title'   => 'Files 0.2 generated that need a fix',
+			'summary' => 'A `tests/phpunit.xml.dist` written by `wp zt tests`, and blocks written by `make block --js`, need fixing by hand.',
+			'body'    => '- **`tests/phpunit.xml.dist`, if `wp zt tests` wrote it.** PHPUnit refuses to load it, because an XML comment can\'t contain `--`. In the comment near the top, change `tests/php/bootstrap.php -- the` to `tests/php/bootstrap.php: the`.' . "\n"
+				. '- **Blocks written by `wp zt make block --js`.** Their `.js` files contain TypeScript (`import type`, `interface`, type annotations), so the build fails on them. Remove the types by hand, or delete the block and generate it again.',
+		),
+	),
+);

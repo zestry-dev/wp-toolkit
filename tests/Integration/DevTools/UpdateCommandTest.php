@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 
 use Zestry\WPToolkit\DevTools\Manifest;
+use Zestry\WPToolkit\DevTools\UpgradeNotes;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Tests\Support\TestCase;
@@ -235,6 +236,50 @@ final class UpdateCommandTest extends TestCase {
 		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
 
 		$this->assertStringNotContainsString( 'Behind', $this->stdout() );
+	}
+
+	/**
+	 * A copy from before a release with hand changes is told about them, on a
+	 * dry run too, and only about the ones for modules it has.
+	 */
+	public function test_a_copy_older_than_a_release_lists_its_hand_changes(): void {
+		$this->set_every_from( '0.2.0' );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$notes = ( new UpgradeNotes() )->get_all()['0.3.0'];
+
+		$this->assertStringContainsString( 'Changes to make yourself (' . UpgradeNotes::DOCS_URL . 'upgrading):', $this->stdout() );
+		$this->assertStringContainsString( '  0.3.0  ' . $notes[1]['summary'], $this->stdout() );
+		$this->assertStringNotContainsString( $notes[0]['summary'], $this->stdout(), 'The cookie note reached a plugin without the cookie module.' );
+	}
+
+	public function test_a_module_note_reaches_a_plugin_with_the_module(): void {
+		$this->run_command( 'add.php', array( 'cookie' ), array() );
+		$this->set_every_from( '0.2.0' );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertStringContainsString( ( new UpgradeNotes() )->get_all()['0.3.0'][0]['summary'], $this->stdout() );
+	}
+
+	public function test_a_copy_from_the_toolkit_installed_lists_no_hand_changes(): void {
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertStringNotContainsString( 'Changes to make yourself', $this->stdout() );
+	}
+
+	/**
+	 * After the update the files date from the toolkit installed, so the next
+	 * run has nothing to say.
+	 */
+	public function test_hand_changes_stop_showing_once_updated(): void {
+		$this->set_every_from( '0.2.0' );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertStringNotContainsString( 'Changes to make yourself', $this->stdout() );
 	}
 
 	/**
@@ -535,6 +580,22 @@ final class UpdateCommandTest extends TestCase {
 	 */
 	private function read_manifest(): array {
 		return (array) json_decode( (string) file_get_contents( $this->target_plugin_dir . '/zestry.lock.json' ), true );
+	}
+
+	/**
+	 * Pretend every copied file came from an older release.
+	 *
+	 * @param string $from The release to record.
+	 * @return void
+	 */
+	private function set_every_from( string $from ): void {
+		$manifest = $this->read_manifest();
+
+		foreach ( array_keys( $manifest['files'] ) as $relative ) {
+			$manifest['files'][ $relative ]['from'] = $from;
+		}
+
+		file_put_contents( $this->target_plugin_dir . '/zestry.lock.json', (string) json_encode( $manifest ) );
 	}
 
 	/**

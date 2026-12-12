@@ -16,6 +16,7 @@ use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\Diff;
 use Zestry\WPToolkit\DevTools\Manifest;
+use Zestry\WPToolkit\DevTools\UpgradeNotes;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\Path;
@@ -68,6 +69,18 @@ return new class() extends Command {
 	 * the toolkit has not changed since it was copied is never reported, however
 	 * many releases ago that was, and whether or not you edited it.
 	 *
+	 * ## WHAT YOU CHANGE YOURSELF
+	 *
+	 * Some releases need a change no copy can make: a renamed command, a file the
+	 * toolkit generated once and now writes differently, a behaviour your own
+	 * code relied on. When your copied files are older than such a release, the
+	 * report lists each change on one line, with a link to the Upgrading page for
+	 * the details. A dry run shows them too, so you can read them before
+	 * anything is written.
+	 *
+	 * They stop showing once the update has run. A conflicted file you keep still
+	 * dates from the old release, so they show again on each run until you take it.
+	 *
 	 * ## OPTIONS
 	 *
 	 * [--dry-run]
@@ -93,6 +106,8 @@ return new class() extends Command {
 	 *     Behind wp-toolkit 1.4.0: 3 files from 1.2.0, 1 from 1.3.0.
 	 *     3 files to update, 1 you have edited, 1 conflicted.
 	 *       conflict  lib/Core/Kernel/Abstracts/Module.php
+	 *     Changes to make yourself (https://zestry-dev.github.io/wp-toolkit/v1.4/upgrading):
+	 *       1.3.0  Every cookie is now encrypted, so one set before reads as absent until it is set again.
 	 *     Success: Dry run; nothing written.
 	 *
 	 *     # The same, with what each of those files would become.
@@ -164,6 +179,7 @@ return new class() extends Command {
 		$this->report_counts( $grouped );
 		$this->report_files( $grouped, $this->is_flag( $assoc_args, 'force' ) );
 		$this->report_removed( $removed );
+		$this->report_notes( $plugin_root, $config );
 
 		if ( $this->is_flag( $assoc_args, 'diff' ) ) {
 			$this->report_diffs( $plugin_root, $grouped, $contents, $this->is_flag( $assoc_args, 'force' ) );
@@ -366,6 +382,27 @@ return new class() extends Command {
 	}
 
 	/**
+	 * The modules this plugin has copied in, by `wp zt add` name.
+	 *
+	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $config      The project's zestry.json.
+	 * @return string[]
+	 */
+	private function get_installed_modules( string $plugin_root, array $config ): array {
+		$target_root = Copier::get_target_root( Str::join_path( $plugin_root, trim( $config['root'], '/\\' ) ) );
+		$registry    = Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
+		$names       = array();
+
+		foreach ( $registry as $name => $entry ) {
+			if ( file_exists( $target_root . '/' . Copier::get_relative_source( $entry['source'] ) ) ) {
+				$names[] = (string) $name;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
 	 * What the installed toolkit would write, keyed as the manifest is.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
@@ -472,6 +509,34 @@ return new class() extends Command {
 				implode( ', ', $parts )
 			)
 		);
+	}
+
+	/**
+	 * List the changes the plugin has to make itself, if its copy is old enough.
+	 *
+	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $config      The project's zestry.json.
+	 * @return void
+	 */
+	private function report_notes( string $plugin_root, array $config ): void {
+		$files     = $this->with( Manifest::class )->read( $plugin_root )['files'];
+		$froms     = array() === $files ? array( null ) : array_column( $files, 'from' );
+		$installed = $this->with( Manifest::class )->get_toolkit_version();
+		$notes     = $this->with( UpgradeNotes::class )->get_applicable( $froms, $installed, $this->get_installed_modules( $plugin_root, $config ) );
+
+		if ( array() === $notes ) {
+			return;
+		}
+
+		$this->log( sprintf( 'Changes to make yourself (%s):', $this->with( UpgradeNotes::class )->get_page_url( $installed ) ) );
+
+		$width = max( array_map( 'strlen', array_map( 'strval', array_keys( $notes ) ) ) );
+
+		foreach ( $notes as $release => $list ) {
+			foreach ( $list as $note ) {
+				$this->log( sprintf( '  %-' . $width . 's  %s', $release, $note['summary'] ) );
+			}
+		}
 	}
 
 	/**
