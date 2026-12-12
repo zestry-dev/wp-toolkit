@@ -28,8 +28,8 @@
  * registers what this produces, so nothing has to call `wp_register_script()`
  * by hand.
  *
- * Written by `wp zt add assets`, and yours to edit — nothing overwrites
- * it, `wp zt update` included.
+ * Written by `wp zt add assets`, and yours to edit — `wp zt update` never
+ * touches it. Only `wp zt add assets --force` replaces it, after asking.
  */
 
 const { existsSync, readdirSync, readFileSync } = require( 'node:fs' );

@@ -261,7 +261,7 @@ acme-plugin/
 └── src/                   ← JavaScript, built to build/
 ```
 
-`lib/Core/` is the copied source; the rest of `lib/` is code you wrote. That one directory is the whole boundary, and it decides one thing: [`wp zt update`](commands/update.md) and `wp zt overwrite` may replace anything inside it, and can never touch anything outside it.
+`lib/Core/` is the copied source; the rest of `lib/` is code you wrote. That one directory is the whole boundary, and it decides one thing: [`wp zt update`](commands/update.md) and `wp zt add --force` may replace anything inside it, and can never touch anything outside it.
 
 It is all your code, under one namespace and one PSR-4 entry — which is why the last line needs no command: that entry maps the whole of `lib/`, so a plain class autoloads from wherever you put it. `Modules/` is where `make module` writes, not a list of what may exist. The `Core` segment appears in the namespace too — `Acme\Plugin\Core\Modules\Ajax\Ajax` against your own `Acme\Plugin\Modules\Shortcode` — so which is which shows in every `use` statement.
 

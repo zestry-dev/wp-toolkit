@@ -177,7 +177,7 @@ This is why a freshly generated entry costs nothing until you write something. `
 - **A shared directory with no `wordpress` block is an ordinary dependency.** It is bundled into whatever imports it, like anything from npm. That is the right choice when a copy costs less than a request.
 - **`npm run build` asks for three things `wp-scripts` does not do by default.** The generated scripts pass `--webpack-copy-php`, so a block's `block.php` reaches `build/`; `--experimental-modules`, without which a `"kind": "module"` package is silently skipped; and `--blocks-manifest`. You do not add these — `wp zt add blocks` and `wp zt add assets` write them.
 - **A global is two segments.** `[ "acmePlugin", "formatting" ]` puts a shared package on `window.acmePlugin.formatting`, so everything you share sits under one global and cannot collide with another plugin's.
-- **`webpack.config.js` is yours.** It is written once and nothing overwrites it, including [`wp zt update`](commands/update.md). Edit it freely.
+- **`webpack.config.js` is yours.** It is written once and [`wp zt update`](commands/update.md) never touches it. Edit it freely. The one thing that replaces it is `wp zt add assets --force`, which asks first: run it when a toolkit release changes what the build has to produce.
 - **The manifest is build output.** Gitignored with the rest of `build/`, regenerated every build. Never edit or commit it.
 - **Nothing registers what was never built.** A plugin that ships without running `npm run build` ships without its JavaScript.
 - **Emptiness is decided at build time, not run time.** PHP never checks a file's size; it registers what the manifest lists, and the manifest lists what survived the build.

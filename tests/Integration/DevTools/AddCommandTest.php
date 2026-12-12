@@ -96,6 +96,140 @@ final class AddCommandTest extends TestCase {
 		$this->assertFileExists( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
 	}
 
+	public function test_skipping_points_at_update_and_force(): void {
+		mkdir( $this->target_plugin_dir . '/lib/Core/Modules', 0777, true );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_add( array( 'path' ) );
+
+		$this->assertContains( '`wp zt update` brings what is already present up to date, and `--force` replaces it.', $this->logged_messages() );
+	}
+
+	public function test_says_nothing_extra_when_nothing_was_skipped(): void {
+		$this->run_add( array( 'path' ) );
+
+		$this->assertNotContains( '`wp zt update` brings what is already present up to date, and `--force` replaces it.', $this->logged_messages() );
+	}
+
+	public function test_force_replaces_an_already_present_module(): void {
+		mkdir( $this->target_plugin_dir . '/lib/Core/Modules', 0777, true );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_add( array( 'path' ), array( 'force' => true, 'yes' => true ) );
+
+		$contents = (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' );
+		$this->assertStringNotContainsString( 'hand-edited', $contents );
+		$this->assertStringContainsString( 'namespace Acme\\Plugin', $contents );
+
+		$this->assertContains( 'Replaced path', $this->logged_messages() );
+		$this->assertNotNull( \WP_CLI::last( 'success' ) );
+	}
+
+	/**
+	 * One warning for the batch, naming what is already there -- a dependency
+	 * included, since it is replaced just as surely as what was asked for.
+	 */
+	public function test_force_names_every_present_module_in_one_warning(): void {
+		mkdir( $this->target_plugin_dir . '/lib/Core/Modules', 0777, true );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_add( array( 'rest-api' ), array( 'force' => true, 'yes' => true ) );
+
+		$this->assertSame( 'This replaces what is already present: path', (string) \WP_CLI::last( 'warning' )[0] );
+		$this->assertContains( 'Replaced path', $this->logged_messages() );
+		$this->assertContains( 'Added rest-api', $this->logged_messages() );
+	}
+
+	/**
+	 * A warning by module name says how much is at stake only if you remember
+	 * what you changed. The lock file knows, so it names the files -- and says
+	 * nothing extra when a module was never touched.
+	 */
+	public function test_force_names_the_edited_files_it_would_discard(): void {
+		$this->run_add( array( 'path' ) );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_add( array( 'path' ), array( 'force' => true, 'yes' => true ) );
+
+		$this->assertContains( '  edited  lib/Core/Modules/Path.php', $this->logged_messages() );
+	}
+
+	public function test_force_names_no_file_when_nothing_was_edited(): void {
+		$this->run_add( array( 'path' ) );
+
+		$this->run_add( array( 'path' ), array( 'force' => true, 'yes' => true ) );
+
+		$this->assertSame( array(), preg_grep( '/^  edited  /', $this->logged_messages() ) );
+		$this->assertNotNull( \WP_CLI::last( 'success' ) );
+	}
+
+	public function test_declining_force_copies_nothing_including_new_dependencies(): void {
+		mkdir( $this->target_plugin_dir . '/lib/Core/Modules', 0777, true );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		// No --yes and no input: end of input declines.
+		$this->run_add( array( 'rest-api' ), array( 'force' => true ) );
+
+		// Path is untouched, and RestApi -- not previously present at all -- is
+		// still not copied, since declining cancels the whole batch.
+		$this->assertSame(
+			'<?php // hand-edited',
+			file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' )
+		);
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/lib/Core/Modules/RestApi/RestApi.php' );
+
+		$this->assertContains( 'Cancelled.', $this->logged_messages() );
+		$this->assertNull( \WP_CLI::last( 'success' ) );
+	}
+
+	public function test_force_with_nothing_present_asks_nothing(): void {
+		// No --yes and no input: a prompt would be declined and copy nothing.
+		$this->run_add( array( 'path' ), array( 'force' => true ) );
+
+		$this->assertFileExists( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' );
+		$this->assertNull( \WP_CLI::last( 'warning' ) );
+		$this->assertNotNull( \WP_CLI::last( 'success' ) );
+	}
+
+	/**
+	 * The one tooling file `--force` reaches: the Assets module reads the
+	 * manifest it builds, so an older one has to be replaceable.
+	 */
+	public function test_force_replaces_the_asset_build_config(): void {
+		$this->run_add( array( 'assets' ) );
+		$config = $this->target_plugin_dir . '/webpack.config.js';
+		$fresh  = (string) file_get_contents( $config );
+		file_put_contents( $config, '// an older shape' );
+
+		$this->run_add( array( 'assets' ), array( 'force' => true, 'yes' => true ) );
+
+		$this->assertStringContainsString( 'webpack.config.js', (string) \WP_CLI::last( 'warning' )[0] );
+		$this->assertContains( 'Replaced webpack.config.js', $this->logged_messages() );
+		$this->assertSame( $fresh, file_get_contents( $config ) );
+	}
+
+	public function test_without_force_the_asset_build_config_is_kept(): void {
+		file_put_contents( $this->target_plugin_dir . '/webpack.config.js', '// mine' );
+
+		$this->run_add( array( 'assets' ) );
+
+		$this->assertSame( '// mine', file_get_contents( $this->target_plugin_dir . '/webpack.config.js' ) );
+	}
+
+	/**
+	 * Named in the warning even when the module itself is new: it is a file of
+	 * yours that the batch would replace.
+	 */
+	public function test_force_names_an_existing_build_config_before_replacing_it(): void {
+		file_put_contents( $this->target_plugin_dir . '/webpack.config.js', '// mine' );
+
+		$this->run_add( array( 'assets' ), array( 'force' => true ) );
+
+		$this->assertSame( 'This replaces what is already present: webpack.config.js', (string) \WP_CLI::last( 'warning' )[0] );
+		$this->assertSame( '// mine', file_get_contents( $this->target_plugin_dir . '/webpack.config.js' ) );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/lib/Core/Modules/Assets/Assets.php' );
+	}
+
 	/**
 	 * Adding `blocks` sets up the JavaScript build a block needs, which copying
 	 * PHP cannot provide on its own.
@@ -570,10 +704,14 @@ final class AddCommandTest extends TestCase {
 	 * Require the real commands/add.php, wire it, and invoke handle() with the
 	 * CWD inside the throwaway target plugin directory.
 	 *
-	 * @param string[] $modules Module names to pass as positional args.
+	 * Fed no input, so a `--force` confirmation without `--yes` reads end of
+	 * input and is declined, exactly as an unattended run would be.
+	 *
+	 * @param string[]             $modules    Module names to pass as positional args.
+	 * @param array<string, mixed> $assoc_args Flags, as WP-CLI would pass them.
 	 * @return void
 	 */
-	private function run_add( array $modules ): void {
+	private function run_add( array $modules, array $assoc_args = array() ): void {
 		\WP_CLI::reset();
 
 		$package_plugin = ( new Plugin( dirname( __DIR__, 3 ) . '/plugin.php', 'zestry-add-test' ) )->declare_multiple( $this->get_toolkit_modules() );
@@ -581,12 +719,13 @@ final class AddCommandTest extends TestCase {
 		/** @var Command $command */
 		$command = require dirname( __DIR__, 3 ) . '/resources/commands/add.php';
 		$package_plugin->wire( $command );
+		$command->set_arguments( $modules, $assoc_args );
 
 		$previous_cwd = (string) getcwd();
 		chdir( $this->target_plugin_dir );
 
 		try {
-			$command->handle( $modules, array() );
+			$command->handle( $modules, $assoc_args );
 		} finally {
 			chdir( $previous_cwd );
 		}

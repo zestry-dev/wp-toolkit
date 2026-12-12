@@ -32,22 +32,17 @@ use Zestry\WPToolkit\DevTools\RuntimePlugin;
 /**
  * AddCommand class.
  *
- * Shared flow behind `wp zt add <module>...` and `wp zt overwrite
- * <module>...` (see `resources/commands/add/`/`resources/commands/overwrite/`): read the
- * project's zestry.json for its namespace, text domain, and destination root,
- * resolve the requested modules' transitive dependencies against the
- * registry, then copy whichever of them {@see filter_existing_modules()}
- * leaves in the copy set. `zestry.json`'s `text_domain` may be null, which
+ * The flow behind `wp zt add <module>...` (`resources/commands/add.php`): read
+ * the project's zestry.json for its namespace, text domain, and destination
+ * root, resolve the requested modules' transitive dependencies against the
+ * registry, then copy them. `zestry.json`'s `text_domain` may be null, which
  * `Copier` treats as "leave text-domain strings untouched" rather than
  * requiring one.
  *
- * The two concrete commands differ only in what happens when a resolved
- * module's destination already exists on disk: `add` removes it from the
- * copy set with a log message (never overwriting a consumer's own edits
- * silently), while `overwrite` warns once, listing every already-present
- * module the batch would touch, and leaves the whole set untouched (so
- * everything still gets copied) only after a single explicit confirmation
- * covering the whole batch -- or empties the set entirely to cancel.
+ * A module whose destination already exists is skipped, so a consumer's own
+ * edits are never replaced silently. `--force` keeps it in the batch instead,
+ * after one confirmation naming every module -- and every edited file -- the
+ * batch would replace; declining copies nothing at all.
  */
 abstract class AddCommand extends Command {
 
@@ -78,12 +73,7 @@ abstract class AddCommand extends Command {
 	 */
 	public function handle( array $args, array $assoc_args ): void {
 		if ( array() === $args ) {
-			$this->error(
-				\sprintf(
-					'Specify at least one module. Run `wp zt %s --help` for the list.',
-					static::get_word()
-				)
-			);
+			$this->error( 'Specify at least one module. Run `wp zt add --help` for the list.' );
 			return;
 		}
 
@@ -135,17 +125,21 @@ abstract class AddCommand extends Command {
 			$destinations[ $name ] = $project_root . '/' . Copier::get_relative_source( $registry[ $name ]['source'] );
 		}
 
-		$existing  = \array_keys( \array_filter( $destinations, 'file_exists' ) );
-		$to_copy   = $resolved;
-		$cancelled = false;
+		$force    = isset( $assoc_args['force'] ) && false !== $assoc_args['force'];
+		$existing = \array_keys( \array_filter( $destinations, 'file_exists' ) );
+		$to_copy  = $resolved;
 
-		if ( array() !== $existing ) {
-			$cancelled = $this->filter_existing_modules( $existing, $destinations, $to_copy );
+		if ( array() !== $existing && ! $force ) {
+			foreach ( $existing as $name ) {
+				$this->log( 'Skipped ' . $name . ' (already present)' );
+			}
+
+			$this->log( '`wp zt update` brings what is already present up to date, and `--force` replaces it.' );
+			$to_copy = \array_values( \array_diff( $to_copy, $existing ) );
 		}
 
-		if ( $cancelled ) {
-			// The subcommand is expected to have already logged why (see
-			// resources/commands/overwrite/*.php's declined-confirmation "Cancelled." log).
+		if ( $force && ! $this->confirm_replacement( $existing, $destinations, $to_copy, $plugin_root ) ) {
+			$this->log( 'Cancelled.' );
 			return;
 		}
 
@@ -159,14 +153,14 @@ abstract class AddCommand extends Command {
 				? $this->with( Copier::class )->copy_directory( $source, $destination, $namespace, $config['text_domain'] )
 				: $this->with( Copier::class )->copy_file( $source, $destination, $namespace, $config['text_domain'] );
 
-			$this->log( static::get_past_tense() . ' ' . $name );
+			$this->log( ( \in_array( $name, $existing, true ) ? 'Replaced ' : 'Added ' ) . $name );
 		}
 
 		// Merged into whatever previous runs recorded, since this copies one
 		// module at a time and the manifest describes the whole copied tree.
 		$this->with( Manifest::class )->record( $plugin_root, $written );
 
-		$this->after_copy( $to_copy, $plugin_root );
+		$this->after_copy( $to_copy, $plugin_root, $force );
 
 		$this->success( 'Done.' );
 	}
@@ -176,16 +170,23 @@ abstract class AddCommand extends Command {
 	 *
 	 * Runs once, after every module has been copied, with the names that were
 	 * actually copied -- a module skipped as already-present is not in the list,
-	 * so its setup does not run again either. Does nothing by default; `blocks`
-	 * and `assets` use it to write the npm scripts, TypeScript config and build
-	 * configuration those need, which is wiring no amount of PHP copying
-	 * provides.
+	 * so its setup does not run again either. `blocks` and `assets` use it to
+	 * write the npm scripts, TypeScript config and build configuration those
+	 * need, which is wiring no amount of PHP copying provides, and `queue` to
+	 * write its table's migration.
+	 *
+	 * `--force` reaches one of those files: `webpack.config.js`, which decides
+	 * the shape of the manifest the Assets module reads, so a release that
+	 * changes that shape needs it rewritten. Nothing else is: the block
+	 * toolchain's files are shared with `init`'s own, and a migration may
+	 * already have run.
 	 *
 	 * @param string[] $copied      The module names that were copied.
 	 * @param string   $plugin_root Absolute path to the consuming plugin's root.
+	 * @param bool     $force       Whether `--force` was given.
 	 * @return void
 	 */
-	protected function after_copy( array $copied, string $plugin_root ): void {
+	protected function after_copy( array $copied, string $plugin_root, bool $force = false ): void {
 		$this->declare_in_bootstrap( $copied, $plugin_root );
 
 		/*
@@ -201,7 +202,7 @@ abstract class AddCommand extends Command {
 		}
 
 		if ( \in_array( 'assets', $copied, true ) ) {
-			$this->set_up_asset_build( $plugin_root );
+			$this->set_up_asset_build( $plugin_root, $force );
 		}
 
 		if ( \in_array( 'queue', $copied, true ) ) {
@@ -459,31 +460,41 @@ abstract class AddCommand extends Command {
 	 * compiles `src/shared/*` once each and writes the manifest naming them.
 	 * `@wordpress/scripts` has no opinion about either, so this is the one
 	 * module whose config file is not optional -- without it, `wp zt make
-	 * shared` writes a workspace nothing ever builds.
+	 * script --shared` writes a workspace nothing ever builds.
 	 *
 	 * Additive like everything else here. An existing `webpack.config.js` is
-	 * left exactly as it is, which is what makes the generated one safe to edit.
+	 * left exactly as it is, which is what makes the generated one safe to edit
+	 * -- unless `--force` was given and confirmed, which is how one written by
+	 * an older release is brought up to date.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param bool   $force       Whether to replace an existing `webpack.config.js`.
 	 * @return void
 	 */
-	protected function set_up_asset_build( string $plugin_root ): void {
+	protected function set_up_asset_build( string $plugin_root, bool $force = false ): void {
 		$root = \rtrim( $plugin_root, '/\\' );
 		$slug = $this->with( StubRenderer::class )->to_slug(
 			$this->with( RuntimePlugin::class )->get_slug_or_default( $plugin_root )
 		);
 
-		$written = $this->write_if_absent(
-			$root . '/webpack.config.js',
-			$this->with( StubRenderer::class )->render(
-				$this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/webpack.config.js.stub' ),
-				array(
-					'title'      => $this->with( StubRenderer::class )->to_title( $slug ),
-					'slug'       => $slug,
-					'slug_camel' => $this->with( StubRenderer::class )->to_camel( $slug ),
-				)
+		$config   = $root . '/webpack.config.js';
+		$contents = $this->with( StubRenderer::class )->render(
+			$this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/webpack.config.js.stub' ),
+			array(
+				'title'      => $this->with( StubRenderer::class )->to_title( $slug ),
+				'slug'       => $slug,
+				'slug_camel' => $this->with( StubRenderer::class )->to_camel( $slug ),
 			)
 		);
+
+		$replaced = $force && \is_file( $config );
+
+		if ( $replaced ) {
+			\file_put_contents( $config, $contents );
+			$this->log( 'Replaced webpack.config.js' );
+		}
+
+		$written = $replaced || $this->write_if_absent( $config, $contents );
 
 		// Deliberately not merge_package_json(): that is the block toolchain,
 		// and a plugin sharing a formatter has no use for `@wordpress/blocks`.
@@ -508,37 +519,64 @@ abstract class AddCommand extends Command {
 		}
 
 		if ( $written ) {
-			$this->with( Formatter::class )->format( $plugin_root, array( $root . '/webpack.config.js' ) );
+			$this->with( Formatter::class )->format( $plugin_root, array( $config ) );
+		}
+
+		if ( $written && ! $replaced ) {
 			$this->log( 'Write shared code with `wp zt make script <name> --shared`.' );
 		}
 	}
 
 	/**
-	 * Decide what to do about already-present modules before any copying starts.
+	 * Ask once before `--force` replaces anything.
 	 *
-	 * Called once per `handle()` invocation with every resolved module whose
-	 * destination already exists on disk -- not once per module -- so a
-	 * subcommand that needs confirmation can warn about the whole batch and
-	 * ask a single yes/no, rather than nagging once per file. Mutate `$to_copy`
-	 * (by reference, initially the full resolved list) to control what
-	 * actually gets copied: remove an entry to skip it and leave the rest to
-	 * proceed to `$this->success( 'Done.' )` as usual (see `resources/commands/add/`),
-	 * or return true to cancel the whole command before that success message,
-	 * having logged why first (see `resources/commands/overwrite/`'s declined
-	 * confirmation).
+	 * One question for the whole batch rather than one per module, naming every
+	 * module already present and -- when `zestry.lock.json` can tell -- every
+	 * file of theirs you edited since it was copied: "your edits to these three
+	 * files" is a decision, where "local changes may be lost" is a disclaimer to
+	 * click through. A batch where nothing is present yet asks nothing.
 	 *
-	 * @param string[]              $existing_names Resolved module names whose destination already exists.
-	 * @param array<string, string> $destinations   Every resolved module's destination path, keyed by name.
-	 * @param string[]              $to_copy        The modules that will actually be copied; mutate in place.
-	 * @return bool True to cancel the whole command without reaching the success message.
+	 * Declining copies nothing at all, not even the modules that were not there
+	 * yet, so a batch is never left half-replaced.
+	 *
+	 * @param string[]              $existing     Resolved module names whose destination already exists.
+	 * @param array<string, string> $destinations Every resolved module's destination path, keyed by name.
+	 * @param string[]              $to_copy      The modules about to be copied.
+	 * @param string                $plugin_root  Absolute path to the consuming plugin's root.
+	 * @return bool False when declined, and the caller should stop.
 	 */
-	abstract protected function filter_existing_modules( array $existing_names, array $destinations, array &$to_copy ): bool;
+	protected function confirm_replacement( array $existing, array $destinations, array $to_copy, string $plugin_root ): bool {
+		$replaced = $existing;
+
+		// The one build file `--force` reaches; see after_copy().
+		if ( \in_array( 'assets', $to_copy, true ) && \is_file( \rtrim( $plugin_root, '/\\' ) . '/webpack.config.js' ) ) {
+			$replaced[] = 'webpack.config.js';
+		}
+
+		if ( array() === $replaced ) {
+			return true;
+		}
+
+		$this->warning( 'This replaces what is already present: ' . \implode( ', ', $replaced ) );
+
+		$edited = $this->get_edited_files( \array_intersect_key( $destinations, \array_flip( $existing ) ) );
+
+		foreach ( $edited as $relative ) {
+			$this->log( '  edited  ' . $relative );
+		}
+
+		$question = array() === $edited
+			? 'Any local changes to these files will be lost. Continue?'
+			: \sprintf( 'Your edits to %d file%s will be lost. Continue?', \count( $edited ), 1 === \count( $edited ) ? '' : 's' );
+
+		return $this->confirm( $question, false );
+	}
 
 	/**
 	 * Which files under the given destinations the consumer has edited.
 	 *
-	 * `overwrite` warns by module name, which says how much is at stake only if
-	 * you already know what you changed. This names the files that a re-copy
+	 * A warning by module name says how much is at stake only if you already
+	 * know what you changed. This names the files that a re-copy
 	 * would actually destroy -- a module copied and never touched has none, and
 	 * warning about it says nothing worth reading.
 	 *
@@ -1028,21 +1066,4 @@ abstract class AddCommand extends Command {
 			)
 		);
 	}
-
-	/**
-	 * The `wp zt <word>` this subcommand registers under, for usage messages.
-	 *
-	 * The verb alone -- `add` or `overwrite` -- since the kind is the word after
-	 * it.
-	 *
-	 * @return string
-	 */
-	abstract protected static function get_word(): string;
-
-	/**
-	 * The past-tense verb logged after each module is copied ("Added"/"Overwrote").
-	 *
-	 * @return string
-	 */
-	abstract protected static function get_past_tense(): string;
 }

@@ -502,26 +502,6 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
-	 * `overwrite` warns by module name, which says how much is at stake only if
-	 * you already remember what you changed. The manifest knows, so it names the
-	 * files -- and says nothing extra when a module was never touched.
-	 */
-	public function test_overwrite_names_the_edited_files_it_would_discard(): void {
-		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
-
-		$this->run_command( 'overwrite.php', array( 'path' ), array( 'yes' => true ) );
-
-		$this->assertStringContainsString( 'edited  lib/Core/Modules/Path.php', $this->stdout() );
-	}
-
-	public function test_overwrite_says_nothing_extra_when_nothing_was_edited(): void {
-		$this->run_command( 'overwrite.php', array( 'path' ), array( 'yes' => true ) );
-
-		$this->assertStringNotContainsString( 'edited', $this->stdout() );
-		$this->assertNotNull( \WP_CLI::last( 'success' ) );
-	}
-
-	/**
 	 * Rewrite a recorded hash so the file reads as changed upstream.
 	 *
 	 * The manifest is the only record of what was copied, so a hash that does

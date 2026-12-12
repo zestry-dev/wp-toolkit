@@ -7,12 +7,12 @@
 declare( strict_types=1 );
 
 /**
- * Check that `add` and `overwrite` name every installable module.
+ * Check that `add` names every installable module.
  *
- * `add` and `overwrite` each list the names they install in their own
- * `## OPTIONS` docblock, which WP-CLI reads verbatim for `--help` -- so the list
- * has to be literal text and cannot be computed from `registry.php` at runtime.
- * That makes it a copy, and a copy drifts.
+ * `add` lists the names it installs in its own `## OPTIONS` docblock, which
+ * WP-CLI reads verbatim for `--help` -- so the list has to be literal text and
+ * cannot be computed from `registry.php` at runtime. That makes it a copy, and
+ * a copy drifts.
  *
  * @param string $root Absolute path to the repository root.
  * @return string[] Human-readable problems, empty when every list matches.
@@ -20,32 +20,24 @@ declare( strict_types=1 );
 function zestry_verify_module_lists( string $root ): array {
 	$problems = array();
 	$registry = require $root . '/src/DevTools/registry.php';
-
 	$expected = array_keys( $registry );
+	$relative = 'resources/commands/add.php';
+	$source   = (string) file_get_contents( $root . '/' . $relative );
+	$label    = 'Available modules';
 
-	foreach ( array( 'add', 'overwrite' ) as $command ) {
-		{
-			$names    = $expected;
-			$relative = 'resources/commands/' . $command . '.php';
-			$source   = (string) file_get_contents( $root . '/' . $relative );
-			$label    = 'Available modules';
+	if ( ! preg_match( '/' . $label . ':(.*?)\./s', $source, $match ) ) {
+		$problems[] = sprintf( '%s — no "%s:" list to check.', $relative, $label );
+	} else {
+		// The list wraps across docblock lines, so the ` * ` prefixes come
+		// out before anything is split on the separator.
+		$listed = preg_split(
+			'/\s*,\s*/',
+			trim( (string) preg_replace( '/\s*\*\s*/', ' ', $match[1] ) )
+		);
+		$listed = array_values( array_filter( array_map( 'trim', $listed ?: array() ), 'strlen' ) );
 
-		if ( ! preg_match( '/' . $label . ':(.*?)\./s', $source, $match ) ) {
-			$problems[] = sprintf( '%s — no "%s:" list to check.', $relative, $label );
-
-			continue;
-		}
-
-			// The list wraps across docblock lines, so the ` * ` prefixes come
-			// out before anything is split on the separator.
-			$listed = preg_split(
-				'/\s*,\s*/',
-				trim( (string) preg_replace( '/\s*\*\s*/', ' ', $match[1] ) )
-			);
-			$listed = array_values( array_filter( array_map( 'trim', $listed ?: array() ), 'strlen' ) );
-
-			$missing = array_diff( $names, $listed );
-			$unknown = array_diff( $listed, $names );
+		$missing = array_diff( $expected, $listed );
+		$unknown = array_diff( $listed, $expected );
 
 		if ( array() !== $missing ) {
 			$problems[] = sprintf( '%s — "%s" is missing: %s', $relative, $label, implode( ', ', $missing ) );
@@ -58,7 +50,6 @@ function zestry_verify_module_lists( string $root ): array {
 				$label,
 				implode( ', ', $unknown )
 			);
-		}
 		}
 	}
 

@@ -7,8 +7,8 @@
  * `wp zt init`, resolving each one's transitive dependencies against the registry
  * first (see registry.php) so a module never ends up copied without something
  * it needs. Every `namespace Zestry\WPToolkit\...;`/`use Zestry\WPToolkit\...;` in each copied file is
- * rewritten to the namespace zestry.json recorded during init. Never overwrites a
- * module already present on disk -- use `wp zt overwrite` for that.
+ * rewritten to the namespace zestry.json recorded during init. A module already
+ * present on disk is skipped, unless `--force` asks for it to be replaced.
  */
 
 declare( strict_types=1 );
@@ -25,10 +25,14 @@ return new class() extends AddCommand {
 	 * Resolves each requested module's dependencies before copying anything, so
 	 * `rest-api`, for example, also brings in `path` without needing to be asked
 	 * for by name. Every `namespace Zestry\WPToolkit\...;` declaration and `use Zestry\WPToolkit\...;`
-	 * import in each copied file is rewritten to the project's own namespace. A
-	 * module already present at its destination is left untouched and logged as
-	 * skipped -- run `wp zt overwrite <module>` to replace it
-	 * deliberately.
+	 * import in each copied file is rewritten to the project's own namespace.
+	 *
+	 * A module already present at its destination is left untouched and logged
+	 * as skipped. `wp zt update` is what brings it up to date, keeping your
+	 * edits. `--force` replaces it with a fresh copy instead -- after one
+	 * confirmation for the whole batch, naming every file you have edited since
+	 * it was copied -- which is how a copied module goes back to exactly what
+	 * the toolkit writes.
 	 *
 	 * Each copied module is also declared in the plugin's `bootstrap.php`, which
 	 * is what builds it -- so a module works the moment it arrives. With no
@@ -58,7 +62,9 @@ return new class() extends AddCommand {
 	 * `add assets` writes the `webpack.config.js`, which is what lets one
 	 * build produce all three directories -- blocks, entries and shared
 	 * packages. The JavaScript guide covers what it does, and why a stock
-	 * `wp-scripts` setup cannot.
+	 * `wp-scripts` setup cannot. It is the one tooling file `--force` replaces
+	 * too, since the module reads the manifest it builds: `add assets --force`
+	 * is how one written by an older release is brought up to date.
 	 *
 	 * ## OPTIONS
 	 *
@@ -67,6 +73,14 @@ return new class() extends AddCommand {
 	 * Available modules: path, validation, request, cookie, globals, transients, file-transients, db, views, assets, log, options,
 	 * ajax, admin-pages, rest-api, cli, cron, fields, post-types, blocks, meta-boxes, site-health,
 	 * abilities, icons-library, migrations, queue.
+	 *
+	 * [--force]
+	 * : Replace a module already present instead of skipping it, discarding any
+	 * edits to its files. Asks first. Its dependencies are replaced with it; to
+	 * replace one on its own, name it alone.
+	 *
+	 * [--yes]
+	 * : Answer the `--force` confirmation affirmatively, for an unattended run.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -85,6 +99,15 @@ return new class() extends AddCommand {
 	 *     # Already on disk, so it is left exactly as it is.
 	 *     $ wp zt add cli
 	 *     Skipped cli (already present)
+	 *     `wp zt update` brings what is already present up to date, and `--force` replaces it.
+	 *     Success: Done.
+	 *
+	 *     # Put it back the way the toolkit writes it.
+	 *     $ wp zt add cli --force
+	 *     Warning: This replaces what is already present: cli
+	 *       edited  lib/Core/Modules/CLI/CLI.php
+	 *     Your edits to 1 file will be lost. Continue? [y/N] y
+	 *     Replaced cli
 	 *     Success: Done.
 	 *
 	 * @param array $args
@@ -93,22 +116,5 @@ return new class() extends AddCommand {
 	 */
 	public function handle( array $args, array $assoc_args ): void {
 		parent::handle( $args, $assoc_args );
-	}
-
-	protected function filter_existing_modules( array $existing_names, array $destinations, array &$to_copy ): bool {
-		foreach ( $existing_names as $name ) {
-			$this->log( 'Skipped ' . $name . ' (already present)' );
-			$to_copy = array_diff( $to_copy, array( $name ) );
-		}
-
-		return false;
-	}
-
-	protected static function get_word(): string {
-		return 'add';
-	}
-
-	protected static function get_past_tense(): string {
-		return 'Added';
 	}
 };

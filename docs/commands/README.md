@@ -15,6 +15,10 @@ been initialized — see [Getting started](../getting-started.md).
 
 - [`wp zt init`](init.md) — Set up a plugin to receive wp-toolkit source.
 
+## Add toolkit code
+
+- [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
+
 ## Generate your own code
 
 - [`wp zt make ability`](make-ability.md) — Generate an ability.
@@ -48,8 +52,6 @@ been initialized — see [Getting started](../getting-started.md).
 
 ## Everything else
 
-- [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
 - [`wp zt debug`](debug.md) — Turn this plugin's debug mode on or off.
 - [`wp zt describe`](describe.md) — Report what this plugin has, where each module looks, and what it expects.
 - [`wp zt migrations squash`](migrations-squash.md) — Write a baseline: one migration that creates the schema all the others build up to.
-- [`wp zt overwrite`](overwrite.md) — Copy one or more feature modules into an initialized plugin, replacing any of them (or their dependencies) already present.

@@ -714,8 +714,8 @@ class Assets extends Module implements Bootable {
 			if ( ! \is_array( $fields ) || ! isset( $fields['source'] ) ) {
 				throw new DiscoveryException(
 					\sprintf(
-						'The build manifest "%s" was written by an older build configuration. Re-run '
-							. '`wp zt add assets --overwrite` to refresh webpack.config.js, then rebuild.',
+						'The build manifest "%s" was written by an older build configuration. Run '
+							. '`wp zt add assets --force` to refresh webpack.config.js, then rebuild.',
 						\esc_html( $path )
 					)
 				);

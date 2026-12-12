@@ -243,8 +243,8 @@ function zestry_check_fenced_table_cells( array $pages ): array {
  * needs, so the documented unattended invocation exited non-zero.
  *
  * A row is paired with its command by the page it links to, not by name: two
- * files are called `module.php` (`add` and `overwrite`), and matching on the
- * basename alone holds each to the other's flags. A command no row links to is
+ * commands can share a basename (a `make` type and a top-level command), and
+ * matching on it alone holds each to the other's flags. A command no row links to is
  * itself reported -- pairing by page means a renamed link drops a command from
  * the sweep silently, and a guard that checks nothing still passes.
  *
@@ -374,8 +374,8 @@ function zestry_check_cheat_sheet_flags( string $root, array $pages ): array {
 /**
  * Every DevTools command file, including each subcommand directory.
  *
- * `add` and `overwrite` are here for the same reason `make` is: each is a real
- * command with its own synopsis and its own row on the cheat sheet.
+ * `make` is here because each of its types is a real command, with its own
+ * synopsis and its own row on the cheat sheet.
  *
  * @param string $root Absolute path to the repository root.
  * @return string[] Absolute paths.
@@ -384,8 +384,7 @@ function zestry_command_files( string $root ): array {
 	return array_merge(
 		glob( $root . '/resources/commands/*.php' ) ?: array(),
 		glob( $root . '/resources/commands/make/*.php' ) ?: array(),
-		glob( $root . '/resources/commands/add/*.php' ) ?: array(),
-		glob( $root . '/resources/commands/overwrite/*.php' ) ?: array()
+		glob( $root . '/resources/commands/migrations/*.php' ) ?: array()
 	);
 }
 

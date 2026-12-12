@@ -190,7 +190,7 @@ class AgentInstructions extends Module {
 	 * an em dash is the citation list and goes entirely -- anchored to the end
 	 * of the line, which is what keeps an em dash *inside* a rule's own sentence
 	 * safe. What is left can still hold a link mid-sentence, the way the rule
-	 * about the copied tree names `wp zt update` and `wp zt overwrite`. Those
+	 * about the copied tree names `wp zt update` and `wp zt add --force`. Those
 	 * are flattened to their text rather than dropped, since the words are the
 	 * rule.
 	 *

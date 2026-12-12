@@ -305,7 +305,7 @@ Error: zestry.json already exists at /…/acme-plugin -- already initialized.
 
 - **A later release of the toolkit** — [`wp zt update`](commands/update.md).
 - **More modules** — [`wp zt add <name>`](commands/add.md).
-- **A copied module back to its original state** — [`wp zt overwrite <name>`](commands/overwrite.md), which asks before replacing anything.
+- **A copied module back to its original state** — [`wp zt add <name> --force`](commands/add.md), which asks before replacing anything. To take a newer release while keeping your edits, [`wp zt update`](commands/update.md).
 - **A genuinely fresh start** — delete `zestry.json`, `zestry.lock.json` and your root directory, then run `init` again.
 
 ---
