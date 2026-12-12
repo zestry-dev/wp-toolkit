@@ -51,6 +51,27 @@ final class ToolingTest extends TestCase {
 		$this->assertSame( '*', $this->read_json( 'composer.json' )['require-dev']['wp-coding-standards/wpcs'] );
 	}
 
+	/**
+	 * The npm shape: a keyed entry carries its own constraint, a bare one is `*`.
+	 */
+	public function test_a_keyed_dev_require_keeps_its_constraint(): void {
+		$this->write_json( 'composer.json', array( 'name' => 'acme/plugin' ) );
+
+		$added = $this->tooling->add_composer_dev_requires(
+			$this->plugin_dir,
+			array(
+				'phpunit/phpunit' => '^9.6',
+				'yoast/phpunit-polyfills',
+			)
+		);
+
+		$require_dev = $this->read_json( 'composer.json' )['require-dev'];
+
+		$this->assertSame( array( 'phpunit/phpunit', 'yoast/phpunit-polyfills' ), $added );
+		$this->assertSame( '^9.6', $require_dev['phpunit/phpunit'] );
+		$this->assertSame( '*', $require_dev['yoast/phpunit-polyfills'] );
+	}
+
 	public function test_does_not_touch_a_package_already_required(): void {
 		$this->write_json(
 			'composer.json',

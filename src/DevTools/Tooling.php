@@ -31,9 +31,11 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * written the first time they install; baking a range in here would freeze
  * their tooling to whatever was current when this toolkit was released.
  *
- * One exception, and it is not a pin: `prettier` is installed as an npm alias
- * of `wp-prettier`, and an alias has to name a range. See
- * {@see PRETTIER_PACKAGES} for what plain prettier does instead.
+ * Two exceptions. `prettier` is installed as an npm alias of `wp-prettier`,
+ * and an alias has to name a range; see {@see PRETTIER_PACKAGES} for what
+ * plain prettier does instead. And two test packages carry a major version,
+ * because the files `init` generates are written for it; see
+ * {@see PHPUNIT_PACKAGES}.
  */
 class Tooling extends Module {
 
@@ -206,12 +208,21 @@ class Tooling extends Module {
 	 * safe to ship beside the real suite: Composer never loads the file, so the
 	 * declarations exist for the indexer and for nothing else.
 	 *
-	 * @var array<int, string>
+	 * Two carry a major version, the one exception to adding packages
+	 * unversioned, because generated files are written against them: the
+	 * `phpunit.xml.dist` names the 9.6 schema and uses its `<coverage>` block,
+	 * which PHPUnit 10 replaced, and the base test case extends
+	 * `wp-test-utils` 1.x. Unversioned they resolve to exactly these today, but
+	 * only because `wp-test-utils` 1.x happens to cap PHPUnit; its next major
+	 * would hand a new plugin a PHPUnit its own config does not parse. The
+	 * polyfills follow from these two, and the stubs are only read by an editor.
+	 *
+	 * @var array<int|string, string>
 	 */
 	public const PHPUNIT_PACKAGES = array(
-		'phpunit/phpunit',
+		'phpunit/phpunit'     => '^9.6',
 		'yoast/phpunit-polyfills',
-		'yoast/wp-test-utils',
+		'yoast/wp-test-utils' => '^1.2',
 		'php-stubs/wordpress-tests-stubs',
 	);
 
@@ -366,8 +377,12 @@ class Tooling extends Module {
 	/**
 	 * Add packages to composer.json's `require-dev`, unversioned.
 	 *
-	 * @param string        $plugin_root Absolute path to the consuming plugin's root.
-	 * @param array<string> $packages    Package names.
+	 * The same shape as add_npm_dev_dependencies(): a bare entry is added as
+	 * `*`, and one keyed by name carries its own constraint -- for a package a
+	 * generated file is written against, where any version is not true.
+	 *
+	 * @param string                    $plugin_root Absolute path to the consuming plugin's root.
+	 * @param array<int|string, string> $packages    Package names, or name => constraint.
 	 * @return string[] The packages actually added, empty when all were already required.
 	 * @throws \RuntimeException When composer.json cannot be written.
 	 */
@@ -380,7 +395,10 @@ class Tooling extends Module {
 
 		$added = array();
 
-		foreach ( $packages as $package ) {
+		foreach ( $packages as $key => $value ) {
+			$package    = \is_int( $key ) ? $value : $key;
+			$constraint = \is_int( $key ) ? '*' : $value;
+
 			// A package already in `require` is satisfied; moving it to
 			// require-dev would change what ships, which is not this command's
 			// call to make.
@@ -388,7 +406,7 @@ class Tooling extends Module {
 				continue;
 			}
 
-			$composer['require-dev'][ $package ] = '*';
+			$composer['require-dev'][ $package ] = $constraint;
 			$added[]                             = $package;
 		}
 

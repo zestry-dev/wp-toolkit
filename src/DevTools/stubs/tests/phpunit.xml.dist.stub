@@ -31,7 +31,7 @@
 		Only tests/php/ is PHPUnit's. tests/js/ is Jest's and tests/e2e/ is
 		Playwright's, so each runner collects one directory.
 
-		The WordPress test suite is located by tests/php/bootstrap.php -- the
+		The WordPress test suite is located by tests/php/bootstrap.php: the
 		WP_TESTS_DIR environment variable, which wp-env sets, then the default
 		/wordpress-phpunit mount. No path is hard-coded here.
 	-->

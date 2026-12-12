@@ -114,7 +114,11 @@ return new class() extends Command {
 	 *   rewritten once it exists.
 	 *
 	 * Dependencies are added unversioned. The pin belongs in your lock file,
-	 * written the first time you install.
+	 * written the first time you install. Two test packages are held to one
+	 * major version, still taking every update inside it: PHPUnit 9 (`^9.6`),
+	 * whose config format the generated `phpunit.xml.dist` is written in, and
+	 * `yoast/wp-test-utils` 1 (`^1.2`), whose base class the generated test
+	 * case extends. The next major of either changes what those files rely on.
 	 *
 	 * ## OPTIONS
 	 *

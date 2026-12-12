@@ -8,7 +8,7 @@
  * Prettier is pointed at them either. They are the only source in the
  * repository nothing checked, and they are the source a consumer reads first.
  *
- * Two arms, one rendering step.
+ * Three arms, one rendering step.
  *
  * **Prettier**, for what a consumer's `npm run format` would rewrite. A
  * misformatted stub is noise in someone's first commit.
@@ -19,7 +19,11 @@
  * consumer's plugin -- and a generated file that is flagged on its first lint
  * teaches that the toolkit's own standard is optional.
  *
- * Neither arm is about a broken plugin: `wp zt make` runs the consumer's own
+ * **XML**, for a file that does not parse at all. `phpunit.xml.dist` once held
+ * `--` inside a comment, which XML forbids, so PHPUnit refused the config every
+ * plugin was given -- and neither arm above reads XML, so nothing noticed.
+ *
+ * The first two arms are not about a broken plugin: `wp zt make` runs the consumer's own
  * formatters over what it writes, so most of this is fixed on the way out. It
  * is work the generator should not have to do, on a file that is read before it
  * is ever formatted.
@@ -76,12 +80,16 @@ $target     = sys_get_temp_dir() . '/zestry-stub-check-' . getmypid();
 $rendered   = array();
 $prettier   = array();
 $php        = array();
+$xml        = array();
 
 foreach ( zestry_stub_files( $stubs_root ) as $stub ) {
 	$name      = substr( basename( $stub ), 0, -strlen( '.stub' ) );
 	$extension = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
 
-	if ( ! in_array( $extension, ZESTRY_PRETTIER_EXTENSIONS, true )
+	$is_xml = (bool) preg_match( '/\.xml(\.dist)?$/', $name );
+
+	if ( ! $is_xml
+		&& ! in_array( $extension, ZESTRY_PRETTIER_EXTENSIONS, true )
 		&& ! in_array( $extension, ZESTRY_PHP_EXTENSIONS, true ) ) {
 		continue;
 	}
@@ -91,6 +99,12 @@ foreach ( zestry_stub_files( $stubs_root ) as $stub ) {
 	// is `route`.
 	$relative = substr( $stub, strlen( $stubs_root ) + 1 );
 	$type     = str_contains( $relative, '/' ) ? strtok( $relative, '/' ) : substr( $name, 0, (int) strpos( $name . '.', '.' ) );
+
+	// `wp zt init` writes the ruleset, so its values are init's -- the same
+	// ones the ruleset comparison below renders it with.
+	if ( 'phpcs.xml.stub' === $relative ) {
+		$type = 'init';
+	}
 
 	$contents = strtr( (string) file_get_contents( $stub ), zestry_stub_values( $root, (string) $type ) );
 
@@ -110,7 +124,13 @@ foreach ( zestry_stub_files( $stubs_root ) as $stub ) {
 	 * against a ruleset no consumer is ever given.
 	 */
 	$directory = str_contains( $name, 'view' ) ? 'views' : dirname( $relative );
-	$path      = $target . '/' . $directory . '/' . $name;
+
+	// Apart from the rest, so a rendered `phpcs.xml.stub` is not the ruleset
+	// the PHP arm writes to the same name below.
+	if ( $is_xml ) {
+		$directory = 'xml/' . $directory;
+	}
+	$path = $target . '/' . $directory . '/' . $name;
 
 	if ( ! is_dir( dirname( $path ) ) ) {
 		mkdir( dirname( $path ), 0777, true );
@@ -120,7 +140,9 @@ foreach ( zestry_stub_files( $stubs_root ) as $stub ) {
 
 	$rendered[ $path ] = $relative;
 
-	if ( in_array( $extension, ZESTRY_PHP_EXTENSIONS, true ) ) {
+	if ( $is_xml ) {
+		$xml[ $path ] = $relative;
+	} elseif ( in_array( $extension, ZESTRY_PHP_EXTENSIONS, true ) ) {
 		$php[ $path ] = $relative;
 	} else {
 		$prettier[ $path ] = $relative;
@@ -165,7 +187,8 @@ file_put_contents(
 $problems = array_merge(
 	zestry_check_rulesets( $root ),
 	zestry_check_prettier( $root, $target, $prettier ),
-	zestry_check_php( $root, $target, $php )
+	zestry_check_php( $root, $target, $php ),
+	zestry_check_xml( $xml )
 );
 
 array_map( 'unlink', array_keys( $rendered ) );
@@ -423,4 +446,36 @@ function zestry_ruleset_decisions( string $path ): array {
 	sort( $decisions );
 
 	return $decisions;
+}
+
+/**
+ * Report every rendered XML stub that does not parse.
+ *
+ * Well-formedness only: whether PHPUnit or phpcs accepts the content is theirs
+ * to say, but a file that is not XML at all is refused by both before they read
+ * a word of it.
+ *
+ * @param array<string, string> $xml Absolute path => stub path, relative to the stub root.
+ * @return string[] Problems found.
+ */
+function zestry_check_xml( array $xml ): array {
+	$problems = array();
+	$previous = libxml_use_internal_errors( true );
+
+	foreach ( $xml as $path => $relative ) {
+		libxml_clear_errors();
+
+		if ( false !== simplexml_load_string( (string) file_get_contents( $path ) ) ) {
+			continue;
+		}
+
+		foreach ( libxml_get_errors() as $error ) {
+			$problems[] = sprintf( '%s:%d -- not well-formed XML: %s', $relative, $error->line, trim( $error->message ) );
+		}
+	}
+
+	libxml_clear_errors();
+	libxml_use_internal_errors( $previous );
+
+	return $problems;
 }

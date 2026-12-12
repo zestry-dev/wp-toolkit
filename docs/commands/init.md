@@ -43,7 +43,7 @@ Playwright in `tests/e2e/`, and a `.wp-env.test.json` to run them against, plus 
 - `.distignore`, what `wp dist-archive` leaves out of the release zip:
 `src/`, the tests and every config file above. Not optional, and never rewritten once it exists.
 
-Dependencies are added unversioned. The pin belongs in your lock file, written the first time you install.
+Dependencies are added unversioned. The pin belongs in your lock file, written the first time you install. Two test packages are held to one major version, still taking every update inside it: PHPUnit 9 (`^9.6`), whose config format the generated `phpunit.xml.dist` is written in, and `yoast/wp-test-utils` 1 (`^1.2`), whose base class the generated test case extends. The next major of either changes what those files rely on.
 
 ## Options
 

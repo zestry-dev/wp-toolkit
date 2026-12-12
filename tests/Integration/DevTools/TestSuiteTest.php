@@ -235,6 +235,22 @@ final class TestSuiteTest extends TestCase {
 		$this->assertSame( 'phpunit', $composer['scripts']['test'] );
 	}
 
+	/**
+	 * The generated phpunit.xml.dist is PHPUnit 9.6's schema and the base test
+	 * case extends wp-test-utils 1.x, so those two are pinned to what the files
+	 * were written for. Unversioned they resolve the same today, only because
+	 * wp-test-utils 1.x happens to cap PHPUnit.
+	 */
+	public function test_it_pins_the_two_packages_its_files_are_written_for(): void {
+		$this->run_tests();
+
+		$require_dev = $this->read_target_json( 'composer.json' )['require-dev'];
+
+		$this->assertSame( '^9.6', $require_dev['phpunit/phpunit'] );
+		$this->assertSame( '^1.2', $require_dev['yoast/wp-test-utils'] );
+		$this->assertSame( '*', $require_dev['php-stubs/wordpress-tests-stubs'] );
+	}
+
 	public function test_it_adds_wp_env_and_its_scripts_to_package_json(): void {
 		$this->run_tests();
 
