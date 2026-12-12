@@ -67,10 +67,11 @@ jobs:
       - name: Check the stubs
         run: composer lint:stubs
 
-  # The suites, once per WordPress: trunk, to catch what the next release
-  # changes, and the oldest one the docs tell a plugin to declare in its
+  # The suites, once per WordPress the toolkit supports at either end: the
+  # current release, and the oldest one the docs tell a plugin to declare in its
   # `Requires at least:` -- a floor nothing else ever runs, where the toolkit
   # must still work and every module that needs more must step aside cleanly.
+  # Not trunk: a release must not wait on a WordPress nobody runs yet.
   phpunit:
     name: PHPUnit — WordPress ${{ matrix.wordpress.name }}
     runs-on: ubuntu-latest
@@ -81,16 +82,18 @@ jobs:
       fail-fast: false
       matrix:
         wordpress:
-          - name: trunk
+          - name: current
             core: ''
-          # The newest 6.9.x, so a patch release needs no edit here. Raise this
-          # with the `Requires at least:` the docs recommend.
+          # The newest 6.9.x when this was written. wordpress.org serves no
+          # "latest of a branch" zip, so a later patch is an edit here -- rarely
+          # one that matters for a floor. Raise the whole line with the
+          # `Requires at least:` the docs recommend.
           - name: '6.9'
-            core: 'WordPress/WordPress#6.9-branch'
+            core: 'https://wordpress.org/wordpress-6.9.12.zip'
 
     env:
       # wp-env reads this over `.wp-env.test.json`'s own `core`; empty leaves
-      # that one in charge, which is trunk.
+      # that one in charge, which is null: the latest release.
       WP_ENV_CORE: ${{ matrix.wordpress.core }}
 
     steps:
