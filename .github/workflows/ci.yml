@@ -90,3 +90,45 @@ jobs:
       - name: Stop wp-env
         if: always()
         run: npm run env:stop
+
+  # wordpress.org's own review, run on what a consumer ships: a plugin built by
+  # `wp zt init`, every module `add` offers and one file of every `make` type.
+  # Its own job and its own WordPress (`.wp-env.plugin-check.json`), so it runs
+  # beside `verify` rather than after it. Any ERROR fails it -- and, since the
+  # Tag workflow calls this whole file, blocks a release.
+  plugin-check:
+    name: Plugin Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          coverage: none
+          tools: composer:v2
+
+      # The fixture loads this repository's own autoloader, mounted where a
+      # Composer consumer has the package, so `wp zt` resolves as it would there.
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run Plugin Check
+        run: bin/plugin-check/run.sh
+
+      - name: Stop wp-env
+        if: always()
+        run: npx wp-env --config .wp-env.plugin-check.json stop

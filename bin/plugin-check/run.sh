@@ -11,6 +11,7 @@
 #
 # Usage: bin/plugin-check/run.sh [--keep]   (--keep skips rebuilding the fixture)
 # Output: build/plugin-check-report.csv, plus a summary by check code.
+# Exits non-zero when Plugin Check reports any ERROR, which is how CI uses it.
 
 set -euo pipefail
 
@@ -113,13 +114,28 @@ else
 	$ENV start
 fi
 
-# vendor/ holds this repository itself (mounted where a Composer consumer has
-# it), which a wordpress.org build never ships.
+# Checked as a wordpress.org release would ship it. vendor/ holds this
+# repository itself (mounted where a Composer consumer has it), and the rest is
+# development tooling `wp zt init` writes beside the plugin's code: none of it
+# goes into a release zip, so a finding about it says nothing about the plugin.
 $ENV run --env-cwd='wp-content/plugins' cli -- wp plugin check zt-check \
-	--exclude-directories=vendor,node_modules \
+	--exclude-directories=vendor,node_modules,.claude \
+	--exclude-files=.gitignore,.prettierignore,.prettierrc.js,AGENTS.md \
 	--format=csv > "$REPORT" || true
 
 echo
 echo "Report: $REPORT"
 # The CSV is one block per file: a FILE: line, a header row, then findings.
 awk -F, '/^FILE:/ || /^line,/ || NF < 4 {next} {print $3, $4}' "$REPORT" | sort | uniq -c | sort -rn
+
+# An ERROR is what wordpress.org's review refuses a plugin over, so any one of
+# them fails the run -- and with it CI, and the release CI gates. A WARNING is
+# reported above and left to judgement.
+errors=$(awk -F, '/^FILE:/ {file = substr($0, 7)} $3 == "ERROR" {print file ":" $1 "  " $4 "  " $5}' "$REPORT")
+
+if [[ -n "$errors" ]]; then
+	echo
+	echo "Plugin Check reported errors:"
+	echo "$errors"
+	exit 1
+fi
