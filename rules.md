@@ -39,7 +39,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 
 ## What is yours
 
-19. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt overwrite`](commands/overwrite.md) may replace any of it. — [Getting started](getting-started.md)
+19. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
 20. **Everything else in your source root is yours**, and no command touches it. — [Getting started](getting-started.md)
 21. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
 

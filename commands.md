@@ -12,7 +12,10 @@ been initialized — see [Getting started](../getting-started.md).
 ## Set the plugin up
 
 * [`wp zt init`](init.md) — Set up a plugin to receive wp-toolkit source.
-* [`wp zt tests`](tests.md) — Set this plugin up to run PHP, JavaScript and end-to-end tests.
+
+## Add toolkit code
+
+* [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
 
 ## Generate your own code
 
@@ -23,7 +26,6 @@ been initialized — see [Getting started](../getting-started.md).
 * [`wp zt make block`](make-block.md) — Generate a new editor block.
 * [`wp zt make command`](make-command.md) — Generate a new WP-CLI command.
 * [`wp zt make debug-section`](make-debug-section.md) — Generate a Site Health debug section.
-* [`wp zt make entry`](make-entry.md) — Generate a script entry of this plugin's own.
 * [`wp zt make field`](make-field.md) — Generate a post meta field.
 * [`wp zt make health-check`](make-health-check.md) — Generate a Site Health check.
 * [`wp zt make job`](make-job.md) — Generate a new background job.
@@ -35,10 +37,10 @@ been initialized — see [Getting started](../getting-started.md).
 * [`wp zt make route`](make-route.md) — Generate a new REST route.
 * [`wp zt make rule`](make-rule.md) — Generate a validation rule of your own.
 * [`wp zt make schedule`](make-schedule.md) — Generate a new cron schedule.
-* [`wp zt make shared`](make-shared.md) — Generate a shared JavaScript package.
+* [`wp zt make script`](make-script.md) — Generate a script of this plugin's own, or a package its scripts share.
 * [`wp zt make taxonomy`](make-taxonomy.md) — Generate a new custom taxonomy.
 * [`wp zt make test`](make-test.md) — Generate a test, for a class name or for a source file.
-* [`wp zt make update`](make-update.md) — Generate an update handler.
+* [`wp zt make update-handler`](make-update-handler.md) — Generate an update handler.
 * [`wp zt make view`](make-view.md) — Generate a view template.
 
 ## Keep it healthy
@@ -48,8 +50,6 @@ been initialized — see [Getting started](../getting-started.md).
 
 ## Everything else
 
-* [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
 * [`wp zt debug`](debug.md) — Turn this plugin's debug mode on or off.
 * [`wp zt describe`](describe.md) — Report what this plugin has, where each module looks, and what it expects.
 * [`wp zt migrations squash`](migrations-squash.md) — Write a baseline: one migration that creates the schema all the others build up to.
-* [`wp zt overwrite`](overwrite.md) — Copy one or more feature modules into an initialized plugin, replacing any of them (or their dependencies) already present.

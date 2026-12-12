@@ -3,7 +3,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/update.md
 ---
 # wp zt update
 
-[What it reports](#what-it-reports)  ·  [Options](#options)  ·  [Examples](#examples)
+[What it reports](#what-it-reports)  ·  [What you change yourself](#what-you-change-yourself)  ·  [Options](#options)  ·  [Examples](#examples)
 
 Re-copy the toolkit source this plugin already has.
 
@@ -31,6 +31,12 @@ Telling the two apart needs `zestry.lock.json`, written by `init` and every `add
 
 A conflicted file is kept with its entry in `zestry.lock.json` as it was: the hash and toolkit version from when it was copied. So it is named again on every run, until `--force` replaces it with the upstream version. A file the toolkit has not changed since it was copied is never reported, however many releases ago that was, and whether or not you edited it.
 
+## What you change yourself
+
+Some releases need a change no copy can make: a renamed command, a file the toolkit generated once and now writes differently, a behaviour your own code relied on. When your copied files are older than such a release, the report lists each change on one line, with a link to the Upgrading page for the details. A dry run shows them too, so you can read them before anything is written.
+
+They stop showing once the update has run. A conflicted file you keep still dates from the old release, so they show again on each run until you take it.
+
 ## Options
 
 * **`[--dry-run]`**\
@@ -53,6 +59,8 @@ $ wp zt update --dry-run
 Behind wp-toolkit 1.4.0: 3 files from 1.2.0, 1 from 1.3.0.
 3 files to update, 1 you have edited, 1 conflicted.
   conflict  lib/Core/Kernel/Abstracts/Module.php
+Changes to make yourself (https://zestry-dev.github.io/wp-toolkit/v1.4/upgrading):
+  1.3.0  Every cookie is now encrypted, so one set before reads as absent until it is set again.
 Success: Dry run; nothing written.
 
 # The same, with what each of those files would become.

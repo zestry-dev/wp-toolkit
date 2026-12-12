@@ -24,7 +24,7 @@ Add nothing up front. Reach for one when you hit what it solves:
 
 | Module | Reach for it to… | Discovers | A file returns | Also copies |
 |---|---|---|---|---|
-| [`abilities`](abilities/) | give an AI agent a tool it can call (WordPress 7.2+) | `resources/abilities/` | [`Ability`](abilities/ability.md) | `path`, `validation` |
+| [`abilities`](abilities/) | give an AI agent a tool it can call (WordPress 7.1+) | `resources/abilities/` | [`Ability`](abilities/ability.md) | `path`, `validation` |
 | [`admin-pages`](admin-pages/) | add a screen to the admin menu | `resources/admin-pages/` | [`AdminPage`](admin-pages/admin-page.md), [`ModernAdminPage`](admin-pages/modern-admin-page.md) | `cookie`, `path`, `views` |
 | [`ajax`](ajax/) | answer `admin-ajax.php`, for callers that already speak it | `resources/actions/` | [`AjaxAction`](ajax/ajax-action.md) | `path`, `request`, `validation` |
 | [`assets`](assets/) | enqueue a script or stylesheet, and share code between them | `assets/`, `build/` (read, not walked) | — | `path` |

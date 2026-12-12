@@ -3,11 +3,11 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/doctor.md
 ---
 # wp zt doctor
 
-[What is not checked](#what-is-not-checked)  ·  [Options](#options)  ·  [Examples](#examples)
+[Also worth a look](#also-worth-a-look)  ·  [What it leaves to other commands](#what-it-leaves-to-other-commands)  ·  [Options](#options)  ·  [Examples](#examples)
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Six checks, each targeting a mistake that produces no error at runtime:
+Seven checks, each targeting a mistake that produces no error at runtime:
 
 * a `bootstrap.php` that declares modules where nothing built any of them,
   because the entry file never reached `->bootstrap()->run()` — so every module is inert, every hook unbound and every directory unread;
@@ -18,15 +18,40 @@ Six checks, each targeting a mistake that produces no error at runtime:
 * no `Requires at least:` header, so WordPress will activate the plugin on
   any version it likes;
 * a module needing a newer WordPress than the plugin promises, which on an
-  older site registers against an API that is not there.
+  older site registers against an API that is not there;
+* a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
+  rather than guessing which copied files you changed.
 
 Needs an initialized plugin: with no `zestry.json` in the current directory it exits non-zero telling you to run `wp zt init` first, and it stops the same way when `bootstrap.php` does not parse.
 
 Reads only. Nothing here edits a file, so it is safe to run at any point.
 
-## What is not checked
+## Also worth a look
 
-Whether a module's directory holds anything. Every module reads one fixed directory, so this command can see them all — but an empty one is what a module looks like before its first file is written, which is ordinary and not worth failing a build over.
+After the problems, the report lists things that are not wrong but may be worth your attention, each with the command that looks into it:
+
+* the copied source under `Core/` came from a different toolkit release
+  than the one installed;
+* copied files you have changed since they were copied;
+* copied files that are no longer on disk;
+* no `zestry.lock.json`, so an update cannot tell your edits from the
+  toolkit's.
+
+These never change the exit code, and only the `report` format shows them.
+
+## What it leaves to other commands
+
+This command checks wiring, and stays quick enough to run on every build. The rest has a command of its own:
+
+* What an update would change in the copied source, file by file:
+  `wp zt update --dry-run --diff`.
+* What the plugin has, where each module looks and what a file there must
+  return: `wp zt describe`.
+* A new test for one of your files: `wp zt make test`.
+* Whether the migrations baseline has fallen behind:
+  `wp zt migrations squash --check`.
+
+Whether a module's directory holds anything is not checked. Every module reads one fixed directory, so this command can see them all — but an empty one is what a module looks like before its first file is written, which is ordinary and not worth failing a build over.
 
 ## Options
 

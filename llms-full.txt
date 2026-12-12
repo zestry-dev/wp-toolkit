@@ -65,9 +65,11 @@ Answer those two and it writes, in order:
 * `bootstrap.php` — where modules get declared;
 * `.gitignore` — covering what is built rather than authored;
 * `phpcs.xml`, `eslint.config.mjs`, `.prettierrc.js` and `.prettierignore`, with their dev dependencies added to `composer.json`/`package.json` and `composer lint`, `npm run lint:js` and `npm run format` to run them;
-* `AGENTS.md`, the invariants an AI agent working in your plugin needs, and a `.claude/CLAUDE.md` pointing at it.
+* `AGENTS.md`, the invariants an AI agent working in your plugin needs, and a `.claude/CLAUDE.md` pointing at it;
+* the test suites — PHPUnit, Jest and Playwright under `tests/`, and a `.wp-env.test.json` to run them against (the [testing guide](testing.md) covers them);
+* `.distignore` — what `wp dist-archive` leaves out of your release zip, `src/` included, so link your public repository from `readme.txt`.
 
-Nothing is ever overwritten — an existing config file, dependency or script is left exactly as it is, so running `init` in a configured plugin changes nothing. Skip any of them with `--no-phpcs`, `--no-eslint`, `--no-prettier` or `--no-agents`; [`wp zt init`](commands/init.md) documents what each one writes, and `--yes` runs the whole thing unattended — with one prerequisite on a brand-new plugin: it infers the namespace from a PSR-4 entry in `composer.json`, and `init` is what writes one, so declare that entry yourself first or the unattended run stops rather than guessing. [`wp zt init`](commands/init.md) has the exact message.
+Nothing is ever overwritten — an existing config file, dependency or script is left exactly as it is, so running `init` in a configured plugin changes nothing. Skip any of them with `--no-phpcs`, `--no-eslint`, `--no-prettier`, `--no-agents`, `--no-php-tests`, `--no-js-tests`, `--no-e2e-tests` or `--no-wp-env-test`; [`wp zt init`](commands/init.md) documents what each one writes, and `--yes` runs the whole thing unattended — with one prerequisite on a brand-new plugin: it infers the namespace from a PSR-4 entry in `composer.json`, and `init` is what writes one, so declare that entry yourself first or the unattended run stops rather than guessing. [`wp zt init`](commands/init.md) has the exact message.
 
 ## 4. Add the modules you want
 
@@ -80,7 +82,7 @@ wp zt add cli admin-pages
 Dependencies come along automatically — nearly everything needs `path`, so it arrives too, and `migrations` also pulls in `db`, `options` and `cli`.
 
 > \[!IMPORTANT]
-> **Two modules need a newer WordPress than the rest**, and `add` checks your header rather than your site: `abilities` needs 7.2, `icons-library` needs 7.1. Both are measured against the `Requires at least:` your entry file declares — the number your *users'* sites are held to — not against the WordPress you happen to be developing on. A header that promises less refuses the whole batch and copies nothing, naming the version to set. Raise the header first.
+> **Two modules need a newer WordPress than the rest**, and `add` checks your header rather than your site: `abilities` and `icons-library` both need 7.1. Both are measured against the `Requires at least:` your entry file declares — the number your *users'* sites are held to — not against the WordPress you happen to be developing on. A header that promises less refuses the whole batch and copies nothing, naming the version to set. Raise the header first.
 
 Everything you can add is a **[module](modules/)**:
 
@@ -224,7 +226,7 @@ Nothing so far touched the front end. When you want it:
 
 ```bash
 wp zt add assets
-wp zt make entry settings
+wp zt make script settings
 npm install && npm run build
 ```
 
@@ -260,7 +262,7 @@ acme-plugin/
 └── src/                   ← JavaScript, built to build/
 ```
 
-`lib/Core/` is the copied source; the rest of `lib/` is code you wrote. That one directory is the whole boundary, and it decides one thing: [`wp zt update`](commands/update.md) and `wp zt overwrite` may replace anything inside it, and can never touch anything outside it.
+`lib/Core/` is the copied source; the rest of `lib/` is code you wrote. That one directory is the whole boundary, and it decides one thing: [`wp zt update`](commands/update.md) and `wp zt add --force` may replace anything inside it, and can never touch anything outside it.
 
 It is all your code, under one namespace and one PSR-4 entry — which is why the last line needs no command: that entry maps the whole of `lib/`, so a plain class autoloads from wherever you put it. `Modules/` is where `make module` writes, not a list of what may exist. The `Core` segment appears in the namespace too — `Acme\Plugin\Core\Modules\Ajax\Ajax` against your own `Acme\Plugin\Modules\Shortcode` — so which is which shows in every `use` statement.
 
@@ -781,7 +783,7 @@ Added build/ to .gitignore
 Added node_modules/ to .gitignore
 Success: Done.
 
-$ wp zt make entry settings
+$ wp zt make script settings
 Success: Created src/entries/settings (2 files)
 ```
 
@@ -1574,7 +1576,7 @@ which copies the [`assets`](modules/assets/) module and writes the `webpack.conf
 ## Your own scripts
 
 ```bash
-wp zt make entry settings
+wp zt make script settings
 npm run build
 ```
 
@@ -1620,7 +1622,7 @@ Two things that make `after` the right position:
 ### An entry can be a module
 
 ```bash
-wp zt make entry cart --kind=module
+wp zt make script cart --kind=module
 ```
 
 which adds a `package.json` saying so. It is then built as an ES module and registered with `wp_register_script_module()` — what you want for Interactivity API code that is not inside a block.
@@ -1634,7 +1636,7 @@ Use `enqueue_entry()` either way: it picks the right registry, so changing an en
 When two entries need the same code, the obvious move quietly costs you: webpack copies that file into every entry that imports it, so an admin screen and a block on the same page each ship their own.
 
 ```bash
-wp zt make shared formatting --kind=script
+wp zt make script formatting --shared --kind=script
 npm install
 npm run build
 ```
@@ -1718,14 +1720,14 @@ An asset that compiles to nothing is deleted by the build and left out of the ma
 
 That last one matters most, because it is not yours to fix by hand: `blocks-manifest.php` is generated from those files after the build, so removing the field is what stops WordPress registering the empty stylesheet.
 
-This is why a freshly generated entry costs nothing until you write something. `wp zt make entry` scaffolds a `style.scss` with no rules in it, and an empty scaffold should not be a request on every page load.
+This is why a freshly generated entry costs nothing until you write something. `wp zt make script` scaffolds a `style.scss` with no rules in it, and an empty scaffold should not be a request on every page load.
 
 ## Tips
 
 * **A shared directory with no `wordpress` block is an ordinary dependency.** It is bundled into whatever imports it, like anything from npm. That is the right choice when a copy costs less than a request.
 * **`npm run build` asks for three things `wp-scripts` does not do by default.** The generated scripts pass `--webpack-copy-php`, so a block's `block.php` reaches `build/`; `--experimental-modules`, without which a `"kind": "module"` package is silently skipped; and `--blocks-manifest`. You do not add these — `wp zt add blocks` and `wp zt add assets` write them.
 * **A global is two segments.** `[ "acmePlugin", "formatting" ]` puts a shared package on `window.acmePlugin.formatting`, so everything you share sits under one global and cannot collide with another plugin's.
-* **`webpack.config.js` is yours.** It is written once and nothing overwrites it, including [`wp zt update`](commands/update.md). Edit it freely.
+* **`webpack.config.js` is yours.** It is written once and [`wp zt update`](commands/update.md) never touches it. Edit it freely. The one thing that replaces it is `wp zt add assets --force`, which asks first: run it when a toolkit release changes what the build has to produce.
 * **The manifest is build output.** Gitignored with the rest of `build/`, regenerated every build. Never edit or commit it.
 * **Nothing registers what was never built.** A plugin that ships without running `npm run build` ships without its JavaScript.
 * **Emptiness is decided at build time, not run time.** PHP never checks a file's size; it registers what the manifest lists, and the manifest lists what survived the build.
@@ -1734,7 +1736,7 @@ This is why a freshly generated entry costs nothing until you write something. `
 
 * [`assets`](modules/assets/) — the module reference: asset URLs, script and style registration, entries and shared packages.
 * [`blocks`](modules/blocks/) — the third directory, which WordPress registers itself.
-* [`wp zt make entry`](commands/make-entry.md)  ·  [`wp zt make shared`](commands/make-shared.md)  ·  [`wp zt make block`](commands/make-block.md)
+* [`wp zt make script`](commands/make-script.md)  ·  [`wp zt make block`](commands/make-block.md)
 * [Shipping](shipping.md) — what belongs in the zip.
 
 ---
@@ -1760,11 +1762,9 @@ A `Plugin` takes an entry file path and derives everything from it — the plugi
 
 ## 1. Scaffold the suite
 
-```bash
-wp zt tests
-```
+[`wp zt init`](commands/init.md) sets the suites up along with the rest of the plugin, so a plugin that ran it already has everything below. Nothing it writes overwrites a file that was already there.
 
-That writes everything below, and nothing it writes is overwritten on a second run — see [`wp zt tests`](commands/tests.md) for the full list.
+Skipped one at `init`? There is no command that adds it later: copy the files below from a plugin that has them.
 
 | | |
 |---|---|
@@ -1776,7 +1776,7 @@ That writes everything below, and nothing it writes is overwritten on a second r
 | `tests/js/…/index.test.ts` | One unit test for your first package under `src/shared/` or `src/entries/`, if you have one. |
 | `tests/e2e/playwright.config.js` | Playwright, set up to start the test WordPress. |
 | `tests/e2e/specs/plugin.spec.js` | One spec that finds your plugin active. |
-| `.wp-env.test.json` | The WordPress to run against. |
+| `.wp-env.test.json` | The WordPress to run against: the latest release (`"core": null`). Name a version or `"WordPress/WordPress"` for trunk instead. |
 
 It also adds PHPUnit and the three packages your editor needs to `composer.json` (see [below](#8-why-three-packages-just-for-the-editor)), an `autoload-dev` entry mapping `Acme\Plugin\Tests\` to `tests/php/`, and the npm packages and scripts:
 
@@ -1789,7 +1789,7 @@ npm run test:unit
 npm run test:e2e
 ```
 
-Leave out a runner you do not want with `--no-php`, `--no-unit` or `--no-e2e`.
+Leave out a runner you do not want by passing `--no-php-tests`, `--no-js-tests` or `--no-e2e-tests` to `init`.
 
 Docker is what `wp-env` needs, and nothing else is. Without it, install the test suite with WordPress's `install-wp-tests.sh` and export `WP_TESTS_DIR`; the generated bootstrap reads it and nothing below changes.
 
@@ -2129,7 +2129,7 @@ test( 'the reports screen lists last month', async ( { admin, page } ) => {
 
 ## Next
 
-* [`wp zt tests`](commands/tests.md) — every file the scaffold writes, and what each is for
+* [`wp zt init`](commands/init.md) — what else it writes, and the flags that skip each suite
 * [`wp zt make test`](commands/make-test.md) — one command per new test file
 * [`Plugin`](plugin.md) — `get()`, `make()`, `wire()`, `configure()` and the rest of what a test drives
 * [Modules](modules/) — the directory each one discovers, and what its files return
@@ -2150,7 +2150,7 @@ The toolkit is not in your zip. `wp zt init` copied its kernel into `lib/Core/Ke
 composer require zestry-dev/wp-toolkit --dev
 ```
 
-After `init`, nothing in your plugin's runtime references `Zestry\WPToolkit\`: the copy was rewritten to your namespace on the way in. What stays in `vendor/zestry-dev/wp-toolkit` is the `wp zt` commands themselves — `init`, `add`, `make`, `describe`, `doctor`, `overwrite`, `update` — and those are development tools, in the same category as phpcs.
+After `init`, nothing in your plugin's runtime references `Zestry\WPToolkit\`: the copy was rewritten to your namespace on the way in. What stays in `vendor/zestry-dev/wp-toolkit` is the `wp zt` commands themselves — `init`, `add`, `make`, `describe`, `doctor`, `update` — and those are development tools, in the same category as phpcs.
 
 The practical consequence: **`wp zt` disappears from a `--no-dev` install.** Run it while you are working, not while you are packaging.
 
@@ -2260,6 +2260,8 @@ Every file comes back as `unchanged`, `upstream`, `missing`, `edited` or `confli
 
 Run `--dry-run` first, always — it reports and writes nothing. Then do the real run on a branch, with your [test suite](testing.md) as the check, exactly as you would any other code change. It is your code that just changed.
 
+Some releases also need a change `update` can't make, such as a renamed command or a file it generated once. [Upgrading](upgrading.md) lists them by version.
+
 ## Pre-release checklist
 
 ```bash
@@ -2284,6 +2286,60 @@ Then build the release: `composer install --no-dev --optimize-autoloader`, and z
 * [Testing](testing.md) — the suite the update step above leans on
 * [`wp zt update`](commands/update.md) — every flag, and what each state reports
 * [`wp zt doctor`](commands/doctor.md) — what it checks, and what it does not
+
+---
+
+---
+url: https://zestry-dev.github.io/wp-toolkit/upgrading.md
+---
+# Upgrading
+
+A new release of the toolkit never reaches your plugin on its own. [Updating the toolkit](shipping.md#updating-the-toolkit-in-a-shipped-plugin) covers how you take one:
+
+```bash
+composer update zestry-dev/wp-toolkit
+wp zt update --dry-run
+wp zt update
+```
+
+This page lists what that doesn't do for you: the changes you have to make yourself. [`wp zt update`](commands/update.md) prints one line for each change your plugin needs, with a link here.
+
+`wp zt update` keeps every copied file you have edited. If it reports one as `edited` or `conflict`, a change below doesn't reach that file until you merge it by hand or pass `--force`.
+
+Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
+
+## 0.3.0
+
+### Cookies set before the update read as absent
+
+Every cookie is now encrypted, so one your plugin set with 0.2 reads as absent until the next `set()` replaces it.
+
+In [`Cookie`](modules/cookie/), `set()`, `get()` and `has()` now work the way `set_encrypted()` and `get_encrypted()` always did. What to check:
+
+* **Long-lived cookies reset once.** A `seen_tour` flag, a dismissed notice or a saved preference comes back for every visitor after the update. If that matters, rewrite them while people still have the old value, or accept the one reset.
+* **JavaScript can't read them.** It couldn't before either, since every cookie was already `HttpOnly`. If a script needs a value, put it in the page with `wp_add_inline_script()`.
+* **`set()` refuses a value over `Cookie::MAX_COOKIE_BYTES`.** Encryption makes a value about a third longer, so a string close to the old limit may no longer fit.
+
+### Renamed and removed commands
+
+`wp zt overwrite` is now `add --force`, `make update` is `make update-handler`, `make entry` and `make shared` are `make script`, and `wp zt tests` is part of `init`.
+
+| 0.2 | 0.3 |
+| --- | --- |
+| `wp zt overwrite <module>` | [`wp zt add <module> --force`](commands/add.md) |
+| `wp zt make update <name>` | [`wp zt make update-handler <name>`](commands/make-update-handler.md) |
+| `wp zt make entry <name>` | [`wp zt make script <name>`](commands/make-script.md) |
+| `wp zt make shared <name>` | [`wp zt make script <name> --shared`](commands/make-script.md) |
+| `wp zt tests` | Part of [`wp zt init`](commands/init.md) |
+
+Update any script, CI step or notes that call the old names. Generated files land where they did before, and `enqueue_entry()` and `enqueue_shared()` are unchanged.
+
+### Files 0.2 generated that need a fix
+
+A `tests/phpunit.xml.dist` written by `wp zt tests`, and blocks written by `make block --js`, need fixing by hand.
+
+* **`tests/phpunit.xml.dist`, if `wp zt tests` wrote it.** PHPUnit refuses to load it, because an XML comment can't contain `--`. In the comment near the top, change `tests/php/bootstrap.php -- the` to `tests/php/bootstrap.php: the`.
+* **Blocks written by `wp zt make block --js`.** Their `.js` files contain TypeScript (`import type`, `interface`, type annotations), so the build fails on them. Remove the types by hand, or delete the block and generate it again.
 
 ---
 
@@ -2597,7 +2653,7 @@ Error: zestry.json already exists at /…/acme-plugin -- already initialized.
 
 * **A later release of the toolkit** — [`wp zt update`](commands/update.md).
 * **More modules** — [`wp zt add <name>`](commands/add.md).
-* **A copied module back to its original state** — [`wp zt overwrite <name>`](commands/overwrite.md), which asks before replacing anything.
+* **A copied module back to its original state** — [`wp zt add <name> --force`](commands/add.md), which asks before replacing anything. To take a newer release while keeping your edits, [`wp zt update`](commands/update.md).
 * **A genuinely fresh start** — delete `zestry.json`, `zestry.lock.json` and your root directory, then run `init` again.
 
 ***
@@ -2983,7 +3039,7 @@ Leaving a module that acts on its own at the top level throws, naming the headin
 
 **A plain class needs no generator and no directory of ours.** The one PSR-4 entry `init` writes maps your whole source root, so any class under it autoloads from its namespace — a DTO, a value object, a helper. `Modules/` is where `make module` writes, not a rule about what may exist.
 
-`wp zt update` and `wp zt overwrite` may replace anything under `lib/Core/`, and can never touch anything outside it — including directories you made yourself.
+`wp zt update` and `wp zt add --force` may replace anything under `lib/Core/`, and can never touch anything outside it — including directories you made yourself.
 
 ## Modules
 
@@ -3000,14 +3056,14 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | [`post-types`](modules/post-types/) | `resources/taxonomies/` | [`Taxonomy`](modules/post-types/taxonomy.md) | [`make taxonomy`](commands/make-taxonomy.md) |
 | [`fields`](modules/fields/) | `resources/fields/` | [`Field`](modules/fields/field.md) | [`make field`](commands/make-field.md) |
 | [`meta-boxes`](modules/meta-boxes/) | `resources/meta-boxes/` | [`MetaBox`](modules/meta-boxes/meta-box.md) | [`make meta-box`](commands/make-meta-box.md) |
-| [`abilities`](modules/abilities/) **(WP 7.2+)** | `resources/abilities/` | [`Ability`](modules/abilities/ability.md) | [`make ability`](commands/make-ability.md) |
+| [`abilities`](modules/abilities/) **(WP 7.1+)** | `resources/abilities/` | [`Ability`](modules/abilities/ability.md) | [`make ability`](commands/make-ability.md) |
 | [`icons-library`](modules/icons-library/) **(WP 7.1+)** | `resources/svg-icons/` | — (a `.php` echoing the SVG and returning `array( 'label' => … )`, or a plain `.svg`) | — |
 | [`site-health`](modules/site-health/) | `resources/health-checks/` | [`HealthCheck`](modules/site-health/health-check.md) | [`make health-check`](commands/make-health-check.md) |
 | [`site-health`](modules/site-health/) | `resources/debug-sections/` | [`DebugSection`](modules/site-health/debug-section.md) | [`make debug-section`](commands/make-debug-section.md) |
 | [`blocks`](modules/blocks/) | `build/blocks/` | [`Block`](modules/blocks/block.md) | [`make block`](commands/make-block.md) |
 | [`migrations`](modules/migrations/) | `resources/migrations/` | [`Migration`](modules/migrations/migration.md) | [`make migration`](commands/make-migration.md) |
 | [`queue`](modules/queue/) | `resources/jobs/` | [`Job`](modules/queue/job.md) | [`make job`](commands/make-job.md) |
-| [`assets`](modules/assets/) | `assets/`, `build/` (via its manifest) | — | [`make entry`](commands/make-entry.md), [`make shared`](commands/make-shared.md) |
+| [`assets`](modules/assets/) | `assets/`, `build/` (via its manifest) | — | [`make script`](commands/make-script.md) |
 | [`options`](modules/options/) | — | — | — |
 | [`log`](modules/log/) | — | — | — |
 | [`path`](modules/path/) | — | — | — |
@@ -3022,7 +3078,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 
 * **A route, an ability and an AJAX action declare their inputs the same way**, with [`#[Property]`](modules/validation/property.md) on a typed property — the type and the presence of a default state what the schema says, a [rule](modules/validation/rule.md) such as `#[Email]` or `#[Range( min: 1 )]` narrows it, and the value is bound before your handler runs. A class with declared properties nests, so one input can be a whole structure. The [`validation`](modules/validation/) page is the full guide; the same classes check any array you parse yourself, with `$validation->parse( Booking::class, $data )`.
 * **Prefer [`rest-api`](modules/rest-api/) to [`ajax`](modules/ajax/) for anything new.** Both declare their input the same way, but a route also publishes a schema and is callable by anything, where an action answers only WordPress-shaped callers. Reach for `ajax` when something already speaks it — an admin screen's existing JavaScript, another plugin's action, the heartbeat.
-* **`abilities` is the AI-agent surface.** WordPress 7.2+ gives each one a REST endpoint, and an MCP adapter on the site turns it into a tool an agent can call — with no protocol code from you. Call your own with `$abilities->run( 'name', $input )`.
+* **`abilities` is the AI-agent surface.** WordPress 7.1+ gives each one a REST endpoint, and an MCP adapter on the site turns it into a tool an agent can call — with no protocol code from you. Call your own with `$abilities->run( 'name', $input )`.
 * **`site-health` has two directories, one per tab.** A `resources/health-checks/` file reports a verdict on **Status**; a `resources/debug-sections/` file lists values on **Info**, which is what the "Copy site info" button copies.
 * **`resources/taxonomies/` is its own directory.** One module, two roots — a `Taxonomy` file under `resources/post-types/` is discovered as a `PostType` and throws.
 * **`blocks` reads the built directory.** `wp zt make block` writes source into `src/blocks/`; `npm run build` compiles it to `build/blocks/`, which is what the module walks. A block that has never been built registers nothing.
@@ -3032,8 +3088,8 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | `src/` | Built to | Registered by | Generate with |
 | --- | --- | --- | --- |
 | `blocks/{name}/` | `build/blocks/{name}/` | WordPress, from `block.json` | [`make block`](commands/make-block.md) |
-| `entries/{name}/` | `build/entries/{name}` | `assets`, as `{slug}-{name}` | [`make entry`](commands/make-entry.md) |
-| `shared/{name}/` | `build/shared/{name}` | `assets`, under the build's handle | [`make shared`](commands/make-shared.md) |
+| `entries/{name}/` | `build/entries/{name}` | `assets`, as `{slug}-{name}` | [`make script`](commands/make-script.md) |
+| `shared/{name}/` | `build/shared/{name}` | `assets`, under the build's handle | [`make script --shared`](commands/make-script.md) |
 
 * **`wp zt add assets` writes the build.** `webpack.config.js`, the `src/shared/*` npm workspace, and `npm run build`/`start`. Without that config `@wordpress/scripts` builds *one* of the three — adding a block silently stops `src/index` being built.
 
@@ -3161,16 +3217,14 @@ Run from inside your plugin's directory, with the plugin active.
 
 | Command | What it does |
 |---|---|
-| [`wp zt init`](commands/init.md) | Copies the kernel; writes `zestry.json`, `zestry.lock.json`, `bootstrap.php`, the PSR-4 entry, `.gitignore`, the linter configs and `AGENTS.md`. `--no-phpcs`, `--no-eslint`, `--no-prettier`, `--no-agents`, `--yes` |
-| [`wp zt add <name>...`](commands/add.md) | Copies modules and their dependencies; declares each in `bootstrap.php`. Skips what is already there. Never asks. |
-| [`wp zt tests`](commands/tests.md) | Writes the test suites, one directory per runner: PHPUnit in `tests/php/`, Jest in `tests/js/`, Playwright in `tests/e2e/`, plus `.wp-env.test.json` and the composer/npm entries that run them. `--no-php`, `--no-unit`, `--no-e2e`, `--no-wp-env`, `--yes` |
+| [`wp zt init`](commands/init.md) | Copies the kernel; writes `zestry.json`, `zestry.lock.json`, `bootstrap.php`, the PSR-4 entry, `.gitignore`, the linter configs, `AGENTS.md`, the test suites and `.distignore`. `--no-phpcs`, `--no-eslint`, `--no-prettier`, `--no-agents`, `--no-php-tests`, `--no-js-tests`, `--no-e2e-tests`, `--no-wp-env-test`, `--yes` |
+| [`wp zt add <name>...`](commands/add.md) | Copies modules and their dependencies; declares each in `bootstrap.php`. Skips what is already there, unless `--force` replaces it after one confirmation. `--force`, `--yes` |
 | [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 24 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
 | [`wp zt describe`](commands/describe.md) | Reports what this plugin has: each module installed, declared, the directory it reads and the base class a file there returns. `--format`, `--installed` |
 | [`wp zt doctor`](commands/doctor.md) | Reports the wiring mistakes that raise no error — chiefly a module on disk that nothing declares. `--format=report\|csv\|json\|yaml` |
 | [`wp zt debug`](commands/debug.md) | Reports this plugin's own `{SLUG}_DEBUG` constant, or writes it to `wp-config.php`. Takes `on` or `off`; omit both to report. |
 | [`wp zt migrations squash`](commands/migrations-squash.md) | Writes `resources/migrations/baseline.php` from the schema this site's tables have, for a plugin using `migrations`. `--check`, `--yes` |
 | [`wp zt update`](commands/update.md) | Re-copies everything under `lib/Core/` from the installed toolkit, keeping files you edited. `--dry-run`, `--diff`, `--force`, `--yes` |
-| [`wp zt overwrite <name>...`](commands/overwrite.md) | Like `add module`, but replaces what is already on disk after one confirmation. `--yes` |
 
 ### What `make` generates
 
@@ -3184,7 +3238,7 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`command`](commands/make-command.md) | `resources/commands/` | a `wp` subcommand |
 | [`schedule`](commands/make-schedule.md) | `resources/schedules/` | a cron event. `--recurrence=` |
 | [`route`](commands/make-route.md) | `resources/routes/` | a REST endpoint. `--method=`, `--pattern=`, `--version=` |
-| [`ability`](commands/make-ability.md) | `resources/abilities/` | an ability (WP 7.2+) |
+| [`ability`](commands/make-ability.md) | `resources/abilities/` | an ability (WP 7.1+) |
 | [`post-type`](commands/make-post-type.md) | `resources/post-types/` | a custom post type. `--singular=`, `--plural=` |
 | [`taxonomy`](commands/make-taxonomy.md) | `resources/taxonomies/` | a taxonomy. `--singular=`, `--plural=`, `--object-type=` |
 | [`field`](commands/make-field.md) | `resources/fields/{type}/{subtype}/` | a meta field. `--object-type=`, `--subtypes=` |
@@ -3194,18 +3248,17 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`migration`](commands/make-migration.md) | `resources/migrations/` | a schema change, timestamp-prefixed |
 | [`job`](commands/make-job.md) | `resources/jobs/` | a background job. `--queue=` |
 | [`block`](commands/make-block.md) | `src/blocks/` | a block. `--dynamic`, `--view=none\|script\|module`, `--js` |
-| [`entry`](commands/make-entry.md) | `src/entries/` | your own script. `--kind=script\|module` |
-| [`shared`](commands/make-shared.md) | `src/shared/` | a package two entries can share. `--kind=script\|module` |
+| [`script`](commands/make-script.md) | `src/entries/`, or `src/shared/` with `--shared` | your own script, or a package your scripts share. `--shared`, `--kind=script\|module` |
 | [`module`](commands/make-module.md) | `lib/Modules/` | your own module, **declared in `bootstrap.php`**. `--bootable` |
 | [`activation`](commands/make-activation.md) | `lib/Modules/` | an activation handler, **declared** too |
-| [`update`](commands/make-update.md) | `lib/Modules/` | an update handler, **declared** too |
+| [`update-handler`](commands/make-update-handler.md) | `lib/Modules/` | an update handler, **declared** too |
 | [`rule`](commands/make-rule.md) | `lib/Rules/` | a validation rule, used as `#[Name]` on a property |
 | [`abstract`](commands/make-abstract.md) | `lib/Abstracts/` | a base your own files share. `--for=<type>`, `--extends=` |
-| [`test`](commands/make-test.md) | `tests/php/`, `tests/js/` | a test mirroring the file you name: PHPUnit for PHP, Jest for a script. A class name gives a PHPUnit test. PHP needs [`wp zt tests`](commands/tests.md) first |
+| [`test`](commands/make-test.md) | `tests/php/`, `tests/js/` | a test mirroring the file you name: PHPUnit for PHP, Jest for a script. A class name gives a PHPUnit test. PHP needs the suite [`wp zt init`](commands/init.md) writes |
 
 `module`, `activation`, `rule` and `abstract` land beside the copied `lib/Core/` tree, never inside it — that tree is what [`wp zt update`](commands/update.md) may replace. Every type writes to one directory, fixed by the module that reads it; a name with a slash nests inside it, so `make command reports/daily` writes `resources/commands/reports/daily.php`.
 
-**6 of the 24 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`shared`](commands/make-shared.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 18 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
+**6 of the 23 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`script`](commands/make-script.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 17 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
 
 `make module` and `make activation` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.
 
@@ -3264,7 +3317,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 
 ## What is yours
 
-19. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt overwrite`](commands/overwrite.md) may replace any of it. — [Getting started](getting-started.md)
+19. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
 20. **Everything else in your source root is yours**, and no command touches it. — [Getting started](getting-started.md)
 21. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
 
@@ -3343,7 +3396,7 @@ Use these names exactly. A module name is what `wp zt add` takes, and a type is 
 | Background jobs | `queue` | `resources/jobs/` | `job` |
 | Site Health | `site-health` | `resources/health-checks/`, `resources/debug-sections/` | `health-check`, `debug-section` |
 | Blocks | `blocks` | `src/blocks/` | `block` |
-| Scripts and styles | `assets` | `src/entries/`, `src/shared/` | `entry`, `shared` |
+| Scripts and styles | `assets` | `src/entries/`, `src/shared/` | `script` |
 | Templates | `views` | `resources/views/` | `view` |
 | Settings storage | `options` | | |
 
@@ -3372,8 +3425,8 @@ cat composer.json 2>/dev/null
 What the answers mean:
 
 * **PHP 8.1 or later** is required, in development and on every site the plugin will run on. For a new plugin this is not an issue: most hosts run PHP 8 or later, and WordPress recommends 8.3. It matters only for an existing plugin. WordPress itself still runs on PHP 7.4, so check the plugin's `Requires PHP:` header: if it is below 8.1, adopting the toolkit means raising it and leaving the sites on older PHP behind.
-* **WordPress 6.9 or later.** Two modules need more: abilities need 7.2, the icons library 7.1. For a new plugin this is not an issue. For an existing one, `wp zt add` reads its `Requires at least:` header and refuses a module that needs a newer WordPress.
-* **WP-CLI and a local WordPress** are needed to use the commands, during development only: `wp zt` only exists while the plugin is active, and runs from inside the plugin's directory. wp-env, Local and WordPress Studio all provide the WordPress. With Studio, run the commands with WP-CLI installed on the machine (`wp --path=<site> zt …` from the plugin's directory), not `studio wp`, which always runs from the site's root.
+* **WordPress 6.9 or later.** Two modules need more: abilities and the icons library both need 7.1. For a new plugin this is not an issue. For an existing one, `wp zt add` reads its `Requires at least:` header and refuses a module that needs a newer WordPress.
+* **WP-CLI and a local WordPress** are needed to use the commands, during development only: `wp zt` only exists while the plugin is active, and runs from inside the plugin's directory, or from anywhere on the site when it is the only active plugin with the toolkit. wp-env, Local and WordPress Studio all provide the WordPress. With Studio, `studio wp zt …` works as long as no other active plugin uses the toolkit.
 * **No `Plugin Name:` header** but a theme's `style.css`: this is a theme. Go to the stop conditions.
 * **Line 4 lists something:** the toolkit is already installed. Skip to "If the toolkit is already installed".
 * **`composer.json`** shows whether the plugin already uses Composer, which PSR-4 namespace it declares (`wp zt init` offers it as the default), and whether another framework already owns the plugin's bootstrap.
@@ -3432,7 +3485,7 @@ If you cannot tell which case your user is in, pick the likelier one, say which 
 What your user should hear from you, whatever the verdict:
 
 * The toolkit is pre-1.0: taking a newer release can mean editing code.
-* For an existing plugin only: it needs PHP 8.1 and WordPress 6.9, and abilities need WordPress 7.2. Raising an older minimum drops the sites below it.
+* For an existing plugin only: it needs PHP 8.1 and WordPress 6.9, and abilities need WordPress 7.1. Raising an older minimum drops the sites below it.
 * The copied code becomes theirs: the shipped plugin has no runtime dependency on the toolkit. `lib/Core/` is what `wp zt update` refreshes, and everything else is theirs alone.
 
 ## Step 5. Answer in this shape
@@ -3483,7 +3536,10 @@ been initialized — see [Getting started](../getting-started.md).
 ## Set the plugin up
 
 * [`wp zt init`](init.md) — Set up a plugin to receive wp-toolkit source.
-* [`wp zt tests`](tests.md) — Set this plugin up to run PHP, JavaScript and end-to-end tests.
+
+## Add toolkit code
+
+* [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
 
 ## Generate your own code
 
@@ -3494,7 +3550,6 @@ been initialized — see [Getting started](../getting-started.md).
 * [`wp zt make block`](make-block.md) — Generate a new editor block.
 * [`wp zt make command`](make-command.md) — Generate a new WP-CLI command.
 * [`wp zt make debug-section`](make-debug-section.md) — Generate a Site Health debug section.
-* [`wp zt make entry`](make-entry.md) — Generate a script entry of this plugin's own.
 * [`wp zt make field`](make-field.md) — Generate a post meta field.
 * [`wp zt make health-check`](make-health-check.md) — Generate a Site Health check.
 * [`wp zt make job`](make-job.md) — Generate a new background job.
@@ -3506,10 +3561,10 @@ been initialized — see [Getting started](../getting-started.md).
 * [`wp zt make route`](make-route.md) — Generate a new REST route.
 * [`wp zt make rule`](make-rule.md) — Generate a validation rule of your own.
 * [`wp zt make schedule`](make-schedule.md) — Generate a new cron schedule.
-* [`wp zt make shared`](make-shared.md) — Generate a shared JavaScript package.
+* [`wp zt make script`](make-script.md) — Generate a script of this plugin's own, or a package its scripts share.
 * [`wp zt make taxonomy`](make-taxonomy.md) — Generate a new custom taxonomy.
 * [`wp zt make test`](make-test.md) — Generate a test, for a class name or for a source file.
-* [`wp zt make update`](make-update.md) — Generate an update handler.
+* [`wp zt make update-handler`](make-update-handler.md) — Generate an update handler.
 * [`wp zt make view`](make-view.md) — Generate a view template.
 
 ## Keep it healthy
@@ -3519,11 +3574,9 @@ been initialized — see [Getting started](../getting-started.md).
 
 ## Everything else
 
-* [`wp zt add`](add.md) — Copy one or more feature modules into an initialized plugin.
 * [`wp zt debug`](debug.md) — Turn this plugin's debug mode on or off.
 * [`wp zt describe`](describe.md) — Report what this plugin has, where each module looks, and what it expects.
 * [`wp zt migrations squash`](migrations-squash.md) — Write a baseline: one migration that creates the schema all the others build up to.
-* [`wp zt overwrite`](overwrite.md) — Copy one or more feature modules into an initialized plugin, replacing any of them (or their dependencies) already present.
 
 ---
 
@@ -3534,22 +3587,30 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/add.md
 
 Copy one or more feature modules into an initialized plugin.
 
-Requires `wp zt init` to have already run in this plugin (it reads zestry.json for the namespace chosen there, and the `lib` source root). Resolves each requested module's dependencies before copying anything, so `rest-api`, for example, also brings in `path` without needing to be asked for by name. Every `namespace Zestry\WPToolkit\...;` declaration and `use Zestry\WPToolkit\...;` import in each copied file is rewritten to the project's own namespace. A module already present at its destination is left untouched and logged as skipped — run `wp zt overwrite <module>` to replace it deliberately.
+Requires `wp zt init` to have already run in this plugin (it reads zestry.json for the namespace chosen there, and the `lib` source root). Resolves each requested module's dependencies before copying anything, so `rest-api`, for example, also brings in `path` without needing to be asked for by name. Every `namespace Zestry\WPToolkit\...;` declaration and `use Zestry\WPToolkit\...;` import in each copied file is rewritten to the project's own namespace.
+
+A module already present at its destination is left untouched and logged as skipped. `wp zt update` is what brings it up to date, keeping your edits. `--force` replaces it with a fresh copy instead — after one confirmation for the whole batch, naming every file you have edited since it was copied — which is how a copied module goes back to exactly what the toolkit writes.
 
 Each copied module is also declared in the plugin's `bootstrap.php`, which is what builds it — so a module works the moment it arrives. With no `bootstrap.php` to append to, the entry line is printed for you to paste wherever the plugin declares its modules instead.
 
-**Two modules need a newer WordPress than the rest**: `abilities` needs 7.2, `icons-library` needs 7.1. Both are measured against your entry file's own `Requires at least:` header — the version your users' sites are held to — rather than against the WordPress you are developing on, since a module that works here and not on the oldest site you support is a module you would ship broken. A header promising less, or missing entirely, refuses the whole batch and copies nothing, naming the version to set.
+**Two modules need a newer WordPress than the rest**: `abilities` and `icons-library` both need 7.1. Both are measured against your entry file's own `Requires at least:` header — the version your users' sites are held to — rather than against the WordPress you are developing on, since a module that works here and not on the oldest site you support is a module you would ship broken. A header promising less, or missing entirely, refuses the whole batch and copies nothing, naming the version to set.
 
 Two modules also write build tooling outside their own tree. Everything either writes is additive: anything already there is kept as it is and reported as such.
 
 `add blocks` writes the toolchain — the scripts and devDependencies in your package.json, a tsconfig.json, an eslint.config.mjs, a `.prettierrc.js` if you have no Prettier config already, and `build/`, `vendor/` and `node_modules/` in your .gitignore. It writes **no** `webpack.config.js`: `wp-scripts` finds every block by globbing for a `block.json` anywhere under `src/`, so blocks alone need no config file.
 
-`add assets` writes the `webpack.config.js`, which is what lets one build produce all three directories — blocks, entries and shared packages. The JavaScript guide covers what it does, and why a stock `wp-scripts` setup cannot.
+`add assets` writes the `webpack.config.js`, which is what lets one build produce all three directories — blocks, entries and shared packages. The JavaScript guide covers what it does, and why a stock `wp-scripts` setup cannot. It is the one tooling file `--force` replaces too, since the module reads the manifest it builds: `add assets --force` is how one written by an older release is brought up to date.
 
 ## Options
 
 * **`<module>...`**\
   One or more module names to copy in. Available modules: path, validation, request, cookie, globals, transients, file-transients, db, views, assets, log, options, ajax, admin-pages, rest-api, cli, cron, fields, post-types, blocks, meta-boxes, site-health, abilities, icons-library, migrations, queue.
+
+* **`[--force]`**\
+  Replace a module already present instead of skipping it, discarding any edits to its files. Asks first. Its dependencies are replaced with it; to replace one on its own, name it alone.
+
+* **`[--yes]`**\
+  Answer the `--force` confirmation affirmatively, for an unattended run.
 
 ## Examples
 
@@ -3569,6 +3630,15 @@ Success: Done.
 # Already on disk, so it is left exactly as it is.
 $ wp zt add cli
 Skipped cli (already present)
+`wp zt update` brings what is already present up to date, and `--force` replaces it.
+Success: Done.
+
+# Put it back the way the toolkit writes it.
+$ wp zt add cli --force
+Warning: This replaces what is already present: cli
+  edited  lib/Core/Modules/CLI/CLI.php
+Your edits to 1 file will be lost. Continue? [y/N] y
+Replaced cli
 Success: Done.
 ```
 
@@ -3671,11 +3741,11 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/doctor.md
 ---
 # wp zt doctor
 
-[What is not checked](#what-is-not-checked)  ·  [Options](#options)  ·  [Examples](#examples)
+[Also worth a look](#also-worth-a-look)  ·  [What it leaves to other commands](#what-it-leaves-to-other-commands)  ·  [Options](#options)  ·  [Examples](#examples)
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Six checks, each targeting a mistake that produces no error at runtime:
+Seven checks, each targeting a mistake that produces no error at runtime:
 
 * a `bootstrap.php` that declares modules where nothing built any of them,
   because the entry file never reached `->bootstrap()->run()` — so every module is inert, every hook unbound and every directory unread;
@@ -3686,15 +3756,40 @@ Six checks, each targeting a mistake that produces no error at runtime:
 * no `Requires at least:` header, so WordPress will activate the plugin on
   any version it likes;
 * a module needing a newer WordPress than the plugin promises, which on an
-  older site registers against an API that is not there.
+  older site registers against an API that is not there;
+* a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
+  rather than guessing which copied files you changed.
 
 Needs an initialized plugin: with no `zestry.json` in the current directory it exits non-zero telling you to run `wp zt init` first, and it stops the same way when `bootstrap.php` does not parse.
 
 Reads only. Nothing here edits a file, so it is safe to run at any point.
 
-## What is not checked
+## Also worth a look
 
-Whether a module's directory holds anything. Every module reads one fixed directory, so this command can see them all — but an empty one is what a module looks like before its first file is written, which is ordinary and not worth failing a build over.
+After the problems, the report lists things that are not wrong but may be worth your attention, each with the command that looks into it:
+
+* the copied source under `Core/` came from a different toolkit release
+  than the one installed;
+* copied files you have changed since they were copied;
+* copied files that are no longer on disk;
+* no `zestry.lock.json`, so an update cannot tell your edits from the
+  toolkit's.
+
+These never change the exit code, and only the `report` format shows them.
+
+## What it leaves to other commands
+
+This command checks wiring, and stays quick enough to run on every build. The rest has a command of its own:
+
+* What an update would change in the copied source, file by file:
+  `wp zt update --dry-run --diff`.
+* What the plugin has, where each module looks and what a file there must
+  return: `wp zt describe`.
+* A new test for one of your files: `wp zt make test`.
+* Whether the migrations baseline has fallen behind:
+  `wp zt migrations squash --check`.
+
+Whether a module's directory holds anything is not checked. Every module reads one fixed directory, so this command can see them all — but an empty one is what a module looks like before its first file is written, which is ordinary and not worth failing a build over.
 
 ## Options
 
@@ -3772,7 +3867,13 @@ Each writes only what is missing: a config file already on disk is left alone, a
 * `AGENTS.md`, the invariants an agent working in this plugin needs, and a
   `.claude/CLAUDE.md` pointing at it. It carries the invariants, not a description of your plugin — `wp zt describe` answers that from the plugin itself.
 
-Dependencies are added unversioned. The pin belongs in your lock file, written the first time you install.
+* The test suites: PHPUnit in `tests/php/`, Jest in `tests/js/`,
+  Playwright in `tests/e2e/`, and a `.wp-env.test.json` to run them against, plus the Composer and npm entries that run them. The [testing guide](../testing.md) lists every file. The PHP base test case declares the modules installed now, which at this point is none: add each one to its list as you `wp zt add` it.
+
+* `.distignore`, what `wp dist-archive` leaves out of the release zip:
+  `src/`, the tests and every config file above. Not optional, and never rewritten once it exists.
+
+Dependencies are added unversioned. The pin belongs in your lock file, written the first time you install. Two test packages are held to one major version, still taking every update inside it: PHPUnit 9 (`^9.6`), whose config format the generated `phpunit.xml.dist` is written in, and `yoast/wp-test-utils` 1 (`^1.2`), whose base class the generated test case extends. The next major of either changes what those files rely on.
 
 ## Options
 
@@ -3791,6 +3892,18 @@ Dependencies are added unversioned. The pin belongs in your lock file, written t
 * **`[--no-prettier]`**\
   Skip the Prettier config and its npm dev dependencies.
 
+* **`[--no-php-tests]`**\
+  Skip the PHPUnit suite and its Composer entries.
+
+* **`[--no-js-tests]`**\
+  Skip Jest: no `test:unit` scripts.
+
+* **`[--no-e2e-tests]`**\
+  Skip Playwright: no config, no spec, no `test:e2e` scripts.
+
+* **`[--no-wp-env-test]`**\
+  Skip `.wp-env.test.json`, `@wordpress/env` and the scripts that start it. For a plugin that already has a WordPress to test against.
+
 ## Examples
 
 ```bash
@@ -3808,14 +3921,20 @@ Wrote eslint.config.mjs
 Wrote .prettierrc.js
 Wrote .prettierignore
 Added to package.json: eslint, @wordpress/eslint-plugin, prettier, ...
+Wrote .distignore
+Wrote phpunit.xml.dist
+Wrote tests/php/bootstrap.php
+...
+Wrote .wp-env.test.json
+Success: Run `composer update`, `npm install` and `npx playwright install chromium`, then `npm run env:start`, `npm run test:php`, `npm run test:unit` and `npm run test:e2e`.
 Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 
-# Unattended, taking every inferred default and setting up all four.
+# Unattended, taking every inferred default and setting up everything.
 $ wp zt init --yes
 Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 
-# Unattended, and without the JS tooling.
-$ wp zt init --yes --no-eslint --no-prettier
+# Unattended, without the JS tooling or the browser tests.
+$ wp zt init --yes --no-eslint --no-prettier --no-e2e-tests
 Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 ```
 
@@ -4097,52 +4216,6 @@ Writes a file into the plugin's `resources/debug-sections/` directory, where the
 # Generate resources/debug-sections/status.php.
 $ wp zt make debug-section status
 Success: Created resources/debug-sections/status.php
-```
-
----
-
----
-url: https://zestry-dev.github.io/wp-toolkit/commands/make-entry.md
----
-# wp zt make entry
-
-Generate a script entry of this plugin's own.
-
-Writes `src/entries/<name>/`, which the build compiles to `build/entries/<name>` and the `assets` module registers on `init`. Using it is then one call, from an admin page, a shortcode, anywhere:
-
-```php
-$this->with( Assets::class )->enqueue_entry( 'settings' );
-```
-
-An entry is built by the `webpack.config.js` that `wp zt add assets` writes, which is what lets one build produce blocks and entries together. A stock `@wordpress/scripts` setup cannot; the JavaScript guide covers why.
-
-The stylesheet beside `index.ts` is imported by it, which is what gets it built; it is registered under the same handle, so enqueuing the script brings it along.
-
-Needs the `assets` module, which brings the build configuration with it: `wp zt add assets`.
-
-## Options
-
-* **`<name>`**\
-  The entry's name, in kebab-case, e.g. `settings`.
-
-* **`[--kind=<kind>]`**\
-  How WordPress loads it. `script` registers a classic handle and works everywhere. `module` registers an ES module, for Interactivity API code that is not inside a block.\
-  Defaults to `script`.\
-  Accepts `script`, `module`.
-
-* **`[--yes]`**\
-  Overwrite an existing file without asking, for an unattended run.
-
-## Examples
-
-```bash
-# A script for an admin screen.
-$ wp zt make entry settings
-Success: Created src/entries/settings (2 files)
-
-# An ES module, for Interactivity API code outside a block.
-$ wp zt make entry cart --kind=module
-Success: Created src/entries/cart (3 files)
 ```
 
 ---
@@ -4609,37 +4682,44 @@ Success: Created resources/schedules/cleanup.php
 ---
 
 ---
-url: https://zestry-dev.github.io/wp-toolkit/commands/make-shared.md
+url: https://zestry-dev.github.io/wp-toolkit/commands/make-script.md
 ---
-# wp zt make shared
+# wp zt make script
 
-Generate a shared JavaScript package.
+Generate a script of this plugin's own, or a package its scripts share.
 
-Writes an npm workspace under `src/shared/`, imported by name from anywhere in the plugin — an admin entry, a block, another shared package:
+Without `--shared`, writes an entry under `src/entries/<name>/`, which the build compiles to `build/entries/<name>` and the `assets` module registers on `init`. Using it is then one call, from an admin page, a shortcode, anywhere:
+
+```php
+$this->with( Assets::class )->enqueue_entry( 'settings' );
+```
+
+The stylesheet beside `index.ts` is imported by it, which is what gets it built; it is registered under the same handle, so enqueuing the script brings it along.
+
+With `--shared`, writes an npm workspace under `src/shared/<name>/`, imported by name from anywhere in the plugin — an entry, a block, another shared package:
 
 ```js
 import { greet } from '@acme-plugin/formatting';
 ```
 
-Nothing that imports it bundles a copy. The generated `webpack.config.js` reads the `wordpress` block in the package's own `package.json`, builds it once into `build/shared/`, and makes every importer declare it as a dependency instead — the same treatment `@wordpress/element` already gets.
+Nothing that imports it bundles a copy: the build compiles it once into `build/shared/` and makes every importer declare it as a dependency instead, the same treatment `@wordpress/element` already gets. The scope is your plugin slug. A package name is an npm one and takes no capitals or spaces, so a name holding either is written as the one npm accepts and the command says what it wrote. Run `npm install` afterwards: npm is what links the new directory into `node_modules/`, and until it has, the import resolves to nothing.
 
-The scope is your plugin slug. A script package registers as `{slug}-shared-{name}` and a module keeps the npm name it is imported by; either way the build composes it, so there is nothing here to keep in step. A package name is an npm one and takes no capitals or spaces, so a name holding either is written as the one npm accepts and the command says what it wrote.
-
-Run `npm install` afterwards: npm is what links the new directory into `node_modules/`, and until it has, the import resolves to nothing.
-
-Add the `assets` module to register what the build produces: `wp zt add assets`.
+Either one is built by the `webpack.config.js` that `wp zt add assets` writes, which is what lets one build produce blocks, entries and shared packages together. A stock `@wordpress/scripts` setup cannot; the JavaScript guide covers why.
 
 ## Options
 
 * **`<name>`**\
-  The package's name, in kebab-case, e.g. `formatting`.
+  The name, in kebab-case, e.g. `settings` or `formatting`.
+
+* **`[--shared]`**\
+  Write a package other scripts import, rather than an entry you enqueue.
 
 * **`[--kind=<kind>]`**\
-  How WordPress loads it. `script` registers a handle other scripts depend on, and works everywhere. `module` registers an ES module, which needs WordPress 6.5 or newer and importers that are modules themselves. Asked for when omitted.\
+  How WordPress loads it. `script` registers a classic handle and works everywhere. `module` registers an ES module, which needs WordPress 6.5 or newer: for an entry, that is Interactivity API code outside a block; for a shared package, its importers must be modules themselves. An entry defaults to `script`; a shared package asks when omitted.\
   Accepts `script`, `module`.
 
 * **`[--yes]`**\
-  Overwrite an existing file without asking, and take the default for `--kind` rather than asking — a `script` package, which works everywhere.
+  Overwrite an existing file without asking, and take `script` for an omitted `--kind` rather than asking.
 
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
@@ -4649,12 +4729,20 @@ Add the `assets` module to register what the build produces: `wp zt add assets`.
 ## Examples
 
 ```bash
+# A script for an admin screen.
+$ wp zt make script settings
+Success: Created src/entries/settings (2 files)
+
+# An ES module, for Interactivity API code outside a block.
+$ wp zt make script cart --kind=module
+Success: Created src/entries/cart (3 files)
+
 # A package other scripts depend on by handle.
-$ wp zt make shared formatting --kind=script
+$ wp zt make script formatting --shared --kind=script
 Success: Created src/shared/formatting (2 files)
 
-# An ES module, imported by name at run time.
-$ wp zt make shared runtime --kind=module
+# A shared ES module, imported by name at run time.
+$ wp zt make script runtime --shared --kind=module
 Success: Created src/shared/runtime (2 files)
 ```
 
@@ -4733,7 +4821,7 @@ Given a file you already have, the test lands at the path that mirrors it, so fi
 
 Anything else is a class name, written under `tests/php/` as before.
 
-A PHP test needs `wp zt tests` to have run: it extends that suite's `TestCase`, which is what gives it `$this->plugin` and a throwaway directory to write fixtures into. A Jest test needs nothing of it but the `test:unit` script.
+A PHP test needs the suite `wp zt init` writes: it extends that suite's `TestCase`, which is what gives it `$this->plugin` and a throwaway directory to write fixtures into. A Jest test needs nothing of it but the `test:unit` script.
 
 The PHP class name carries the `Test` suffix `phpunit.xml.dist` collects on — so `make test Reports` writes `ReportsTest.php`, and giving the suffix yourself is accepted rather than doubled.
 
@@ -4768,9 +4856,9 @@ Success: Created tests/php/ReportsTest.php
 ---
 
 ---
-url: https://zestry-dev.github.io/wp-toolkit/commands/make-update.md
+url: https://zestry-dev.github.io/wp-toolkit/commands/make-update-handler.md
 ---
-# wp zt make update
+# wp zt make update-handler
 
 Generate an update handler.
 
@@ -4790,7 +4878,7 @@ It exists because WordPress has no update hook. `activate_{plugin}` does not fir
 
 ```bash
 # Generate lib/Modules/Update.php and declare it.
-$ wp zt make update Update
+$ wp zt make update-handler Update
 Success: Created lib/Modules/Update.php
 Declared Update in bootstrap.php, under admin_init.
 ```
@@ -4872,178 +4960,11 @@ Error: 5 migrations are newer than the baseline.
 ---
 
 ---
-url: https://zestry-dev.github.io/wp-toolkit/commands/overwrite.md
----
-# wp zt overwrite
-
-Copy one or more feature modules into an initialized plugin, replacing any of them (or their dependencies) already present.
-
-Requires `wp zt init` to have already run in this plugin. Resolves dependencies exactly like `wp zt add`, but warns before overwriting anything already on disk: local edits to an already-present module are destroyed by the copy, with no confirmation per file — only one confirmation for the whole resolved batch. Answering "no" cancels the command entirely; nothing is copied, not even modules that were not already present.
-
-A module's dependencies are re-copied with it. To replace one on its own, name it: `wp zt overwrite path`.
-
-## Options
-
-* **`<module>...`**\
-  One or more module names to overwrite (or add, if not already present). Available modules: path, validation, request, cookie, globals, transients, file-transients, db, views, assets, log, options, ajax, admin-pages, rest-api, cli, cron, fields, post-types, blocks, meta-boxes, site-health, abilities, icons-library, migrations, queue.
-
-* **`[--yes]`**\
-  Answer any confirmation prompt affirmatively, for an unattended run.
-
-## Examples
-
-```bash
-# Re-copy cli from the toolkit, discarding any local edits to it.
-$ wp zt overwrite cli
-Warning: This will overwrite existing files for: cli
-Any local changes to these files will be lost. Continue? [y/N] y
-Overwrote cli
-Success: Done.
-
-# Declining leaves every file untouched, including new deps.
-$ wp zt overwrite rest-api
-Also adding required dependencies: path
-Warning: This will overwrite existing files for: rest-api
-Any local changes to these files will be lost. Continue? [y/N] n
-Cancelled.
-```
-
----
-
----
-url: https://zestry-dev.github.io/wp-toolkit/commands/tests.md
----
-# wp zt tests
-
-[What it writes](#what-it-writes)  ·  [Running it](#running-it)  ·  [Options](#options)  ·  [Examples](#examples)
-
-Set this plugin up to run PHP, JavaScript and end-to-end tests.
-
-Every test lives under `tests/`, in one directory per runner, so each runner collects its own directory and nothing else:
-
-* `tests/php/` — PHPUnit, against WordPress's own test suite. Your
-  features are files in a directory, and the module that discovers them needs real files, real hooks and a real database, so each test builds a throwaway `Plugin` pointed at a temporary directory it can write fixtures into.
-
-* `tests/js/` — Jest, through `wp-scripts test-unit-js`, for the
-  JavaScript under `src/`. Its tree mirrors `src/`.
-
-* `tests/e2e/` — Playwright, on the config `@wordpress/scripts` ships,
-  driving a real browser against a real WordPress.
-
-Requires `wp zt init` to have already run, since the generated files are written under your namespace and import your copy of `Plugin`.
-
-## What it writes
-
-For PHPUnit:
-
-* `phpunit.xml.dist`, collecting `tests/php/`. Support code lives in
-  `tests/php/Support/` and is excluded from the suite, so the base test case is never collected as a test.
-
-* `tests/php/bootstrap.php`, which locates WordPress's test suite through
-  `WP_TESTS_DIR` and then the `/wordpress-phpunit` mount, and loads your autoloader before it. It never loads your plugin's entry file: that builds and runs the real `Plugin` against the directories you ship, and your autoloader already provides every class without it.
-
-* `tests/php/Support/TestCase.php`, the base every test extends. It
-  declares the modules you have installed, since nothing is built that is not declared, and gives each test `$this->plugin`, `$this->plugin_dir`, `write_plugin_file()` and `get_shipped_path()`. The declarations are a list in your own file — add to it as you add modules.
-
-* `tests/php/Support/PluginTestCase.php`, for the tests that are about
-  what you ship rather than about a fixture. It extends the base and adds a second `Plugin` pointed at your real entry file, so every module walks `resources/` itself — still under the test slug, so what it writes is never the row the real plugin reads.
-
-* `tests/php/Support/wp-cli-stubs.php`, recording doubles for `WP_CLI` and
-  `WP_CLI_Command`. PHPUnit runs without the WP-CLI phar, so any test touching a command file fatals without them.
-
-* `tests/php/ExampleTest.php`, one passing test to prove the suite runs.
-  Delete it once you have written your own.
-
-For Jest, one example test, and only if there is something to test: the first package under `src/shared/` or `src/entries/` whose entry is one file — its `package.json` `main`, or its single `index` script. A plugin with no JavaScript of its own gets the scripts and no test.
-
-For Playwright:
-
-* `tests/e2e/playwright.config.js`, which extends the one in
-  `@wordpress/scripts` and points it at `.wp-env.test.json`: that file's port, and `npm run env:start` to start it. The default would run `npm run wp-env start`, your development site.
-
-* `tests/e2e/specs/plugin.spec.js`, one spec that activates the plugin and
-  finds it active on the Plugins screen.
-
-And `.wp-env.test.json`, the WordPress the PHP and end-to-end tests run against. Its own file rather than `.wp-env.json`, on a port of its own, so a plugin already keeping one for development keeps it and both can run at once.
-
-Then the manifests. For PHPUnit, PHPUnit and three packages your editor needs go into `composer.json`, with an `autoload-dev` PSR-4 entry mapping `Tests\` to `tests/php/`. `package.json` gains `@wordpress/env` and the `env:start` / `env:stop` / `test:php` scripts, `@wordpress/scripts` and `test:unit` for Jest, and the two Playwright packages with `test:e2e`. `.gitignore` gains `.phpunit.result.cache` and Playwright's `artifacts/`.
-
-The three editor packages are worth naming, because between them they are what makes a test file resolve. `WP_UnitTestCase` ships with the WordPress test suite rather than with a Composer package, so nothing in `vendor/` declares the class a test extends — and an editor that cannot resolve the parent offers no assertion above it, which is why `assertNotWPError()` reads as undefined in a hand-rolled suite. `wp-test-utils` gives the base case a real class to name, `phpunit-polyfills` sits above it, and `wordpress-tests-stubs` fills the gap between them. It declares no autoloader, so nothing loads it at run time: your tests still run against the real suite.
-
-Nothing here is overwritten. A file already on disk is left exactly as it is, a dependency already required keeps whatever constraint it has, and an existing script is never rewritten — so running this a second time changes nothing, and running it after adding a module is how the example of what to declare gets refreshed.
-
-## Running it
-
-Install what was just added, start the WordPress, run the suites:
-
-```bash
-composer update && npm install
-npx playwright install chromium
-npm run env:start
-npm run test:php
-npm run test:unit
-npm run test:e2e
-```
-
-`npx playwright install` is a one-time browser download, which is why it is left to you. `test:e2e` starts the WordPress itself when nothing is answering yet.
-
-Docker is what `wp-env` needs, and nothing else is. Without it, install WordPress's test suite locally with `install-wp-tests.sh` and export `WP_TESTS_DIR` for PHPUnit, and point `WP_BASE_URL` at any WordPress for Playwright.
-
-## Options
-
-* **`[--no-php]`**\
-  Skip the PHPUnit suite and its Composer entries.
-
-* **`[--no-unit]`**\
-  Skip Jest: no example test, no `test:unit` scripts.
-
-* **`[--no-e2e]`**\
-  Skip Playwright: no config, no spec, no `test:e2e` scripts.
-
-* **`[--no-wp-env]`**\
-  Skip `.wp-env.test.json`, `@wordpress/env` and the scripts that start it. For a plugin that already has a WordPress to test against.
-
-* **`[--yes]`**\
-  Assume yes to any prompt, for an unattended run.
-
-## Examples
-
-```bash
-# All three suites.
-$ wp zt tests
-Wrote phpunit.xml.dist
-Wrote tests/php/bootstrap.php
-Wrote tests/php/Support/TestCase.php
-Wrote tests/php/Support/PluginTestCase.php
-Wrote tests/php/Support/wp-cli-stubs.php
-Wrote tests/php/ExampleTest.php
-Wrote tests/js/shared/collections/index.test.ts
-Wrote tests/e2e/playwright.config.js
-Wrote tests/e2e/specs/plugin.spec.js
-Wrote .wp-env.test.json
-Added to composer.json: phpunit/phpunit, yoast/phpunit-polyfills, ...
-Added autoload-dev: Acme\Plugin\Tests\ => tests/php/
-Added scripts: composer test
-Added to package.json: @wordpress/env, @wordpress/scripts, ...
-Added scripts: npm env:start, env:stop, test:php, test:unit, ...
-Added .phpunit.result.cache to .gitignore
-Added artifacts/ to .gitignore
-Success: Run `composer update`, `npm install` and `npx playwright install chromium`, then `npm run env:start`, `npm run test:php`, `npm run test:unit` and `npm run test:e2e`.
-
-# PHPUnit only, against a WordPress you already have.
-$ wp zt tests --no-unit --no-e2e --no-wp-env
-...
-Success: Run `composer update`, then `vendor/bin/phpunit` with WP_TESTS_DIR set.
-```
-
----
-
----
 url: https://zestry-dev.github.io/wp-toolkit/commands/update.md
 ---
 # wp zt update
 
-[What it reports](#what-it-reports)  ·  [Options](#options)  ·  [Examples](#examples)
+[What it reports](#what-it-reports)  ·  [What you change yourself](#what-you-change-yourself)  ·  [Options](#options)  ·  [Examples](#examples)
 
 Re-copy the toolkit source this plugin already has.
 
@@ -5071,6 +4992,12 @@ Telling the two apart needs `zestry.lock.json`, written by `init` and every `add
 
 A conflicted file is kept with its entry in `zestry.lock.json` as it was: the hash and toolkit version from when it was copied. So it is named again on every run, until `--force` replaces it with the upstream version. A file the toolkit has not changed since it was copied is never reported, however many releases ago that was, and whether or not you edited it.
 
+## What you change yourself
+
+Some releases need a change no copy can make: a renamed command, a file the toolkit generated once and now writes differently, a behaviour your own code relied on. When your copied files are older than such a release, the report lists each change on one line, with a link to the Upgrading page for the details. A dry run shows them too, so you can read them before anything is written.
+
+They stop showing once the update has run. A conflicted file you keep still dates from the old release, so they show again on each run until you take it.
+
 ## Options
 
 * **`[--dry-run]`**\
@@ -5093,6 +5020,8 @@ $ wp zt update --dry-run
 Behind wp-toolkit 1.4.0: 3 files from 1.2.0, 1 from 1.3.0.
 3 files to update, 1 you have edited, 1 conflicted.
   conflict  lib/Core/Kernel/Abstracts/Module.php
+Changes to make yourself (https://zestry-dev.github.io/wp-toolkit/v1.4/upgrading):
+  1.3.0  Every cookie is now encrypted, so one set before reads as absent until it is set again.
 Success: Dry run; nothing written.
 
 # The same, with what each of those files would become.
@@ -5144,7 +5073,7 @@ Add nothing up front. Reach for one when you hit what it solves:
 
 | Module | Reach for it to… | Discovers | A file returns | Also copies |
 |---|---|---|---|---|
-| [`abilities`](abilities/) | give an AI agent a tool it can call (WordPress 7.2+) | `resources/abilities/` | [`Ability`](abilities/ability.md) | `path`, `validation` |
+| [`abilities`](abilities/) | give an AI agent a tool it can call (WordPress 7.1+) | `resources/abilities/` | [`Ability`](abilities/ability.md) | `path`, `validation` |
 | [`admin-pages`](admin-pages/) | add a screen to the admin menu | `resources/admin-pages/` | [`AdminPage`](admin-pages/admin-page.md), [`ModernAdminPage`](admin-pages/modern-admin-page.md) | `cookie`, `path`, `views` |
 | [`ajax`](ajax/) | answer `admin-ajax.php`, for callers that already speak it | `resources/actions/` | [`AjaxAction`](ajax/ajax-action.md) | `path`, `request`, `validation` |
 | [`assets`](assets/) | enqueue a script or stylesheet, and share code between them | `assets/`, `build/` (read, not walked) | — | `path` |
@@ -5935,6 +5864,30 @@ public function menu_title(): string
 | **Return** | `string` |
 | **Throws** | — |
 
+### `submenu_title()`
+
+The label of this page's own entry at the top of its submenu. Defaults to the menu label.
+
+```php
+public function submenu_title(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `string` |
+| **Throws** | — |
+
+WordPress lists a top-level page again as the first item of its own submenu, under the menu's label — so a menu called "Acme" opens onto an "Acme" item above "Settings". Return what that item should say instead:
+
+```php
+public function submenu_title(): string {
+    return __( 'Dashboard', 'acme' );
+}
+```
+
+Read only for a top-level page, and shown only once something is nested under it: a page of yours, a post type whose `show_in_menu` names this page, or another plugin's.
+
 ### `parent()`
 
 Where the page is placed in the admin menu.
@@ -6431,6 +6384,30 @@ public function menu_title(): string
 | **Parameters** | — |
 | **Return** | `string` |
 | **Throws** | — |
+
+### `submenu_title()`
+
+The label of this page's own entry at the top of its submenu. Defaults to the menu label.
+
+```php
+public function submenu_title(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `string` |
+| **Throws** | — |
+
+WordPress lists a top-level page again as the first item of its own submenu, under the menu's label — so a menu called "Acme" opens onto an "Acme" item above "Settings". Return what that item should say instead:
+
+```php
+public function submenu_title(): string {
+    return __( 'Dashboard', 'acme' );
+}
+```
+
+Read only for a top-level page, and shown only once something is nested under it: a page of yours, a post type whose `show_in_menu` names this page, or another plugin's.
 
 ### `parent()`
 
@@ -13475,7 +13452,7 @@ So this compares instead of listening. The plugin's `Version:` header is read fr
 
 Whenever `bootstrap.php` says to build it. There is no hook setting on this class: the heading a module is listed under is already its timing, and a second way to say the same thing could only disagree with the first.
 
-`admin_init` is the one to want, and what `wp zt make update` writes. It is late enough that `init` has finished, so anything registered there is available to `update()`; narrow enough that no front-end visitor ever carries the work; and immediate in practice, because every updater-driven update redirects into wp-admin.
+`admin_init` is the one to want, and what `wp zt make update-handler` writes. It is late enough that `init` has finished, so anything registered there is available to `update()`; narrow enough that no front-end visitor ever carries the work; and immediate in practice, because every updater-driven update redirects into wp-admin.
 
 ```php
 // bootstrap.php
@@ -13527,7 +13504,7 @@ class Update extends UpdateHandler {
     }
 }
 
-// bootstrap.php -- `wp zt make update` writes this line for you.
+// bootstrap.php -- `wp zt make update-handler` writes this line for you.
 return array(
     'admin_init' => array( Update::class ),
 );
@@ -14603,7 +14580,7 @@ Publishes what your plugin can do, for the REST API and for AI agents.
 
 A file in `resources/abilities/` returns an `Ability`, and its filename is the name it registers under: `create-order.php` becomes `{plugin-slug}/create-order`. Each one carries a description and JSON Schemas for its input and output — enough for something that has never seen your code to call it correctly.
 
-WordPress gives every public ability a REST endpoint at `wp-json/wp-abilities/v1/abilities/{ability}/run` for free. An MCP adapter installed on the site turns the same registration into a tool an AI agent can call, also for free: there is no protocol code to write on your side, which is the point of the API. Requires WordPress 7.2 or newer.
+WordPress gives every public ability a REST endpoint at `wp-json/wp-abilities/v1/abilities/{ability}/run` for free. An MCP adapter installed on the site turns the same registration into a tool an AI agent can call, also for free: there is no protocol code to write on your side, which is the point of the API. Requires WordPress 7.1 or newer.
 
 > \[!IMPORTANT]
 > **No adapter ships with WordPress, and you do not need one to be finished.** An ability is a registry entry first. WordPress serves the REST half itself, so that half is testable today; the MCP half is a separate plugin somebody installs, and whether one is present is a property of the site rather than of your code. Write and verify against REST, and an adapter picks the same registration up when it arrives.
@@ -15527,7 +15504,7 @@ return array(
 
 ## Your own script, built and registered
 
-`wp zt make entry settings` writes `src/entries/settings/`. The build compiles it, this module registers it on `init`, and using it is one call — from an admin page, a shortcode, anywhere:
+`wp zt make script settings` writes `src/entries/settings/`. The build compiles it, this module registers it on `init`, and using it is one call — from an admin page, a shortcode, anywhere:
 
 ```php
 $assets->enqueue_entry( 'settings' );
@@ -15703,7 +15680,7 @@ public function get_shared_packages(): array
 | **Return** | Each package's build manifest, keyed by local name |
 | **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries |
 
-The local name is the package directory's — `src/shared/formatting` is `formatting` — not the npm name it publishes itself under. That is the name the methods here take, and the one `wp zt make shared` was given.
+The local name is the package directory's — `src/shared/formatting` is `formatting` — not the npm name it publishes itself under. That is the name the methods here take, and the one `wp zt make script --shared` was given.
 
 ### `get_entries()`
 
@@ -16249,19 +16226,21 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/cookie/README.md
 
 Dependencies [`transients`](../transients/)
 
-Reads and writes this plugin's cookies, encrypted when you want them to be.
+Reads and writes this plugin's cookies, every one of them encrypted.
 
 Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )` writes `acme_plugin_seen_tour` and cannot collide with WordPress's own cookies or another plugin's. `get_cookie_name()` hands back the full name for the places you need it verbatim — JavaScript, or a caching plugin's exclusion list.
 
 The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on HTTPS, and `SameSite=Lax`, which is what lets a cookie survive the redirect that follows a form post.
 
-Three pairs, in order of how much they do:
+Every value is sealed before it is sent: the browser holds ciphertext, so it can neither read a value nor change it unnoticed, and a cookie that was edited, written by hand or sealed under old salts reads as absent. Three pairs, differing only in what they hold:
 
 | Write | Read | Holds |
 |---|---|---|
-| `set()` | `get()` | a string, as-is |
-| `set_encrypted()` | `get_encrypted()` | any value, unreadable to the browser |
+| `set()` | `get()` | a string |
+| `set_encrypted()` | `get_encrypted()` | any value, which comes back as itself |
 | `set_flash()` | `get_flash()` | the same, for exactly one more request |
+
+None of them is readable from JavaScript: they are `HttpOnly`, and a script could not open the seal anyway. A value your script needs goes into the page with `wp_add_inline_script()`.
 
 [Adding it](#adding-it)  ·  [Reading and writing](#reading-and-writing)  ·  [Storing something structured](#storing-something-structured)  ·  [Carrying a notice across a redirect](#carrying-a-notice-across-a-redirect)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -16333,7 +16312,7 @@ public function render(): void {
 `AdminPage::set_flash()` and `get_flash()` are the two-line version of this for a page, and need no wiring at all.
 
 > \[!IMPORTANT]
-> Encryption stops the browser reading or forging the contents, and does nothing about size: browsers cap a cookie near 4 KB and drop a longer one without saying so. `set_flash()` handles that for you by moving a large payload into a transient. `set_encrypted()` cannot — a cookie's lifetime is yours to choose and a transient could not honour it — so it refuses and says so, past `MAX_COOKIE_BYTES`.
+> Encryption stops the browser reading or forging the contents, and does nothing about size: browsers cap a cookie near 4 KB and drop a longer one without saying so, and sealing adds about a third. `set_flash()` handles that for you by moving a large payload into a transient. `set()` and `set_encrypted()` cannot — a cookie's lifetime is yours to choose and a transient could not honour it — so they refuse and say so, past `MAX_COOKIE_BYTES`.
 
 ## Changing the defaults
 
@@ -16377,13 +16356,15 @@ public function get( string $name, ?string $fallback = null ): ?string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The local name, without the plugin prefix`$fallback` — Returned when the browser sent no such cookie |
+| **Parameters** | `$name` — The local name, without the plugin prefix`$fallback` — Returned when there is nothing to read |
 | **Return** | The value, or the fallback |
 | **Throws** | — |
 
+Only a value `set()` wrote comes back. A cookie edited in the browser, written by hand or left from before the salts were rotated does not authenticate, and reads exactly as an absent one.
+
 ### `has( $name )`
 
-Whether the browser sent one of this plugin's cookies.
+Whether the browser sent one of this plugin's cookies, intact.
 
 ```php
 public function has( string $name ): bool
@@ -16395,11 +16376,11 @@ public function has( string $name ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-The way to tell an empty string apart from an absent cookie, which `get()` reports the same when its fallback is null.
+The way to tell an empty string apart from an absent cookie, which `get()` reports the same when its fallback is null. A cookie that does not authenticate counts as absent here too.
 
 ### `set( $name, $value, $lifetime )`
 
-Write one of this plugin's cookies.
+Write one of this plugin's cookies, encrypted.
 
 ```php
 public function set( string $name, string $value, int $lifetime = 0 ): bool
@@ -16410,6 +16391,8 @@ public function set( string $name, string $value, int $lifetime = 0 ): bool
 | **Parameters** | `$name` — The local name, without the plugin prefix`$value` — What to store`$lifetime` — Seconds from now; 0 for a session cookie |
 | **Return** | Whether the header was sent |
 | **Throws** | — |
+
+The browser holds ciphertext, so it can neither read the value nor change it unnoticed. To hand a value to your JavaScript, print it into the page with `wp_add_inline_script()` instead: the cookie itself is `HttpOnly`, so no script could read it anyway.
 
 The value is also put into `$_COOKIE`, so the rest of *this* request reads it back — PHP's own `setcookie()` does not, which is a reliable half hour of debugging for anyone who has not met it before.
 
@@ -16441,7 +16424,7 @@ public function set_encrypted( string $name, mixed $value, int $lifetime = 0 ): 
 | **Return** | Whether the header was sent |
 | **Throws** | — |
 
-The browser holds ciphertext: it cannot read the value and cannot change it without the change being detected on the way back. An array or an object arrives as itself rather than as a string.
+`set()` for a value that is not a string: an array or an object arrives back as itself rather than as a string.
 
 ### `get_encrypted( $name, $fallback )`
 
@@ -16473,7 +16456,7 @@ public function set_flash( mixed $value, string $name = self::FLASH_COOKIE ): bo
 | **Return** | Whether the header was sent |
 | **Throws** | — |
 
-Survives exactly one redirect, encrypted like `set_encrypted()`, and nothing of it reaches the URL.
+Survives exactly one redirect, encrypted like `set_encrypted()`, and nothing of it reaches the URL. Its expiry is sealed in with it, so a copied cookie replayed after `FLASH_TTL` is refused here, not only dropped by a browser that honours the cookie's own expiry.
 
 ### `get_flash( $fallback, $name )`
 

@@ -19,11 +19,9 @@ A `Plugin` takes an entry file path and derives everything from it — the plugi
 
 ## 1. Scaffold the suite
 
-```bash
-wp zt tests
-```
+[`wp zt init`](commands/init.md) sets the suites up along with the rest of the plugin, so a plugin that ran it already has everything below. Nothing it writes overwrites a file that was already there.
 
-That writes everything below, and nothing it writes is overwritten on a second run — see [`wp zt tests`](commands/tests.md) for the full list.
+Skipped one at `init`? There is no command that adds it later: copy the files below from a plugin that has them.
 
 | | |
 |---|---|
@@ -35,7 +33,7 @@ That writes everything below, and nothing it writes is overwritten on a second r
 | `tests/js/…/index.test.ts` | One unit test for your first package under `src/shared/` or `src/entries/`, if you have one. |
 | `tests/e2e/playwright.config.js` | Playwright, set up to start the test WordPress. |
 | `tests/e2e/specs/plugin.spec.js` | One spec that finds your plugin active. |
-| `.wp-env.test.json` | The WordPress to run against. |
+| `.wp-env.test.json` | The WordPress to run against: the latest release (`"core": null`). Name a version or `"WordPress/WordPress"` for trunk instead. |
 
 It also adds PHPUnit and the three packages your editor needs to `composer.json` (see [below](#8-why-three-packages-just-for-the-editor)), an `autoload-dev` entry mapping `Acme\Plugin\Tests\` to `tests/php/`, and the npm packages and scripts:
 
@@ -48,7 +46,7 @@ npm run test:unit
 npm run test:e2e
 ```
 
-Leave out a runner you do not want with `--no-php`, `--no-unit` or `--no-e2e`.
+Leave out a runner you do not want by passing `--no-php-tests`, `--no-js-tests` or `--no-e2e-tests` to `init`.
 
 Docker is what `wp-env` needs, and nothing else is. Without it, install the test suite with WordPress's `install-wp-tests.sh` and export `WP_TESTS_DIR`; the generated bootstrap reads it and nothing below changes.
 
@@ -388,7 +386,7 @@ test( 'the reports screen lists last month', async ( { admin, page } ) => {
 
 ## Next
 
-* [`wp zt tests`](commands/tests.md) — every file the scaffold writes, and what each is for
+* [`wp zt init`](commands/init.md) — what else it writes, and the flags that skip each suite
 * [`wp zt make test`](commands/make-test.md) — one command per new test file
 * [`Plugin`](plugin.md) — `get()`, `make()`, `wire()`, `configure()` and the rest of what a test drives
 * [Modules](modules/) — the directory each one discovers, and what its files return

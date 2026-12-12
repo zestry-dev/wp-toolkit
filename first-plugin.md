@@ -504,7 +504,7 @@ Added build/ to .gitignore
 Added node_modules/ to .gitignore
 Success: Done.
 
-$ wp zt make entry settings
+$ wp zt make script settings
 Success: Created src/entries/settings (2 files)
 ```
 

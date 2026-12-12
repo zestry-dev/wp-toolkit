@@ -61,7 +61,7 @@ return array(
 
 ## Your own script, built and registered
 
-`wp zt make entry settings` writes `src/entries/settings/`. The build compiles it, this module registers it on `init`, and using it is one call — from an admin page, a shortcode, anywhere:
+`wp zt make script settings` writes `src/entries/settings/`. The build compiles it, this module registers it on `init`, and using it is one call — from an admin page, a shortcode, anywhere:
 
 ```php
 $assets->enqueue_entry( 'settings' );
@@ -237,7 +237,7 @@ public function get_shared_packages(): array
 | **Return** | Each package's build manifest, keyed by local name |
 | **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries |
 
-The local name is the package directory's — `src/shared/formatting` is `formatting` — not the npm name it publishes itself under. That is the name the methods here take, and the one `wp zt make shared` was given.
+The local name is the package directory's — `src/shared/formatting` is `formatting` — not the npm name it publishes itself under. That is the name the methods here take, and the one `wp zt make script --shared` was given.
 
 ### `get_entries()`
 
