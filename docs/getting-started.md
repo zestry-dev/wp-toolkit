@@ -79,7 +79,7 @@ wp zt add cli admin-pages
 Dependencies come along automatically — nearly everything needs `path`, so it arrives too, and `migrations` also pulls in `db`, `options` and `cli`.
 
 > [!IMPORTANT]
-> **Two modules need a newer WordPress than the rest**, and `add` checks your header rather than your site: `abilities` needs 7.2, `icons-library` needs 7.1. Both are measured against the `Requires at least:` your entry file declares — the number your *users'* sites are held to — not against the WordPress you happen to be developing on. A header that promises less refuses the whole batch and copies nothing, naming the version to set. Raise the header first.
+> **Two modules need a newer WordPress than the rest**, and `add` checks your header rather than your site: `abilities` and `icons-library` both need 7.1. Both are measured against the `Requires at least:` your entry file declares — the number your *users'* sites are held to — not against the WordPress you happen to be developing on. A header that promises less refuses the whole batch and copies nothing, naming the version to set. Raise the header first.
 
 Everything you can add is a **[module](modules/)**:
 

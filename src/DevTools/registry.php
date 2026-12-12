@@ -162,7 +162,7 @@ return array(
 	),
 	'abilities'       => array(
 		'source'   => Abilities::class,
-		'requires' => '7.2',
+		'requires' => '7.1',
 		'depends'  => array( 'path', 'validation' ),
 	),
 	'icons-library'   => array(

@@ -30,7 +30,7 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * `wp-json/wp-abilities/v1/abilities/{ability}/run` for free. An MCP adapter installed on
  * the site turns the same registration into a tool an AI agent can call, also
  * for free: there is no protocol code to write on your side, which is the point
- * of the API. Requires WordPress 7.2 or newer.
+ * of the API. Requires WordPress 7.1 or newer.
  *
  * > [!IMPORTANT]
  * > **No adapter ships with WordPress, and you do not need one to be finished.**
@@ -150,7 +150,7 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * The oldest WordPress this module registers anything on.
 	 */
-	private const REQUIRED_WP_VERSION = '7.2';
+	private const REQUIRED_WP_VERSION = '7.1';
 
 	/**
 	 * Discovered abilities by local name, once the directory has been walked.
@@ -545,10 +545,11 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * Run this plugin's argument rules where WordPress validates an ability.
 	 *
-	 * WordPress 7.2 casts an ability's input to its schema's types after
+	 * Since 7.2, WordPress casts an ability's input to its schema's types after
 	 * validating it, so a rule's `check()` run from the execute callback would
 	 * see `42` where `"42"` was sent. This filter runs between the two, which is
-	 * where a route runs the same rule.
+	 * where a route runs the same rule. 7.1 has the filter and no cast, so a
+	 * rule sees what was sent on both.
 	 *
 	 * @param true|\WP_Error $is_valid     What the schema check decided.
 	 * @param mixed          $input        The input as it was sent.

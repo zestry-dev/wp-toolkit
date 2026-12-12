@@ -35,8 +35,8 @@ return new class() extends AddCommand {
 	 * `bootstrap.php` to append to, the entry line is printed for you to paste
 	 * wherever the plugin declares its modules instead.
 	 *
-	 * **Two modules need a newer WordPress than the rest**: `abilities` needs
-	 * 7.2, `icons-library` needs 7.1. Both are measured against your entry file's
+	 * **Two modules need a newer WordPress than the rest**: `abilities` and
+	 * `icons-library` both need 7.1. Both are measured against your entry file's
 	 * own `Requires at least:` header -- the version your users' sites are held
 	 * to -- rather than against the WordPress you are developing on, since a
 	 * module that works here and not on the oldest site you support is a module

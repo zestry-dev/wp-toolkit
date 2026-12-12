@@ -70,7 +70,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | [`post-types`](modules/post-types/) | `resources/taxonomies/` | [`Taxonomy`](modules/post-types/taxonomy.md) | [`make taxonomy`](commands/make-taxonomy.md) |
 | [`fields`](modules/fields/) | `resources/fields/` | [`Field`](modules/fields/field.md) | [`make field`](commands/make-field.md) |
 | [`meta-boxes`](modules/meta-boxes/) | `resources/meta-boxes/` | [`MetaBox`](modules/meta-boxes/meta-box.md) | [`make meta-box`](commands/make-meta-box.md) |
-| [`abilities`](modules/abilities/) **(WP 7.2+)** | `resources/abilities/` | [`Ability`](modules/abilities/ability.md) | [`make ability`](commands/make-ability.md) |
+| [`abilities`](modules/abilities/) **(WP 7.1+)** | `resources/abilities/` | [`Ability`](modules/abilities/ability.md) | [`make ability`](commands/make-ability.md) |
 | [`icons-library`](modules/icons-library/) **(WP 7.1+)** | `resources/svg-icons/` | — (a `.php` echoing the SVG and returning `array( 'label' => … )`, or a plain `.svg`) | — |
 | [`site-health`](modules/site-health/) | `resources/health-checks/` | [`HealthCheck`](modules/site-health/health-check.md) | [`make health-check`](commands/make-health-check.md) |
 | [`site-health`](modules/site-health/) | `resources/debug-sections/` | [`DebugSection`](modules/site-health/debug-section.md) | [`make debug-section`](commands/make-debug-section.md) |
@@ -92,7 +92,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 
 - **A route, an ability and an AJAX action declare their inputs the same way**, with [`#[Property]`](modules/validation/property.md) on a typed property — the type and the presence of a default state what the schema says, a [rule](modules/validation/rule.md) such as `#[Email]` or `#[Range( min: 1 )]` narrows it, and the value is bound before your handler runs. A class with declared properties nests, so one input can be a whole structure. The [`validation`](modules/validation/) page is the full guide; the same classes check any array you parse yourself, with `$validation->parse( Booking::class, $data )`.
 - **Prefer [`rest-api`](modules/rest-api/) to [`ajax`](modules/ajax/) for anything new.** Both declare their input the same way, but a route also publishes a schema and is callable by anything, where an action answers only WordPress-shaped callers. Reach for `ajax` when something already speaks it — an admin screen's existing JavaScript, another plugin's action, the heartbeat.
-- **`abilities` is the AI-agent surface.** WordPress 7.2+ gives each one a REST endpoint, and an MCP adapter on the site turns it into a tool an agent can call — with no protocol code from you. Call your own with `$abilities->run( 'name', $input )`.
+- **`abilities` is the AI-agent surface.** WordPress 7.1+ gives each one a REST endpoint, and an MCP adapter on the site turns it into a tool an agent can call — with no protocol code from you. Call your own with `$abilities->run( 'name', $input )`.
 - **`site-health` has two directories, one per tab.** A `resources/health-checks/` file reports a verdict on **Status**; a `resources/debug-sections/` file lists values on **Info**, which is what the "Copy site info" button copies.
 - **`resources/taxonomies/` is its own directory.** One module, two roots — a `Taxonomy` file under `resources/post-types/` is discovered as a `PostType` and throws.
 - **`blocks` reads the built directory.** `wp zt make block` writes source into `src/blocks/`; `npm run build` compiles it to `build/blocks/`, which is what the module walks. A block that has never been built registers nothing.
@@ -230,7 +230,7 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`command`](commands/make-command.md) | `resources/commands/` | a `wp` subcommand |
 | [`schedule`](commands/make-schedule.md) | `resources/schedules/` | a cron event. `--recurrence=` |
 | [`route`](commands/make-route.md) | `resources/routes/` | a REST endpoint. `--method=`, `--pattern=`, `--version=` |
-| [`ability`](commands/make-ability.md) | `resources/abilities/` | an ability (WP 7.2+) |
+| [`ability`](commands/make-ability.md) | `resources/abilities/` | an ability (WP 7.1+) |
 | [`post-type`](commands/make-post-type.md) | `resources/post-types/` | a custom post type. `--singular=`, `--plural=` |
 | [`taxonomy`](commands/make-taxonomy.md) | `resources/taxonomies/` | a taxonomy. `--singular=`, `--plural=`, `--object-type=` |
 | [`field`](commands/make-field.md) | `resources/fields/{type}/{subtype}/` | a meta field. `--object-type=`, `--subtypes=` |

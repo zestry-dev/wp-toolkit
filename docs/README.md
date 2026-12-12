@@ -114,7 +114,7 @@ Almost everything is the same two steps: **add** the feature once, then **make**
 | Run work in the background | `wp zt add queue`<br>then `wp zt make job send-receipt` | [`queue`](modules/queue/) |
 | Create or change a table | `wp zt add migrations`<br>then `wp zt make migration create-books-table` | [`migrations`](modules/migrations/) |
 | Build a block | `wp zt add blocks`<br>then `wp zt make block card --dynamic --view=none`<br>then `npm run build` | [`blocks`](modules/blocks/) |
-| Give an AI agent a tool (WordPress 7.2+) | `wp zt add abilities`<br>then `wp zt make ability publish-post` | [`abilities`](modules/abilities/) |
+| Give an AI agent a tool (WordPress 7.1+) | `wp zt add abilities`<br>then `wp zt make ability publish-post` | [`abilities`](modules/abilities/) |
 | Store settings | `wp zt add options` | [`options`](modules/options/) |
 | Render markup from a template | `wp zt add views`<br>then `wp zt make view emails/receipt` | [`views`](modules/views/) |
 | Share JavaScript between screens | `wp zt add assets`<br>then `wp zt make script formatting --shared` | [JavaScript](javascript.md) |

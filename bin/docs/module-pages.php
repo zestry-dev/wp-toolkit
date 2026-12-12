@@ -2016,7 +2016,7 @@ function zestry_find_companion_types( string $module_dir, array $documented ): a
 function zestry_entry_purpose( string $name ): string {
 	$purposes = array(
 		// Modules.
-		'abilities'       => 'give an AI agent a tool it can call (WordPress 7.2+)',
+		'abilities'       => 'give an AI agent a tool it can call (WordPress 7.1+)',
 		'admin-pages'     => 'add a screen to the admin menu',
 		'ajax'            => 'answer `admin-ajax.php`, for callers that already speak it',
 		'assets'          => 'enqueue a script or stylesheet, and share code between them',

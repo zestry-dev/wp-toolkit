@@ -22,8 +22,8 @@ final class AbilitiesTest extends TestCase {
 	public function set_up(): void {
 		parent::set_up();
 
-		if ( ! function_exists( 'wp_register_ability' ) || version_compare( $GLOBALS['wp_version'], '7.2-alpha', '<' ) ) {
-			$this->markTestSkipped( 'The Abilities module requires WordPress 7.2.' );
+		if ( ! function_exists( 'wp_register_ability' ) || version_compare( $GLOBALS['wp_version'], '7.1-alpha', '<' ) ) {
+			$this->markTestSkipped( 'The Abilities module requires WordPress 7.1.' );
 		}
 
 		mkdir( $this->plugin_dir . '/resources/abilities', 0777, true );

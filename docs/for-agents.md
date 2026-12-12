@@ -79,7 +79,7 @@ cat composer.json 2>/dev/null
 What the answers mean:
 
 - **PHP 8.1 or later** is required, in development and on every site the plugin will run on. For a new plugin this is not an issue: most hosts run PHP 8 or later, and WordPress recommends 8.3. It matters only for an existing plugin. WordPress itself still runs on PHP 7.4, so check the plugin's `Requires PHP:` header: if it is below 8.1, adopting the toolkit means raising it and leaving the sites on older PHP behind.
-- **WordPress 6.9 or later.** Two modules need more: abilities need 7.2, the icons library 7.1. For a new plugin this is not an issue. For an existing one, `wp zt add` reads its `Requires at least:` header and refuses a module that needs a newer WordPress.
+- **WordPress 6.9 or later.** Two modules need more: abilities and the icons library both need 7.1. For a new plugin this is not an issue. For an existing one, `wp zt add` reads its `Requires at least:` header and refuses a module that needs a newer WordPress.
 - **WP-CLI and a local WordPress** are needed to use the commands, during development only: `wp zt` only exists while the plugin is active, and runs from inside the plugin's directory. wp-env, Local and WordPress Studio all provide the WordPress. With Studio, run the commands with WP-CLI installed on the machine (`wp --path=<site> zt …` from the plugin's directory), not `studio wp`, which always runs from the site's root.
 - **No `Plugin Name:` header** but a theme's `style.css`: this is a theme. Go to the stop conditions.
 - **Line 4 lists something:** the toolkit is already installed. Skip to "If the toolkit is already installed".
@@ -139,7 +139,7 @@ If you cannot tell which case your user is in, pick the likelier one, say which 
 What your user should hear from you, whatever the verdict:
 
 - The toolkit is pre-1.0: taking a newer release can mean editing code.
-- For an existing plugin only: it needs PHP 8.1 and WordPress 6.9, and abilities need WordPress 7.2. Raising an older minimum drops the sites below it.
+- For an existing plugin only: it needs PHP 8.1 and WordPress 6.9, and abilities need WordPress 7.1. Raising an older minimum drops the sites below it.
 - The copied code becomes theirs: the shipped plugin has no runtime dependency on the toolkit. `lib/Core/` is what `wp zt update` refreshes, and everything else is theirs alone.
 
 ## Step 5. Answer in this shape
