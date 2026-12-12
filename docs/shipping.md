@@ -118,6 +118,8 @@ Every file comes back as `unchanged`, `upstream`, `missing`, `edited` or `confli
 
 Run `--dry-run` first, always — it reports and writes nothing. Then do the real run on a branch, with your [test suite](testing.md) as the check, exactly as you would any other code change. It is your code that just changed.
 
+Some releases also need a change `update` can't make, such as a renamed command or a file it generated once. [Upgrading](upgrading.md) lists them by version.
+
 ## Pre-release checklist
 
 ```bash

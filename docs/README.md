@@ -193,6 +193,7 @@ The same instance every time, so two callers asking for `Options` share its stat
 - [Testing](testing.md) — how to test a plugin built this way.
 - [Troubleshooting](troubleshooting.md) — including [`wp zt doctor`](commands/doctor.md), which finds the wiring mistakes that fail silently.
 - [Shipping](shipping.md) — what to commit, what to build, what to leave out of the zip.
+- [Upgrading](upgrading.md) — what to change by hand when you take a new release.
 
 **Reference**
 
@@ -217,4 +218,4 @@ Every name below is what you pass to `wp zt add` — `wp zt add meta-boxes`, `wp
 
 Copying is one-way: a later release of the toolkit does not reach a plugin that has already run `init`. Nothing upstream can break your plugin, and nothing upstream can fix it either.
 
-[`wp zt update`](commands/update.md) is how you take a release when you want one. It re-copies everything under `lib/Core/` — the kernel and every module you added — and before writing anything it names the files you have edited, so a fix never arrives at the cost of your own work. Files you changed are kept unless you pass `--force`; `--dry-run` reports and stops. Everything outside `lib/Core/` is yours and is never touched.
+[`wp zt update`](commands/update.md) is how you take a release when you want one. It re-copies everything under `lib/Core/` — the kernel and every module you added — and before writing anything it names the files you have edited, so a fix never arrives at the cost of your own work. Files you changed are kept unless you pass `--force`; `--dry-run` reports and stops. Everything outside `lib/Core/` is yours and is never touched. [Upgrading](upgrading.md) lists what each release asks you to change yourself.

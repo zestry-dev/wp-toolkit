@@ -42,6 +42,7 @@ const GUIDE = [
 	'javascript',
 	'testing',
 	'shipping',
+	'upgrading',
 	'troubleshooting',
 	'errors',
 	'cheat-sheet',

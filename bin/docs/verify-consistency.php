@@ -15,6 +15,14 @@ declare( strict_types=1 );
 const ZESTRY_SCAFFOLDED_TOOLS = 'prettier|eslint|phpcs|phpunit|phpstan|stylelint|tsconfig|webpack|babel';
 
 /**
+ * The page that names commands and types a release removed.
+ *
+ * Every check that a documented command exists skips it, since a removed name
+ * is exactly what it is there to list.
+ */
+const ZESTRY_UPGRADING_PAGE = 'docs/upgrading.md';
+
+/**
  * Report a page stating something the source contradicts.
  *
  * The other five verifiers each check one page against the symbol it documents.
@@ -569,6 +577,11 @@ function zestry_check_make_types( string $root, array $pages ): array {
 	$indexes  = array( 'docs/cheat-sheet.md', 'docs/commands/README.md' );
 
 	foreach ( $pages as $relative => $path ) {
+		// The upgrade guide names the types a release removed, which is its job.
+		if ( ZESTRY_UPGRADING_PAGE === $relative ) {
+			continue;
+		}
+
 		$markdown = (string) file_get_contents( $path );
 
 		if ( ! preg_match_all( '/wp zt make ([a-z][a-z-]*)/', $markdown, $matches ) ) {
