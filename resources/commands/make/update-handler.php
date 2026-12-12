@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Devtool command: `wp zt make update <name>`.
+ * Devtool command: `wp zt make update-handler <name>`.
  */
 
 declare( strict_types=1 );
@@ -36,7 +36,7 @@ return new class() extends MakeCommand {
 	 * ## EXAMPLES
 	 *
 	 *     # Generate lib/Modules/Update.php and declare it.
-	 *     $ wp zt make update Update
+	 *     $ wp zt make update-handler Update
 	 *     Success: Created lib/Modules/Update.php
 	 *     Declared Update in bootstrap.php, under admin_init.
 	 *
@@ -86,7 +86,7 @@ return new class() extends MakeCommand {
 	}
 
 	protected function get_stub(): string {
-		return 'update.php.stub';
+		return 'update-handler.php.stub';
 	}
 
 	protected function get_default_dir( array $config ): string {
@@ -94,6 +94,6 @@ return new class() extends MakeCommand {
 	}
 
 	protected static function get_type(): string {
-		return 'update';
+		return 'update-handler';
 	}
 };

@@ -355,7 +355,7 @@ final class MakeCommandTest extends TestCase {
 	public function test_update_type_is_declared_under_a_hook_not_bare(): void {
 		file_put_contents( $this->target_plugin_dir . '/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
 
-		$this->run_make( array( 'Update' ), array(), 'update.php.stub' );
+		$this->run_make( array( 'Update' ), array(), 'update-handler.php.stub' );
 
 		$bootstrap = (string) file_get_contents( $this->target_plugin_dir . '/bootstrap.php' );
 
@@ -1795,20 +1795,20 @@ final class MakeCommandTest extends TestCase {
 		$package_plugin = ( new Plugin( dirname( __DIR__, 3 ) . '/plugin.php', 'zestry-make-test' ) )->declare_multiple( $this->get_toolkit_modules() );
 
 		$stub_to_make_file = array(
-			'command.php.stub'   => 'command.php',
-			'post-type.php.stub' => 'post-type.php',
-			'taxonomy.php.stub'  => 'taxonomy.php',
-			'module.php.stub'    => 'module.php',
-			'block'              => 'block.php',
-			'page'               => 'page.php',
-			'view'               => 'view.php',
-			'script'             => 'script.php',
-			'field'              => 'field.php',
-			'ability'            => 'ability.php',
-			'abstract'           => 'abstract.php',
-			'rule'               => 'rule.php',
-			'test.php.stub'      => 'test.php',
-			'update.php.stub'    => 'update.php',
+			'command.php.stub'        => 'command.php',
+			'post-type.php.stub'      => 'post-type.php',
+			'taxonomy.php.stub'       => 'taxonomy.php',
+			'module.php.stub'         => 'module.php',
+			'block'                   => 'block.php',
+			'page'                    => 'page.php',
+			'view'                    => 'view.php',
+			'script'                  => 'script.php',
+			'field'                   => 'field.php',
+			'ability'                 => 'ability.php',
+			'abstract'                => 'abstract.php',
+			'rule'                    => 'rule.php',
+			'test.php.stub'           => 'test.php',
+			'update-handler.php.stub' => 'update-handler.php',
 		);
 
 		$command = isset( $stub_to_make_file[ $stub ] )

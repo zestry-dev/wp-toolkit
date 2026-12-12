@@ -1,9 +1,9 @@
 <!--
-    Generated from resources/commands/make/update.php.
+    Generated from resources/commands/make/update-handler.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 
-# wp zt make update
+# wp zt make update-handler
 
 Generate an update handler.
 
@@ -23,7 +23,7 @@ It exists because WordPress has no update hook. `activate_{plugin}` does not fir
 
 ```bash
 # Generate lib/Modules/Update.php and declare it.
-$ wp zt make update Update
+$ wp zt make update-handler Update
 Success: Created lib/Modules/Update.php
 Declared Update in bootstrap.php, under admin_init.
 ```

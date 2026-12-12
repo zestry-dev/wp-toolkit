@@ -108,7 +108,7 @@ TXT
 	zt make schedule nightly --yes
 	zt make script formatter --shared --yes
 	zt make taxonomy zt_kind --yes
-	zt make update Updates --yes
+	zt make update-handler Updates --yes
 	zt make view partials/notice --yes
 else
 	$ENV start

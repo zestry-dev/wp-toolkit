@@ -38,7 +38,7 @@ been initialized — see [Getting started](../getting-started.md).
 - [`wp zt make script`](make-script.md) — Generate a script of this plugin's own, or a package its scripts share.
 - [`wp zt make taxonomy`](make-taxonomy.md) — Generate a new custom taxonomy.
 - [`wp zt make test`](make-test.md) — Generate a test, for a class name or for a source file.
-- [`wp zt make update`](make-update.md) — Generate an update handler.
+- [`wp zt make update-handler`](make-update-handler.md) — Generate an update handler.
 - [`wp zt make view`](make-view.md) — Generate a view template.
 
 ## Keep it healthy

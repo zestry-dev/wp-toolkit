@@ -41,7 +41,7 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * class: the heading a module is listed under is already its timing, and a
  * second way to say the same thing could only disagree with the first.
  *
- * `admin_init` is the one to want, and what `wp zt make update` writes. It is
+ * `admin_init` is the one to want, and what `wp zt make update-handler` writes. It is
  * late enough that `init` has finished, so anything registered there is
  * available to `update()`; narrow enough that no front-end visitor ever carries
  * the work; and immediate in practice, because every updater-driven update
@@ -125,7 +125,7 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * ```
  *
  * ```
- * // bootstrap.php -- `wp zt make update` writes this line for you.
+ * // bootstrap.php -- `wp zt make update-handler` writes this line for you.
  * return array(
  *     'admin_init' => array( Update::class ),
  * );
