@@ -73,13 +73,28 @@ abstract class TestCase extends WPTestCase {
 	 * as its last act, meaning a test that calls `run()` gets them booted and
 	 * one that only calls `get()` builds them on the spot, exactly as before.
 	 *
+	 * A module needing a newer WordPress than the one running is left out, the
+	 * rule `wp zt add` applies to a real plugin. Declared, it would boot with
+	 * every `run()` and report its missing API as a notice the test never
+	 * asked about -- which is how CI on the oldest supported WordPress failed
+	 * two Cron and Ajax tests that have nothing to do with it. That module's own
+	 * tests skip themselves on such a WordPress, before reaching for it.
+	 *
 	 * @return array<array-key, mixed>
 	 */
 	protected function get_toolkit_modules(): array {
-		/** @var array<string, array{source: class-string}> $registry */
+		/** @var array<string, array{source: class-string, requires?: string}> $registry */
 		$registry = require dirname( __DIR__, 2 ) . '/src/DevTools/registry.php';
 
-		$modules = array_column( $registry, 'source' );
+		$modules = array();
+
+		foreach ( $registry as $entry ) {
+			if ( isset( $entry['requires'] ) && version_compare( $GLOBALS['wp_version'], $entry['requires'] . '-alpha', '<' ) ) {
+				continue;
+			}
+
+			$modules[] = $entry['source'];
+		}
 
 		// The DevTools helpers are not in the registry -- nothing copies them
 		// into a consuming plugin -- but the command tests reach for them the
