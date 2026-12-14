@@ -597,28 +597,46 @@ class Validation extends Module {
 	 * @throws \InvalidArgumentException When the declaration cannot be described.
 	 */
 	private function get_slot( \ReflectionProperty $property ): ?array {
-		$label = $property->getDeclaringClass()->getName() . '::$' . $property->getName();
-		$first = static function ( string $attribute ) use ( $property ): ?object {
-			$found = $property->getAttributes( $attribute );
+		// `class` is the declaring class's name, read without building a
+		// ReflectionClass for it.
+		$label    = $property->class . '::$' . $property->name;
+		$declared = null;
+		$list     = null;
+		$map      = null;
+		$each     = null;
+		$keys     = null;
+		$rules    = array();
 
-			return array() === $found ? null : $found[0]->newInstance();
-		};
-
-		$declared = $first( Property::class );
-		$list     = $first( ListOf::class );
-		$map      = $first( MapOf::class );
-		$each     = $first( Each::class );
-		$keys     = $first( Keys::class );
-		$rules    = \array_map(
-			function ( \ReflectionAttribute $attribute ) use ( $label ): Rule {
-				return $this->get_checked_rule( $attribute->newInstance(), $label );
-			},
-			$property->getAttributes( Rule::class, \ReflectionAttribute::IS_INSTANCEOF )
-		);
+		// One read of the attributes, sorted by class: asking for each kind
+		// separately was six reads per property, and most of the cost.
+		foreach ( $property->getAttributes() as $attribute ) {
+			switch ( $attribute->getName() ) {
+				case Property::class:
+					$declared ??= $attribute->newInstance();
+					break;
+				case ListOf::class:
+					$list ??= $attribute->newInstance();
+					break;
+				case MapOf::class:
+					$map ??= $attribute->newInstance();
+					break;
+				case Each::class:
+					$each ??= $attribute->newInstance();
+					break;
+				case Keys::class:
+					$keys ??= $attribute->newInstance();
+					break;
+				default:
+					if ( \is_a( $attribute->getName(), Rule::class, true ) ) {
+						$rules[] = $this->get_checked_rule( $attribute->newInstance(), $label );
+					}
+			}
+		}
 
 		$this->assert_one_rule_per_keyword( $rules, $label );
 
-		if ( ! self::is_declared( $property ) ) {
+		// A property is part of the shape only when something declares it.
+		if ( null === $declared && null === $list && null === $map && null === $each && null === $keys && array() === $rules ) {
 			return null;
 		}
 
@@ -1854,21 +1872,5 @@ class Validation extends Module {
 		}
 
 		return $overrides;
-	}
-
-	/**
-	 * Whether a property is part of the shape.
-	 *
-	 * @param \ReflectionProperty $property The property.
-	 * @return bool
-	 */
-	private static function is_declared( \ReflectionProperty $property ): bool {
-		foreach ( array( Property::class, ListOf::class, MapOf::class, Each::class, Keys::class ) as $attribute ) {
-			if ( array() !== $property->getAttributes( $attribute ) ) {
-				return true;
-			}
-		}
-
-		return array() !== $property->getAttributes( Rule::class, \ReflectionAttribute::IS_INSTANCEOF );
 	}
 }
