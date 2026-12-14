@@ -151,6 +151,18 @@ final class DoctorCommandTest extends TestCase {
 		$this->assertStringNotContainsString( 'named like a file', $this->stdout() );
 	}
 
+	/**
+	 * The summary says whether debug mode is on and what decided it: the
+	 * plugin only says yes or no, and doctor works out why.
+	 */
+	public function test_the_summary_says_why_debug_mode_is_on(): void {
+		$this->write_wired_plugin();
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( 'debug mode     on (ACME_PLUGIN_DEBUG is not set, and the environment type is "local")', $this->stdout() );
+	}
+
 	public function test_a_correctly_wired_plugin_reports_no_problems(): void {
 		$this->write_module( 'Shortcode', 'Module' );
 		$this->write_bootstrap( array( '\\Acme\\Plugin\\Modules\\Shortcode::class' ) );

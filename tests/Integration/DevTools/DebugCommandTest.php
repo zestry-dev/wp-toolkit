@@ -47,33 +47,38 @@ final class DebugCommandTest extends TestCase {
 		$this->assertTrue( ( new Plugin( $this->target_plugin_dir . '/acme.php', 'acme-crm' ) )->is_plugin_debug() );
 	}
 
-	public function test_turning_it_on_writes_the_constant(): void {
+	/**
+	 * The test site is wp-env, which says it is local, so debug mode is on with
+	 * no constant at all: asking for it changes nothing, and says why.
+	 */
+	public function test_turning_it_on_on_a_development_site_writes_nothing(): void {
+		$this->assertSame( 'local', wp_get_environment_type(), 'wp-env sets the environment type to local.' );
+
 		$this->run_debug( array( 'on' ) );
+
+		$this->assertNull( \WP_CLI::last( 'runcommand' ) );
+		$this->assertStringContainsString( 'already on: not defined, and this is a development site.', (string) \WP_CLI::last( 'success' )[0] );
+	}
+
+	/**
+	 * Removing the line would leave a local site in debug mode, so `off` writes
+	 * the constant as the boolean `false`.
+	 */
+	public function test_turning_it_off_on_a_development_site_writes_false(): void {
+		$this->run_debug( array( 'off' ) );
 
 		$command = (string) \WP_CLI::last( 'runcommand' )[0];
 
 		$this->assertStringContainsString( 'config set', $command );
-		$this->assertStringContainsString( '_DEBUG true --raw', $command );
+		$this->assertStringContainsString( '_DEBUG false --raw', $command );
+		$this->assertStringContainsString( 'is off.', (string) \WP_CLI::last( 'success' )[0] );
 	}
 
-	/**
-	 * Deleted rather than set false: the constant is absent by default, so a line
-	 * saying so is one more thing to read past in wp-config.php.
-	 */
-	public function test_turning_it_off_removes_the_constant(): void {
-		$this->run_debug( array( 'off' ) );
-
-		// Already off in this process, so there is nothing to remove and the
-		// command says so rather than writing.
-		$this->assertNull( \WP_CLI::last( 'runcommand' ) );
-		$this->assertStringContainsString( 'already off', (string) \WP_CLI::last( 'success' )[0] );
-	}
-
-	public function test_reporting_writes_nothing(): void {
+	public function test_reporting_writes_nothing_and_says_why(): void {
 		$this->run_debug( array() );
 
 		$this->assertNull( \WP_CLI::last( 'runcommand' ) );
-		$this->assertStringContainsString( 'is off.', (string) \WP_CLI::last( 'log' )[0] );
+		$this->assertStringContainsString( 'is on: not defined, and this is a development site.', (string) \WP_CLI::last( 'log' )[0] );
 	}
 
 	public function test_a_state_that_is_neither_is_refused(): void {

@@ -29,12 +29,19 @@ return new class() extends Command {
 	 * every SVG against WordPress's sanitizer while either switch is on, and skips
 	 * the check entirely when neither is.
 	 *
+	 * **On a local site it is on unless you say otherwise.** Without the
+	 * constant, debug mode follows the site: on where WordPress's environment
+	 * type is `local` or `development` (wp-env and Local set it), or the address
+	 * is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`; off
+	 * everywhere else. `off` on such a site writes the constant as `false`,
+	 * since removing it would leave debug mode on.
+	 *
 	 * The constant is written to `wp-config.php` by WP-CLI's own `wp config`, so
 	 * it is a fact about this install and never ships with the plugin. Running
 	 * this on a production site is not something to do by habit.
 	 *
-	 * Called with nothing, it reports which the constant currently is and changes
-	 * nothing.
+	 * Called with nothing, it reports whether debug mode is on, and why, and
+	 * changes nothing.
 	 *
 	 * ## OPTIONS
 	 *
@@ -49,15 +56,15 @@ return new class() extends Command {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     # Which is it?
+	 *     # Which is it, and why?
 	 *     $ wp zt debug
-	 *     ACME_PLUGIN_DEBUG is off.
+	 *     ACME_PLUGIN_DEBUG is on: not defined, and this is a development site.
 	 *
 	 *     # Turn it on for this install.
 	 *     $ wp zt debug on
 	 *     Success: ACME_PLUGIN_DEBUG is on.
 	 *
-	 *     # And off again, which removes the line rather than setting it false.
+	 *     # And off again: the line is removed, or set to false on a local site.
 	 *     $ wp zt debug off
 	 *     Success: ACME_PLUGIN_DEBUG is off.
 	 *
@@ -78,13 +85,15 @@ return new class() extends Command {
 		/*
 		 * Read from this process, which loaded wp-config.php on the way in. A
 		 * constant defined as anything but `true` reads as off, which is what
-		 * is_plugin_debug() means by it.
+		 * is_plugin_debug() means by it; an undefined one follows the site.
 		 */
-		$is_on = defined( $constant ) && constant( $constant ) === true;
-		$state = (string) ( $args[0] ?? '' );
+		$is_defined  = defined( $constant );
+		$development = $this->get_plugin()->is_development_site();
+		$is_on       = $is_defined ? constant( $constant ) === true : $development;
+		$state       = (string) ( $args[0] ?? '' );
 
 		if ( '' === $state ) {
-			$this->log( sprintf( '%s is %s.', $constant, $is_on ? 'on' : 'off' ) );
+			$this->log( sprintf( '%s is %s: %s.', $constant, $is_on ? 'on' : 'off', $this->get_reason( $is_defined, $development ) ) );
 			return;
 		}
 
@@ -94,21 +103,36 @@ return new class() extends Command {
 		}
 
 		if ( ( 'on' === $state ) === $is_on ) {
-			$this->success( sprintf( '%s is already %s.', $constant, $state ) );
+			$this->success( sprintf( '%s is already %s: %s.', $constant, $state, $this->get_reason( $is_defined, $development ) ) );
 			return;
 		}
 
-		if ( 'on' === $state ) {
-			// --raw so the value is the boolean `true` rather than the string
-			// "true", which is truthy but not what is_plugin_debug() accepts.
-			$this->run_command( sprintf( 'config set %s true --raw --type=constant', $constant ) );
-			$this->success( sprintf( '%s is on.', $constant ) );
-			return;
+		/*
+		 * The line is removed when the site's own default is what was asked for,
+		 * and written otherwise. --raw so the value is the boolean, not the
+		 * string "true", which is truthy but not what is_plugin_debug() accepts.
+		 */
+		if ( ( 'on' === $state ) === $development ) {
+			$this->run_command( sprintf( 'config delete %s --type=constant', $constant ) );
+		} else {
+			$this->run_command( sprintf( 'config set %s %s --raw --type=constant', $constant, 'on' === $state ? 'true' : 'false' ) );
 		}
 
-		// Deleted rather than set false: the constant is absent by default, and a
-		// line saying so is one more thing to read past in wp-config.php.
-		$this->run_command( sprintf( 'config delete %s --type=constant', $constant ) );
-		$this->success( sprintf( '%s is off.', $constant ) );
+		$this->success( sprintf( '%s is %s.', $constant, $state ) );
+	}
+
+	/**
+	 * Why debug mode is what it is, for a message.
+	 *
+	 * @param bool $is_defined  Whether wp-config.php defines the constant.
+	 * @param bool $development Whether this is a development site.
+	 * @return string
+	 */
+	private function get_reason( bool $is_defined, bool $development ): string {
+		if ( $is_defined ) {
+			return 'set in wp-config.php';
+		}
+
+		return $development ? 'not defined, and this is a development site' : 'not defined, and this is not a development site';
 	}
 };

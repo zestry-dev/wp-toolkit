@@ -14,6 +14,7 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
@@ -186,7 +187,7 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Print the two facts every other check is read against.
+	 * Print the facts every other check is read against.
 	 *
 	 * @param string                                 $plugin_root  Absolute path to the plugin root.
 	 * @param array{namespace: string, root: string} $config       The project's zestry.json.
@@ -195,6 +196,7 @@ return new class() extends Command {
 	 */
 	private function report_summary( string $plugin_root, array $config, array $declarations ): void {
 		$this->log( sprintf( 'zestry.json    %s -> %s/', $config['namespace'], trim( $config['root'], '/\\' ) ) );
+		$this->log( 'debug mode     ' . $this->describe_debug_mode( $plugin_root ) );
 
 		// The name this plugin actually reads, which is `bootstrap.php` unless its
 		// entry file pointed `bootstrap()` somewhere else.
@@ -213,6 +215,42 @@ return new class() extends Command {
 				1 === count( $declarations ) ? '' : 'es'
 			)
 		);
+	}
+
+	/**
+	 * Whether the plugin's debug mode is on, and what decided it.
+	 *
+	 * The plugin itself only says yes or no; working out why is done here. A
+	 * development site is one whose environment type is `local` or
+	 * `development`, or whose address can never be public -- so when the
+	 * plugin says it is one and the environment type is neither, the address
+	 * is what made it so.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @return string
+	 */
+	private function describe_debug_mode( string $plugin_root ): string {
+		$runtime  = $this->with( RuntimePlugin::class );
+		$constant = Plugin::get_debug_constant( $runtime->get_slug_or_default( $plugin_root ) );
+
+		if ( defined( $constant ) ) {
+			return sprintf( '%s (%s is set in wp-config.php)', constant( $constant ) === true ? 'on' : 'off', $constant );
+		}
+
+		$plugin = $runtime->get( $plugin_root );
+
+		// Not running, or a copy from before a development site turned it on.
+		if ( null === $plugin || ! method_exists( $plugin, 'is_development_site' ) || ! $plugin->is_development_site() ) {
+			return sprintf( 'off (%s is not set, and this is not a development site)', $constant );
+		}
+
+		$environment = wp_get_environment_type();
+
+		if ( in_array( $environment, array( 'local', 'development' ), true ) ) {
+			return sprintf( 'on (%s is not set, and the environment type is "%s")', $constant, $environment );
+		}
+
+		return sprintf( 'on (%s is not set, and %s is an address that is never public)', $constant, (string) wp_parse_url( network_home_url(), PHP_URL_HOST ) );
 	}
 
 	/**

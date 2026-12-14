@@ -174,6 +174,13 @@ class Plugin {
 	);
 
 	/**
+	 * Whether this install is a development site, once something has asked.
+	 *
+	 * @var bool|null
+	 */
+	private ?bool $is_development_site = null;
+
+	/**
 	 * Plugin identifier used to namespace settings, hooks, and debug constants.
 	 *
 	 * @var string
@@ -781,15 +788,47 @@ class Plugin {
 	/**
 	 * Check if plugin debug mode is enabled.
 	 *
-	 * Checks for a plugin-specific debug constant based on the plugin slug.
-	 * Constant name format: {PLUGIN_SLUG}_DEBUG (e.g., ACME_PLUGIN_DEBUG).
+	 * The plugin's own constant decides when it is defined: `{SLUG}_DEBUG`
+	 * (`ACME_PLUGIN_DEBUG` for a plugin slugged `acme-plugin`), on only when it
+	 * is exactly `true`. Without it, debug mode is on for a site that is only
+	 * ever its developer's -- {@see is_development_site()} -- and off
+	 * everywhere else. Define it as `false` to turn it off on such a site.
 	 *
-	 * @return bool True if the plugin's debug constant is defined and set to true.
+	 * Read fresh each time, so a late `define()` is still reflected.
+	 *
+	 * @return bool
 	 */
 	public function is_plugin_debug(): bool {
 		$constant_name = self::get_debug_constant( $this->get_slug() );
 
-		return \defined( $constant_name ) && \constant( $constant_name ) === true;
+		if ( \defined( $constant_name ) ) {
+			return \constant( $constant_name ) === true;
+		}
+
+		return $this->is_development_site();
+	}
+
+	/**
+	 * Whether this install is only ever its developer's.
+	 *
+	 * True when WordPress says so -- `wp_get_environment_type()` is `local` or
+	 * `development`, which wp-env and Local set -- or when the address can
+	 * never be public: `localhost`, `127.0.0.1`, `::1`, or a name under
+	 * `.localhost` or `.test`, the names RFC 6761 reserves. A real domain never
+	 * counts, so neither does `.local`, which intranets use for live sites, nor
+	 * `.dev`, which is public. A multisite network is
+	 * one install, so the address read is the network's main site.
+	 *
+	 * Worked out once per request: reading the address runs the URL filters,
+	 * which a production site would otherwise pay on every call.
+	 *
+	 * @return bool
+	 */
+	public function is_development_site(): bool {
+		$this->is_development_site ??= \in_array( \wp_get_environment_type(), array( 'local', 'development' ), true )
+			|| self::is_development_host( (string) \wp_parse_url( \network_home_url(), \PHP_URL_HOST ) );
+
+		return $this->is_development_site;
 	}
 
 	/**
@@ -932,5 +971,19 @@ class Plugin {
 	 */
 	public static function get_debug_constant( string $slug ): string {
 		return \str_replace( '-', '_', \strtoupper( $slug ) ) . '_DEBUG';
+	}
+
+	/**
+	 * Whether an address can never be a public site's.
+	 *
+	 * @param string $host A host name, with or without the brackets of an IPv6 address.
+	 * @return bool
+	 */
+	private static function is_development_host( string $host ): bool {
+		$host = \strtolower( \trim( $host, '[]' ) );
+
+		return \in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true )
+			|| \str_ends_with( $host, '.localhost' )
+			|| \str_ends_with( $host, '.test' );
 	}
 }

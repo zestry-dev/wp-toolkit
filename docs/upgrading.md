@@ -15,6 +15,18 @@ This page lists what that doesn't do for you: the changes you have to make yours
 Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
 
 <!-- zestry:include generator="upgrade-notes" -->
+## 0.4.0
+
+### Debug mode is on by default on a local site
+
+Without its `{SLUG}_DEBUG` constant, your plugin's debug mode is now on for a local site (wp-env, Local, `localhost`, `*.test`); `wp zt debug off` turns it off.
+
+A constant you define in `wp-config.php` still decides, either way. Without one, `$plugin->is_plugin_debug()` follows the site: on where WordPress's environment type is `local` or `development`, or the address is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`. A real domain never counts, so `.local` and `.dev` sites stay off.
+
+- **What changes on your development site:** anything gated on `is_plugin_debug()` now runs there, yours and the toolkit's: the [`icons-library`](modules/icons-library/) module checks every SVG against WordPress's sanitizer.
+- **To keep it off locally,** run [`wp zt debug off`](commands/debug.md), which now writes the constant as `false` on such a site rather than removing it.
+- **To see what decided it,** run [`wp zt doctor`](commands/doctor.md): its summary names the constant, the environment type or the address.
+
 ## 0.3.0
 
 ### Cookies set before the update read as absent
