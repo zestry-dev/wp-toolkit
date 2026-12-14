@@ -40,7 +40,8 @@ return new class() extends Command {
 	/**
 	 * Check this plugin's module wiring for silent misconfiguration.
 	 *
-	 * Seven checks, each targeting a mistake that produces no error at runtime:
+	 * Eight checks, each targeting a mistake that produces no error at runtime,
+	 * or one whose error does not say what is wrong:
 	 *
 	 * - a `bootstrap.php` that declares modules where nothing built any of them,
 	 *   because the entry file never reached `->bootstrap()->run()` -- so every
@@ -54,7 +55,10 @@ return new class() extends Command {
 	 * - a module needing a newer WordPress than the plugin promises, which on an
 	 *   older site registers against an API that is not there;
 	 * - a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
-	 *   rather than guessing which copied files you changed.
+	 *   rather than guessing which copied files you changed;
+	 * - a folder inside a module's directory named like a file the module loads
+	 *   (`resources/routes/reports.php/`), which the module takes for that file:
+	 *   loading it fails with a PHP error that never says it is a folder.
 	 *
 	 * Needs an initialized plugin: with no `zestry.json` in the current directory
 	 * it exits non-zero telling you to run `wp zt init` first, and it stops the
@@ -176,6 +180,7 @@ return new class() extends Command {
 		$this->check_undeclared_modules( $plugin_root, $config, $declarations );
 		$this->check_wordpress_version( $plugin_root, $config );
 		$this->check_copied_core( $plugin_root, $config );
+		$this->check_folders_named_like_files( $plugin_root, $declarations );
 
 		$this->report_problems( $format );
 	}
@@ -527,6 +532,69 @@ return new class() extends Command {
 		$position = strrpos( $class_name, '\\' );
 
 		return false === $position ? $class_name : substr( $class_name, $position + 1 );
+	}
+
+	/**
+	 * Flag a folder in a module's directory named like a file the module loads.
+	 *
+	 * Discovery takes a name ending in `.php` -- or `.json`, `.svg` for the
+	 * modules reading those -- for a file without asking the filesystem, which
+	 * is what keeps it cheap. A folder named that way is handed to the module as
+	 * a file, and PHP's error for loading it ("Failed to open stream") never
+	 * says it is a folder.
+	 *
+	 * Each declared module's directories come from its own `*_ROOT` constants,
+	 * so a plugin that moved one is checked where it moved it to.
+	 *
+	 * @param string                                 $plugin_root  Absolute path to the plugin root.
+	 * @param array<string, array{initialize: bool}> $declarations Declared classes.
+	 * @return void
+	 */
+	private function check_folders_named_like_files( string $plugin_root, array $declarations ): void {
+		$plugin_root = rtrim( wp_normalize_path( $plugin_root ), '/' );
+		$roots       = array();
+
+		foreach ( array_keys( $declarations ) as $class_name ) {
+			if ( ! class_exists( $class_name ) ) {
+				continue;
+			}
+
+			foreach ( ( new \ReflectionClass( $class_name ) )->getConstants() as $name => $value ) {
+				if ( is_string( $value ) && 1 === preg_match( '/^\w+_ROOT$/', $name ) ) {
+					$roots[ trim( $value, '/\\' ) ] = true;
+				}
+			}
+		}
+
+		foreach ( array_keys( $roots ) as $root ) {
+			if ( ! is_dir( $plugin_root . '/' . $root ) ) {
+				continue;
+			}
+
+			$folders = new \RecursiveIteratorIterator(
+				new \RecursiveDirectoryIterator( $plugin_root . '/' . $root, \FilesystemIterator::SKIP_DOTS ),
+				\RecursiveIteratorIterator::SELF_FIRST
+			);
+
+			foreach ( $folders as $folder ) {
+				if ( ! $folder->isDir() || 1 !== preg_match( '/\.(php|json|svg)$/', $folder->getFilename() ) ) {
+					continue;
+				}
+
+				$relative = substr( wp_normalize_path( $folder->getPathname() ), strlen( $plugin_root ) + 1 );
+
+				// Under a private name, as discovery never walks into one.
+				if ( 1 === preg_match( '#(?:^|/)[.\-]#', substr( $relative, strlen( $root ) + 1 ) ) ) {
+					continue;
+				}
+
+				$this->add_problem(
+					sprintf( '%s/ is a folder named like a file.', $relative ),
+					'The module reading this directory takes it for a file and fails to load it. Rename the folder so its name does not end in a file extension.',
+					$relative
+				);
+			}
+		}
 	}
 
 	/**

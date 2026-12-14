@@ -36,54 +36,40 @@ trait WithFolderWalker {
 	 * Results are relative to `$root_dir`, which lets callers safely prepend their
 	 * own base path. Any entry whose name begins with `.` or `-` is treated as
 	 * private and pruned: a private directory is never descended into, so
-	 * `_disabled/` genuinely disables everything beneath it.
+	 * `-disabled/` genuinely disables everything beneath it. A symlinked
+	 * directory is not descended into either; a symlinked file is found.
+	 *
+	 * A name ending in a requested extension is taken to be a file without
+	 * asking the filesystem, so name no directory `something.php`: it would be
+	 * listed, and loading it fails. `wp zt doctor` reports one.
 	 *
 	 * Results are sorted, so discovery order is deterministic across machines.
 	 * A leaf sorts before its own namespace (`a.php` before `a/b.php`).
 	 *
 	 * @param string   $root_dir   The root directory to start walking from.
 	 * @param string[] $extensions File extensions to include (default: ['php']).
-	 * @param int      $depth      Maximum depth to traverse, using this method's own
-	 *                             convention: `1` examines only the root directory,
-	 *                             `0` walks all descendants, and any other positive
-	 *                             value limits how many directory levels below the
-	 *                             root are visited. Internally this is translated to
-	 *                             RecursiveIteratorIterator::setMaxDepth(), which uses
-	 *                             a different convention where the root directory
-	 *                             itself is depth zero — so this method passes
-	 *                             `$depth - 1` to it.
+	 * @param int      $depth      Maximum depth to traverse: `1` examines only the
+	 *                             root directory, `0` walks all descendants, and any
+	 *                             other positive value limits how many directory
+	 *                             levels, counting the root, are visited.
 	 * @return string[] Relative file paths matching the requested extensions.
+	 * @throws \UnexpectedValueException When a directory cannot be read.
 	 *
 	 * @internal
 	 */
 	protected function walk_folder( string $root_dir, array $extensions = array( 'php' ), int $depth = 0 ): array {
 		$result = array();
 
-		$normalized_root = \wp_normalize_path( $root_dir );
+		$suffixes = array();
 
-		$directory_iterator = new \RecursiveDirectoryIterator( $root_dir, \FilesystemIterator::SKIP_DOTS );
-
-		$filtered = new \RecursiveCallbackFilterIterator(
-			$directory_iterator,
-			function ( \SplFileInfo $current ): bool {
-				return ! $this->is_private_name( $current->getFilename() );
-			}
-		);
-
-		$iterator = new \RecursiveIteratorIterator( $filtered, \RecursiveIteratorIterator::SELF_FIRST );
-
-		if ( $depth > 0 ) {
-			$iterator->setMaxDepth( $depth - 1 );
+		foreach ( $extensions as $extension ) {
+			$suffixes[] = '.' . $extension;
 		}
 
-		foreach ( $iterator as $item ) {
-			if ( $item->isFile() && \in_array( $item->getExtension(), $extensions, true ) ) {
-				$normalized_path = \wp_normalize_path( $item->getPathname() );
-				$result[]        = \str_replace( $normalized_root . '/', '', $normalized_path );
-			}
-		}
+		$this->scan_folder( \rtrim( $root_dir, '/\\' ), '', $suffixes, $depth, $result );
 
-		// The iterator yields filesystem order, which differs per machine.
+		// scandir() is asked not to sort; one sort over the whole
+		// relative paths is what puts a leaf before its own namespace.
 		// Migrations depends on this sort for correctness (the timestamp prefix
 		// is the run order), PostTypes for admin-menu ordering, CLI for a
 		// reproducible collision message. Not natsort(): it preserves keys
@@ -92,6 +78,49 @@ trait WithFolderWalker {
 		\sort( $result );
 
 		return $result;
+	}
+
+	/**
+	 * Collect one directory's matching files, then descend into its subdirectories.
+	 *
+	 * @param string   $dir         Absolute directory, without a trailing slash.
+	 * @param string   $prefix      Its path relative to the root, with a trailing slash; empty for the root.
+	 * @param string[] $suffixes    File extensions to include, each with its leading dot.
+	 * @param int      $levels_left Directory levels still to visit, this one included; `0` for no limit.
+	 * @param string[] $result      Relative paths found so far.
+	 * @return void
+	 * @throws \UnexpectedValueException When the directory cannot be read.
+	 */
+	private function scan_folder( string $dir, string $prefix, array $suffixes, int $levels_left, array &$result ): void {
+		// Unsorted: walk_folder() sorts the whole result once, at the end.
+		$names = \is_dir( $dir ) ? \scandir( $dir, \SCANDIR_SORT_NONE ) : false;
+
+		if ( false === $names ) {
+			throw new \UnexpectedValueException( 'Cannot read the directory ' . \esc_html( $dir ) );
+		}
+
+		foreach ( $names as $name ) {
+			// Covers `.` and `..` as well as every private name.
+			if ( $this->is_private_name( $name ) ) {
+				continue;
+			}
+
+			foreach ( $suffixes as $suffix ) {
+				if ( \str_ends_with( $name, $suffix ) ) {
+					$result[] = $prefix . $name;
+
+					continue 2;
+				}
+			}
+
+			// Asked only of a name that is not a file wanted: checking every
+			// entry was three quarters of the walk.
+			$path = $dir . '/' . $name;
+
+			if ( 1 !== $levels_left && \is_dir( $path ) && ! \is_link( $path ) ) {
+				$this->scan_folder( $path, $prefix . $name . '/', $suffixes, $levels_left - 1, $result );
+			}
+		}
 	}
 
 	/**

@@ -9,7 +9,7 @@
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Seven checks, each targeting a mistake that produces no error at runtime:
+Eight checks, each targeting a mistake that produces no error at runtime, or one whose error does not say what is wrong:
 
 - a `bootstrap.php` that declares modules where nothing built any of them,
 because the entry file never reached `->bootstrap()->run()` — so every module is inert, every hook unbound and every directory unread;
@@ -22,7 +22,9 @@ any version it likes;
 - a module needing a newer WordPress than the plugin promises, which on an
 older site registers against an API that is not there;
 - a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
-rather than guessing which copied files you changed.
+rather than guessing which copied files you changed;
+- a folder inside a module's directory named like a file the module loads
+(`resources/routes/reports.php/`), which the module takes for that file: loading it fails with a PHP error that never says it is a folder.
 
 Needs an initialized plugin: with no `zestry.json` in the current directory it exits non-zero telling you to run `wp zt init` first, and it stops the same way when `bootstrap.php` does not parse.
 

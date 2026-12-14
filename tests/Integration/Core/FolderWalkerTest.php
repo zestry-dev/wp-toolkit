@@ -8,7 +8,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
- * Directory-level pruning of private entries (review findings #20, #26).
+ * Walking a folder: what is found, what is pruned, depth and order.
  *
  * @covers \Zestry\WPToolkit\Kernel\Traits\WithFolderWalker
  */
@@ -92,6 +92,68 @@ final class FolderWalkerTest extends TestCase {
 		$this->assertNotContains( 'nested/deep.php', $found );
 	}
 
+	public function test_a_depth_counts_the_root_as_its_first_level(): void {
+		$this->write_plugin_file( 'scan/one.php', '' );
+		$this->write_plugin_file( 'scan/a/two.php', '' );
+		$this->write_plugin_file( 'scan/a/b/three.php', '' );
+
+		$this->assertSame( array( 'a/two.php', 'one.php' ), $this->walker()->walk( $this->plugin_dir . '/scan', 2 ) );
+		$this->assertSame( array( 'a/b/three.php', 'a/two.php', 'one.php' ), $this->walker()->walk( $this->plugin_dir . '/scan', 3 ) );
+		$this->assertSame( array( 'a/b/three.php', 'a/two.php', 'one.php' ), $this->walker()->walk( $this->plugin_dir . '/scan', 0 ) );
+	}
+
+	public function test_only_the_requested_extensions_are_found(): void {
+		$this->write_plugin_file( 'scan/view.php', '' );
+		$this->write_plugin_file( 'scan/style.css', '' );
+		$this->write_plugin_file( 'scan/script.js', '' );
+		$this->write_plugin_file( 'scan/upper.PHP', '' );
+		$this->write_plugin_file( 'scan/noext', '' );
+
+		$this->assertSame( array( 'script.js', 'style.css' ), $this->walker()->walk( $this->plugin_dir . '/scan', 0, array( 'css', 'js' ) ) );
+		$this->assertSame( array( 'view.php' ), $this->walker()->walk( $this->plugin_dir . '/scan' ) );
+	}
+
+	/**
+	 * A trailing slash on the root changes nothing: paths stay relative to it.
+	 */
+	public function test_a_trailing_slash_on_the_root_is_ignored(): void {
+		$this->write_plugin_file( 'scan/sub/a.php', '' );
+
+		$this->assertSame( array( 'sub/a.php' ), $this->walker()->walk( $this->plugin_dir . '/scan/' ) );
+	}
+
+	/**
+	 * A symlinked file is found; a symlinked directory is not walked into,
+	 * which keeps a link back up the tree from looping.
+	 */
+	public function test_a_symlinked_directory_is_not_walked_into(): void {
+		$this->write_plugin_file( 'scan/real.php', '' );
+		$this->write_plugin_file( 'elsewhere/linked/inside.php', '' );
+		$this->write_plugin_file( 'elsewhere/file.php', '' );
+		symlink( $this->plugin_dir . '/elsewhere/linked', $this->plugin_dir . '/scan/linked' );
+		symlink( $this->plugin_dir . '/elsewhere/file.php', $this->plugin_dir . '/scan/file.php' );
+		symlink( $this->plugin_dir . '/scan', $this->plugin_dir . '/scan/loop' );
+
+		$this->assertSame( array( 'file.php', 'real.php' ), $this->walker()->walk( $this->plugin_dir . '/scan' ) );
+	}
+
+	/**
+	 * A name ending in the extension is taken for a file without asking the
+	 * filesystem, which is what keeps the walk cheap: a directory named that
+	 * way is listed, and its contents are not.
+	 */
+	public function test_a_directory_named_like_a_file_is_listed_as_one(): void {
+		$this->write_plugin_file( 'scan/odd.php/inside.php', '' );
+
+		$this->assertSame( array( 'odd.php' ), $this->walker()->walk( $this->plugin_dir . '/scan' ) );
+	}
+
+	public function test_a_missing_root_throws(): void {
+		$this->expectException( \UnexpectedValueException::class );
+
+		$this->walker()->walk( $this->plugin_dir . '/missing' );
+	}
+
 	/**
 	 * Expose the protected walk_folder() through a throwaway consumer.
 	 *
@@ -109,8 +171,8 @@ final class FolderWalkerTest extends TestCase {
 			 * walk_folder() guaranteed anything. Ordering is the primitive's
 			 * job now, so the helper must not paper over it.
 			 */
-			public function walk( string $root, int $depth = 0 ): array {
-				return $this->walk_folder( $root, array( 'php' ), $depth );
+			public function walk( string $root, int $depth = 0, array $extensions = array( 'php' ) ): array {
+				return $this->walk_folder( $root, $extensions, $depth );
 			}
 		};
 	}

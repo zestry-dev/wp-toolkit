@@ -124,6 +124,33 @@ final class DoctorCommandTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A folder named like a file the module loads is taken for that file, and
+	 * PHP's error for loading it never says it is a folder.
+	 */
+	public function test_a_folder_named_like_a_file_is_a_problem(): void {
+		$this->write_wired_plugin_with( '\\Zestry\\WPToolkit\\Modules\\Ajax\\Ajax::class' );
+		mkdir( $this->target_plugin_dir . '/resources/actions/odd.php', 0777, true );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( 'resources/actions/odd.php/ is a folder named like a file.', $this->stdout() );
+	}
+
+	/**
+	 * An ordinary subfolder is fine, and so is anything under a private name,
+	 * which discovery never walks into.
+	 */
+	public function test_ordinary_and_private_folders_are_not_flagged(): void {
+		$this->write_wired_plugin_with( '\\Zestry\\WPToolkit\\Modules\\RestApi\\RestApi::class' );
+		mkdir( $this->target_plugin_dir . '/resources/routes/widgets', 0777, true );
+		mkdir( $this->target_plugin_dir . '/resources/routes/-old/legacy.php', 0777, true );
+
+		$this->run_doctor();
+
+		$this->assertStringNotContainsString( 'named like a file', $this->stdout() );
+	}
+
 	public function test_a_correctly_wired_plugin_reports_no_problems(): void {
 		$this->write_module( 'Shortcode', 'Module' );
 		$this->write_bootstrap( array( '\\Acme\\Plugin\\Modules\\Shortcode::class' ) );
@@ -529,6 +556,17 @@ final class DoctorCommandTest extends TestCase {
 	private function write_wired_plugin(): void {
 		$this->write_module( 'Shortcode', 'Module' );
 		$this->write_bootstrap( array( '\\Acme\\Plugin\\Modules\\Shortcode::class' ) );
+	}
+
+	/**
+	 * The wired plugin, also declaring one of the toolkit's own modules.
+	 *
+	 * @param string $module The module's `::class` expression.
+	 * @return void
+	 */
+	private function write_wired_plugin_with( string $module ): void {
+		$this->write_module( 'Shortcode', 'Module' );
+		$this->write_bootstrap( array( '\\Acme\\Plugin\\Modules\\Shortcode::class', "'init' => array( {$module} )" ) );
 	}
 
 	/**
