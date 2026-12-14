@@ -219,3 +219,17 @@ Every name below is what you pass to `wp zt add` — `wp zt add meta-boxes`, `wp
 Copying is one-way: a later release of the toolkit does not reach a plugin that has already run `init`. Nothing upstream can break your plugin, and nothing upstream can fix it either.
 
 [`wp zt update`](commands/update.md) is how you take a release when you want one. It re-copies everything under `lib/Core/` — the kernel and every module you added — and before writing anything it names the files you have edited, so a fix never arrives at the cost of your own work. Files you changed are kept unless you pass `--force`; `--dry-run` reports and stops. Everything outside `lib/Core/` is yours and is never touched. [Upgrading](upgrading.md) lists what each release asks you to change yourself.
+
+## License
+
+The toolkit is licensed GPL-2.0-or-later, the same license as WordPress. Every file copied into `lib/Core/` opens with a header saying so, and keeps it in your plugin:
+
+```php
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (c) Zestry
+// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
+```
+
+"Or later" means your plugin can be licensed GPLv2 only, GPLv2 or later, or GPLv3, and include the copied code under any of them. Files `wp zt make` generates are your own code and carry no header.
+
+A plugin copied before the header existed gets it from its next `wp zt update`, like any other upstream change. A copied file you have edited keeps your version, and is listed as conflicted until you take the new one with `--force`.

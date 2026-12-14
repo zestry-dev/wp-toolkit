@@ -63,6 +63,11 @@
 		<exclude name="Squiz.Commenting.FileComment.CopyrightTagOrder" />
 		<exclude name="Squiz.Commenting.FileComment.IncorrectAuthor" />
 		<exclude name="Squiz.Commenting.FileComment.IncorrectCopyright" />
+		<!-- Every file in src/ opens with a `//` SPDX license header, which
+		Squiz takes for a file comment in the wrong style. It stops there, so this
+		sniff no longer sees the docblock below them: LicenseHeaderTest checks
+		that each file in src/ has both. -->
+		<exclude name="Squiz.Commenting.FileComment.WrongStyle" />
 	</rule>
 
 	<rule ref="SlevomatCodingStandard.Namespaces.UnusedUses">

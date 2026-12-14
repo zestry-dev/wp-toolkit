@@ -29,7 +29,7 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 | Distribution | A plugin built with every module and every generator passes wordpress.org's Plugin Check. Two plugins built on different versions never collide, since each carries its own namespaced copy. |
 | Agents | `wp zt init` writes an `AGENTS.md` with the rules an agent working in the plugin should follow, and `wp zt describe --installed` reports what the plugin has and where each feature's files go. |
 | Maturity | Pre-1.0. A plugin's copy never changes on its own, so a plugin built on it keeps working. Names and behaviour still change between releases, so taking a newer one with `wp zt update` can mean editing code. |
-| Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so any GPL plugin can include the copied code, wordpress.org's included. |
+| Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so a plugin licensed GPLv2 only, GPLv2 or later, or GPLv3 can include the copied code, wordpress.org's included. Each copied file keeps an SPDX header naming the licence. |
 
 ## Names to use
 

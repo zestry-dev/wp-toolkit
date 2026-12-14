@@ -1,5 +1,9 @@
 <?php
 
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (c) Zestry
+// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
+
 /**
  * Validation API: MapOf attribute
  */
