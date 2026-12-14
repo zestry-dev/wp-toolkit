@@ -38,7 +38,7 @@ final class AjaxDispatchTest extends TestCase {
 
 	public function tear_down(): void {
 		remove_filter( 'wp_doing_ajax', '__return_true' );
-		unset( $_REQUEST['_wpnonce'], $_POST['_wpnonce'], $_GET['_wpnonce'] );
+		unset( $_REQUEST['_wpnonce'], $_POST['_wpnonce'], $_GET['_wpnonce'], $_REQUEST['action'] );
 		unset( $_POST['post_id'], $_POST['name'], $_GET['post_id'], $_COOKIE['post_id'] );
 		unset( $_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $GLOBALS['HTTP_RAW_POST_DATA'] );
 		parent::tear_down();
@@ -67,8 +67,11 @@ final class AjaxDispatchTest extends TestCase {
 			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\nreturn new class extends AjaxAction {\n{$class_body}\n};\n"
 		);
 
-		// Resolving the module boots it, and init has already fired, so the file
-		// written above is discovered and registered immediately.
+		// Only the action a request names is loaded, read as admin-ajax.php
+		// reads it. Resolving the module boots it, and init has already fired,
+		// so the file written above is registered immediately.
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( $name );
+
 		$ajax = $this->ajax();
 
 		return $ajax->get_action_slug( $name );

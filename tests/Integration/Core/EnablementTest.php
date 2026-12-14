@@ -141,6 +141,9 @@ final class EnablementTest extends TestCase {
 				. "public function handle(): void {}\n};\n"
 		);
 
+		// Requested, so the only thing keeping its hook away is is_enabled().
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'off' );
+
 		$ajax = $this->plugin->get( Ajax::class );
 
 		$this->assertFalse(
@@ -149,6 +152,7 @@ final class EnablementTest extends TestCase {
 		);
 
 		remove_filter( 'wp_doing_ajax', '__return_true' );
+		unset( $_REQUEST['action'] );
 	}
 
 	/**

@@ -39,6 +39,8 @@ final class AjaxDiscoveryTest extends TestCase {
 			$this->ajax_filter = null;
 		}
 
+		unset( $_REQUEST['action'], $GLOBALS['zestry_ajax_loaded'] );
+
 		parent::tear_down();
 	}
 
@@ -135,6 +137,7 @@ final class AjaxDiscoveryTest extends TestCase {
 
 		// A file that returns a plain integer rather than an AjaxAction instance.
 		$this->write_plugin_file( 'resources/actions/bad.php', "<?php\nreturn 42;\n" );
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'bad' );
 
 		try {
 			$this->boot_ajax_with_root( 'actions' );
@@ -160,6 +163,7 @@ final class AjaxDiscoveryTest extends TestCase {
 
 		// A file that returns a plain object that is not an AjaxAction.
 		$this->write_plugin_file( 'resources/actions/wrong.php', "<?php\nreturn new \\stdClass();\n" );
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'wrong' );
 
 		try {
 			$this->boot_ajax_with_root( 'actions' );
@@ -190,6 +194,8 @@ final class AjaxDiscoveryTest extends TestCase {
 
 		// Simulate "init has not fired yet" by clearing its recorded action count for
 		// the duration of this test (restored in the finally block).
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'ping' );
+
 		global $wp_actions;
 		$saved = $wp_actions['init'] ?? null;
 		unset( $wp_actions['init'] );
@@ -238,6 +244,121 @@ final class AjaxDiscoveryTest extends TestCase {
 			array(),
 			$ajax->get_discovered_actions(),
 			'on_boot() must have short-circuited before discovery.'
+		);
+	}
+
+	/**
+	 * A request for another plugin's action -- WordPress's heartbeat here --
+	 * loads none of this plugin's files, so a broken one cannot take it down.
+	 */
+	public function test_a_request_for_another_action_loads_no_file(): void {
+		$this->force_ajax_request();
+		$this->write_recording_action( 'ping' );
+		$this->write_plugin_file( 'resources/actions/broken.php', "<?php\nreturn 'not an action';\n" );
+		$_REQUEST['action'] = 'heartbeat';
+
+		$this->plugin->get( Ajax::class );
+
+		$this->assertArrayNotHasKey( 'zestry_ajax_loaded', $GLOBALS, 'No action file is required.' );
+		$this->assertFalse( has_action( 'wp_ajax_' . $this->plugin->get_namespaced_name( 'ping' ) ) );
+	}
+
+	/**
+	 * The requested action's file is the only one loaded, and the only one whose
+	 * hooks are registered -- a broken sibling is never reached.
+	 */
+	public function test_only_the_requested_action_is_loaded(): void {
+		$this->force_ajax_request();
+		$this->write_recording_action( 'ping' );
+		$this->write_recording_action( 'pong' );
+		$this->write_plugin_file( 'resources/actions/broken.php', "<?php\nreturn 'not an action';\n" );
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'pong' );
+
+		$this->plugin->get( Ajax::class );
+
+		$this->assertSame( array( 'pong' ), $GLOBALS['zestry_ajax_loaded'] );
+		$this->assertNotFalse( has_action( 'wp_ajax_' . $this->plugin->get_namespaced_name( 'pong' ) ) );
+		$this->assertNotFalse( has_action( 'wp_ajax_nopriv_' . $this->plugin->get_namespaced_name( 'pong' ) ) );
+		$this->assertFalse( has_action( 'wp_ajax_' . $this->plugin->get_namespaced_name( 'ping' ) ) );
+	}
+
+	/**
+	 * A requested name is matched against the files discovery would find, so it
+	 * cannot reach outside the root, into a subdirectory, or a private file.
+	 *
+	 * @dataProvider provide_names_no_file_answers
+	 *
+	 * @param string $name What follows the plugin slug in the request.
+	 */
+	public function test_a_name_discovery_would_not_find_loads_nothing( string $name ): void {
+		$this->force_ajax_request();
+		$this->write_recording_action( 'ping' );
+		$this->write_plugin_file( 'resources/outside.php', "<?php\n\$GLOBALS['zestry_ajax_loaded'][] = 'outside';\nreturn null;\n" );
+		$this->write_plugin_file( 'resources/actions/sub/deep.php', "<?php\n\$GLOBALS['zestry_ajax_loaded'][] = 'deep';\nreturn null;\n" );
+		$this->write_plugin_file( 'resources/actions/-private.php', "<?php\n\$GLOBALS['zestry_ajax_loaded'][] = 'private';\nreturn null;\n" );
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( $name );
+
+		$this->plugin->get( Ajax::class );
+
+		$this->assertArrayNotHasKey( 'zestry_ajax_loaded', $GLOBALS );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_names_no_file_answers(): array {
+		return array(
+			'outside the root'  => array( '../outside' ),
+			'a subdirectory'    => array( 'sub/deep' ),
+			'a private file'    => array( '-private' ),
+			'another spelling'  => array( 'PING' ),
+			'the slug alone'    => array( '' ),
+		);
+	}
+
+	/**
+	 * A non-scalar `action` is refused by admin-ajax.php itself, and loads nothing here.
+	 */
+	public function test_a_non_scalar_action_loads_nothing(): void {
+		$this->force_ajax_request();
+		$this->write_recording_action( 'ping' );
+		$_REQUEST['action'] = array( $this->plugin->get_namespaced_name( 'ping' ) );
+
+		$this->plugin->get( Ajax::class );
+
+		$this->assertArrayNotHasKey( 'zestry_ajax_loaded', $GLOBALS );
+	}
+
+	/**
+	 * The action loaded for the request is the instance discovery returns, so
+	 * get_slug_of() still knows it once the rest of the directory is read.
+	 */
+	public function test_the_requested_action_is_the_discovered_instance(): void {
+		$this->force_ajax_request();
+		$this->write_recording_action( 'ping' );
+		$this->write_recording_action( 'pong' );
+		$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'pong' );
+
+		$ajax       = $this->plugin->get( Ajax::class );
+		$discovered = $ajax->get_discovered_actions();
+
+		$this->assertSame( array( 'pong', 'ping' ), $GLOBALS['zestry_ajax_loaded'], 'Each file is required once.' );
+		$this->assertSame( $this->plugin->get_namespaced_name( 'pong' ), $ajax->get_slug_of( $discovered['pong'] ) );
+	}
+
+	/**
+	 * Write an action that records being loaded in `$GLOBALS['zestry_ajax_loaded']`.
+	 *
+	 * @param string $name The action's local name.
+	 * @return void
+	 */
+	private function write_recording_action( string $name ): void {
+		$this->write_plugin_file(
+			"resources/actions/{$name}.php",
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\n\$GLOBALS['zestry_ajax_loaded'][] = '{$name}';\n"
+				. "return new class extends AjaxAction {\n"
+				. "public function capability_check(): bool { return true; }\n"
+				. "public function handle(): void {}\n};\n"
 		);
 	}
 }

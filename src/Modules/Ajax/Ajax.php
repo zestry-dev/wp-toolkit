@@ -31,6 +31,12 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * an AJAX request the module maps that file to `wp_ajax_{plugin}-{action}` and
  * conditionally maps the equivalent `wp_ajax_nopriv_` hook.
  *
+ * Only the action the request names is loaded. `admin-ajax.php` answers one
+ * action per request, so a request for `{plugin}-save-profile` loads
+ * `save-profile.php` and no other file, and a request for anything else --
+ * WordPress's own heartbeat, another plugin's action -- loads none. Keep that
+ * in mind when an action calls another: its hooks are not registered.
+ *
  * ## Reach for a REST route first
  *
  * For something new, a {@see \Zestry\WPToolkit\Modules\RestApi\Route} is usually the
@@ -92,6 +98,13 @@ class Ajax extends Module implements Bootable {
 	 * @var array<string, AjaxAction>|null
 	 */
 	private ?array $discovered = null;
+
+	/**
+	 * Every action file loaded so far, enabled or not, by local name.
+	 *
+	 * @var array<string, AjaxAction>
+	 */
+	private array $loaded = array();
 
 	/**
 	 * Determine whether the current request is handled by admin-ajax.php.
@@ -213,11 +226,13 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * Load action files and register authenticated and public WordPress hooks.
+	 * Load the requested action's file and register its WordPress hooks.
 	 *
 	 * Files immediately below the configured root are considered actions. Their
 	 * basename becomes the action suffix, so `delete-item.php` maps to the plugin
-	 * slug followed by `-delete-item`.
+	 * slug followed by `-delete-item`. Only the file the request's `action`
+	 * names is loaded; a request naming another plugin's action, or none of
+	 * this plugin's files, registers nothing.
 	 *
 	 * Security ordering: the generated `wp_ajax_*` handler always runs the action's
 	 * `capability_check()` before it verifies the nonce. A nonce proves the request
@@ -231,13 +246,28 @@ class Ajax extends Module implements Bootable {
 	 * `allow_not_privileged()` returns true; otherwise it is wired to a handler that
 	 * unconditionally rejects the request with a 403.
 	 *
+	 * @rationale
+	 * Registering every action loaded every file on every `admin-ajax.php`
+	 * request, heartbeat included -- about 4.5 KB and a hook pair per action,
+	 * for requests that reach at most one of them. Measured Dec 2026: 500
+	 * actions added 2.2 MB to each heartbeat. Loading one file also means a
+	 * broken sibling no longer takes every other action down with it.
+	 *
 	 * @return void
-	 * @throws DiscoveryException When a file returns the wrong value.
+	 * @throws DiscoveryException When the requested file returns the wrong value.
 	 *
 	 * @internal
 	 */
 	public function register_actions(): void {
-		foreach ( $this->get_discovered_actions() as $name => $instance ) {
+		$name = $this->get_requested_name();
+
+		if ( null === $name ) {
+			return;
+		}
+
+		$instance = $this->load_action( $name );
+
+		if ( null !== $instance ) {
 			$this->register_action( $name, $instance );
 		}
 	}
@@ -286,34 +316,12 @@ class Ajax extends Module implements Bootable {
 		$instances = array();
 
 		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
-			$name        = \basename( $file, '.php' );
-			$action_file = $root_dir . '/' . $file;
-			/** @var AjaxAction $instance */
-			$instance = require $action_file;
+			$name     = \basename( $file, '.php' );
+			$instance = $this->load_action( $name );
 
-			if ( ! $instance instanceof AjaxAction ) {
-				// Loading arbitrary files would hide configuration errors until dispatch.
-				throw new DiscoveryException(
-					\sprintf(
-						'The file "%s" must return an instance of %s. Got: %s',
-						\esc_html( $action_file ),
-						AjaxAction::class,
-						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
-					)
-				);
+			if ( null !== $instance ) {
+				$instances[ $name ] = $instance;
 			}
-
-			// Wire the action so it behaves like a module: plugin assigned and
-			// the plugin assigned, so `with()` works before handle() runs.
-			$this->get_plugin()->wire( $instance );
-
-			// Discovered but switched off: wired first, so is_enabled() can read an
-			// module reached with `with()`, then nothing about it is registered.
-			if ( ! $instance->is_enabled() ) {
-				continue;
-			}
-
-			$instances[ $name ] = $instance;
 		}
 
 		$this->discovered = $instances;
@@ -453,5 +461,78 @@ class Ajax extends Module implements Bootable {
 	 */
 	private function send_forbidden_json_error( string $message ): void {
 		\wp_send_json_error( new \WP_Error( self::FORBIDDEN_ERROR_CODE, $message ), 403 );
+	}
+
+	/**
+	 * The local name of this plugin's action the request asks for, or null.
+	 *
+	 * Read as `admin-ajax.php` reads it -- `$_REQUEST['action']`, a scalar --
+	 * so the name compared is the one WordPress dispatches on. Null for
+	 * another plugin's action, and for a name no file in the root carries:
+	 * the walk is what says which files are actions, so a name reaching
+	 * outside the root or naming a private file can never match one.
+	 *
+	 * @return string|null The action's local name.
+	 */
+	private function get_requested_name(): ?string {
+		// Routing on the name is not acting on the request: the handler this
+		// selects checks the capability and the nonce before anything runs. Not
+		// sanitized, since it is only ever compared against the filenames.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$requested = isset( $_REQUEST['action'] ) && \is_scalar( $_REQUEST['action'] ) ? \wp_unslash( (string) $_REQUEST['action'] ) : '';
+		$prefix    = $this->get_action_slug( '' );
+
+		if ( ! \str_starts_with( $requested, $prefix ) || $prefix === $requested ) {
+			return null;
+		}
+
+		$name     = \substr( $requested, \strlen( $prefix ) );
+		$root_dir = $this->with( Path::class )->get_plugin_path( self::ACTIONS_ROOT );
+
+		if ( ! \is_dir( $root_dir ) || ! \in_array( $name . '.php', $this->walk_folder( $root_dir, array( 'php' ), 1 ), true ) ) {
+			return null;
+		}
+
+		return $name;
+	}
+
+	/**
+	 * Load one action file, wired, or null when it is switched off.
+	 *
+	 * Kept by name, so an action loaded for the request and the same action
+	 * found by {@see get_discovered_actions()} are one instance -- which is
+	 * what {@see get_slug_of()} compares.
+	 *
+	 * @param string $name The action's local name; its file is `{name}.php` in the root.
+	 * @return AjaxAction|null The wired action, or null when it is not enabled.
+	 * @throws DiscoveryException When the file returns the wrong value.
+	 */
+	private function load_action( string $name ): ?AjaxAction {
+		if ( ! \array_key_exists( $name, $this->loaded ) ) {
+			$action_file = $this->with( Path::class )->get_plugin_path( self::ACTIONS_ROOT ) . '/' . $name . '.php';
+			$instance    = require $action_file;
+
+			if ( ! $instance instanceof AjaxAction ) {
+				// Loading arbitrary files would hide configuration errors until dispatch.
+				throw new DiscoveryException(
+					\sprintf(
+						'The file "%s" must return an instance of %s. Got: %s',
+						\esc_html( $action_file ),
+						AjaxAction::class,
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
+					)
+				);
+			}
+
+			// Wire the action so it behaves like a module: the plugin assigned,
+			// so `with()` works before handle() runs.
+			$this->get_plugin()->wire( $instance );
+
+			$this->loaded[ $name ] = $instance;
+		}
+
+		// Discovered but switched off: wired first, so is_enabled() can reach a
+		// module with `with()`, then nothing about it is registered.
+		return $this->loaded[ $name ]->is_enabled() ? $this->loaded[ $name ] : null;
 	}
 }
