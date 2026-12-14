@@ -36,7 +36,7 @@ enum ValidationTestOrder {
 }
 
 /**
- * A rule of a consumer's own: all three halves.
+ * A rule of a consumer's own: all three parts.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class ValidationTestSlug extends Rule {

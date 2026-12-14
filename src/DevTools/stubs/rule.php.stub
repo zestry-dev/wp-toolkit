@@ -24,7 +24,7 @@ use {{copied_namespace}}\Modules\Validation\Rule;
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class {{class_name}} extends Rule {
 
-	// Override only the halves this rule needs, and delete the rest.
+	// Override only the parts this rule needs, and delete the rest.
 
 	// What JSON Schema can say: `pattern`, `maxLength`, `enum`, `minimum`.
 	// Published, so a caller reads the limit before sending anything.

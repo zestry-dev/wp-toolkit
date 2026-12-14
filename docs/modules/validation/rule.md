@@ -9,7 +9,7 @@ A limit on a value, written once and used on any property.
 
 A rule narrows a value that already has a shape: how long a string may be, which values a number may take, whether a post exists. The shape itself comes from the property's type, never from a rule.
 
-A rule has three halves, and each is optional:
+A rule has three parts, and each is optional:
 
 - **`get_schema()`** — what JSON Schema can say: `pattern`, `maxLength`,
 `enum`. It is published, so a caller reads the limit before sending anything, and WordPress checks it.
@@ -18,7 +18,7 @@ email is not yet registered. Return `null` when the value is fine, or the messag
 - **`sanitize()`** — clean the value once it has passed. It never
 refuses anything: refusing is the job of `check()`. Nothing checks the cleaned value again, so leave a valid value valid.
 
-Write your own by extending this class and overriding the halves you need. `wp zt make rule Slug` writes one into `lib/Rules/`:
+Write your own by extending this class and overriding the parts you need. `wp zt make rule Slug` writes one into `lib/Rules/`:
 
 ```php
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
@@ -75,7 +75,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 <br>
 
