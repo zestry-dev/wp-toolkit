@@ -486,7 +486,71 @@ final class PluginTest extends TestCase {
 		$this->assertSame( 'zestry-test', $this->plugin->get_text_domain() );
 
 		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Text Domain: acme-header\n */\n" );
-		$this->assertSame( 'acme-header', $this->plugin->get_text_domain() );
+		$this->assertSame( 'acme-header', ( new Plugin( $this->entry_file, 'zestry-test' ) )->get_text_domain() );
+	}
+
+	/**
+	 * A header is read from disk once per plugin, not on every call: `Assets`
+	 * asks for the text domain and version on every request. The upgrade case
+	 * is why the first value stands -- it describes the code in memory.
+	 */
+	public function test_get_header_reads_the_entry_file_once(): void {
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 1.0.0\n */\n" );
+		$this->assertSame( '1.0.0', $this->plugin->get_version() );
+
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 2.0.0\n */\n" );
+		$this->assertSame( '1.0.0', $this->plugin->get_version() );
+	}
+
+	/**
+	 * The first call reads every standard header, so a second one asked for
+	 * later is already known: rewriting the file in between changes nothing.
+	 */
+	public function test_get_header_reads_the_standard_headers_together(): void {
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 1.0.0\n * Text Domain: first-read\n */\n" );
+		$this->plugin->get_version();
+
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 1.0.0\n * Text Domain: second-read\n */\n" );
+
+		$this->assertSame( 'first-read', $this->plugin->get_text_domain() );
+	}
+
+	/**
+	 * A header outside the standard set is read when it is first asked for.
+	 */
+	public function test_get_header_reads_a_custom_header_when_asked(): void {
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 1.0.0\n */\n" );
+		$this->plugin->get_version();
+
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 2.0.0\n * Acme Channel: beta\n */\n" );
+
+		$this->assertSame( 'beta', $this->plugin->get_header( 'Acme Channel' ) );
+		$this->assertSame( '1.0.0', $this->plugin->get_version(), 'A later read does not replace a remembered header.' );
+	}
+
+	/**
+	 * A header registered through `extra_plugin_headers` comes with the first
+	 * read, the same way it reaches `get_plugin_data()`.
+	 */
+	public function test_get_header_reads_extra_plugin_headers_with_the_first_read(): void {
+		$extra = static function ( array $headers ): array {
+			return array_merge( $headers, array( 'Acme Channel' ) );
+		};
+		add_filter( 'extra_plugin_headers', $extra );
+
+		try {
+			file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Acme Channel: stable\n */\n" );
+			$this->plugin->get_version();
+
+			file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Acme Channel: beta\n */\n" );
+
+			// A miss reads the file again, filtered headers included.
+			$this->plugin->get_header( 'Acme Other' );
+
+			$this->assertSame( 'stable', $this->plugin->get_header( 'Acme Channel' ), 'The miss did not replace it.' );
+		} finally {
+			remove_filter( 'extra_plugin_headers', $extra );
+		}
 	}
 
 	public function test_get_header_reads_a_declared_header(): void {

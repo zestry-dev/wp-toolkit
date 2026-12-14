@@ -492,11 +492,13 @@ public function get_header( string $header ): ?string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$header` — The header name as WordPress declares it, e.g. 'Version', 'Text Domain' |
+| **Parameters** | `$header` — The header name as the entry file writes it, e.g. 'Version', 'Text Domain' |
 | **Return** | The header's value, or null if absent or blank |
 | **Throws** | — |
 
-Reads the same header comment WordPress itself parses for the plugin list, so nothing needs declaring twice. Not cached — read fresh on every call.
+Reads the same header comment WordPress itself parses for the plugin list, so nothing needs declaring twice. Name a header exactly as the file writes it: `Plugin Name`, not the `Name` key `get_plugin_data()` returns it under.
+
+The file is read once for WordPress's standard headers, together with any your plugin registers through the `extra_plugin_headers` filter, and each value is remembered for the rest of the request. A header outside both is read on its own the first time it is asked for.
 
 <br>
 

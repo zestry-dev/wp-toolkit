@@ -150,6 +150,29 @@ class Plugin {
 	public const MAX_SLUG_LENGTH = 32;
 
 	/**
+	 * The headers the first {@see get_header()} call reads, whichever it asked for.
+	 *
+	 * WordPress's own plugin headers, under the names an entry file writes them.
+	 *
+	 * @var string[]
+	 */
+	private const HEADERS = array(
+		'Plugin Name',
+		'Plugin URI',
+		'Version',
+		'Description',
+		'Author',
+		'Author URI',
+		'Text Domain',
+		'Domain Path',
+		'Network',
+		'Requires at least',
+		'Requires PHP',
+		'Update URI',
+		'Requires Plugins',
+	);
+
+	/**
 	 * Plugin identifier used to namespace settings, hooks, and debug constants.
 	 *
 	 * @var string
@@ -181,6 +204,13 @@ class Plugin {
 	 * @var string|null
 	 */
 	private ?string $bootstrap_file = null;
+
+	/**
+	 * Header values already read from the entry file, by header name.
+	 *
+	 * @var array<string, string|null>
+	 */
+	private array $headers = array();
 
 	/**
 	 * Construct the plugin and its module repository.
@@ -678,16 +708,38 @@ class Plugin {
 	 * Read a single plugin header field from the entry file's own docblock.
 	 *
 	 * Reads the same header comment WordPress itself parses for the plugin list,
-	 * so nothing needs declaring twice. Not cached -- read fresh on every call.
+	 * so nothing needs declaring twice. Name a header exactly as the file writes
+	 * it: `Plugin Name`, not the `Name` key `get_plugin_data()` returns it under.
 	 *
-	 * @param string $header The header name as WordPress declares it, e.g. 'Version', 'Text Domain'.
+	 * The file is read once for WordPress's standard headers, together with any
+	 * your plugin registers through the `extra_plugin_headers` filter, and each
+	 * value is remembered for the rest of the request. A header outside both is
+	 * read on its own the first time it is asked for.
+	 *
+	 * @param string $header The header name as the entry file writes it, e.g. 'Version', 'Text Domain'.
 	 * @return string|null The header's value, or null if absent or blank.
+	 *
+	 * @rationale Remembered because `Assets` asks for the text domain once per
+	 * built script and for the version on every style-only entry, on every
+	 * request: each was a `get_file_data()` read of the entry file. The one
+	 * request that does replace the file is an upgrade, and there the
+	 * remembered value is the right one: it describes the code in memory, which
+	 * is what `UpdateHandler` compares, while the file on disk is already the
+	 * next release. The standard headers are read together because a request
+	 * typically wants two of them; a later miss asks only for itself.
 	 */
 	public function get_header( string $header ): ?string {
-		$data  = \get_file_data( $this->entry_file, array( $header => $header ) );
-		$value = $data[ $header ] ?? '';
+		if ( ! \array_key_exists( $header, $this->headers ) ) {
+			$names = \array_unique( array() === $this->headers ? \array_merge( self::HEADERS, array( $header ) ) : array( $header ) );
 
-		return '' === $value ? null : $value;
+			// Added rather than assigned: the filtered headers come back on every
+			// read, and one already remembered keeps the value it was read with.
+			foreach ( \get_file_data( $this->entry_file, \array_combine( $names, $names ), 'plugin' ) as $name => $value ) {
+				$this->headers += array( $name => '' === $value ? null : $value );
+			}
+		}
+
+		return $this->headers[ $header ];
 	}
 
 	/**
