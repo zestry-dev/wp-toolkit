@@ -627,7 +627,7 @@ class Abilities extends Module implements Bootable {
 				continue;
 			}
 
-			$name = (string) $this->get_plugin()->get_header( 'Name' );
+			$name = (string) $this->get_plugin()->get_header( 'Plugin Name' );
 
 			$categories[ $own ] = array(
 				'label'       => '' !== $name ? $name : $own,

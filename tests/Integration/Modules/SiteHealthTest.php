@@ -154,6 +154,7 @@ final class SiteHealthTest extends TestCase {
 		$result = call_user_func( $tests['direct']['zestry-test-thing']['test'] );
 
 		$this->assertSame( BadgeColor::Blue->value, $result['badge']['color'] );
+		$this->assertSame( 'Zestry Test', $result['badge']['label'], 'The entry file\'s Plugin Name header.' );
 	}
 
 	/**

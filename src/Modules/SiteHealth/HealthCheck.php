@@ -136,7 +136,7 @@ abstract class HealthCheck implements PluginAware {
 	 * @return string A short, translated badge label.
 	 */
 	public function badge_label(): string {
-		return (string) $this->get_plugin()->get_header( 'Name' );
+		return (string) $this->get_plugin()->get_header( 'Plugin Name' );
 	}
 
 	/**

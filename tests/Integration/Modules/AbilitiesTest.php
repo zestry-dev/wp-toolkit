@@ -320,6 +320,7 @@ final class AbilitiesTest extends TestCase {
 
 		$this->assertTrue( wp_has_ability_category( 'zestry-test' ) );
 		$this->assertSame( 'zestry-test', wp_get_ability( 'zestry-test/grouped' )->get_category() );
+		$this->assertSame( 'Zestry Test', wp_get_ability_category( 'zestry-test' )->get_label(), "The entry file's Plugin Name header." );
 	}
 
 	/**
