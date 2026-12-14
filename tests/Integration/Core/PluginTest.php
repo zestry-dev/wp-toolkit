@@ -553,6 +553,19 @@ final class PluginTest extends TestCase {
 		}
 	}
 
+	/**
+	 * A standard header answers to the key `get_plugin_data()` uses for it as
+	 * well as to the text the file writes.
+	 */
+	public function test_get_header_takes_a_standard_header_by_its_wordpress_key(): void {
+		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Text Domain: acme-header\n * Requires at least: 6.9\n */\n" );
+
+		$this->assertSame( 'Zestry Test', $this->plugin->get_header( 'Name' ) );
+		$this->assertSame( 'Zestry Test', $this->plugin->get_header( 'Plugin Name' ) );
+		$this->assertSame( 'acme-header', $this->plugin->get_header( 'TextDomain' ) );
+		$this->assertSame( '6.9', $this->plugin->get_header( 'RequiresWP' ) );
+	}
+
 	public function test_get_header_reads_a_declared_header(): void {
 		file_put_contents( $this->entry_file, "<?php\n/**\n * Plugin Name: Zestry Test\n * Version: 1.2.3\n */\n" );
 

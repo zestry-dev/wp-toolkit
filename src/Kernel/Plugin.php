@@ -15,7 +15,6 @@ namespace Zestry\WPToolkit\Kernel;
 // Loaded by WordPress, never requested directly.
 \defined( 'ABSPATH' ) || exit;
 
-use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Contracts\PluginAware;
 use Zestry\WPToolkit\Kernel\Exceptions\CircularDependencyException;
 use Zestry\WPToolkit\Kernel\Exceptions\ModuleException;
@@ -150,26 +149,28 @@ class Plugin {
 	public const MAX_SLUG_LENGTH = 32;
 
 	/**
-	 * The headers the first {@see get_header()} call reads, whichever it asked for.
+	 * WordPress's standard plugin headers: the key `get_plugin_data()` returns
+	 * each under, and the text an entry file writes.
 	 *
-	 * WordPress's own plugin headers, under the names an entry file writes them.
+	 * The first {@see get_header()} call reads all of them, and either form
+	 * names one. It is the list `get_plugin_data()` keeps to itself.
 	 *
-	 * @var string[]
+	 * @var array<string, string>
 	 */
 	private const HEADERS = array(
-		'Plugin Name',
-		'Plugin URI',
-		'Version',
-		'Description',
-		'Author',
-		'Author URI',
-		'Text Domain',
-		'Domain Path',
-		'Network',
-		'Requires at least',
-		'Requires PHP',
-		'Update URI',
-		'Requires Plugins',
+		'Name'            => 'Plugin Name',
+		'PluginURI'       => 'Plugin URI',
+		'Version'         => 'Version',
+		'Description'     => 'Description',
+		'Author'          => 'Author',
+		'AuthorURI'       => 'Author URI',
+		'TextDomain'      => 'Text Domain',
+		'DomainPath'      => 'Domain Path',
+		'Network'         => 'Network',
+		'RequiresWP'      => 'Requires at least',
+		'RequiresPHP'     => 'Requires PHP',
+		'UpdateURI'       => 'Update URI',
+		'RequiresPlugins' => 'Requires Plugins',
 	);
 
 	/**
@@ -708,15 +709,17 @@ class Plugin {
 	 * Read a single plugin header field from the entry file's own docblock.
 	 *
 	 * Reads the same header comment WordPress itself parses for the plugin list,
-	 * so nothing needs declaring twice. Name a header exactly as the file writes
-	 * it: `Plugin Name`, not the `Name` key `get_plugin_data()` returns it under.
+	 * so nothing needs declaring twice. A standard header can be named as the
+	 * file writes it or by the key `get_plugin_data()` returns it under, so
+	 * `Plugin Name` and `Name` are the same header, as are `Text Domain` and
+	 * `TextDomain`. Any other header is named as the file writes it.
 	 *
 	 * The file is read once for WordPress's standard headers, together with any
 	 * your plugin registers through the `extra_plugin_headers` filter, and each
 	 * value is remembered for the rest of the request. A header outside both is
 	 * read on its own the first time it is asked for.
 	 *
-	 * @param string $header The header name as the entry file writes it, e.g. 'Version', 'Text Domain'.
+	 * @param string $header The header as the entry file writes it, e.g. 'Text Domain', or its `get_plugin_data()` key, e.g. 'TextDomain'.
 	 * @return string|null The header's value, or null if absent or blank.
 	 *
 	 * @rationale Remembered because `Assets` asks for the text domain once per
@@ -729,8 +732,10 @@ class Plugin {
 	 * typically wants two of them; a later miss asks only for itself.
 	 */
 	public function get_header( string $header ): ?string {
+		$header = self::HEADERS[ $header ] ?? $header;
+
 		if ( ! \array_key_exists( $header, $this->headers ) ) {
-			$names = \array_unique( array() === $this->headers ? \array_merge( self::HEADERS, array( $header ) ) : array( $header ) );
+			$names = \array_unique( array() === $this->headers ? \array_merge( \array_values( self::HEADERS ), array( $header ) ) : array( $header ) );
 
 			// Added rather than assigned: the filtered headers come back on every
 			// read, and one already remembered keeps the value it was read with.
