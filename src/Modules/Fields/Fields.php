@@ -124,6 +124,13 @@ class Fields extends Module implements Bootable {
 	private ?array $discovered = null;
 
 	/**
+	 * Every meta key a discovered field declares, by object type.
+	 *
+	 * @var array<string, array<string, true>>|null
+	 */
+	private ?array $governed_keys = null;
+
+	/**
 	 * Every discovered field, by object type, then subtype, then meta key.
 	 *
 	 * The same three levels WordPress keys its own registry by, and for the same
@@ -494,6 +501,13 @@ class Fields extends Module implements Bootable {
 			return $check;
 		}
 
+		// Most writes are someone else's key -- core's `_edit_lock`, another
+		// plugin's -- and this filter fires for all of them, so those leave
+		// before anything is looked up.
+		if ( ! $this->is_governed_key( $type, $meta_key ) ) {
+			return $check;
+		}
+
 		$subtype = \get_object_subtype( $type->value, $object_id );
 		$field   = $this->get_fields_of( $type, $subtype )[ $meta_key ] ?? null;
 
@@ -507,6 +521,31 @@ class Fields extends Module implements Bootable {
 		// its reason is a WP_Error, and an object is truthy -- so anything looser
 		// here would let every explained refusal through.
 		return true === $field->validate( $meta_value ) ? $check : false;
+	}
+
+	/**
+	 * Whether any discovered field, on any subtype, declares this key.
+	 *
+	 * Built once from the discovered files and kept, unlike the full index:
+	 * a field's key and object type are fixed, while its `subtypes()` may name
+	 * post types registered after the first write. A key that passes still goes
+	 * through the subtype lookup, so this only answers "certainly not ours".
+	 *
+	 * @param MetaType $type     The object type whose filter fired.
+	 * @param string   $meta_key The key being written.
+	 * @return bool
+	 * @throws DiscoveryException When discovery fails.
+	 */
+	private function is_governed_key( MetaType $type, string $meta_key ): bool {
+		if ( null === $this->governed_keys ) {
+			$this->governed_keys = array();
+
+			foreach ( $this->get_fields_by_file() as $field ) {
+				$this->governed_keys[ $field->object_type()->value ][ $field->key() ] = true;
+			}
+		}
+
+		return isset( $this->governed_keys[ $type->value ][ $meta_key ] );
 	}
 
 	/**
