@@ -85,7 +85,7 @@ final class AgentInstructionsTest extends TestCase {
 		$this->assertStringContainsString(
 			'`src/blocks/`, `src/entries/`, `src/shared/`',
 			$this->render(),
-			'Rule 23 has an em dash mid-sentence and its tail must survive.'
+			'The JavaScript rule has an em dash mid-sentence and its tail must survive.'
 		);
 	}
 
