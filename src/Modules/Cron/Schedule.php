@@ -92,7 +92,8 @@ abstract class Schedule implements PluginAware {
 	 * > forces, since the old occurrence is cleared and replaced. Change this
 	 * > alone in a later release, with the recurrence untouched, and a site
 	 * > that already has the event keeps its existing anchor. `recurrence()` is
-	 * > the opposite -- it is re-checked every request.
+	 * > the opposite -- it is re-checked on every admin page, cron run and WP-CLI
+	 * > command.
 	 *
 	 * @return int Unix timestamp of the first occurrence.
 	 */

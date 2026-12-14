@@ -29,9 +29,11 @@ use Zestry\WPToolkit\Modules\Path;
  * registers under the hook `{plugin-slug}-cleanup-logs` (see
  * {@see get_schedule_slug()}). The module binds that hook to the schedule's
  * `run()` on every request, since WP-Cron dispatches through a fresh request
- * with no memory of any other. It calls `wp_schedule_event()` only when the
- * event is not already scheduled, so re-running discovery on every `init`
- * never stacks duplicates.
+ * with no memory of any other. In wp-admin, during a cron run and under
+ * WP-CLI it also checks that the event is scheduled, never on a front-end page
+ * view, and calls `wp_schedule_event()` only when it is not, so the check never
+ * stacks duplicates. The `{slug}_cron_check_schedules` filter (with the slug's
+ * dashes as underscores) decides which requests check, given that default.
  *
  * > [!WARNING]
  * > **WP-Cron has no background process.** An event fires only when some
@@ -44,7 +46,7 @@ use Zestry\WPToolkit\Modules\Path;
  * scheduled, under the hook names `get_schedule_slug()` produces. Both are
  * built into WP-CLI, so this module adds no commands of its own.
  *
- * Changing `recurrence()` in a later release does take effect: every request
+ * Changing `recurrence()` in a later release does take effect: that check also
  * compares the scheduled recurrence against what the method now returns and
  * re-schedules the event when they differ. `initial_run_at()` is read only
  * when an occurrence is actually created -- on first registration, and again
@@ -279,14 +281,33 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Discover every schedule file, bind its hook, and ensure it is scheduled.
 	 *
+	 * The hook is bound on every request. Whether each event is scheduled, and
+	 * on the right recurrence, is checked in wp-admin, during a cron run and
+	 * under WP-CLI, never on a front-end page view: core keeps its own events
+	 * scheduled, so cron runs regularly, and a missing event is put back within
+	 * one cron cycle. The `{slug}_cron_check_schedules` filter (with the slug's
+	 * dashes as underscores) gets that decision and can change it.
+	 *
 	 * @return void
 	 *
 	 * @internal
+	 *
+	 * @rationale The check reads the schedule through `pre_get_scheduled_event`,
+	 * which hosts keeping cron in a table (Cron Control, Cavalcade) answer with
+	 * a query -- one per schedule, on every page view, for an answer that only
+	 * changes when a release does. A stored hash of the schedules was the other
+	 * option and was rejected: when anything else clears an event, the hash is
+	 * unchanged and the event never comes back.
 	 */
 	public function register_schedules(): void {
+		$check = $this->is_scheduling_request();
+
 		foreach ( $this->get_discovered_schedules() as $name => $instance ) {
 			$this->bind_hook( $name, $instance );
-			$this->ensure_scheduled( $name, $instance );
+
+			if ( $check ) {
+				$this->ensure_scheduled( $name, $instance );
+			}
 		}
 	}
 
@@ -310,7 +331,8 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Resolve the schedules directory and schedule discovery on every request.
+	 * Bind every schedule's hook on every request, and check the schedules where
+	 * {@see register_schedules()} says.
 	 *
 	 * Not limited to a particular request type: WP-Cron's pseudo-cron dispatch is
 	 * itself an ordinary request, so the hook must be bound (and the
@@ -586,5 +608,18 @@ class Cron extends Module implements Bootable {
 		if ( false === $scheduled ) {
 			\wp_schedule_event( $instance->initial_run_at(), $recurrence, $slug );
 		}
+	}
+
+	/**
+	 * Whether this request checks that every event is scheduled.
+	 *
+	 * @return bool True in wp-admin, during a cron run and under WP-CLI, unless the filter says otherwise.
+	 */
+	private function is_scheduling_request(): bool {
+		$default = \is_admin() || \wp_doing_cron() || ( \defined( 'WP_CLI' ) && \WP_CLI );
+
+		// The same conversion as Plugin::get_loaded_hook(): a slug's only
+		// separator is a single dash.
+		return (bool) \apply_filters( \str_replace( '-', '_', $this->get_plugin()->get_slug() ) . '_cron_check_schedules', $default );
 	}
 }

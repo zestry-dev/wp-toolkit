@@ -9,14 +9,14 @@ Discovers `resources/schedules/` &nbsp;·&nbsp; Each file returns [`Schedule`](s
 
 Discovers plugin WP-Cron schedules and keeps them registered.
 
-A schedules directory contains PHP files, one per recurring event. Each file returns a `Schedule` instance; a file named `cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `get_schedule_slug()`). The module binds that hook to the schedule's `run()` on every request, since WP-Cron dispatches through a fresh request with no memory of any other. It calls `wp_schedule_event()` only when the event is not already scheduled, so re-running discovery on every `init` never stacks duplicates.
+A schedules directory contains PHP files, one per recurring event. Each file returns a `Schedule` instance; a file named `cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `get_schedule_slug()`). The module binds that hook to the schedule's `run()` on every request, since WP-Cron dispatches through a fresh request with no memory of any other. In wp-admin, during a cron run and under WP-CLI it also checks that the event is scheduled, never on a front-end page view, and calls `wp_schedule_event()` only when it is not, so the check never stacks duplicates. The `{slug}_cron_check_schedules` filter (with the slug's dashes as underscores) decides which requests check, given that default.
 
 > [!WARNING]
 > **WP-Cron has no background process.** An event fires only when some ordinary page load notices it is due. On a low-traffic site it may fire late, or never. For anything time-sensitive, disable the pseudo-cron with `define( 'DISABLE_WP_CRON', true );` and drive it from a real crontab running `wp cron event run --due-now`.
 
 `wp cron event list` and `wp cron schedule list` show what this module has scheduled, under the hook names `get_schedule_slug()` produces. Both are built into WP-CLI, so this module adds no commands of its own.
 
-Changing `recurrence()` in a later release does take effect: every request compares the scheduled recurrence against what the method now returns and re-schedules the event when they differ. `initial_run_at()` is read only when an occurrence is actually created — on first registration, and again on the re-schedule a changed `recurrence()` forces. Change it on its own and nothing moves on a site that already has the event.
+Changing `recurrence()` in a later release does take effect: that check also compares the scheduled recurrence against what the method now returns and re-schedules the event when they differ. `initial_run_at()` is read only when an occurrence is actually created — on first registration, and again on the re-schedule a changed `recurrence()` forces. Change it on its own and nothing moves on a site that already has the event.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Schedule](#writing-a-schedule) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 

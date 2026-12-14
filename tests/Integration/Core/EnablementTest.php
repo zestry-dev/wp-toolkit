@@ -282,6 +282,8 @@ final class EnablementTest extends TestCase {
 	 * @return void
 	 */
 	public function test_a_disabled_schedule_is_not_discovered(): void {
+		// An admin request, where an enabled schedule would be put in place.
+		set_current_screen( 'dashboard' );
 		mkdir( $this->plugin_dir . '/resources/schedules', 0777, true );
 
 		$this->write_plugin_file(

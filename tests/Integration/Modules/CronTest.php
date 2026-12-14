@@ -18,9 +18,22 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  */
 final class CronTest extends TestCase {
 
+	/**
+	 * Every test but the two about request types runs as an admin request,
+	 * since that is where a schedule is checked and put in place.
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		set_current_screen( 'dashboard' );
+	}
+
 	public function tear_down(): void {
+		set_current_screen( 'front' );
+		remove_filter( 'wp_doing_cron', '__return_true' );
+		remove_all_filters( 'zestry_test_cron_check_schedules' );
+
 		foreach ( array( 'cleanup', 'custom', 'flaky', 'concurrent', 'bad-recurrence' ) as $name ) {
-			wp_clear_scheduled_hook( 'zestry-test_' . $name );
+			wp_clear_scheduled_hook( 'zestry-test-' . $name );
 			delete_transient( 'zestry-test-' . $name . '-running' );
 		}
 		parent::tear_down();
@@ -80,6 +93,76 @@ final class CronTest extends TestCase {
 
 		$this->assertNotFalse( wp_next_scheduled( $slug ) );
 		$this->assertSame( 'daily', wp_get_schedule( $slug ) );
+	}
+
+	/**
+	 * A request that does not check binds the hook all the same, so a due event
+	 * has something to call, but never asks whether the event is scheduled: on
+	 * a host keeping cron in a table, that question is a query.
+	 */
+	public function test_a_request_that_does_not_check_binds_the_hook_but_does_not_schedule(): void {
+		add_filter( 'zestry_test_cron_check_schedules', '__return_false' );
+		$this->write_schedule(
+			'cleanup',
+			"public function recurrence(): string { return 'daily'; }\n"
+				. 'public function run(): void {}'
+		);
+
+		$cron = $this->boot_cron_with_root( 'schedules' );
+		$slug = $cron->get_schedule_slug( 'cleanup' );
+
+		$this->assertFalse( wp_next_scheduled( $slug ) );
+		$this->assertNotFalse( has_action( $slug ), 'The hook is bound all the same.' );
+	}
+
+	/**
+	 * A front-end page view does not check. Only WP-CLI can make it true here:
+	 * several suites define the constant, and a constant cannot be taken back.
+	 */
+	public function test_a_front_end_request_does_not_check_by_default(): void {
+		set_current_screen( 'front' );
+		$decided = null;
+		add_filter(
+			'zestry_test_cron_check_schedules',
+			static function ( bool $check ) use ( &$decided ): bool {
+				$decided = $check;
+
+				return $check;
+			}
+		);
+		$this->write_schedule( 'cleanup', "public function recurrence(): string { return 'daily'; }\npublic function run(): void {}" );
+
+		$this->boot_cron_with_root( 'schedules' );
+
+		$this->assertSame( \defined( 'WP_CLI' ) && \WP_CLI, $decided );
+	}
+
+	/**
+	 * A cron run is where a missing event comes back on a site nobody is
+	 * administering.
+	 */
+	public function test_a_cron_run_schedules_a_missing_event(): void {
+		set_current_screen( 'front' );
+		add_filter( 'wp_doing_cron', '__return_true' );
+		$decided = null;
+		add_filter(
+			'zestry_test_cron_check_schedules',
+			static function ( bool $check ) use ( &$decided ): bool {
+				$decided = $check;
+
+				return $check;
+			}
+		);
+		$this->write_schedule(
+			'cleanup',
+			"public function recurrence(): string { return 'daily'; }\n"
+				. 'public function run(): void {}'
+		);
+
+		$cron = $this->boot_cron_with_root( 'schedules' );
+
+		$this->assertTrue( $decided );
+		$this->assertSame( 'daily', wp_get_schedule( $cron->get_schedule_slug( 'cleanup' ) ) );
 	}
 
 	public function test_hook_is_bound_so_a_due_dispatch_calls_run(): void {
