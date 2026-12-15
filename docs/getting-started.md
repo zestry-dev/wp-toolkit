@@ -271,7 +271,7 @@ acme-plugin/
 
 It is all your code, under one namespace and one PSR-4 entry — which is why the last line needs no command: that entry maps the whole of `lib/`, so a plain class autoloads from wherever you put it. `Modules/` is where `make module` writes, not a list of what may exist. The `Core` segment appears in the namespace too — `Acme\Plugin\Core\Modules\Ajax\Ajax` against your own `Acme\Plugin\Modules\Shortcode` — so which is which shows in every `use` statement.
 
-Edit anything under `lib/Core/` freely. `wp zt update` names the files you changed before it would replace them, and keeps them unless you pass `--force`. If you want a module to stop being upstream's altogether, move it out of `lib/Core/` and rename its namespace; `update` then has nothing to say about it.
+Edit anything under `lib/Core/` freely. `wp zt update` keeps the files you changed unless you pass `--force`, and counts them in its summary — it names only a *conflict*, a file you edited that upstream has changed too. `--dry-run` shows what it would do first. If you want a module to stop being upstream's altogether, move it out of `lib/Core/` and rename its namespace; `update` then has nothing to say about it.
 
 ## Next
 

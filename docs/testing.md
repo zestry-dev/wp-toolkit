@@ -109,6 +109,7 @@ To exercise the files you actually ship instead, point a second `Plugin` at your
 
 ```php
 $plugin = new Plugin( self::get_shipped_path( 'acme-plugin.php' ), 'acme-test' );
+$plugin->declare( Path::class );
 $plugin->declare( CLI::class, 'init' );
 $plugin->get( CLI::class );   // discovers your real resources/commands/ directory
 ```
@@ -237,10 +238,11 @@ private function dispatch( callable $run ): array {
 ```
 
 ```php
-// All three before resolving: Ajax discovers nothing outside an AJAX request,
-// discovery happens inside get(), and authenticating first makes the nonce it
-// creates verifiable.
+// All of these before resolving: Ajax discovers nothing outside an AJAX request,
+// and loads only the file the request's `action` names. Discovery happens inside
+// get(), and authenticating first makes the nonce it creates verifiable.
 add_filter( 'wp_doing_ajax', '__return_true' );
+$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'report' );
 wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 $this->write_plugin_file( 'resources/actions/report.php', $this->action_fixture() );
 

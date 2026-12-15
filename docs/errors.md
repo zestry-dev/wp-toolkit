@@ -1,6 +1,6 @@
 # Errors
 
-Every way a module can fail to come up is a `ModuleException`, so a single `catch` handles all of them. The kernel has four classes, and three modules add their own below the same base:
+Every way a module can fail to come up is a `ModuleException`, so a single `catch` handles all of them. The kernel has four classes, and two modules add their own three below the same base:
 
 ```
 \RuntimeException
@@ -66,9 +66,10 @@ The base class, and thrown directly for four things: a `bootstrap.php` the plugi
 Bootstrap file must return an array: /…/acme-plugin/bootstrap.php
 Bootstrap entries must name a class.
 The `bootstrap.php` entry for Acme\Plugin\Core\Modules\Cron\Cron is array. A class
-entry's value is the callback that configures it: `Cron::class => static function
-( $module ) { ... }`. A module needing no configuration is written bare, and when
-it boots is a group heading above it: `'init' => array( Cron::class )`.
+entry's value is the callback that configures it:
+`Acme\Plugin\Core\Modules\Cron\Cron::class => static function ( $module ) { ... }`. A
+module needing no configuration is written bare, and when it boots is a group
+heading above it: `'init' => array( Acme\Plugin\Core\Modules\Cron\Cron::class )`.
 ```
 
 **What causes it.** A `bootstrap.php` with no `return`, or one returning something other than an array. A class entry whose value is an array rather than the callback that configures it.
@@ -78,10 +79,15 @@ it boots is a group heading above it: `'init' => array( Cron::class )`.
 ```php
 // bootstrap.php
 use Acme\Plugin\Core\Modules\AdminPages\AdminPages;
+use Acme\Plugin\Core\Modules\Cookie;
 use Acme\Plugin\Core\Modules\Cron\Cron;
+use Acme\Plugin\Core\Modules\Path;
+use Acme\Plugin\Core\Modules\Views;
 
 return array(
-    Path::class,
+    Path::class,        // AdminPages and Cron both read it
+    Cookie::class,      // AdminPages' flash
+    Views::class,       // AdminPages renders through it
 
     'init' => array(
         AdminPages::class,
@@ -99,9 +105,9 @@ Add `:priority` to order a heading against everything else on that hook — `'in
 ```
 Acme\Plugin\Modules\Shortcodes acts when it is built, so it has to be listed under
 the hook it acts on. In /…/acme-plugin/bootstrap.php move it into a group:
-`'acme_plugin_loaded' => array( Shortcodes::class )` boots it once the whole plugin
-is up, and `'init' => array( Shortcodes::class )` waits for WordPress. The top level
-is for modules that do nothing until something asks.
+`'acme_plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` boots it once
+the whole plugin is up, and `'init' => array( Acme\Plugin\Modules\Shortcodes::class )`
+waits for WordPress. The top level is for modules that do nothing until something asks.
 ```
 
 **What causes it.** The class implements `Bootable`, so it acts the moment it is built — and the top level says nothing about when that is. The two headings the message names cover almost every module.
@@ -196,7 +202,7 @@ class Exporter extends Module implements Bootable {
 
 [Reference](kernel/discovery-exception.md)
 
-The one you will meet most, because it is the one your own feature files trigger. It arrives in five shapes — the first two from any module, the last three only from a particular destination.
+The one you will meet most, because it is the one your own feature files trigger. It arrives in several shapes — the first two from any module, the rest only from a particular destination.
 
 **A discovered file returned the wrong thing.**
 
@@ -220,7 +226,7 @@ return new class extends Command {
 ```
 
 > [!NOTE]
-> **A missing directory is not one of the five.** The directory each module reads is fixed, so one that does not exist means you have none of those files yet — the module discovers nothing and says nothing. Adding `cron` before writing your first schedule is fine. [Modules](modules/) lists the directory each one reads.
+> **A missing directory is not one of them.** The directory each module reads is fixed, so one that does not exist means you have none of those files yet — the module discovers nothing and says nothing. Adding `cron` before writing your first schedule is fine. [Modules](modules/) lists the directory each one reads.
 
 **Two files claim one name.**
 
@@ -256,7 +262,7 @@ survive, plus rect and circle from WordPress 7.2, with a few attributes each: re
 the icon with filled paths.
 ```
 
-WordPress runs every icon through `wp_kses()` and keeps whatever survives, so an icon drawn as outlines loses `stroke`, keeps `fill="none"`, and registers as invisible. Raised only while your plugin's own debug constant is on — `wp zt debug on` — which is where a picture that renders blank is still cheap to fix. Redraw it with filled paths; most vector editors offer that as "outline stroke" or "expand".
+WordPress runs every icon through `wp_kses()` and keeps whatever survives. On WordPress 7.1 an icon drawn as outlines loses `stroke`, keeps `fill="none"`, and registers as invisible; 7.2 keeps the stroke attributes and adds `rect` and `circle`, but still removes a `<g>`, a `<use>` or an `<ellipse>`. Raised only while your plugin's own debug constant is on — `wp zt debug on` — which is where a picture that renders blank is still cheap to fix. Redraw it with filled paths; most vector editors offer that as "outline stroke" or "expand".
 
 **WordPress refused the registration.**
 
@@ -295,7 +301,7 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Abilities`](modules/abilities/) | `The ability acme-plugin/import declares an upload, file. An ability's input is JSON, so only a REST route can take a file.` |
 | [`Log`](modules/log/) | `Unknown log level "verbose". Expected one of: emergency, alert, critical, error, warning, notice, info, debug.` |
 
-A route or an ability raises these while it registers — except a rule on the route or ability itself, which surfaces on its first call. An AJAX action has no registration pass that reads its declarations, so the same mistake surfaces on the first call that reaches it — the message is identical and still names the property. [`validation`](modules/validation/) lists what you can declare and what you cannot.
+A route or an ability raises these while it registers — except a rule on the route or ability itself, which surfaces on its first call, and the `readonly` one, which only fires on the second call, once the first has already set the property. An AJAX action has no registration pass that reads its declarations, so the same mistake surfaces on the first call that reaches it — the message is identical and still names the property. [`validation`](modules/validation/) lists what you can declare and what you cannot.
 
 **`\RuntimeException` — the environment refused.** WordPress or MySQL would not do what was asked: `Could not create upload directory: …`, `Options::save() failed to persist option "acme-plugin__options_"`, `dbDelta() reported creating "wp_acme_reports", but the table does not exist.` These mean a filesystem permission, a full disk, or a database privilege — not a wiring mistake.
 

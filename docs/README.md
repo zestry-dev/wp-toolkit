@@ -66,8 +66,10 @@ declare( strict_types=1 );
 \defined( 'ABSPATH' ) || exit;
 
 use Acme\Plugin\Core\Modules\CLI\CLI;
+use Acme\Plugin\Core\Modules\Path;
 
 return array(
+    Path::class,
     'init' => array(
         CLI::class,
     ),

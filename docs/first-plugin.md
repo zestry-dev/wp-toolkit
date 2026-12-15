@@ -350,8 +350,8 @@ The same attribute declares an [ability](modules/abilities/)'s input, because a 
 
 ```bash
 $ wp zt make page settings
-Success: Created resources/admin-pages/settings.php
 Created resources/views/admin-pages/settings.php
+Success: Created resources/admin-pages/settings.php
 ```
 
 Two files. The class decides *what* the page is — its title, who may see it, what a submission does — and the template decides what it looks like.
@@ -491,14 +491,15 @@ The page works without JavaScript. Giving it some is two commands:
 
 ```bash
 $ wp zt add assets
+Skipped path (already present)
+`wp zt update` brings what is already present up to date, and `--force` replaces it.
 Added assets
 Declared in bootstrap.php: assets
 Created webpack.config.js
 Added to package.json: @wordpress/scripts, @wordpress/dependency-extraction-webpack-plugin, webpack-remove-empty-scripts
 Added npm scripts: build, start
 Declared the src/shared/* npm workspace in package.json
-Added build/ to .gitignore
-Added node_modules/ to .gitignore
+Write shared code with `wp zt make script <name> --shared`.
 Success: Done.
 
 $ wp zt make script settings
@@ -589,7 +590,7 @@ Flushing is enough on its own here: by the time `activate()` runs, the plugin ha
 > [!IMPORTANT]
 > **This is the one feature where `run()`'s timing matters.** WordPress fires `activate_{plugin}` immediately after the plugin file loads, and it does not re-fire a past action for a late subscriber. An entry file that defers `run()` to `plugins_loaded` has already missed the window, and `activate()` can never run. The entry file in section 2 calls `acme_books();` at load, which is what makes this work.
 >
-> Deactivation runs on every update too, not only when someone switches the plugin off — so it must not drop data. Undo what costs nothing to rebuild, and leave everything a user would miss.
+> `deactivate()` runs when someone switches the plugin off, not when it is updated — WordPress's upgrader deactivates quietly, without firing the hook. It still must not drop data: deactivating is not uninstalling, and the user may switch the plugin straight back on. Undo what costs nothing to rebuild, and leave everything a user would miss.
 
 ## 9. Check the wiring
 
