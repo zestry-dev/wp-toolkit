@@ -325,17 +325,58 @@ final class RestApiTest extends TestCase {
 			'get',
 			'widgets',
 			'v1',
-			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' )]\npublic int \$id;\n"
+			'/widgets',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How many.' )]\npublic int \$count;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return false; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [] ); }\n"
 				. 'public function schema(): ?array { return null; }'
 		);
 		$this->boot_and_discover();
 
-		$response = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/abc' ) );
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' );
+		$request->set_query_params( array( 'count' => 'abc' ) );
 
-		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 400, $GLOBALS['wp_rest_server']->dispatch( $request )->get_status() );
+	}
+
+	/**
+	 * A token matches what its property can hold, so one path can carry an id
+	 * route and a slug route, and a URL reaches the one whose type fits. Every
+	 * URL used to reach the first, which refused a slug as no integer.
+	 */
+	public function test_a_token_matches_what_its_property_can_hold(): void {
+		if ( ! enum_exists( 'ZestryRouteShelf', false ) ) {
+			eval( "enum ZestryRouteShelf: string { case Top = 'top'; case Bottom = 'bottom'; }" );
+		}
+
+		$this->write_route(
+			'get',
+			'by-id',
+			'v1',
+			'/widgets/{id}',
+			"#[Property( 'An id.' )]\npublic int \$id;\n" . $this->open_get_returning( "array( 'by' => 'id', 'value' => \$this->id )" )
+		);
+		$this->write_route(
+			'get',
+			'by-shelf',
+			'v1',
+			'/widgets/{shelf}',
+			"#[Property( 'A shelf.' )]\npublic \\ZestryRouteShelf \$shelf;\n" . $this->open_get_returning( "array( 'by' => 'shelf', 'value' => \$this->shelf->value )" )
+		);
+		$this->write_route(
+			'get',
+			'by-slug',
+			'v1',
+			'/widgets/{slug}',
+			"#[Property( 'A slug.' )]\npublic string \$slug;\n" . $this->open_get_returning( "array( 'by' => 'slug', 'value' => \$this->slug )" )
+		);
+		$this->boot_and_discover();
+
+		$server = $GLOBALS['wp_rest_server'];
+
+		$this->assertSame( array( 'by' => 'id', 'value' => 42 ), $server->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/42' ) )->get_data() );
+		$this->assertSame( array( 'by' => 'shelf', 'value' => 'top' ), $server->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/top' ) )->get_data() );
+		$this->assertSame( array( 'by' => 'slug', 'value' => 'blue-ones' ), $server->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/blue-ones' ) )->get_data() );
 	}
 
 	/**
@@ -758,7 +799,7 @@ final class RestApiTest extends TestCase {
 		);
 		$this->boot_and_discover();
 
-		$args = $GLOBALS['wp_rest_server']->get_routes()['/zestry-test/v1/widgets/(?P<id>[^/]+)'][0]['args'];
+		$args = $GLOBALS['wp_rest_server']->get_routes()['/zestry-test/v1/widgets/(?P<id>-?\d+)'][0]['args'];
 
 		$this->assertSame( 'Widgetul cerut.', $args['id']['description'] );
 		$this->assertSame( 'integer', $args['id']['type'], 'The declaration still says the type.' );
@@ -1359,6 +1400,11 @@ final class RestApiTest extends TestCase {
 		return "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 			. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'ok' => true ] ); }\n"
 			. 'public function schema(): ?array { return null; }';
+	}
+
+	private function open_get_returning( string $data ): string {
+		return "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+			. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( {$data} ); }";
 	}
 
 	private function open_get_returning_id(): string {

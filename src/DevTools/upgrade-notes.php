@@ -64,6 +64,13 @@ return array(
 			'modules' => array( 'ajax', 'rest-api' ),
 		),
 		array(
+			'title'   => 'A URL token matches only what its property can hold',
+			'summary' => 'A route token bound to an `int` now matches digits only, and one bound to a backed enum only its cases: anything else is a 404 rather than a 400.',
+			'body'    => 'In a [route](modules/rest-api/route.md) pattern, `{id}` bound to `public int $id` used to match any text and then refuse a non-number with a 400. It now matches `-?\\d+`, and a token bound to a backed enum matches only its cases, as core\'s own routes narrow theirs. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and each URL reaches the one whose type fits. What to check:' . "\n\n"
+				. '- **A client or a test expecting a 400 for `/widgets/abc`** now gets WordPress\'s `rest_no_route` 404, unless another route on that path takes it.',
+			'modules' => array( 'rest-api' ),
+		),
+		array(
 			'title'   => '`set_encrypted()` and `get_encrypted()` are gone, and older cookies read as absent',
 			'summary' => '`Cookie::set()` and `get()` now take and return any value, so rename `set_encrypted()`/`get_encrypted()` calls to them; a cookie set with 0.4 reads as absent until it is set again.',
 			'body'    => 'In [`Cookie`](modules/cookie/), `set()` stores any value and `get()` returns an array or an object as itself and anything else as text, which is what `set_encrypted()` and `get_encrypted()` did. What to change:' . "\n\n"

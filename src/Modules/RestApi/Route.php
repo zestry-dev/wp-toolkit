@@ -56,10 +56,12 @@ namespace Zestry\WPToolkit\Modules\RestApi;
  * `{id}` in the pattern is a plain string literal here, not a filename — so,
  * unlike a folder or file name, it is never subject to WordPress.org's Plugin
  * Check restrictions on special characters. RestApi turns each `{name}` token
- * in the pattern into a named regex capture group matching any run of
- * non-slash characters (`(?P<name>[^/]+)`); a declared property on the route
- * named `name` binds to it, and its type and rules narrow the match -- `int`
- * accepts digits only.
+ * in the pattern into a named regex capture group, and the property named
+ * `name` binds to it. Its type narrows the match: an `int` matches digits,
+ * a backed enum one of its cases, and anything else any run of non-slash
+ * characters. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and a
+ * URL reaches the one whose type fits. A rule does not narrow the match; it
+ * refuses a value that reached the route.
  *
  * `$version` is combined with the plugin's own slug to form WordPress's
  * actual REST namespace (`{plugin-slug}/{version}`) — the same

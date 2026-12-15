@@ -237,8 +237,8 @@ class RestApi extends Module implements Bootable {
 
 			$rest_namespace = $this->get_rest_namespace( $definition->version );
 			$placeholders   = $this->get_placeholders( $definition->pattern );
-			$pattern        = $this->get_regex_pattern( $definition->pattern );
 			$this->assert_placeholders_are_bound( $route_file, $placeholders, $instance );
+			$pattern = $this->get_regex_pattern( $definition->pattern, $instance );
 
 			$options = array(
 				'methods'             => $definition->method,
@@ -352,17 +352,45 @@ class RestApi extends Module implements Bootable {
 	 * Translate a route pattern's `{name}` tokens into named regex capture
 	 * groups.
 	 *
-	 * Each token becomes a group matching any run of non-slash characters by
-	 * default (`(?P<name>[^/]+)`), covering both a numeric ID and a string
-	 * slug without requiring a pattern of its own for the common
-	 * case; a bound property narrows the match (for example to `\d+`) when a
-	 * route needs to.
+	 * Each token matches what the property bound to it can hold: digits for an
+	 * `int` (`(?P<id>-?\d+)`), one of the cases for a backed enum, and any run
+	 * of non-slash characters for anything else (`(?P<slug>[^/]+)`). So
+	 * `/widgets/{id}` and `/widgets/{slug}` are two routes, and a URL reaches
+	 * the one whose type fits rather than being refused by the first.
 	 *
-	 * @param string $pattern The URL pattern as declared in the route file, e.g. `/widgets/{id}`.
-	 * @return string The regex pattern `register_rest_route()` expects, e.g. `/widgets/(?P<id>[^/]+)`.
+	 * @param string    $pattern The URL pattern as declared in the route file, e.g. `/widgets/{id}`.
+	 * @param RestRoute $route   The wired route, whose properties the tokens bind to.
+	 * @return string The regex pattern `register_rest_route()` expects, e.g. `/widgets/(?P<id>-?\d+)`.
 	 */
-	private function get_regex_pattern( string $pattern ): string {
-		return (string) \preg_replace( '/\{([a-zA-Z][a-zA-Z0-9_]*)\}/', '(?P<$1>[^/]+)', $pattern );
+	private function get_regex_pattern( string $pattern, RestRoute $route ): string {
+		$properties = $this->with( Validation::class )->get_properties( $route );
+
+		return (string) \preg_replace_callback(
+			'/\{([a-zA-Z][a-zA-Z0-9_]*)\}/',
+			static function ( array $token ) use ( $properties ): string {
+				$type = isset( $properties[ $token[1] ] ) ? $properties[ $token[1] ]->getType() : null;
+				$name = $type instanceof \ReflectionNamedType ? $type->getName() : '';
+
+				if ( 'int' === $name ) {
+					$match = '-?\d+';
+				} elseif ( \is_subclass_of( $name, \BackedEnum::class ) ) {
+					$match = \implode(
+						'|',
+						\array_map(
+							static function ( \BackedEnum $item ): string {
+								return \preg_quote( (string) $item->value, '@' );
+							},
+							$name::cases()
+						)
+					);
+				} else {
+					$match = '[^/]+';
+				}
+
+				return '(?P<' . $token[1] . '>' . $match . ')';
+			},
+			$pattern
+		);
 	}
 
 	/**
