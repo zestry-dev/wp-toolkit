@@ -769,17 +769,15 @@ class Path extends Module {
 	 *
 	 * @param string $plain What to encrypt.
 	 * @return string The nonce and ciphertext, raw bytes.
+	 *
+	 * @rationale No `sodium_memzero()` on the key, as WordPress core uses none: the
+	 * salts it is derived from stay in memory for the whole request anyway, and
+	 * sodium_compat's version, loaded where the extension is missing, throws.
 	 */
 	private function seal( string $plain ): string {
 		$key    = $this->get_private_file_key();
 		$nonce  = \random_bytes( \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
 		$sealed = $nonce . \sodium_crypto_secretbox( $plain, $nonce, $key );
-
-		// Wiping is the extension's: sodium_compat, which WordPress loads in its
-		// place, cannot clear memory from PHP and throws rather than pretend to.
-		if ( \extension_loaded( 'sodium' ) ) {
-			\sodium_memzero( $key );
-		}
 
 		return $sealed;
 	}
@@ -801,10 +799,6 @@ class Path extends Module {
 			\substr( $sealed, 0, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ),
 			$key
 		);
-
-		if ( \extension_loaded( 'sodium' ) ) {
-			\sodium_memzero( $key );
-		}
 
 		return false === $plain ? null : $plain;
 	}

@@ -543,6 +543,10 @@ class Cookie extends Module {
 	 * @param string $plain   What to encrypt.
 	 * @param string $context What it is sealed as, from get_context().
 	 * @return string The nonce and ciphertext, Base64 encoded.
+	 *
+	 * @rationale No `sodium_memzero()` on the key, as WordPress core uses none: the
+	 * salts it is derived from stay in memory for the whole request anyway, and
+	 * sodium_compat's version, loaded where the extension is missing, throws.
 	 */
 	private function encrypt( string $plain, string $context ): string {
 		$key   = $this->get_key( $context );
@@ -551,12 +555,6 @@ class Cookie extends Module {
 		// The nonce is not a secret and has to come back to decrypt, so it rides in
 		// front of the ciphertext. A fresh one per write is the whole requirement.
 		$sealed = $nonce . \sodium_crypto_secretbox( $plain, $nonce, $key );
-
-		// Wiping is the extension's: sodium_compat, which WordPress loads in its
-		// place, cannot clear memory from PHP and throws rather than pretend to.
-		if ( \extension_loaded( 'sodium' ) ) {
-			\sodium_memzero( $key );
-		}
 
 		return \base64_encode( $sealed );
 	}
@@ -585,10 +583,6 @@ class Cookie extends Module {
 			$nonce,
 			$key
 		);
-
-		if ( \extension_loaded( 'sodium' ) ) {
-			\sodium_memzero( $key );
-		}
 
 		return false === $plain ? null : $plain;
 	}
