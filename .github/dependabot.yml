@@ -1,0 +1,12 @@
+# Keeps the actions the workflows pin to a commit SHA up to date, one PR a week
+# for all of them together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - '*'

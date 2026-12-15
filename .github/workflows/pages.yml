@@ -37,10 +37,10 @@ on:
         required: true
         type: string
 
+# Read-only by default; each job asks for what it writes. When the Tag workflow
+# calls this, its grant is the ceiling and these only narrow it.
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 # One at a time: two runs writing gh-pages at once would lose one's version.
 concurrency:
@@ -97,6 +97,11 @@ jobs:
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    # Pushes the site to gh-pages; Configure Pages reads the Pages settings.
+    permissions:
+      contents: write
+      pages: read
 
     steps:
       - name: Check out main
@@ -238,6 +243,9 @@ jobs:
     name: Deploy
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
