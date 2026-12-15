@@ -22,6 +22,9 @@ return new class() extends MakeCommand {
 	 * `wp_ajax_nopriv_` hook if the action opts logged-out visitors in. Writing
 	 * the file is the whole registration; nothing has to be declared anywhere.
 	 *
+	 * The action's `handle()` throws "handle() is not written yet" until you
+	 * write it; the message names the action.
+	 *
 	 * Needs the `ajax` module, so run `wp zt add ajax` first if you have
 	 * not already.
 	 *

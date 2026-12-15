@@ -25,6 +25,10 @@ return new class() extends MakeCommand {
 	 * `$this->with( Queue::class )->dispatch( '<name>', $payload )`, as often as
 	 * you like, and this one instance runs all of it.
 	 *
+	 * Until you write `handle()` it throws "handle() is not written yet", which
+	 * the queue counts as a failed attempt. A placeholder that returned `true`
+	 * would delete every job.
+	 *
 	 * Needs the `queue` module, so run `wp zt add queue` first if you have not
 	 * already -- and run the migration it writes, or there is no table to queue
 	 * anything into.

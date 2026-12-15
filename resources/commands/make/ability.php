@@ -24,6 +24,10 @@ return new class() extends MakeCommand {
 	 * and the command says what it wrote: `create_order` lands as
 	 * `resources/abilities/create-order.php`.
 	 *
+	 * `handle()` throws a `LogicException` ("handle() is not written yet", naming
+	 * the ability) until you write it, so calling the ability before then fails
+	 * loudly.
+	 *
 	 * **Two of the generated methods are placeholders, not defaults to keep.**
 	 * `effect()` returns `Effect::Read` and `is_public()` returns `false`, because
 	 * those are the two answers that cannot do any harm if you never revisit them

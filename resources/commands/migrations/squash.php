@@ -69,7 +69,8 @@ return new class() extends Command {
 	 * order, each one diffing tables through `dbDelta()` to reach a schema the
 	 * last one could have created outright. This dumps that schema and writes it
 	 * as a single [`Baseline`](../modules/migrations/baseline.md), which a fresh
-	 * install runs *instead of* everything before it. An existing install is
+	 * install runs *instead of* the migrations the baseline lists. The command
+	 * lists every migration on disk when it writes the file. An existing install is
 	 * untouched: it has a history, so it keeps migrating one step at a time.
 	 *
 	 * Run it from inside your plugin's directory, on a development site where the

@@ -56,6 +56,10 @@ return new class() extends MakeCommand {
 	 * first if you have not already. It brings `views` with it, which is what
 	 * renders the template.
 	 *
+	 * The page opens and draws as it stands, but submitting its form throws
+	 * "handle_submit() is not written yet" until you write that method, so a form
+	 * that saves nothing cannot pass for one that does.
+	 *
 	 * ## OPTIONS
 	 *
 	 * <name>

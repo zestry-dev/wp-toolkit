@@ -24,6 +24,10 @@ return new class() extends MakeCommand {
 	 * `#[Slug]` on a property and it applies there. Nothing is declared in
 	 * `bootstrap.php`.
 	 *
+	 * The rule's `check()` throws "check() is not written yet", naming the class,
+	 * until you write it. A placeholder that returned `null` would accept every
+	 * value, so a rule you forgot would look like one that works.
+	 *
 	 * ## OPTIONS
 	 *
 	 * <name>

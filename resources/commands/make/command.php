@@ -22,6 +22,10 @@ return new class() extends MakeCommand {
 	 * `wp {slug} greet`, and nested directories become nested command
 	 * namespaces. Writing the file is the whole registration.
 	 *
+	 * Running the new command throws a `LogicException` ("handle() is not written
+	 * yet") until you write its `handle()`, so a command you forgot cannot pass
+	 * for one that did something.
+	 *
 	 * Needs the `cli` module, so run `wp zt add cli` first if you have
 	 * not already.
 	 *

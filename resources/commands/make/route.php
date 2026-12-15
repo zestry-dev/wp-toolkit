@@ -22,6 +22,10 @@ return new class() extends MakeCommand {
 	 * nothing has to be declared anywhere, and subdirectories are organization
 	 * only, not part of the URL.
 	 *
+	 * `handle()` throws a `LogicException` ("handle() is not written yet", with
+	 * the method and pattern in front) until you write it, so a request to the new
+	 * route is a visible error, not an empty answer.
+	 *
 	 * Needs the `rest-api` module, so run `wp zt add rest-api` first if
 	 * you have not already.
 	 *

@@ -55,7 +55,7 @@ return new class() extends Field {
 		return \sanitize_text_field( (string) $value );
 	}
 
-	// A field holds one value per post. For several, return 'array' from
+	// A field holds one value per object. For several, return 'array' from
 	// type() and store them in one row -- and if you need to FIND posts by
 	// one of the values, use a taxonomy instead, which is indexed.
 
