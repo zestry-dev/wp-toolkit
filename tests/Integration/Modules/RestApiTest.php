@@ -379,6 +379,50 @@ final class RestApiTest extends TestCase {
 		unset( $GLOBALS['zestry_seen'] );
 	}
 
+	/**
+	 * Answering one method, WordPress asks every handler on the path for the
+	 * `Allow` header, with values it validated for none of the others. One that
+	 * is no date used to be built anyway, and the exception was a 500 anyone
+	 * could cause.
+	 */
+	public function test_the_allow_header_checks_what_another_handler_was_sent(): void {
+		$this->write_route( 'get', 'widgets-get', 'v1', '/widgets', $this->open_get() );
+		$this->write_route(
+			'post',
+			'widgets-post',
+			'v1',
+			'/widgets',
+			"#[Property( 'When.' )]\npublic \\DateTimeImmutable \$when;\n" . $this->open_get()
+		);
+		$this->boot_and_discover();
+
+		$this->assertSame( 'GET', $this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array( 'when' => 'nope' ) ) );
+		$this->assertSame( 'GET, POST', $this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array( 'when' => '2026-12-15T10:00:00' ) ) );
+	}
+
+	/**
+	 * WordPress names the matched route on a response refusing its parameters
+	 * too, so the `Allow` header reaches the very handler whose values were
+	 * just refused.
+	 */
+	public function test_the_allow_header_checks_what_a_refused_request_sent(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"#[Property( 'When.' )]\npublic \\DateTimeImmutable \$when;\n" . $this->open_get()
+		);
+		$this->boot_and_discover();
+
+		$request  = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' );
+		$request->set_query_params( array( 'when' => 'nope' ) );
+		$response = apply_filters( 'rest_post_dispatch', $GLOBALS['wp_rest_server']->dispatch( $request ), $GLOBALS['wp_rest_server'], $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertArrayNotHasKey( 'Allow', $response->get_headers() );
+	}
+
 	public function test_an_argument_with_no_default_rejects_a_missing_value_before_handle_runs(): void {
 		$this->write_route(
 			'post',
@@ -1029,6 +1073,24 @@ final class RestApiTest extends TestCase {
 				. "use Zestry\\WPToolkit\\Modules\\Validation\\Property;\n"
 				. "return Route::{$http_method}( '{$version}', '{$pattern}', new class extends RestRoute {\n{$class_body}\n} );\n"
 		);
+	}
+
+	/**
+	 * Dispatch a request and return the `Allow` header WordPress adds after.
+	 *
+	 * @param string               $method The HTTP method.
+	 * @param string               $path   The route path.
+	 * @param array<string, mixed> $query  The query string.
+	 * @return string|null The header, or null when none was added.
+	 */
+	private function get_allow_header( string $method, string $path, array $query ): ?string {
+		$request = new WP_REST_Request( $method, $path );
+		$request->set_query_params( $query );
+
+		$response = apply_filters( 'rest_post_dispatch', $GLOBALS['wp_rest_server']->dispatch( $request ), $GLOBALS['wp_rest_server'], $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		return $response->get_headers()['Allow'] ?? null;
 	}
 
 	private function open_get(): string {
