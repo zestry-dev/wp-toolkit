@@ -1985,7 +1985,9 @@ class Validation extends Module {
 	 */
 	private function get_rule_message( Rule $rule, mixed $value, string $path ): ?string {
 		try {
-			return $rule->check( $value );
+			$result = $rule->check( $value );
+
+			return \is_wp_error( $result ) ? $result->get_error_message() : $result;
 		} catch ( \TypeError | \ValueError $e ) {
 			$this->report_rule_mistake(
 				$rule,

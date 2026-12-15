@@ -88,6 +88,23 @@ final class ValidationTestUncheckedUri extends Rule {
 	}
 }
 
+/**
+ * A rule answering with the WP_Error a WordPress function would give it.
+ */
+#[\Attribute( \Attribute::TARGET_PROPERTY )]
+final class ValidationTestFreeName extends Rule {
+
+	public function check( mixed $value ): string|\WP_Error|null {
+		return 'admin' === $value ? new \WP_Error( 'name_taken', 'That name is taken.' ) : null;
+	}
+}
+
+final class ValidationTestAccount extends Structure {
+
+	#[ValidationTestFreeName]
+	public string $name;
+}
+
 final class ValidationTestGuest extends Structure {
 
 	#[Length( min: 1 )]
@@ -543,6 +560,14 @@ final class ValidationTest extends TestCase {
 			),
 			$errors
 		);
+	}
+
+	public function test_a_check_may_answer_with_a_wp_error(): void {
+		$this->assertSame(
+			array( 'name' => 'That name is taken.' ),
+			$this->validation()->validate( ValidationTestAccount::class, array( 'name' => 'admin' ) )
+		);
+		$this->assertSame( array(), $this->validation()->validate( ValidationTestAccount::class, array( 'name' => 'ada' ) ) );
 	}
 
 	public function test_a_rule_check_is_not_run_when_the_schema_already_refused(): void {

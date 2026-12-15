@@ -173,10 +173,13 @@ class Rule {
 	 * has passed the schema; an `int`, `float` or `bool` has already been cast.
 	 * For an object, a list or a map, it is what was built from it.
 	 *
+	 * Return the message, or a `WP_Error` a WordPress function already gave
+	 * you: its message is what the caller reads.
+	 *
 	 * @param mixed $value The value to check.
-	 * @return string|null Null when the value is fine, or the message saying what is wrong.
+	 * @return string|\WP_Error|null Null when the value is fine, or what is wrong.
 	 */
-	public function check( mixed $value ): ?string {
+	public function check( mixed $value ): string|\WP_Error|null {
 		if ( null === $this->check ) {
 			return null;
 		}
