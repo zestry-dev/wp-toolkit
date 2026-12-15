@@ -30,7 +30,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * A value takes the same types as a {@see ListOf} item. Rules for each value go
  * in {@see Each}, rules for each key in {@see Keys}.
  *
- * A list is refused where a map is declared, so `[ "a", "b" ]` is not read as
+ * A list is accepted where a map is declared, since PHP decodes `{ "0": "a" }`
+ * and `[ "a" ]` to the same array: `[ "a", "b" ]` is read as
  * `{ "0": "a", "1": "b" }`. An empty one is accepted either way, since `{}`
  * and `[]` decode to the same empty array.
  */

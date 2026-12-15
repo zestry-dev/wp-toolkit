@@ -24,7 +24,7 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * ```
  *
  * `Count` applies to the list; `Range` to each number in it. A problem is
- * reported at the item, `$.weights[2]`.
+ * reported at the item, `weights[2]`.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Each {

@@ -40,9 +40,10 @@ final class {{class_name}} extends Rule {
 	// }
 
 	// Clean the value: trim it, lowercase it. Never refuse a value here --
-	// refusing is the job of this rule's check() method, above. sanitize() runs
-	// before the route's, ability's or action's permission_check() and before
-	// this rule's check(), so keep it a pure clean: no database lookups, no
+	// refusing is the job of this rule's check() method, above. On a route,
+	// ability or action, sanitize() runs before permission_check() and before
+	// this rule's check(); for Validation::parse() and validate() it runs after
+	// check(). Either way keep it a pure clean: no database lookups, no
 	// requests, and nothing that assumes check() has passed.
 	//
 	// public function sanitize( mixed $value ): mixed {

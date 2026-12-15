@@ -20,9 +20,11 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
 /**
  * Clean a value with a function, once it has passed its schema.
  *
- * It runs before the permission check and before any rule's `check()`, so
- * give it a pure clean such as `sanitize_title`: nothing that looks a value
- * up, or that assumes a check has passed.
+ * On a route, an ability or an AJAX action it runs before the permission
+ * check and before any rule's `check()`; for `Validation::parse()` and
+ * `validate()` it runs after `check()`. So give it a pure clean such as
+ * `sanitize_title`: nothing that looks a value up, or that assumes a check has
+ * passed.
  *
  * ```
  * #[Sanitize( 'sanitize_title' )]

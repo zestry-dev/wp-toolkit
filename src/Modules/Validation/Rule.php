@@ -34,16 +34,17 @@ namespace Zestry\WPToolkit\Modules\Validation;
  *   refusing is the job of `check()`. Nothing checks the cleaned value again,
  *   so leave a valid value valid.
  *
- * **`sanitize()` runs before the permission check, and `check()` after it.**
- * On a route, an ability or an AJAX action, the values are cleaned and bound
- * before the caller is authorized, so the permission check can decide on
- * them; each `check()` waits until the caller is allowed in. So a
- * `sanitize()` must be a pure clean of any value its schema accepts: no
- * lookup, no request, nothing that assumes its `check()` passed, and no
- * throwing. A lookup belongs in `check()`. While the plugin is in debug mode,
- * one that queries the database or makes a request throws, naming the query
- * or the address -- which may come from a filter another plugin hooks into a
- * WordPress sanitizer you call.
+ * **`sanitize()` runs before the permission check, and `check()` after it.** On
+ * a route, an ability or an AJAX action, the values are cleaned and bound
+ * before the caller is authorized, so the permission check can decide on them;
+ * each `check()` waits until the caller is allowed in. When nobody is being
+ * authorized -- `Validation::parse()` and `validate()` -- `check()` runs first
+ * and `sanitize()` after it. So a `sanitize()` must be a pure clean of any
+ * value its schema accepts: no lookup, no request, nothing that assumes its
+ * `check()` passed, and no throwing. A lookup belongs in `check()`. While the
+ * plugin is in debug mode, one that queries the database or makes a request
+ * throws, naming the query or the address -- which may come from a filter
+ * another plugin hooks into a WordPress sanitizer you call.
  *
  * A `check()` or `sanitize()` typed for less than its schema accepts refuses
  * the values it cannot take, as any bad value is refused, and reports itself
@@ -98,7 +99,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * `title` and `description`. Anything else is refused with a message naming
  * the rule.
  *
- * `format` is checked for `email`, `date-time`, `uuid`, `ip` and `hex-color`.
+ * `format` is checked for `email`, `date-time`, `uuid`, `ip`, `hex-color`,
+ * `text-field` and `textarea-field`.
  * WordPress only cleans `uri`, so a rule stating it must also have a `check()`
  * -- {@see Rules\Url} is that rule.
  *
@@ -167,8 +169,9 @@ class Rule {
 	/**
 	 * Whether the value is fine.
 	 *
-	 * For a value on a property, `$value` is what was sent, once it has passed
-	 * the schema. For an object, a list or a map, it is what was built from it.
+	 * For a value on a property, `$value` is the text as it was sent, once it
+	 * has passed the schema; an `int`, `float` or `bool` has already been cast.
+	 * For an object, a list or a map, it is what was built from it.
 	 *
 	 * @param mixed $value The value to check.
 	 * @return string|null Null when the value is fine, or the message saying what is wrong.
@@ -196,9 +199,11 @@ class Rule {
 	/**
 	 * Clean a value that passed its schema.
 	 *
-	 * Runs before the permission check and before {@see check()}, so keep it a
-	 * pure clean that takes any value the schema accepts: no lookup, and
-	 * nothing that assumes the check passed.
+	 * On a route, an ability or an AJAX action it runs before the permission
+	 * check and before {@see check()}; for `Validation::parse()` and `validate()`
+	 * it runs after `check()`. Either way, keep it a pure clean that takes any
+	 * value the schema accepts: no lookup, and nothing that assumes the check
+	 * passed.
 	 *
 	 * @param mixed $value The value to clean.
 	 * @return mixed The cleaned value.

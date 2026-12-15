@@ -54,13 +54,13 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * public int $post_id;
  * ```
  *
- * The value is checked against the property's type and bound before
- * `permission_check()` runs, so a capability decision can name what it is
- * deciding about: `current_user_can( 'edit_post', $this->post_id )`. Its rules
- * run once the capability and nonce checks have passed, so a caller turned away
- * never learns what a rule's `check()` would have said. An argument that does
- * not fit, or a required one left out, is answered before `handle()` runs with
- * a 400 and
+ * The value is checked against its schema, cast and cleaned by each rule's
+ * `sanitize()`, then bound before `permission_check()` runs, so a capability
+ * decision can name what it is deciding about: `current_user_can( 'edit_post',
+ * $this->post_id )`. Its rules run once the capability and nonce checks have
+ * passed, so a caller turned away never learns what a rule's `check()` would
+ * have said. An argument that does not fit, or a required one left out, is
+ * answered before `handle()` runs with a 400 and
  * `{"success":false,"data":{"code":"rest_invalid_param","message":…,"params":[…],"errors":{"guests[1].email":…}}}`.
  * Nothing publishes an action's schema, so its descriptions are never read and
  * need no translating.

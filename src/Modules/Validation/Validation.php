@@ -69,7 +69,7 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * | `array` with {@see ListOf} | a list, or a comma-separated string | a list |
  * | `array` with {@see MapOf} | an object with keys of the caller's choosing | an array keyed by them |
  * | `object`, `\stdClass` | any object | a `\stdClass` |
- * | {@see UploadedFile} | an upload, on a REST route only | the file |
+ * | {@see UploadedFile} | an upload, on a REST route or an AJAX action | the file |
  *
  * **No default makes it required.** A default makes it optional, and is what a
  * caller is told leaving it out gets them; `?Type $x = null` is the way to say
@@ -85,21 +85,24 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * ## In what order
  *
- * For each value: its type and the schema of its rules are checked, then each
- * rule's own `check()`, then it is cast to its type, then each rule's
- * `sanitize()` runs, in the order written. A rule checks text as it was sent,
- * and a number or a boolean already cast, so a `check()` typed `int` gets 5
- * where a query string sent `"5"`. A class, a list or a map is checked
- * from the inside out -- every property, item and entry first, then the rules
- * on the whole -- and a level whose contents failed is not checked as a whole.
+ * For each value: its type and the schema of its rules are checked, then it is
+ * cast, then each rule's own `check()` runs, then each rule's `sanitize()`, in
+ * the order written, and last an enum, a date or an object is built from it. A
+ * rule checks text as it was sent, and a number or a boolean already cast, so a
+ * `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list
+ * or a map is checked from the inside out -- every property, item and entry
+ * first, then the rules on the whole -- and a level whose contents failed is
+ * not checked as a whole.
  *
  * Every problem is reported, one per place, keyed by a path such as
  * `guests[2].email` or `styles['main.css']`.
  *
  * On a route, an ability or an AJAX action, the permission check comes in
- * between: the schema and each rule's `sanitize()` run before it, so it can
- * decide on the values `handle()` gets, and each rule's `check()` runs once
- * the caller is allowed in. That is why a `sanitize()` has to be a pure clean
+ * between: the schema, the cast and each rule's `sanitize()` run before it, so
+ * it can decide on the values `handle()` gets, and each rule's `check()` runs
+ * once the caller is allowed in, just before `handle()`. {@see parse()} and
+ * {@see validate()} authorize nobody, so there `check()` runs before
+ * `sanitize()`. That is why a `sanitize()` has to be a pure clean
  * -- see {@see Rule}.
  *
  * ## Translating
@@ -119,9 +122,9 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * A keyed map is merged into, so naming one description leaves the type, the
  * rules and the required-ness alone. A list -- `required`, an `enum` -- is
- * replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An empty schema --
- * `properties` naming nothing, a property or `items` given as `array()` --
- * changes nothing.
+ * replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An
+ * empty schema -- `properties` naming nothing, a property or `items` given as
+ * `array()` -- changes nothing.
  */
 class Validation extends Module {
 
@@ -278,7 +281,8 @@ class Validation extends Module {
 	 * The uploads a class declares, and whether each must be present.
 	 *
 	 * Apart from every other property because no schema can describe a file:
-	 * only a REST route can take one, read from the request's own file params.
+	 * only a REST route or an AJAX action can take one, read from the request's
+	 * own file params.
 	 *
 	 * @param object|string $target The object, or its class name.
 	 * @return array<string, bool> Whether each file must be present, keyed by name.
