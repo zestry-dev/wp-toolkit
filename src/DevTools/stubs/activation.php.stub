@@ -38,13 +38,13 @@ class {{class_name}} extends ActivationHandler {
 	/**
 	 * Wind back what activation started, for one site.
 	 *
-	 * Deactivation is not uninstallation. A plugin is deactivated to update it,
-	 * to debug a conflict, or by accident -- so undo what costs nothing to
-	 * rebuild, and leave the user's data alone:
+	 * Deactivation is not uninstallation. A plugin is switched off to debug a
+	 * conflict, or by accident, and switched back on expecting its data -- so
+	 * undo what costs nothing to rebuild, and leave the user's data alone:
 	 *
 	 * ```
 	 * $this->with( Cron::class )->unschedule_all();  // yes
-	 * // $wpdb->query( 'DROP TABLE ...' );          // no, an update would wipe it
+	 * // $wpdb->query( 'DROP TABLE ...' );          // no, that is uninstall's job
 	 * ```
 	 *
 	 * @param bool $network_wide Whether the plugin was deactivated network-wide.

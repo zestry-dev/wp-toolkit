@@ -76,7 +76,7 @@ Deactivation runs whenever someone switches the plugin off, so anything it remov
 ```php
 public function deactivate( bool $network_wide ): void {
     wp_clear_scheduled_hook( 'acme-plugin-daily' );   // yes
-    // $wpdb->query( 'DROP TABLE ...' );              // no -- an update would wipe it
+    // $wpdb->query( 'DROP TABLE ...' );              // no -- that is uninstall's job
 }
 ```
 
