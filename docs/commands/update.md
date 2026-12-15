@@ -33,6 +33,8 @@ Only conflicted files are named individually: they are the ones where a fix from
 
 Telling the two apart needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none: the command says so, and every file that differs counts as `upstream` — **so your edits are replaced, not kept**. Run `--dry-run` first, and commit or set aside what you changed.
 
+A module you have copied that needs another one you have not is named too, one line each, with the `wp zt add` that fixes it: update never adds a module, so it only tells you.
+
 A conflicted file is kept with its entry in `zestry.lock.json` as it was: the hash and toolkit version from when it was copied. So it is named again on every run, until `--force` replaces it with the upstream version. A file the toolkit has not changed since it was copied is never reported, however many releases ago that was, and whether or not you edited it.
 
 ## What you change yourself
@@ -78,6 +80,7 @@ $ wp zt update --dry-run --diff
 # A module deleted from the plugin. This copies what you have, so it
 # says so rather than offering to put back what you took out.
 $ wp zt update
+Everything matches the installed toolkit.
 2 files removed with the "ajax" module. `wp zt add ajax` puts it back.
 Success: Already up to date.
 
@@ -91,6 +94,7 @@ Success: Updated 1 file, deleted 1.
 # Take it. Your edited files are kept.
 $ wp zt update
 3 files to update, 1 you have edited, 1 conflicted.
+  conflict  lib/Core/Kernel/Abstracts/Module.php
 Replace 3 files? [y/N] y
 Success: Updated 3 files. 2 kept as they are.
 ```

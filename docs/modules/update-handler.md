@@ -57,7 +57,7 @@ use Acme\Plugin\Core\Modules\Migrations\Migrations;
 
 class Update extends UpdateHandler {
 
-    public function update( ?string $previous, string $current ): bool|WP_Error {
+    public function update( ?string $previous, string $current ): bool|\WP_Error {
         $this->with( Migrations::class )->run_pending();
 
         // Version-specific work, for sites coming from before a change.

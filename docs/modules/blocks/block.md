@@ -83,7 +83,8 @@ return new class() extends Block {
 
 	// Reach any declared module with `$this->with( Views::class )`, and render
 	// through it, e.g. `return $this->with( Views::class )->get( 'blocks/example',
-	// array( 'title' => $attributes['title'] ?? '' ) );`
+	// array( 'title' => $attributes['title'] ?? '' ) );` -- after a
+	// `use Acme\Plugin\Core\Modules\Views;` above, as for any class.
 
 	/**
 	 * Return this block's front-end markup.
@@ -133,7 +134,7 @@ return new class() extends Block {
 	 * @return void
 	 */
 	public static function enqueue_assets( \Acme\Plugin\Core\Kernel\Plugin $plugin ): void {
-		// $plugin->get( Assets::class )->enqueue_entry( 'slider' );
+		// $plugin->get( \Acme\Plugin\Core\Modules\Assets\Assets::class )->enqueue_entry( 'slider' );
 	}
 };
 ```

@@ -26,7 +26,7 @@ trapping content.
 Write no wrapper markup of your own: `AdminPages` already wraps whatever `render()` echoes in a `.{plugin-slug}-admin-page-content` div, which is the one element the reset spares.
 
 > [!IMPORTANT]
-> **Admin notices do not appear on these pages.** Everything `#wpbody-content` holds except your content and `#screen-meta` is hidden, yours included — so `add_settings_error()` and anything hooked to `admin_notices` goes unseen. A page that reports success or failure has to render that itself, in `render()`.
+> **Admin notices are hidden where WordPress prints them.** Everything `#wpbody-content` holds except your content and `#screen-meta` is hidden, and that is where `add_settings_error()` and anything hooked to `admin_notices` print. WordPress's own script moves a notice into the page, after `<hr class="wp-header-end">` or the first `h1` or `h2` in a `.wrap`, so one shows only if your markup has such an element. A page that reports success or failure should render that itself, in `render()`.
 
 ## Taking the full canvas
 
@@ -367,7 +367,7 @@ final public function get_flash( mixed $fallback = null ): mixed
 | **Return** | `mixed` |
 | **Throws** | — |
 
-The second call gives the fallback, so a refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong.
+A refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong. The value is gone from the next request on; within this one it can be read again.
 
 Safe to call from `render()`, which is where a page wants it: the module took the value on `load-{$hook}`, while a cookie could still be sent to clear it.
 

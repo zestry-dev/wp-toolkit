@@ -56,7 +56,7 @@ A file in `resources/commands/` returns a [`Command`](command.md) instance, whic
 const COMMANDS_ROOT = 'resources/commands';
 ```
 
-Default plugin-relative directory of command files.
+The plugin-relative directory of command files.
 
 ## Methods
 

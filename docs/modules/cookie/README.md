@@ -9,9 +9,9 @@ Dependencies [`transients`](../transients/)
 
 Reads and writes this plugin's cookies, every one of them encrypted.
 
-Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )` writes `acme_plugin_seen_tour` and cannot collide with WordPress's own cookies or another plugin's. `get_cookie_name()` hands back the full name for the places you need it verbatim — JavaScript, or a caching plugin's exclusion list.
+Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )` writes `acme-plugin_seen_tour` — the slug as it is, a dash and all, then `_` and the name — and cannot collide with WordPress's own cookies or another plugin's. `get_cookie_name()` hands back the full name for the place you need it verbatim, a caching plugin's exclusion list.
 
-The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on HTTPS, and `SameSite=Lax`, which is what lets a cookie survive the redirect that follows a form post.
+The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on HTTPS, and `SameSite=Lax`, which still sends the cookie when someone arrives from another site, such as back from a payment page, where `Strict` would not.
 
 Every value is sealed before it is sent: the browser holds ciphertext, so it can neither read a value nor change it unnoticed, and a cookie that was edited, written by hand or sealed under old salts reads as absent. Two pairs:
 
@@ -255,7 +255,7 @@ public function get_cookie_name( string $name ): string
 | **Return** | The full cookie name |
 | **Throws** | — |
 
-Your slug joined to the local name with `_`, the separator WordPress uses for its own cookies. Reach for this wherever the name is needed outside PHP — reading it in JavaScript, or naming it in a caching plugin's exclusion list.
+Your slug joined to the local name with `_`, the separator WordPress uses for its own cookies, and the slug is not rewritten: `acme-plugin` and `seen_tour` give `acme-plugin_seen_tour`. Reach for this wherever the name is needed outside PHP, such as a caching plugin's exclusion list. A script cannot read the cookie itself, which is `HttpOnly`.
 
 <br>
 

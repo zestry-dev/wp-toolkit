@@ -57,7 +57,7 @@ A file in `resources/taxonomies/` returns a [`Taxonomy`](taxonomy.md) instance, 
 const POST_TYPES_ROOT = 'resources/post-types';
 ```
 
-Default plugin-relative directory of post type files.
+The plugin-relative directory of post type files.
 
 ### `TAXONOMIES_ROOT`
 
@@ -65,7 +65,7 @@ Default plugin-relative directory of post type files.
 const TAXONOMIES_ROOT = 'resources/taxonomies';
 ```
 
-Default plugin-relative directory of taxonomy files.
+The plugin-relative directory of taxonomy files.
 
 ## Methods
 

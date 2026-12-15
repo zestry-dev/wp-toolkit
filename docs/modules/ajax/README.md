@@ -70,7 +70,7 @@ WP_Error code the module's own refusals use — a `permission_check()` that retu
 const ACTIONS_ROOT = 'resources/actions';
 ```
 
-Default plugin-relative directory of action files.
+The plugin-relative directory of action files.
 
 ## Methods
 

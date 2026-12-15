@@ -16,7 +16,7 @@ Discovers plugin editor blocks and registers them with WordPress.
 
 A blocks directory contains one subdirectory per block, each holding the `block.json` that `@wordpress/scripts` compiled there. The module registers every one it finds, so adding a block is a matter of building it rather than writing another `register_block_type()` call.
 
-The root is the *built* directory (`build/blocks` by default), not the source one: `block.json`'s own `file:` paths are relative to wherever it sits, so pointing WordPress at the build output is what makes them resolve without any rewriting here.
+The root is the *built* directory (`build/blocks`), not the source one: `block.json`'s own `file:` paths are relative to wherever it sits, so pointing WordPress at the build output is what makes them resolve without any rewriting here.
 
 A block declares its PHP with `"supports": { "{plugin-slug}-php": "file:./block.php" }`, and that file returns a `Block` instance — loaded the first time the block renders, wired, and called, so its PHP reaches the plugin's own modules with `with()`. A file returning anything else raises a DiscoveryException.
 
@@ -75,7 +75,7 @@ The callback runs on that hook, right before the module registers anything. That
 
 ## Writing a Block
 
-A file in `build/blocks/` returns a [`Block`](block.md) instance, which [`wp zt make block <name>`](../../commands/make-block.md) generates.
+A block's optional `block.php` returns a [`Block`](block.md) instance, which [`wp zt make block <name>`](../../commands/make-block.md) generates.
 
 You write it in `src/blocks/` — that is what `wp zt make block <name>` creates and what you edit. `build/blocks/` holds the compiled output `npm run build` produces, and is the directory this module reads.
 
@@ -87,7 +87,7 @@ You write it in `src/blocks/` — that is what `wp zt make block <name>` creates
 const BLOCKS_ROOT = 'build/blocks';
 ```
 
-Default plugin-relative directory of built block directories.
+The plugin-relative directory of built block directories.
 
 ### `MANIFEST_FILENAME`
 
@@ -113,7 +113,7 @@ public function add_categories( array $categories ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When an entry is an array without a title |
 
-Call this from the module initializer. A block claims a category by naming it in its own `block.json` "category" field; declaring it here only makes the inserter show it as a group with a title of its own.
+Call this from the module's entry in `bootstrap.php`, as its callback. A block claims a category by naming it in its own `block.json` "category" field; declaring it here only makes the inserter show it as a group with a title of its own.
 
 Keyed by slug, the same shape `bootstrap.php` uses for modules, so the groups read as data. A plain string is the title; an array carries an `icon` alongside it:
 
@@ -219,7 +219,7 @@ final public function with( string $name ): object
 
 ## See also
 
-- [`Block`](block.md) — what a file in `build/blocks/` returns
+- [`Block`](block.md) — what a block's optional `block.php` returns
 - [`path`](../path/) — copied in alongside this one
 - [`Module`](../module.md) — what every module inherits
 - [`wp zt add blocks`](../../commands/add.md) — the command that copies it

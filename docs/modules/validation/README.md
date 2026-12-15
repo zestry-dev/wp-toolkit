@@ -59,9 +59,9 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 
 ## In what order
 
-For each value: its type and the schema of its rules are checked, then it is cast, then each rule's own `check()` runs, then each rule's `sanitize()`, in the order written, and last an enum, a date or an object is built from it. A rule checks text as it was sent, and a number or a boolean already cast, so a `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
+For each value: its type and the schema of its rules are checked, then it is cast, then each rule's own `check()` runs, then each rule's `sanitize()`, in the order written, and last an enum, a date or an object is built from it. A rule on a whole class is the exception: each rule checks, then cleans, before the next rule is looked at. A rule checks text as it was sent, and a number or a boolean already cast, so a `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
 
-Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`.
+Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error` whose data holds them under `errors`, keyed by path, with the names of the top-level properties involved under `params`. Its code is that of the surface: `rest_invalid_param` from a route and from an AJAX action, `ability_invalid_input` from an ability, and `validation_failed` from `parse()`.
 
 On a route, an ability or an AJAX action, the permission check comes in between: the schema, the cast and each rule's `sanitize()` run before it, so it can decide on the values `handle()` gets, and each rule's `check()` runs once the caller is allowed in, just before `handle()`. `parse()` and `validate()` authorize nobody, so there `check()` runs before `sanitize()`. That is why a `sanitize()` has to be a pure clean — see `Rule`.
 
@@ -204,7 +204,7 @@ if ( is_wp_error( $booking ) ) {
 }
 ```
 
-The refusal's message reads every problem as one sentence each, and its data carries them under `errors`, keyed by path, and the top-level names involved under `params`.
+The refusal's message reads every problem as one sentence each, its code is `validation_failed`, and its data carries the problems under `errors`, keyed by path, and the top-level names involved under `params`.
 
 <br>
 

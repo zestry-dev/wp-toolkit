@@ -111,7 +111,7 @@ return new class() extends PostType {
 	// (edit_{type}, delete_{type}s, ...). 'post' reuses the built-in Post
 	// capability set with no extra setup. A distinct name gets its own
 	// capability set, which then needs to be granted to a role explicitly --
-	// otherwise only an administrator can manage it.
+	// otherwise nobody can manage it, an administrator included.
 	public function capability_type(): string {
 		return 'post';
 	}
@@ -220,7 +220,7 @@ public function is_public(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-This is a bundle: WordPress derives `publicly_queryable`, `show_ui`, `show_in_menu`, `show_in_nav_menus`, `show_in_admin_bar` and `exclude_from_search` from it. Each of those has its own method below to break out of the bundle one argument at a time.
+This is a bundle: WordPress derives `publicly_queryable`, `show_ui`, `show_in_nav_menus` and `exclude_from_search` from it, and `show_in_menu` and `show_in_admin_bar` follow `show_ui`. Each of those has its own method below to break out of the bundle one argument at a time.
 
 <br>
 
@@ -238,7 +238,7 @@ public function is_shown_in_ui(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Null (the default) lets WordPress derive it from `is_public()`, as it does for the five methods below. Return a bool for a combination `public` alone cannot express — the common one being a post type kept off the front end but still editable in the admin: `is_public()` false and this true.
+Null (the default) lets WordPress derive it from `is_public()`, as it does for the methods below. Return a bool for a combination `public` alone cannot express — the common one being a post type kept off the front end but still editable in the admin: `is_public()` false and this true.
 
 <br>
 
@@ -397,7 +397,7 @@ public function capability_type(): string
 Return `'post'` to reuse the built-in Post capabilities, which leaves nothing extra to manage. Return a distinct name to give this post type a capability set of its own.
 
 > [!CAUTION]
-> **A custom capability type has to be granted before anyone can use it.** WordPress derives the capabilities but assigns them to no role, so until a role is granted them, only an administrator can manage the post type.
+> **A custom capability type has to be granted before anyone can use it.** WordPress derives the capabilities but assigns them to no role, so until a role is granted them, nobody can manage the post type, an administrator included.
 
 <br>
 

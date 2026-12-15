@@ -111,7 +111,7 @@ A file in `resources/jobs/` returns a [`Job`](job.md) instance, which [`wp zt ma
 const JOBS_ROOT = 'resources/jobs';
 ```
 
-Default plugin-relative directory of job files.
+The plugin-relative directory of job files.
 
 ### `TABLE_NAME`
 
@@ -267,7 +267,7 @@ public function dispatch( string $job, array $payload = array(), int $delay = 0 
 |---|---|
 | **Parameters** | `$job` — The job's local name<br>`$payload` — What `handle()` is given. Must be JSON-encodable<br>`$delay` — Seconds to wait before it may run |
 | **Return** | The queued row's id |
-| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job |
+| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job<br>`RuntimeException` — When the row could not be inserted |
 
 The name is the job file's own, without `.php` — `resources/jobs/send-receipt.php` is `send-receipt`. It is resolved here rather than when the row is claimed, so a name with a typo in it fails at the call that made the mistake instead of sitting in the table unclaimed.
 
@@ -287,7 +287,7 @@ public function dispatch_at( string $job, array $payload, int $timestamp ): int
 |---|---|
 | **Parameters** | `$job` — The job's local name<br>`$payload` — What `handle()` is given. Must be JSON-encodable<br>`$timestamp` — Unix timestamp before which it will not run |
 | **Return** | The queued row's id |
-| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job |
+| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job<br>`RuntimeException` — When the row could not be inserted |
 
 The same as `dispatch()` with a delay, for when you have the time rather than the interval. A timestamp already past means "as soon as the queue is next drained", not "now" — nothing here runs a job itself.
 

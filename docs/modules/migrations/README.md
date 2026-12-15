@@ -76,7 +76,7 @@ A file in `resources/migrations/` returns a [`Migration`](migration.md) instance
 
 The toolkit also ships a specialised base to extend in place of `Migration`, satisfying the same guard:
 
-- [`Baseline`](baseline.md) — a migration that stands in for every migration before it, on a site that has never run any of them
+- [`Baseline`](baseline.md) — a migration that stands in for the migrations it lists, on a site that has never run any of them
 
 ## Constants
 
@@ -94,7 +94,7 @@ The Options group the list of migrations that have run is stored under.
 const MIGRATIONS_ROOT = 'resources/migrations';
 ```
 
-Default plugin-relative directory of migration files.
+The plugin-relative directory of migration files.
 
 ## Methods
 

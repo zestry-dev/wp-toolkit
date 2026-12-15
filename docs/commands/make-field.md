@@ -5,7 +5,7 @@
 
 # wp zt make field
 
-Generate a post meta field.
+Generate a meta field: post, term, user or comment meta.
 
 Writes a file into the plugin's `resources/fields/` directory, where the Fields module discovers it. The name becomes the meta key, which you should prefix if the field attaches to a post type you do not own.
 
@@ -20,7 +20,7 @@ The file is filed under `{object-type}/{subtype}/`, so `resources/fields/` reads
   Which meta table the key lives in: post, term, user or comment. Prompted for when not given. Post meta is the common case and the default.
 
 - **`[--subtypes=<subtypes>]`**  
-  What the field attaches to within that table, comma-separated — post type names for post meta, taxonomy names for term meta. Prompted for when not given. Naming them is what makes the field own its key: `Fields::set()` refuses this key on anything else, where nothing would sanitize or validate the value. An empty answer attaches it to every subtype. User and comment meta have no subtypes — WordPress answers `user` and `comment` for every one of them — so this is refused there rather than registering meta nothing can ever match.
+  What the field attaches to within that table, comma-separated — post type names for post meta, taxonomy names for term meta. Prompted for when not given. Naming them is what makes the field own its key: `Fields::set()` refuses this key on anything else, where nothing would sanitize or validate the value. An empty answer takes the default for post meta, `post`, and attaches a term field to every taxonomy. User and comment meta have no subtypes — WordPress answers `user` and `comment` for every one of them — so this is refused there rather than registering meta nothing can ever match.
 
 - **`[--extends=<class>]`**  
   Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace; the generated file stubs the methods that class leaves abstract, and nothing it has already settled.

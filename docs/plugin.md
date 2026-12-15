@@ -50,10 +50,23 @@ Every entry is a module, and listing one is what makes it exist. The top level i
 // bootstrap.php
 use Acme\Plugin\Core\Modules\AdminPages\AdminPages;
 use Acme\Plugin\Core\Modules\Ajax\Ajax;
+use Acme\Plugin\Core\Modules\Cookie;
 use Acme\Plugin\Core\Modules\Cron\Cron;
+use Acme\Plugin\Core\Modules\Path;
+use Acme\Plugin\Core\Modules\Request\Request;
+use Acme\Plugin\Core\Modules\Transients;
+use Acme\Plugin\Core\Modules\Validation\Validation;
+use Acme\Plugin\Core\Modules\Views;
 
 return array(
+    // What the modules below ask for with `with()`: a module that is not
+    // listed cannot be reached, so `wp zt add` lists these for you.
     Path::class,
+    Views::class,
+    Transients::class,
+    Cookie::class,
+    Validation::class,
+    Request::class,
 
     'acme_plugin_loaded' => array(
         AdminPages::class,
@@ -596,7 +609,7 @@ Worked out once per request: reading the address runs the URL filters, which a p
 
 ### `run()`
 
-Build every declared module, and run an optional ready callback.
+Build every declared module, then announce the plugin on its loaded hook.
 
 ```php
 public function run(): self

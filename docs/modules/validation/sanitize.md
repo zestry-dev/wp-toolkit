@@ -19,7 +19,7 @@ public string $note = '';
 
 It refuses nothing. Several run in the order they are written.
 
-Every check sees the value as it was sent, and cleaning comes after them. So a sanitizer has to leave a valid value valid: with `Length( min: 1 ), Sanitize( 'trim' )`, a name of three spaces passes and then becomes empty. Say what you mean about what was sent instead: `NotBlank` refuses a value that is only spaces.
+Every check sees the value as it was sent, wherever cleaning runs, so a sanitizer has to leave a valid value valid: with `Length( min: 1 ), Sanitize( 'trim' )`, a name of three spaces passes and then becomes empty. Say what you mean about what was sent instead: `NotBlank` refuses a value that is only spaces.
 
 ```php
 #[NotBlank, Sanitize( 'trim' )]

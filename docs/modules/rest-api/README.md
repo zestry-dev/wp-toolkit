@@ -15,7 +15,7 @@ A route file returns a `Route` value, built with the static constructor matching
 
 Each file's RestRoute instance handles exactly one HTTP method. The module wires it, assigning the plugin so `with()` reaches every module, then hands it to `Request` to turn its declared properties into WordPress's args schema. `handle()` is wrapped, so each validated and sanitized request value is bound onto its property before the method runs. The route's response schema (see `RestRoute::schema()`) is published only when the route returns one.
 
-Each `{name}` token in a pattern becomes a named regex capture group, matching any run of non-slash characters. Declaring the matching property with a [`#[Property]`](../validation/property.md) or a [rule](../validation/rule.md) is what narrows that — to an integer, say — and the module throws at registration if a token has no property to bind to.
+Each `{name}` token in a pattern becomes a named regex capture group, matching any run of non-slash characters, unless the bound property's type narrows it: an `int` matches digits only and a backed enum only its cases, so anything else is a 404. A [`#[Property]`](../validation/property.md) or a [rule](../validation/rule.md) refuses further, with a 400. The module throws at registration if a token has no property to bind to.
 
 > [!NOTE]
 > **A property bound to a pattern token is always required**, whatever its declaration says. WordPress rejects a request whose URL does not provide it before routing even begins. Every other argument is required only when its property has no default.
@@ -105,7 +105,7 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 } );
 ```
 
-A `check` is for what JSON Schema cannot say — that a row exists, that a slug is free. It runs only once `permission_check()` has let the caller in, so looking something up tells nothing to a caller who may not ask. Returning a message rejects the request with a 400 before `handle()` runs, and the message is what the caller reads. A number reaches it cast, so `is_own_account()` gets 5 for `?account_id=5`.
+A `check` is for what JSON Schema cannot say — that a row exists, that a slug is free. It runs only once `permission_check()` has let the caller in, so looking something up tells nothing to a caller who may not ask. Returning a message rejects the request with a 400 before `handle()` runs, in the shape core gives any refused parameter: the top-level message is `Invalid parameter(s): account_id`, and your message is the value under that name in `data.params`. A number reaches it cast, so `is_own_account()` gets 5 for `?account_id=5`.
 
 A check spanning two fields cannot be a rule on the route itself: a route, an ability or an action carrying a class rule throws on its first call. Put those fields in a `Structure` with the rule on it and declare one property of that type, or compare them in `handle()`, where every property is bound.
 
@@ -151,7 +151,7 @@ Shipped with this module, and written against directly:
 const ROUTES_ROOT = 'resources/routes';
 ```
 
-Default plugin-relative directory of route files.
+The plugin-relative directory of route files.
 
 ## Methods
 

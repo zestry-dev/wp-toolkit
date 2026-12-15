@@ -105,7 +105,7 @@ $assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_hand
 const ASSETS_ROOT = 'assets';
 ```
 
-Default plugin-relative directory of asset files.
+The plugin-relative directory of asset files.
 
 ### `BUILD_ROOT`
 
@@ -113,7 +113,7 @@ Default plugin-relative directory of asset files.
 const BUILD_ROOT = 'build';
 ```
 
-Default plugin-relative directory of `@wordpress/scripts` build output.
+The plugin-relative directory of `@wordpress/scripts` build output.
 
 ### `MANIFEST_FILENAMES`
 
@@ -139,7 +139,7 @@ public function get_build_root(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-The module's `BUILD_ROOT` constant, `build`, which is where the generated `webpack.config.js` writes. The manifest every entry and shared package is read from lives there too. To build elsewhere, change the constant and the output path in `webpack.config.js` together.
+The module's `BUILD_ROOT` constant, `build`, which is where the generated `webpack.config.js` writes. The manifest every entry and shared package is read from lives there too. To build elsewhere, change the constant and the output path in `webpack.config.js` together. The constant is in your copy of the module, so `wp zt update` keeps your edit and reports the file as edited rather than replacing it.
 
 <br>
 

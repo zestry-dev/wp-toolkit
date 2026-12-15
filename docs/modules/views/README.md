@@ -88,7 +88,7 @@ public function render(): void {
 const VIEWS_ROOT = 'resources/views';
 ```
 
-Default plugin-relative directory of view files.
+The plugin-relative directory of view files.
 
 ## Methods
 

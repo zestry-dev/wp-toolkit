@@ -7,7 +7,7 @@
 
 Generate a new admin page.
 
-The AdminPages module discovers it. At boot it walks your `resources/admin-pages/` directory at any depth, requires every file in it, and registers the `AdminPage` each one returns through `add_menu_page()` or `add_submenu_page()` — nested directories become nested menus. Writing the file is the whole registration; nothing has to be declared anywhere.
+The AdminPages module discovers it. On an admin request it walks your `resources/admin-pages/` directory at any depth, requires every file in it, and registers the `AdminPage` each one returns through `add_menu_page()` or `add_submenu_page()` — a file in a folder goes under the page of that folder, and since WordPress menus are two levels deep, deeper folders land under the top-level one. Writing the file is the whole registration; nothing has to be declared anywhere.
 
 The page's slug becomes `?page={plugin-slug}-{name}`, so it can hold only what a URL does not have to encode: a name holding anything else is written as one that survives, and the command says what it wrote.
 
@@ -24,7 +24,7 @@ Needs the `admin-pages` module, so run `wp zt add admin-pages` first if you have
   Skip the template, and generate a `render()` that echoes its own markup instead of rendering one. The page class is written either way.
 
 - **`[--views-dir=<dir>]`**  
-  Write the template under this plugin-relative directory instead of `resources/views` — pass it when you have changed `VIEWS_ROOT` in your copy of the `views` module.
+  Write the template under this plugin-relative directory instead of `resources/views` — pass it when you have changed `VIEWS_ROOT` in your copy of the `views` module (`wp zt update` keeps that edit, and reports the file as edited).
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.
@@ -37,8 +37,8 @@ Needs the `admin-pages` module, so run `wp zt add admin-pages` first if you have
 ```bash
 # Generate an admin page and the template it renders.
 $ wp zt make page settings
-Success: Created resources/admin-pages/settings.php
 Created resources/views/admin-pages/settings.php
+Success: Created resources/admin-pages/settings.php
 
 # Just the class, for a page that renders almost nothing.
 $ wp zt make page ping --no-view

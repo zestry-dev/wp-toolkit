@@ -7,13 +7,13 @@
 
 [A field](#a-field) &nbsp;·&nbsp; [Generated starting point](#generated-starting-point) &nbsp;·&nbsp; [Methods](#methods)
 
-One piece of post meta, registered with a type and a schema.
+One piece of meta — post, term, user or comment — registered with a type and a schema.
 
 A file in `resources/fields/` returns one of these. It names what it attaches to, so it works the same for a post type you registered and for one you did not — and the same again for term, user and comment meta.
 
 Registering meta rather than just calling `update_post_meta()` is what gives it a type, a sanitiser, a permission check and a place in the REST API. The block editor reads and writes meta over REST, so a registered field is one your editor JavaScript can bind to; an unregistered one is invisible to it.
 
-**A field holds one value per post.** For several, return `array` from `type()` and store them in one row — the shape REST and the block editor expect. To *find* posts by one of those values, use a taxonomy: meta stored as an array cannot be searched by its individual entries.
+**A field holds one value per object.** For several, return `array` from `type()` and store them in one row — the shape REST and the block editor expect. To *find* posts by one of those values, use a taxonomy: meta stored as an array cannot be searched by its individual entries.
 
 ## A field
 
@@ -49,7 +49,7 @@ return new class extends Field {
 ```php
 <?php
 /**
- * example post meta field.
+ * example meta field.
  */
 
 declare( strict_types=1 );
@@ -224,7 +224,7 @@ This describes the REST schema; it does not cast anything on the PHP side. `get_
 > [!IMPORTANT]
 > **It does decide what a write may look like**, since `validate()` holds every write to this schema. The default is `string`, and WordPress is strict about that one: `set( $id, 'acme-count', 5 )` on a field that never declared a type is refused, because 5 is not a string. Declare the type you actually store. `integer` and `number` are the lenient ones — they take a numeric string, which is what a value read back out of the database always is.
 
-Use `array` to hold several values. A field is always one value per post here, so many values means one array in one row rather than many rows — which is also what REST wants, given a schema.
+Use `array` to hold several values. A field is always one value per object here, so many values means one array in one row rather than many rows — which is also what REST wants, given a schema.
 
 <br>
 
@@ -318,7 +318,7 @@ public function is_protected(): ?bool
 
 WordPress answers this by looking for a leading underscore and nothing else, which makes a property of a filename. This says it out loud instead, so `submission-payload` and `_submission_payload` can be the same decision spelled the way you prefer.
 
-**It does not decide who may write the field.** That is `can_edit()`, and every field registers with an `auth_callback` of its own that calls it — so the underscore's most dangerous effect, where an unprotected key defaults to writable by anyone who can edit the object, never applies to a field written this way. What protection still decides:
+**It does not decide who may write the field.** That is `can_edit()`, and every field registers with an `auth_callback` of its own that calls it — so the underscore's usual effect, where WordPress refuses a protected key to everyone, never applies to a field written this way, and the default `can_edit()` is the same as what an unprotected key gets. What protection still decides:
 
 - **The Custom Fields panel**, which lists unprotected keys only. A
 field you render yourself does not want a second, raw editor for the same value sitting under it.

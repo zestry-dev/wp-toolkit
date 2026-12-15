@@ -71,7 +71,7 @@ acme_plugin();   // <- runs now, ahead of activate_{plugin}
 
 ## Deactivation must not drop data
 
-Deactivation runs whenever the plugin is switched off, and that includes every update — so anything it removes is removed from a site that is about to carry on running. Undo what costs nothing to rebuild; leave anything a user would miss. Deleting a plugin for good is a separate WordPress lifecycle, and not this class's.
+Deactivation runs whenever someone switches the plugin off, so anything it removes is removed from a site that may carry on running without it. (An update does not count: WordPress deactivates the plugin silently while it replaces the files, and no deactivation hook fires.) Undo what costs nothing to rebuild; leave anything a user would miss. Deleting a plugin for good is a separate WordPress lifecycle, and not this class's.
 
 ```php
 public function deactivate( bool $network_wide ): void {

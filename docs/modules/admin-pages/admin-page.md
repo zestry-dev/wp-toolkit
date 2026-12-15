@@ -125,7 +125,7 @@ return new class() extends AdminPage {
 	// Outputs the page's markup, wrapped in the admin container. Called on
 	// every GET view, and again after handle_submit() unless that redirected.
 	//
-	// The markup lives in resources/views/admin-pages/settings.php, generated alongside
+	// The markup lives in resources/views/admin-pages/example.php, generated alongside
 	// this file. The template gets exactly what is named here and nothing else
 	// of this page, so its inputs are readable without opening it. Add your own
 	// alongside these.
@@ -135,7 +135,7 @@ return new class() extends AdminPage {
 	// second form.
 	public function render(): void {
 		$this->view(
-			'admin-pages/settings',
+			'admin-pages/example',
 			array(
 				'title'  => $this->title(),
 				'action' => $this->get_page_url(),
@@ -458,7 +458,7 @@ final public function get_flash( mixed $fallback = null ): mixed
 | **Return** | `mixed` |
 | **Throws** | — |
 
-The second call gives the fallback, so a refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong.
+A refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong. The value is gone from the next request on; within this one it can be read again.
 
 Safe to call from `render()`, which is where a page wants it: the module took the value on `load-{$hook}`, while a cookie could still be sent to clear it.
 

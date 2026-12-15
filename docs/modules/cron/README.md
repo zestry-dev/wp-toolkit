@@ -65,7 +65,7 @@ A file in `resources/schedules/` returns a [`Schedule`](schedule.md) instance, w
 const SCHEDULES_ROOT = 'resources/schedules';
 ```
 
-Default plugin-relative directory of schedule files.
+The plugin-relative directory of schedule files.
 
 ## Methods
 
@@ -83,7 +83,7 @@ public function add_custom_interval( string $name, int $seconds, string $display
 | **Return** | — |
 | **Throws** | — |
 
-WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'` — anything else must be added to the `cron_schedules` filter before `wp_schedule_event()` will accept it. Call this from the module initializer, then reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
+WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'`; there is no `'monthly'`. Anything else has to be registered here: a schedule's `recurrence()` is accepted only if it is one of those four or a name added with this method, so an interval added to the `cron_schedules` filter by hand is refused. Call this from the module's configurator in `bootstrap.php`, then reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
 
 <br>
 

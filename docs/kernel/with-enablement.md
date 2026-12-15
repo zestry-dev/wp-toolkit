@@ -9,7 +9,7 @@
 
 Lets a discovered file decide whether it registers at all.
 
-Every file-based thing this toolkit finds — an action, a route, a post type, a field, a schedule, a page, a block — registers because it is on disk. That is the whole convention, and it has no answer for the thing you want to ship but not switch on: a post type behind a feature flag, a route that needs a plugin that may not be installed, a page that only makes sense on multisite.
+Every file-based thing this toolkit finds — an action, a route, a post type, a field, a schedule, a page — registers because it is on disk. That is the whole convention, and it has no answer for the thing you want to ship but not switch on: a post type behind a feature flag, a route that needs a plugin that may not be installed, a page that only makes sense on multisite.
 
 Overriding `is_enabled()` answers it, and deleting the override is how you turn the thing back on.
 

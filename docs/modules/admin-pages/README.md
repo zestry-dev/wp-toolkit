@@ -114,7 +114,7 @@ Shipped with this module, and written against directly:
 const PAGES_ROOT = 'resources/admin-pages';
 ```
 
-Default plugin-relative directory of page files.
+The plugin-relative directory of page files.
 
 ## Methods
 

@@ -7,7 +7,7 @@
 
 [A box](#a-box) &nbsp;·&nbsp; [Generated starting point](#generated-starting-point) &nbsp;·&nbsp; [You must implement](#you-must-implement) &nbsp;·&nbsp; [Methods you can use](#methods-you-can-use)
 
-One panel on the post edit screen.
+One panel on the post or comment edit screen.
 
 A file in `resources/meta-boxes/` returns one of these. You write the markup and decide what to store; everything between the two is handled — the nonce, and the guards that decide whether a `save_post` is even a save worth acting on.
 
