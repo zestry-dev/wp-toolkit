@@ -552,7 +552,11 @@ class Cookie extends Module {
 		// front of the ciphertext. A fresh one per write is the whole requirement.
 		$sealed = $nonce . \sodium_crypto_secretbox( $plain, $nonce, $key );
 
-		\sodium_memzero( $key );
+		// Wiping is the extension's: sodium_compat, which WordPress loads in its
+		// place, cannot clear memory from PHP and throws rather than pretend to.
+		if ( \extension_loaded( 'sodium' ) ) {
+			\sodium_memzero( $key );
+		}
 
 		return \base64_encode( $sealed );
 	}
@@ -582,7 +586,9 @@ class Cookie extends Module {
 			$key
 		);
 
-		\sodium_memzero( $key );
+		if ( \extension_loaded( 'sodium' ) ) {
+			\sodium_memzero( $key );
+		}
 
 		return false === $plain ? null : $plain;
 	}
