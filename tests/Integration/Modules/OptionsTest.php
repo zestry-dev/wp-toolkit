@@ -131,6 +131,69 @@ final class OptionsTest extends TestCase {
 	}
 
 	/**
+	 * An instance outlives switch_to_blog(): a network activation reaches every
+	 * site in one request, and each must read and save its own row. Kept from
+	 * the first site, a list of migrations already run was saved as every
+	 * other site's, so theirs were recorded without running.
+	 */
+	public function test_each_site_reads_and_saves_its_own_row(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Requires a multisite install.' );
+		}
+
+		$options = $this->options();
+		$other   = (int) self::factory()->blog->create();
+
+		$options->set( 'ran', array( 'first' ) );
+		$options->save();
+
+		switch_to_blog( $other );
+
+		try {
+			$this->assertNull( $options->get( 'ran' ), 'A second site must not read the first one\'s row.' );
+
+			$options->set( 'ran', array( 'second' ) );
+			$options->save();
+
+			$this->assertSame( array( 'second' ), get_option( self::UNGROUPED_KEY )['ran'] );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertSame( array( 'first' ), $options->get( 'ran' ) );
+		$this->assertSame( array( 'first' ), get_option( self::UNGROUPED_KEY )['ran'] );
+	}
+
+	/**
+	 * A change made on one site is that site's, whichever site is current when
+	 * something calls save().
+	 */
+	public function test_an_unsaved_change_is_saved_to_its_own_site(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Requires a multisite install.' );
+		}
+
+		$options = $this->options();
+		$other   = (int) self::factory()->blog->create();
+
+		$options->set( 'pending', 'first' );
+
+		switch_to_blog( $other );
+
+		try {
+			$options->save();
+
+			$this->assertFalse( get_option( self::UNGROUPED_KEY ), 'Another site\'s change must not be written here.' );
+		} finally {
+			restore_current_blog();
+		}
+
+		$options->save();
+
+		$this->assertSame( 'first', get_option( self::UNGROUPED_KEY )['pending'] );
+	}
+
+	/**
 	 * The whole point of dropping the shutdown hook: a request that changes
 	 * settings and then dies leaves the stored row exactly as it was.
 	 */

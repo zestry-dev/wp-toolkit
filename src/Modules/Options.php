@@ -148,11 +148,19 @@ class Options extends Module {
 	private bool $is_dirty = false;
 
 	/**
-	 * Whether this group's row has been read from the database yet.
+	 * The site whose row `$value` holds, or null before the first read.
 	 *
-	 * @var bool
+	 * @var int|null
 	 */
-	private bool $is_loaded = false;
+	private ?int $loaded_site = null;
+
+	/**
+	 * Each other site's row and whether it has unsaved changes, kept while
+	 * another site is current.
+	 *
+	 * @var array<int, array{0: array<string, mixed>, 1: bool}>
+	 */
+	private array $other_sites = array();
 
 	/**
 	 * Set a configuration value.
@@ -331,6 +339,13 @@ class Options extends Module {
 	 * @throws \RuntimeException When the write fails for a value that is actually changing.
 	 */
 	public function save(): void {
+		// Nothing read, so nothing changed.
+		if ( null === $this->loaded_site ) {
+			return;
+		}
+
+		$this->load();
+
 		if ( ! $this->is_dirty ) {
 			return;
 		}
@@ -392,24 +407,46 @@ class Options extends Module {
 	}
 
 	/**
-	 * Read this group's row, once per instance.
+	 * Read the current site's row, once per site.
 	 *
 	 * Called by every accessor rather than at boot, so a request that never asks
 	 * this group for anything never queries for it. A missing or non-array option
 	 * is treated as an empty configuration set, so a row corrupted or overwritten
 	 * from outside cannot break a read.
 	 *
-	 * The flag is set before the read, not after, so a `get_option()` filter that
-	 * calls back into this group cannot recurse.
+	 * Per site, because an instance outlives `switch_to_blog()`: activating a
+	 * plugin network-wide calls each site's handler in one request, and a row
+	 * kept from the first site would be read, and saved, as every other's. A
+	 * site switched away from keeps its row and any unsaved change until the
+	 * request switches back.
+	 *
+	 * The site is recorded before the read, not after, so a `get_option()`
+	 * filter that calls back into this group cannot recurse.
 	 *
 	 * @return void
 	 */
 	private function load(): void {
-		if ( $this->is_loaded ) {
+		$site = \get_current_blog_id();
+
+		if ( $site === $this->loaded_site ) {
 			return;
 		}
 
-		$this->is_loaded = true;
+		if ( null !== $this->loaded_site ) {
+			$this->other_sites[ $this->loaded_site ] = array( $this->value, $this->is_dirty );
+		}
+
+		$this->loaded_site = $site;
+
+		if ( isset( $this->other_sites[ $site ] ) ) {
+			[ $this->value, $this->is_dirty ] = $this->other_sites[ $site ];
+			unset( $this->other_sites[ $site ] );
+
+			return;
+		}
+
+		$this->value    = array();
+		$this->is_dirty = false;
 
 		$stored      = \get_option( $this->get_option_name(), array() );
 		$this->value = \is_array( $stored ) ? $stored : array();
