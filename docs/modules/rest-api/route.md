@@ -125,7 +125,7 @@ return Route::get(
 		// properties above have been validated/bound (read them as $this->id,
 		// not $request->get_param( 'id' )).
 		public function handle( WP_REST_Request $request ): WP_REST_Response {
-			return new WP_REST_Response( array() );
+			throw new \LogicException( 'GET /books: handle() is not written yet.' );
 		}
 
 		// Optional: the shape of the response handle() returns, as a JSON

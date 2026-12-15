@@ -44,8 +44,9 @@ return new class() extends Command {
 	 * Example.
 	 *
 	 * Keep this docblock's ## OPTIONS/## EXAMPLES sections filled in --
-	 * WP-CLI parses them for this command's own `--help` output, so this is
-	 * not just a comment:
+	 * WP-CLI prints them for this command's own `--help`, and enforces the
+	 * arguments listed under ## OPTIONS: <name> below is required, and a
+	 * command that lists none accepts none. So this is not just a comment:
 	 *
 	 * ## OPTIONS
 	 *
@@ -61,7 +62,9 @@ return new class() extends Command {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		$this->success( \__( 'Done.', 'acme-plugin' ) );
+		// Finish with $this->success( \__( 'Done.', 'acme-plugin' ) ), or
+		// $this->error() to exit non-zero.
+		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 };
 ```

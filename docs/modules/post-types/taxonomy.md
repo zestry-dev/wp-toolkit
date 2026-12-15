@@ -50,12 +50,12 @@ return new class() extends Taxonomy {
 
 	// e.g. 'Genre'. Used to build every label WordPress needs.
 	public function singular_name(): string {
-		return 'Genre';
+		return \__( 'Genre', 'acme-plugin' );
 	}
 
 	// e.g. 'Genres'.
 	public function plural_name(): string {
-		return 'Genres';
+		return \__( 'Genres', 'acme-plugin' );
 	}
 
 	// Post type name(s) this taxonomy attaches to -- a name discovered from

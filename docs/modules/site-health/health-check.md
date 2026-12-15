@@ -92,7 +92,7 @@ return new class() extends HealthCheck {
 	// Override to use one of WordPress's own, e.g. 'Performance'.
 	//
 	// public function badge_label(): string {
-	//     return 'Performance';
+	//     return \__( 'Performance', 'acme-plugin' );
 	// }
 	//
 	// public function badge_color(): BadgeColor {

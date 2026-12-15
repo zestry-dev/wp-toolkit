@@ -94,31 +94,35 @@ use Acme\Plugin\Core\Modules\Validation\Rule;
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Slug extends Rule {
 
-	// Override only the parts this rule needs, and delete the rest.
-
-	// What JSON Schema can say: `pattern`, `maxLength`, `enum`, `minimum`.
-	// Published, so a caller reads the limit before sending anything.
-	public function get_schema(): array {
-		return array( 'maxLength' => 64 );
+	// Whether the value is fine: what a schema cannot say, such as that a name
+	// is free or a post exists. Return null when it is, or the message the
+	// caller reads -- or a WP_Error a WordPress function gave you. It runs only
+	// once the caller is allowed in, so it may query the database. It gets the
+	// text as it was sent, before sanitize():
+	//
+	// if ( \username_exists( \trim( $value ) ) ) {
+	//     return \__( 'That name is taken.', 'acme-plugin' );
+	// }
+	//
+	// return null;
+	public function check( mixed $value ): string|\WP_Error|null {
+		throw new \LogicException( 'Slug::check() is not written yet.' );
 	}
 
-	// What a schema cannot say: that a post exists, that a name is free.
-	// Return null when the value is fine, or the message saying what is wrong.
+	// Optional. What JSON Schema can say, published so a caller can read the
+	// limit before sending anything: `maxLength`, `pattern`, `enum`, `minimum`.
+	// WordPress enforces it.
 	//
-	// public function check( mixed $value ): ?string {
-	//     return null;
+	// public function get_schema(): array {
+	//     return array( 'maxLength' => 60 );
 	// }
 
-	// Clean the value: trim it, lowercase it. Never refuse a value here --
-	// refusing is the job of this rule's check() method, above. On a route,
-	// ability or action, sanitize() runs before permission_check() and before
-	// this rule's check(); for Validation::parse() and validate() it runs after
-	// check(). Either way keep it a pure clean: no database lookups, no
-	// requests, and nothing that assumes check() has passed.
-	//
-	// public function sanitize( mixed $value ): mixed {
-	//     return \trim( $value );
-	// }
+	// Tidy the value your code receives -- trim it, lowercase it -- or return it
+	// as it is. A pure clean, never a refusal: no lookups, and nothing that
+	// assumes check() passed, since it can run first.
+	public function sanitize( mixed $value ): mixed {
+		return $value;
+	}
 }
 ```
 
@@ -163,16 +167,18 @@ public function get_schema(): array
 Whether the value is fine.
 
 ```php
-public function check( mixed $value ): ?string
+public function check( mixed $value ): string|\WP_Error|null
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$value` — The value to check |
-| **Return** | Null when the value is fine, or the message saying what is wrong |
+| **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
 For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+
+Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
 <br>
 

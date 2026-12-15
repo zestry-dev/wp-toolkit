@@ -49,7 +49,7 @@ return new class() extends AdminPage {
 
 	// Page title: shown in the browser tab and as the <h1> if render() uses it.
 	public function title(): string {
-		return 'Example';
+		return \__( 'Example', 'acme-plugin' );
 	}
 
 	// WP capability required to see and open this page -- enforced by the
@@ -113,11 +113,13 @@ return new class() extends AdminPage {
 		// $upload = isset( $_FILES['import'] )
 		//     ? \wp_handle_upload( $_FILES['import'], array( 'test_form' => false ) )
 		//     : null;
-
-		$this->set_flash( \__( 'Saved.', 'acme-plugin' ) );
-
-		\wp_safe_redirect( $this->get_page_url() );
-		exit;
+		//
+		// Then redirect, with what the next request should say:
+		//
+		// $this->set_flash( \__( 'Saved.', 'acme-plugin' ) );
+		// \wp_safe_redirect( $this->get_page_url() );
+		// exit;
+		throw new \LogicException( 'example: handle_submit() is not written yet.' );
 	}
 
 	// Outputs the page's markup, wrapped in the admin container. Called on

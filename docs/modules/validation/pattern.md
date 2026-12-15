@@ -53,16 +53,18 @@ public function get_schema(): array
 Whether the value is fine.
 
 ```php
-public function check( mixed $value ): ?string
+public function check( mixed $value ): string|\WP_Error|null
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$value` — The value to check |
-| **Return** | Null when the value is fine, or the message saying what is wrong |
+| **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
 For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+
+Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
 <br>
 

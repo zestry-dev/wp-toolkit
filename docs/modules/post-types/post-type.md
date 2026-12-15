@@ -49,18 +49,18 @@ return new class() extends PostType {
 	// e.g. 'Book'. Used to build every label WordPress needs (Add New Book,
 	// Edit Book, ...) via get_default_labels().
 	public function singular_name(): string {
-		return 'Book';
+		return \__( 'Book', 'acme-plugin' );
 	}
 
 	// e.g. 'Books'.
 	public function plural_name(): string {
-		return 'Books';
+		return \__( 'Books', 'acme-plugin' );
 	}
 
 	// Empty array (default) means "just use the labels built from
 	// singular/plural above" -- it does NOT disable labels. Return specific
 	// keys here only to override or add to that default set, e.g.
-	// array( 'parent_item_colon' => __( 'Parent Book:', 'text-domain' ) ).
+	// array( 'parent_item_colon' => __( 'Parent Book:', 'acme-plugin' ) ).
 	public function labels(): array {
 		return array();
 	}

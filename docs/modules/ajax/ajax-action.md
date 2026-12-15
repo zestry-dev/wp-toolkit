@@ -113,7 +113,7 @@ return new class() extends AjaxAction {
 	// sent as {"success":true,"data":...} -- or a WP_Error for a failure it
 	// should see (its 'status' data, or 500).
 	public function handle(): mixed {
-		return array();
+		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 };
 ```

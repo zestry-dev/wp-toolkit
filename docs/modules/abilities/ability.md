@@ -146,7 +146,7 @@ return new class() extends Ability {
 			'properties' => array(
 				'ok' => array(
 					'type'        => 'boolean',
-					'description' => 'Whether it worked.',
+					'description' => \__( 'Whether it worked.', 'acme-plugin' ),
 				),
 			),
 		);
@@ -168,7 +168,7 @@ return new class() extends Ability {
 	// a WP_Error for a failure the caller should see; its message is what they
 	// read.
 	public function handle( mixed $input ): mixed {
-		return array( 'ok' => true );
+		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 
 	// Reach any declared module with `$this->with( Options::class )`.

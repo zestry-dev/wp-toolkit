@@ -80,7 +80,7 @@ return new class() extends MetaBox {
 	// Reach any declared module with `$this->with( Fields::class )`.
 
 	public function title(): string {
-		return 'Example';
+		return \__( 'Example', 'acme-plugin' );
 	}
 
 	// The post types this panel appears on. Defaults to the built-in 'post',
