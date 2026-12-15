@@ -52,9 +52,10 @@ return new class() extends Block {
 	 * Optional. Runs once, the first time this block renders on the page, so a
 	 * library (a slider, a charting script) loads only where the block is used.
 	 *
-	 * Register the handle at boot, from the plugin's own Assets initializer,
-	 * and enqueue it by name here: this runs mid-render, which is too late to
-	 * be declaring dependencies and versions.
+	 * The handle must already be registered: a built entry is registered
+	 * for you on `init`, anything else with Assets::register_script() on `init`.
+	 * Enqueue it by name here: this runs mid-render, which is too late to be
+	 * declaring dependencies and versions.
 	 *
 	 * This block's own scripts and styles belong in block.json instead, which
 	 * WordPress both registers and enqueues wherever the block appears.

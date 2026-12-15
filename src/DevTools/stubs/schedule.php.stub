@@ -26,8 +26,9 @@ return new class() extends Schedule {
 	// Timestamp of this event's FIRST-EVER occurrence only -- every later
 	// occurrence falls at initial_run_at() + N * recurrence(), so anchor this
 	// to a specific time of day (e.g. next 6am) if that matters. Read only
-	// once: once the event is scheduled, changing this method has no effect
-	// on a site that already has an occurrence recorded.
+	// when an occurrence is created (the first time, or when recurrence()
+	// changes): changing this method alone has no effect on a site that
+	// already has the event scheduled.
 	public function initial_run_at(): int {
 		return \time();
 	}

@@ -19,7 +19,7 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * Thrown when a module's file-based discovery cannot proceed.
  *
  * Catch this to handle any malformed discovery layout, in any module that reads
- * files, without also catching unrelated failures. It arrives in five shapes:
+ * files, without also catching unrelated failures. It arrives in these shapes:
  *
  * - **A discovered file returned the wrong thing.** Usually a missing `return`,
  *   since `require` yields `1` for a file that returns nothing.
@@ -32,6 +32,10 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * - **A file WordPress would quietly alter rather than refuse**: an SVG icon
  *   drawn with anything its sanitizer removes, which registers and then renders
  *   as less than it is.
+ * - **A folder named like a file**: a directory called `reports.php` is handed
+ *   to discovery as a file. Checked in plugin debug mode only.
+ * - **An icon that draws nothing or points nowhere**: a template that produces
+ *   no output, or one that asks for a collection nothing has registered.
  * - **WordPress refused the registration**, for the calls that report a refusal
  *   by returning something falsy rather than by saying anything.
  *

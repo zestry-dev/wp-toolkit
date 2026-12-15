@@ -31,7 +31,7 @@ return new class() extends MakeCommand {
 	 * <name>
 	 * : The local name, e.g. 'genre'. Becomes both the filename
 	 * (`{name}.php`) under `resources/taxonomies/` and the registered taxonomy itself
-	 * -- unlike every other `make` type, this name is NOT namespaced to the
+	 * -- this name is NOT namespaced to the
 	 * plugin slug (WordPress caps a taxonomy name at 32 characters), so pick
 	 * something short and globally unique.
 	 *

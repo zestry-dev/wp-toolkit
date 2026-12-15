@@ -142,7 +142,7 @@ class AgentInstructions extends Module {
 	 * consuming plugin, so they come off -- and the regex anchors to the end of
 	 * the line, which is what makes the em dashes *inside* several rules safe.
 	 *
-	 * Section headings come across as-is: they group twenty-six rules into
+	 * Section headings come across as-is: they group the rules into
 	 * something a reader can hold, and losing them would leave a wall.
 	 *
 	 * @return string[]

@@ -18,7 +18,7 @@ return new class() extends DebugSection {
 
 	// The heading shown above this panel on Site Health -> Info.
 	public function label(): string {
-		return '{{title}}';
+		return \__( '{{title}}', '{{text_domain}}' );
 	}
 
 	// The values the panel lists, keyed by field id. Each needs a translated
@@ -30,7 +30,7 @@ return new class() extends DebugSection {
 	public function fields(): array {
 		return array(
 			'version' => array(
-				'label' => 'Version',
+				'label' => \__( 'Version', '{{text_domain}}' ),
 				'value' => $this->get_plugin()->get_version(),
 			),
 		);

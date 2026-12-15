@@ -68,7 +68,9 @@ return new class() extends Field {
 	// }
 
 	// Checked on top of WordPress's own permission to edit the object -- the
-	// post, term, user or comment -- never instead of it.
+	// post, term, user or comment -- never instead of it. WordPress has already
+	// required that before asking here, so this only adds a condition: no need
+	// to call parent::can_edit(), which asks the same question again.
 	//
 	// public function can_edit( int $object_id ): bool {
 	//     return \current_user_can( 'manage_options' );

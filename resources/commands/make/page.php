@@ -67,8 +67,8 @@ return new class() extends MakeCommand {
 	 *
 	 * [--views-dir=<dir>]
 	 * : Write the template under this plugin-relative directory instead of
-	 * `resources/views` -- pass it when you have pointed the `views` module's
-	 * root somewhere other than its default.
+	 * `resources/views` -- pass it when you have changed `VIEWS_ROOT` in
+	 * your copy of the `views` module.
 	 *
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.

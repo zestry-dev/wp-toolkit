@@ -36,8 +36,8 @@ return new class() extends MakeCommand {
 	 *
 	 *     # Generate lib/Modules/Activation.php and declare it.
 	 *     $ wp zt make activation Activation
+	 *     Declared in bootstrap.php under `acme_plugin_loaded`.
 	 *     Success: Created lib/Modules/Activation.php
-	 *     Declared Activation in bootstrap.php.
 	 *
 	 * @param array $args
 	 * @param array $assoc_args

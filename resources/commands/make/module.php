@@ -57,9 +57,10 @@ return new class() extends MakeCommand {
 	 * own `{zestry.json root}/Modules/` directory, beside the copied `Core/` tree
 	 * rather than inside it, which `wp zt update` never touches.
 	 *
-	 * Because nothing discovers it, this is also the one `make` type that writes
-	 * to your `bootstrap.php`: the new class is appended there, and being listed
-	 * is the only thing that builds a module.
+	 * Because nothing discovers it, this is also a `make` type that writes to
+	 * your `bootstrap.php`, like `activation` and `update-handler`: the new class
+	 * is appended there, and being listed is the only thing that builds a
+	 * module.
 	 *
 	 * A generated file that does not yet parse is not declared at all. The
 	 * command says so, and declaring it is one edit away once the file parses.
@@ -99,7 +100,7 @@ return new class() extends MakeCommand {
 	 *
 	 *     # One that acts on its own, booting after every other module.
 	 *     $ wp zt make module Shortcodes --bootable
-	 *     Declared in bootstrap.php, booting on `acme_plugin_loaded`.
+	 *     Declared in bootstrap.php under `acme_plugin_loaded`.
 	 *     Success: Created lib/Modules/Shortcodes.php
 	 *
 	 * @param array $args

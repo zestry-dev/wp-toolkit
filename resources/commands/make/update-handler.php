@@ -37,8 +37,8 @@ return new class() extends MakeCommand {
 	 *
 	 *     # Generate lib/Modules/Update.php and declare it.
 	 *     $ wp zt make update-handler Update
+	 *     Declared in bootstrap.php under `admin_init`.
 	 *     Success: Created lib/Modules/Update.php
-	 *     Declared Update in bootstrap.php, under admin_init.
 	 *
 	 * @param array $args
 	 * @param array $assoc_args

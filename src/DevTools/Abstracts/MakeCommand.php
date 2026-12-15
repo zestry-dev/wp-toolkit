@@ -263,9 +263,10 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Declare a generated class in the consumer's bootstrap.php.
 	 *
-	 * Shared by the two `make` types that produce a Module: being listed is the
-	 * only thing that builds one, so generating the file without declaring it
-	 * would leave a class that never runs.
+	 * Shared by the `make` types that produce a Module (`module`, `activation`,
+	 * `update-handler`): being listed is the only thing that builds one, so
+	 * generating the file without declaring it would leave a class that never
+	 * runs.
 	 *
 	 * @param string $name        The name given on the command line.
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.

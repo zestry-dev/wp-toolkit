@@ -26,13 +26,13 @@ return new class() extends Command {
 	 * screen with everyone else's notices.
 	 *
 	 * The toolkit reads it too. The [`icons-library`](../modules/icons-library/) module checks
-	 * every SVG against WordPress's sanitizer while either switch is on, and skips
-	 * the check entirely when neither is.
+	 * every SVG against WordPress's sanitizer while this switch is on, and skips
+	 * the check entirely when it is off. `WP_DEBUG` does not turn it on.
 	 *
 	 * **On a local site it is on unless you say otherwise.** Without the
 	 * constant, debug mode follows the site: on where WordPress's environment
 	 * type is `local` or `development` (wp-env and Local set it), or the address
-	 * is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`; off
+	 * is `localhost`, `127.0.0.1`, `::1` or a name under `.localhost` or `.test`; off
 	 * everywhere else. `off` on such a site writes the constant as `false`,
 	 * since removing it would leave debug mode on.
 	 *
