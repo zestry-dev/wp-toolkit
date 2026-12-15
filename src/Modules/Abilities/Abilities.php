@@ -535,7 +535,7 @@ class Abilities extends Module implements Bootable {
 			// The declarations are the schema, and input_schema() is stated over
 			// them -- which is the only way to reach the parts an attribute cannot
 			// carry, a translated description first among them.
-			$input_schema = $this->get_input_schema( $ability );
+			$input_schema = $this->get_input_schema( $ability, $this->get_ability_name( $name ) );
 			if ( array() !== $input_schema ) {
 				$args['input_schema'] = $input_schema;
 			}
@@ -706,10 +706,11 @@ class Abilities extends Module implements Bootable {
 	 * The declarations are the schema, and `input_schema()` is stated over them.
 	 *
 	 * @param Ability $ability The ability.
+	 * @param string  $name    Its full name, for the error message.
 	 * @return array<string, mixed> The schema, or an empty array when it declares nothing.
 	 * @throws \InvalidArgumentException When it declares an upload, or a declaration cannot be described.
 	 */
-	private function get_input_schema( Ability $ability ): array {
+	private function get_input_schema( Ability $ability, string $name ): array {
 		$validation = $this->with( Validation::class );
 		$files      = $validation->get_file_properties( $ability );
 
@@ -718,8 +719,8 @@ class Abilities extends Module implements Bootable {
 			// so the property would wait for a value that can never come.
 			throw new \InvalidArgumentException(
 				\sprintf(
-					'The ability %1$s declares an upload, %2$s. An ability\'s input is JSON, so only a REST route can take a file.',
-					$ability::class,
+					'The ability %1$s declares an upload, %2$s. An ability\'s input is JSON, which cannot carry a file: take it in a REST route or an AJAX action.',
+					\esc_html( $name ),
 					\esc_html( \implode( ', ', \array_keys( $files ) ) )
 				)
 			);

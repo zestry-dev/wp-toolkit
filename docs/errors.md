@@ -298,7 +298,7 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Validation`](modules/validation/) | `"id" is readonly on an object that answers more than one call, so it can only ever be set once. Drop readonly, or move it into a Structure of its own.` |
 | [`Validation`](modules/validation/) | `class@anonymous carries a rule of its own, and it answers calls rather than being built from one. Move the properties into a Structure, and the rule onto that.` |
 | [`Validation`](modules/validation/) | `The rule Acme\Plugin\Rules\Slug on …::$slug states "type", which a rule cannot say. …` |
-| [`Abilities`](modules/abilities/) | `The ability acme-plugin/import declares an upload, file. An ability's input is JSON, so only a REST route can take a file.` |
+| [`Abilities`](modules/abilities/) | `The ability acme-plugin/import declares an upload, file. An ability's input is JSON, which cannot carry a file: take it in a REST route or an AJAX action.` |
 | [`Log`](modules/log/) | `Unknown log level "verbose". Expected one of: emergency, alert, critical, error, warning, notice, info, debug.` |
 
 A route or an ability raises these while it registers — except a rule on the route or ability itself, which surfaces on its first call, and the `readonly` one, which only fires on the second call, once the first has already set the property. An AJAX action has no registration pass that reads its declarations, so the same mistake surfaces on the first call that reaches it — the message is identical and still names the property. [`validation`](modules/validation/) lists what you can declare and what you cannot.

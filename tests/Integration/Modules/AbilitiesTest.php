@@ -135,6 +135,26 @@ final class AbilitiesTest extends TestCase {
 		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 
+	/**
+	 * The refusal names the ability as WordPress knows it, not the anonymous
+	 * class the file returns.
+	 *
+	 * @return void
+	 */
+	public function test_an_ability_declaring_an_upload_is_refused_by_its_name(): void {
+		$this->write_ability(
+			'import',
+			"return array( 'ok' => true );",
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The file.' )]\n"
+				. "public \\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$file;\n"
+		);
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'The ability zestry-test/import declares an upload, file.' );
+
+		$this->register();
+	}
+
 	public function test_run_throws_for_an_ability_this_plugin_does_not_have(): void {
 		$this->expectException( \InvalidArgumentException::class );
 		$this->expectExceptionMessage( 'zestry-test/nope' );
