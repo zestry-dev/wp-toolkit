@@ -159,6 +159,31 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * A copy that fails halfway has already run over the edited files it was
+	 * keeping. They are put back before the failure is reported, rather than
+	 * left as the toolkit's copy.
+	 */
+	public function test_a_failed_copy_still_puts_the_kept_files_back(): void {
+		$this->run_command( 'add.php', array( 'globals' ), array() );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		// Globals is copied after Path, and a directory where its file belongs is
+		// a write nothing can make.
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Globals.php' );
+		unlink( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
+		mkdir( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
+
+		try {
+			$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+			$this->fail( 'The copy was expected to fail.' );
+		} catch ( \Throwable $e ) {
+			$this->assertStringNotContainsString( 'was expected to fail', $e->getMessage() );
+		}
+
+		$this->assertSame( '<?php // hand-edited', (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' ) );
+	}
+
+	/**
 	 * A lock from before `from` existed is written back in the current format
 	 * by an update with nothing to do, and every file it confirms gets the
 	 * installed release.
@@ -503,7 +528,13 @@ final class UpdateCommandTest extends TestCase {
 		$this->run_command( 'add.php', array( 'ajax' ), array() );
 		$this->remove_dir( $this->target_plugin_dir . '/lib/Core/Modules/Ajax' );
 
+		// A dry run writes nothing, the lock included.
+		$before = $this->read_manifest();
 		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+		$this->assertSame( $before, $this->read_manifest(), 'A dry run left the lock as it was.' );
+
+		\WP_CLI::reset();
+		$this->run_command( 'update.php', array(), array() );
 
 		foreach ( array_keys( $this->read_manifest()['files'] ) as $recorded ) {
 			$this->assertStringNotContainsString( 'Modules/Ajax', $recorded );

@@ -185,15 +185,15 @@ return new class() extends Command {
 			$this->report_diffs( $plugin_root, $grouped, $contents, $this->is_flag( $assoc_args, 'force' ) );
 		}
 
-		// The lock records what was copied here, and these no longer are --
-		// left in, they are reported again on every run for as long as the
-		// plugin exists.
-		$this->with( Manifest::class )->forget( $plugin_root, $gone );
-
 		if ( $this->is_flag( $assoc_args, 'dry-run' ) ) {
 			$this->success( 'Dry run; nothing written.' );
 			return;
 		}
+
+		// The lock records what was copied here, and these no longer are --
+		// left in, they are reported again on every run for as long as the
+		// plugin exists.
+		$this->with( Manifest::class )->forget( $plugin_root, $gone );
 
 		$this->apply( $plugin_root, $config, $sources, $grouped, $assoc_args );
 	}
@@ -252,15 +252,37 @@ return new class() extends Command {
 		 * it subtly wrong is how a file ends up written from the wrong module.
 		 */
 		$kept    = $this->read_kept( $plugin_root, $keep );
+		$backup  = $this->back_up_kept( $kept );
 		$written = array();
 
-		foreach ( $sources as $source => $destination ) {
-			$written += is_dir( $source )
-				? $this->with( Copier::class )->copy_directory( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] )
-				: $this->with( Copier::class )->copy_file( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] );
+		/*
+		 * The kept files go back however the copy ends: a copy that throws
+		 * halfway has already run over some of them. A fatal error skips even
+		 * this, which is what the backup is for.
+		 */
+		try {
+			foreach ( $sources as $source => $destination ) {
+				$written += is_dir( $source )
+					? $this->with( Copier::class )->copy_directory( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] )
+					: $this->with( Copier::class )->copy_file( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] );
+			}
+		} finally {
+			$unrestored = $this->restore_kept( $plugin_root, $kept );
 		}
 
-		$this->restore_kept( $plugin_root, $kept );
+		if ( array() !== $unrestored ) {
+			$this->error(
+				sprintf(
+					'Could not put back %s, which you had edited. Each one\'s contents are in %s, keyed by its path.',
+					implode( ', ', $unrestored ),
+					$backup ?? 'no backup either'
+				)
+			);
+		}
+
+		if ( null !== $backup ) {
+			wp_delete_file( $backup );
+		}
 
 		// A kept file keeps the entry it had: the hash and release it was copied
 		// as are what the next run compares it against. Recording what is on disk
@@ -688,14 +710,38 @@ return new class() extends Command {
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string> $kept        Plugin-relative path => contents.
-	 * @return void
+	 * @return string[] The plugin-relative paths that could not be written back.
 	 */
-	private function restore_kept( string $plugin_root, array $kept ): void {
-		$root = rtrim( $plugin_root, '/\\' ) . '/';
+	private function restore_kept( string $plugin_root, array $kept ): array {
+		$root   = rtrim( $plugin_root, '/\\' ) . '/';
+		$failed = array();
 
 		foreach ( $kept as $relative => $contents ) {
-			file_put_contents( $root . $relative, $contents );
+			if ( false === file_put_contents( $root . $relative, $contents ) ) {
+				$failed[] = $relative;
+			}
 		}
+
+		return $failed;
+	}
+
+	/**
+	 * Write the kept files' contents somewhere the copy cannot reach.
+	 *
+	 * Held in memory alone, they would be lost to a fatal error between the
+	 * copy and the restore, and the copy has run over them by then.
+	 *
+	 * @param array<string, string> $kept Plugin-relative path => contents.
+	 * @return string|null The backup's path, or null when there is nothing to back up or it could not be written.
+	 */
+	private function back_up_kept( array $kept ): ?string {
+		if ( array() === $kept ) {
+			return null;
+		}
+
+		$path = trailingslashit( get_temp_dir() ) . 'zestry-update-kept-' . gmdate( 'YmdHis' ) . '-' . wp_generate_password( 6, false ) . '.json';
+
+		return false === file_put_contents( $path, (string) wp_json_encode( $kept, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) ? null : $path;
 	}
 
 	/**
