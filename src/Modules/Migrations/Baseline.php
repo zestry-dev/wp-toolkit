@@ -36,8 +36,8 @@ namespace Zestry\WPToolkit\Modules\Migrations;
  * migrations behind it and the rest genuinely pending, and only running them
  * one by one gets it to the same place.
  *
- * - **Fresh install.** The baseline runs. Every migration sorting before it is
- *   recorded as run without being executed, and anything after it runs as
+ * - **Fresh install.** The baseline runs. Every migration {@see subsumes()}
+ *   names is recorded as run without being executed, and anything else runs as
  *   normal.
  * - **Existing install.** The baseline is recorded as run *without* being
  *   executed -- the schema it describes is already here -- and the migrations

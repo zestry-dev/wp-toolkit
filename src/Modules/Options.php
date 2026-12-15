@@ -216,6 +216,9 @@ class Options extends Module {
 	 * group clean rather than queueing a write that would change nothing. Like
 	 * {@see set()}, this only reaches the database through {@see save()}.
 	 *
+	 * Also like {@see set()}, a dotted path is always split, so a key literally
+	 * named `a.b` (written outside Options) cannot be deleted through it.
+	 *
 	 * @param string $key The configuration key, or a dotted path.
 	 * @return void
 	 */

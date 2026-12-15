@@ -134,10 +134,10 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Whether this taxonomy is intended for public display on the front end.
 	 *
-	 * This is a bundle: WordPress derives `publicly_queryable`, `show_ui`,
-	 * `show_in_menu`, `show_in_nav_menus`, `show_tagcloud` and
-	 * `show_in_quick_edit` from it. Each of those has its own method below to
-	 * break out of the bundle one argument at a time.
+	 * This is a bundle: WordPress derives `publicly_queryable`, `show_ui` and
+	 * `show_in_nav_menus` from it, and `show_in_menu`, `show_tagcloud` and
+	 * `show_in_quick_edit` from `show_ui`. Each of those has its own method
+	 * below to break out of the bundle one argument at a time.
 	 *
 	 * @return bool
 	 */
@@ -148,11 +148,11 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Whether the taxonomy gets a management UI in the admin.
 	 *
-	 * Null (the default) lets WordPress derive it from {@see is_public()}, as
-	 * it does for the four methods below. Return a bool for a combination
-	 * `public` alone cannot express -- the common one being a taxonomy kept off
-	 * the front end but still editable in the admin: `is_public()` false and
-	 * this true.
+	 * Null (the default) lets WordPress derive it from {@see is_public()}; each
+	 * method below says what its own null derives from. Return a bool for a
+	 * combination `public` alone cannot express -- the common one being a
+	 * taxonomy kept off the front end but still editable in the admin:
+	 * `is_public()` false and this true.
 	 *
 	 * @return bool|null
 	 */

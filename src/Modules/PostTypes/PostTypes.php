@@ -231,7 +231,7 @@ class PostTypes extends Module implements Bootable {
 	 * false is listed here and registered nowhere.
 	 *
 	 * @return array<string, Taxonomy> Wired instances keyed by registered name.
-	 * @throws DiscoveryException When a named taxonomies directory does not exist, or a file returns the wrong value.
+	 * @throws DiscoveryException When a file returns the wrong value.
 	 */
 	public function get_discovered_taxonomies(): array {
 		if ( null !== $this->taxonomies ) {
@@ -241,8 +241,7 @@ class PostTypes extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::TAXONOMIES_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// The default directory, absent and never asked for: this plugin
-			// registers no taxonomies. Only a directory named by
+			// Absent: this plugin registers no taxonomies yet, which is not an error.
 			$this->taxonomies = array();
 
 			return $this->taxonomies;

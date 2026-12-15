@@ -134,8 +134,8 @@ class Transients extends Module {
 	/**
 	 * Delete a stored value.
 	 *
-	 * Deleting something that was never there is not an error; it just returns
-	 * false.
+	 * Deleting something that was never there is not an error, and nothing
+	 * is returned either way.
 	 *
 	 * There is deliberately no "delete everything" companion. Every plugin's
 	 * transients share one object-cache group, and that cache offers no way to

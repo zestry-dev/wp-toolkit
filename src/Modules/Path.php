@@ -234,7 +234,7 @@ class Path extends Module {
 	 * guard works on every server:
 	 *
 	 * - an `.htaccess` refusing every request, which Apache obeys;
-	 * - an empty `index.php`, so a server listing directories lists nothing;
+	 * - an `index.php` holding only a comment, so a server listing directories lists nothing;
 	 * - a folder name nobody can guess, made once per site and kept in the
 	 *   `<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this
 	 *   is the protection;

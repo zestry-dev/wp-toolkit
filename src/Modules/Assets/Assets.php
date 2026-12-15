@@ -27,7 +27,7 @@ use Zestry\WPToolkit\Modules\Path;
  * its manifest, each under the handle the build composed for it -- so
  * `enqueue_entry( 'settings' )` works from anywhere with no registration call
  * first. For an asset the build did not produce, `register_script()` and
- * `register_style()` resolve a URL under the configured assets directory and
+ * `register_style()` resolve a URL under the plugin's `assets/` directory and
  * namespace the handle to the plugin slug, so `'app'` becomes
  * `'{plugin-slug}-app'` and cannot collide with core, a theme or another plugin.
  *
@@ -94,8 +94,8 @@ use Zestry\WPToolkit\Modules\Path;
  * RTL variant, which is swapped in the way core does it for block styles.
  *
  * @example An asset the build did not produce
- * `$src` is resolved through `get_asset_url()` -- relative to the configured
- * assets directory (`assets` by default) -- into a full URL via the
+ * `$src` is resolved through `get_asset_url()` -- relative to the plugin's
+ * `assets/` directory -- into a full URL via the
  * `path` module, so you never construct asset URLs by hand.
  *
  * ```
@@ -108,7 +108,13 @@ use Zestry\WPToolkit\Modules\Path;
  * A directory under `src/shared/` is an npm workspace imported by name, built
  * once into `{build}/shared/` rather than copied into every entry that imports
  * it. There is usually nothing to call: an importer declares the package in its
- * own `.asset.php`, so loading the importer loads the package.
+ * own `.asset.php`, so loading the importer loads the package. A shared
+ * package's stylesheet is loaded with whatever imports it, as the importer's
+ * own stylesheet's dependency (or enqueued directly, when the importer has none).
+ *
+ * A script or script module built from `@wordpress/i18n` gets its translations
+ * pointed at your plugin's text domain and languages folder. For a script
+ * module that needs WordPress 7.0 or later; on 6.9 it loads untranslated.
  *
  * ```
  * // Only for a package nothing imports, or one a hand-registered script needs.
@@ -167,9 +173,10 @@ class Assets extends Module implements Bootable {
 	/**
 	 * The plugin-relative directory `@wordpress/scripts` builds into.
 	 *
-	 * Whatever `--output-path` the build was given, or `build` by default. The
-	 * manifest every entry and shared package is read from lives there too, so
-	 * moving the build moves both without a second setting to keep in step.
+	 * The module's `BUILD_ROOT` constant, `build`, which is where the generated
+	 * `webpack.config.js` writes. The manifest every entry and shared package is
+	 * read from lives there too. To build elsewhere, change the constant and the
+	 * output path in `webpack.config.js` together.
 	 *
 	 * @return string
 	 */
@@ -188,7 +195,7 @@ class Assets extends Module implements Bootable {
 	}
 
 	/**
-	 * Get the URL of a file in the configured assets directory.
+	 * Get the URL of a file in the plugin's `assets/` directory.
 	 *
 	 * @param string $path       The resource path relative to the assets directory.
 	 * @param array  $query_args Optional query arguments to append to the URL.
@@ -200,7 +207,7 @@ class Assets extends Module implements Bootable {
 	}
 
 	/**
-	 * Get the URL of a file in the configured `@wordpress/scripts` build directory.
+	 * Get the URL of a file in the `@wordpress/scripts` build directory (`build/`).
 	 *
 	 * @param string $path       The resource path relative to the build directory.
 	 * @param array  $query_args Optional query arguments to append to the URL.
@@ -215,7 +222,7 @@ class Assets extends Module implements Bootable {
 	 * Register a script without enqueueing it.
 	 *
 	 * @param string           $handle    The local script handle.
-	 * @param string           $src       The script path, relative to the configured assets directory, resolved via get_asset_url().
+	 * @param string           $src       The script path, relative to the `assets/` directory, resolved via get_asset_url().
 	 * @param string[]         $deps      Handles this script depends on, as WordPress knows them -- the return value of a previous register_script()/register_script_from_manifest() call for one of your own, or the plain handle ('jquery', 'wp-element') for anything registered outside this module. An external handle is passed straight through; running it through get_asset_slug() would namespace it to your plugin and leave the dependency unregistered.
 	 * @param string|bool|null $version   Script version, false for the plugin's own, or null for none.
 	 * @param array|bool       $args      Extra registration args, or a bool for the legacy in-footer flag.
@@ -232,7 +239,7 @@ class Assets extends Module implements Bootable {
 	 * Register a style without enqueueing it.
 	 *
 	 * @param string           $handle  The local style handle.
-	 * @param string           $src     The style path, relative to the configured assets directory, resolved via get_asset_url().
+	 * @param string           $src     The style path, relative to the `assets/` directory, resolved via get_asset_url().
 	 * @param string[]         $deps    Handles this style depends on, as WordPress knows them -- the return value of a previous register_style() call for one of your own, or the plain handle ('wp-components') for anything registered outside this module. An external handle is passed straight through; running it through get_asset_slug() would namespace it to your plugin and leave the dependency unregistered.
 	 * @param string|bool|null $version Style version, false for the plugin's own, or null for none.
 	 * @param string           $media   The media type the style applies to.
@@ -249,7 +256,7 @@ class Assets extends Module implements Bootable {
 	 * Register a `@wordpress/scripts`-built script (and its stylesheet, if
 	 * the build produced one) without enqueueing either.
 	 *
-	 * Reads `{entry}.asset.php` next to `{entry}.js` in the configured build
+	 * Reads `{entry}.asset.php` next to `{entry}.js` in the build
 	 * directory for the script's WordPress dependencies and content-hash
 	 * version, rather than requiring them to be hand-maintained. Any extra
 	 * $deps are merged in after the manifest's own dependencies. When the

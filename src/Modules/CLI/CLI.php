@@ -40,11 +40,23 @@ use Zestry\WPToolkit\Modules\Path;
  * > allow a command to have subcommands, so `resources/commands/cache.php` cannot sit
  * > alongside a `resources/commands/cache/` directory. Pick one: either `cache` is a
  * > command, or it is the namespace holding `cache clear`. Discovery checks
- * > this before loading anything and throws `\InvalidArgumentException`
- * > naming both files if they collide, which aborts the `wp` invocation.
+ * > this before loading anything when plugin debug mode is on
+ * > (`Plugin::is_plugin_debug()`) and throws `\InvalidArgumentException`
+ * > naming both files if they collide. With debug mode off, WP-CLI's own
+ * > "can't have subcommands" error stops the `wp` invocation instead, without
+ * > naming the files.
  *
  * A discovered file that returns anything other than a {@see Command} throws
  * `DiscoveryException`.
+ *
+ * WP-CLI enforces a command's arguments, so the module builds the synopsis from
+ * the `## OPTIONS` section of the `handle()` docblock: every line that is
+ * itself an argument (`<name>`, `[<name>...]`, `[--flag]`, `[--key=<key>]`)
+ * counts, and a `[--no-x]` flag is registered as `[--[no-]x]`, since WP-CLI
+ * would otherwise read `--no-x` as `x` set to false and refuse it. An explicit
+ * `@synopsis` tag in the docblock wins over all of that. A command that lists
+ * no arguments accepts none: a stray positional or flag is refused before it
+ * runs.
  *
  * @setup-hook init
  */
@@ -143,10 +155,11 @@ class CLI extends Module implements Bootable {
 	 * segment, so it is special-cased to an empty prefix list rather than being
 	 * exploded into one.
 	 *
-	 * Every command's word path is computed and checked for namespace/leaf
-	 * collisions (see {@see assert_no_namespace_collisions()}) before any file is
-	 * required, so a colliding layout fails loud with every command file still
-	 * left un-required rather than partially registered.
+	 * With plugin debug mode on, every command's word path is checked for
+	 * namespace/leaf collisions (see {@see assert_no_namespace_collisions()})
+	 * before any file is required, so a colliding layout fails with both files
+	 * named and every command file still left un-required. Without it WP-CLI's
+	 * own bare "can't have subcommands" error is what you get.
 	 *
 	 * @param string $root_dir       Absolute command directory.
 	 * @param string $command_prefix First word of each registered command.

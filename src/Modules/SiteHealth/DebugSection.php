@@ -44,7 +44,6 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *
  * ```
  * use Acme\Plugin\Core\Modules\Options;
- * use Acme\Plugin\Core\Modules\Options;
  * use Acme\Plugin\Core\Modules\SiteHealth\DebugSection;
  *
  * return new class extends DebugSection {

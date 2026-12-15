@@ -132,8 +132,9 @@ abstract class Field implements PluginAware {
 	/**
 	 * The subtypes this field attaches to, within its object type.
 	 *
-	 * Post type names for post meta, taxonomy names for term meta, comment types
-	 * for comment meta. Users have no subtypes.
+	 * Post type names for post meta, taxonomy names for term meta. User and
+	 * comment meta have no subtypes: leave this empty there, since naming one
+	 * throws a `DiscoveryException`.
 	 *
 	 * **This is what decides the field owns its key**, not the filename and not
 	 * the folder it sits in. A meta key belongs to a subtype, the way WordPress

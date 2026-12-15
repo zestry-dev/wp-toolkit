@@ -22,11 +22,13 @@ use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\Path;
 
 /**
- * Registers post meta from files, with types, sanitisers and permissions.
+ * Registers meta from files, with types, sanitisers and permissions.
  *
- * A file in `resources/fields/` returns a {@see Field} naming the post types it attaches
- * to — so a field on your own post type and a field on core's `post` are written
- * the same way, in the same place.
+ * A file in `resources/fields/` returns a {@see Field}: post meta by default, or
+ * term, user or comment meta when it says so, naming the subtypes (post types
+ * or taxonomies) it attaches to. A field on your own post type and a field on
+ * core's `post` are written the same way, in the same place. Fields register
+ * and protect meta; they render nothing.
  *
  * `wp zt make field` files each one under `{object-type}/{subtype}/`, so the
  * directory reads as an index of what is stored where. **Nothing reads those
@@ -39,7 +41,7 @@ use Zestry\WPToolkit\Modules\Path;
  * typed, sanitised, permission-checked and visible to the block editor, which
  * reads and writes meta over REST.
  *
- * **A field holds one value per post.** For several, store an array: one row,
+ * **A field holds one value per object.** For several, store an array: one row,
  * which is the shape REST and the block editor expect. You never have to ask
  * whether a key holds one value or many, because it always holds one.
  *

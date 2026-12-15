@@ -339,7 +339,8 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * A {@see Baseline} among the pending migrations changes what happens here,
 	 * and only on a site where nothing has ever run: it runs first, and every
-	 * migration sorting before it is recorded without being executed. On a site
+	 * migration it {@see Baseline::subsumes()} names is recorded without being
+	 * executed. On a site
 	 * with a history the baseline is recorded without being executed instead,
 	 * and everything else runs one by one as it always did. Nothing about the
 	 * call changes either way.
@@ -412,7 +413,8 @@ class Migrations extends Module implements Bootable {
 	 * Re-run `run_pending()` if a previous run never reached its own end.
 	 *
 	 * `run_pending()` records a `running_since` timestamp before it starts and
-	 * clears it only once every pending migration has run (or thrown). If PHP
+	 * clears it only once every pending migration has run. A migration that
+	 * throws leaves it set, so the run is resumed later. If PHP
 	 * is killed mid-run -- `max_execution_time`, an OOM kill -- neither of
 	 * which a `try`/`finally` can trap, that timestamp is left behind: proof
 	 * migrations 1-3 of 5 ran but 4 and 5 did not.

@@ -36,8 +36,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * interval the plugin registered itself with
  * {@see Cron::add_custom_interval()}. Either way the Cron module checks the
  * key resolves before scheduling anything, so a typo or a missing
- * `add_custom_interval()` call fails at registration rather than silently
- * later.
+ * `add_custom_interval()` call throws rather than failing silently later. The
+ * check runs where events are scheduled -- in wp-admin, during a cron run and
+ * under WP-CLI -- not on an ordinary front-end request.
  *
  * @stub schedule.php.stub
  */

@@ -150,8 +150,8 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Whether {@see consume_flash()} found one.
 	 *
-	 * Separate from the value, so a page that flashed `null` is told apart from a
-	 * page that flashed nothing.
+	 * Separate from the value, so a page that flashed an empty string (which is
+	 * what `null` comes back as) is told apart from a page that flashed nothing.
 	 *
 	 * @var bool
 	 */
@@ -257,7 +257,7 @@ class AdminPages extends Module implements Bootable {
 	 * Discover page files, wire them, and add them to the admin menu.
 	 *
 	 * @return void
-	 * @throws DiscoveryException When the pages directory is missing or a file is invalid.
+	 * @throws DiscoveryException When a file returns the wrong value.
 	 *
 	 * @internal
 	 */
@@ -409,7 +409,7 @@ class AdminPages extends Module implements Bootable {
 
 		$this->flash_consumed = true;
 
-		// A sentinel rather than null, so a flashed null is not mistaken for
+		// A sentinel rather than null, so an empty flash is not mistaken for
 		// nothing flashed.
 		$absent = new \stdClass();
 		$value  = $this->with( Cookie::class )->get_flash( $absent );

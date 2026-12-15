@@ -32,7 +32,8 @@ namespace Zestry\WPToolkit\Modules\Abilities;
  * | `Delete` | Removes something                    | `DELETE`       |
  *
  * `Create` and `Update` differ only in whether calling twice does the job twice.
- * "Publish a post" is a `Create`; "set the site title" is an `Update`.
+ * "Add a comment" is a `Create`; "publish a post" and "set the site title" are
+ * an `Update`.
  *
  * The method also decides where the input travels, and it is a single `input`
  * parameter either way -- never top-level arguments. A `GET` or `DELETE` carries

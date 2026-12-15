@@ -33,6 +33,11 @@ use WP_Block;
  * the post content by the editor — is discovered and registered by the module
  * exactly the same way, it simply has no `block.php` and no class.
  *
+ * **The block's namespace, the first half of its name in `block.json`, must be
+ * exactly your plugin slug.** The module only runs the PHP of a block it owns,
+ * so a block named under any other namespace still registers and works in the
+ * editor, but this class's `render()` is never called.
+ *
  * The block's metadata stays in `block.json`, which is also what the editor
  * build reads, so a name, title, category or attribute is declared once rather
  * than in two places that can disagree. This class covers only what
@@ -182,10 +187,11 @@ abstract class Block implements PluginAware {
 	 * through the plugin instead, as the example shows.
 	 *
 	 * > [!NOTE]
-	 * > **For enqueueing only, and not for the block's own assets.** Register
-	 * > the handle at boot from the plugin's `Assets` initializer, then enqueue
-	 * > it by name here -- this runs mid-render, too late to declare
-	 * > dependencies and versions. A block's own scripts and styles go in
+	 * > **For enqueueing only, and not for the block's own assets.** The handle
+	 * > must exist before the block renders: a built entry is registered for you
+	 * > on `init`, and anything else you register with `Assets::register_script()`
+	 * > on `init`. Enqueue it by name here -- this runs mid-render, too late to
+	 * > declare dependencies and versions. A block's own scripts and styles go in
 	 * > `block.json`, which WordPress registers *and* enqueues wherever the
 	 * > block appears.
 	 *

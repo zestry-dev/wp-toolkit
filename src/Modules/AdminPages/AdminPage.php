@@ -24,13 +24,14 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for a file-based WordPress admin page.
  *
- * A page file returns an AdminPage subclass instance; the AdminPages module wires
- * it (assigning the plugin, so `with()` reaches every module), registers it
- * in the admin menu using the typed accessors below, and dispatches to render()
- * when the page is viewed. The page's slug is derived from its path within the
- * pages directory, so `resources/admin-pages/settings.php` becomes `{plugin-slug}-settings`
- * and `resources/admin-pages/reports/index.php` becomes `{plugin-slug}-reports`. The root
- * `resources/admin-pages/index.php`, if present, becomes the bare `{plugin-slug}` itself.
+ * A page file returns an AdminPage subclass instance; the AdminPages module
+ * wires it (assigning the plugin, so `with()` reaches every module), registers
+ * it in the admin menu using the typed accessors below, and dispatches to
+ * render() when the page is viewed. The page's slug is derived from its path
+ * within the pages directory, so `resources/admin-pages/settings.php` becomes
+ * `{plugin-slug}-settings` and `resources/admin-pages/reports/index.php`
+ * becomes `{plugin-slug}-reports`. The root `resources/admin-pages/index.php`,
+ * if present, becomes the bare `{plugin-slug}` itself.
  *
  * Authorization is enforced by the module before render(): the current user must
  * satisfy capability(), and a nonce is verified on POST. A page therefore only
@@ -74,7 +75,10 @@ abstract class AdminPage implements PluginAware {
 	final public function __construct() {}
 
 	/**
-	 * The page title shown in the browser and at the top of the page.
+	 * The page title, used for the browser tab and as the default menu label.
+	 *
+	 * The module prints no heading of its own: show it in your markup, as the
+	 * generated template does.
 	 *
 	 * @return string
 	 */
@@ -317,9 +321,11 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * Anything serializable, so an array carries a notice and a count together.
-	 * Encrypted on the way out by {@see \Zestry\WPToolkit\Modules\Cookie}, so nothing of it is
-	 * readable in the browser.
+	 * An array or object comes back as itself, so one carries a notice and a
+	 * count together. Anything else comes back as text: `5` as `'5'`, `true` as
+	 * `'1'`, and `null` or `false` as `''`. Encrypted on the way out by
+	 * {@see \Zestry\WPToolkit\Modules\Cookie}, so nothing of it is readable in
+	 * the browser.
 	 *
 	 * @param mixed $value What the next request should be told.
 	 * @return bool Whether it was stored; false once output has begun.

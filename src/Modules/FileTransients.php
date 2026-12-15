@@ -595,7 +595,7 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * Create the folder with an empty `index.php` in it and its parent, and say whether it is writable.
+	 * Create the folder with a comment-only `index.php` in it and its parent, and say whether it is writable.
 	 *
 	 * @return bool True when the folder exists and can be written to.
 	 */

@@ -27,9 +27,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * calls {@see get_args()} to build the array passed to WordPress core's own
  * `register_post_type()`. The post type's name is not derived from this class
  * at all -- it comes from the file's own name within the post types
- * directory (`resources/post-types/book.php` registers as `book`), matching the
- * `slug()`-from-filename convention every other file-based module in this
- * toolkit uses.
+ * directory (`resources/post-types/book.php` registers as `book`), as it does
+ * for every other file-based module in this toolkit.
  *
  * Only `singular_name()`/`plural_name()` are required: WordPress core itself
  * only derives `name`/`singular_name`/`menu_name`/`all_items`/`archives` from
@@ -81,9 +80,9 @@ abstract class PostType implements PluginAware {
 	/**
 	 * The singular display name, e.g. 'Book'.
 	 *
-	 * Used both to derive every label WordPress core generates by default
-	 * (`Add New Book`, `Edit Book`, ...) and, lowercased, as the default
-	 * `labels()['singular_name']` and `menu_name` inputs.
+	 * Used as the default `singular_name` label and to build the labels that
+	 * name one item (`Add New Book`, `Edit Book`, ...), as written. The menu
+	 * is labelled with {@see plural_name()}.
 	 *
 	 * @return string
 	 */
