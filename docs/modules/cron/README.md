@@ -85,7 +85,7 @@ public function add_custom_interval( string $name, int $seconds, string $display
 
 WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'`; there is no `'monthly'`. Anything else has to be registered here: a schedule's `recurrence()` is accepted only if it is one of those four or a name added with this method, so an interval added to the `cron_schedules` filter by hand is refused.
 
-Call this from the module's configurator in `bootstrap.php`: the schedules are checked as the module boots, and one naming an interval not registered by then throws. Reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
+Call this from the module's configurator in `bootstrap.php`: the schedules are checked as the module boots, and one naming an interval not registered by then throws. That throw is not caught: it happens during boot, so it breaks every admin, cron and `wp` request until the interval is registered, which is why this belongs in the configurator. Reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
 
 <br>
 
@@ -187,7 +187,7 @@ public function get_orphaned_events(): array
 | **Return** | Hook name => the timestamp it next fires, earliest first |
 | **Throws** | `DiscoveryException` — When a file returns something other than a Schedule instance |
 
-A schedule's hook is its filename — `resources/schedules/sync.php` is `{slug}-sync` — so renaming the file schedules a new event and abandons the old one. Nothing cleans it up: booting only schedules what discovery finds, and `unschedule_all()` clears the same set, so an event whose file is gone is in neither list. WordPress keeps firing it, on time, forever, with nothing listening.
+A schedule's hook is its filename — `resources/schedules/sync.php` is `{slug}-sync` — so renaming the file schedules a new event and abandons the old one. Nothing cleans it up: booting only schedules what discovery finds, and `unschedule_all()` clears the schedule files that exist, so an event whose file is gone is in neither list. WordPress keeps firing it, on time, forever, with nothing listening.
 
 This reports; `unschedule_orphaned()` clears.
 

@@ -9,6 +9,8 @@ Generate a new WP-CLI command.
 
 The CLI module discovers it. At boot it walks your `resources/commands/` directory at any depth, requires every file in it, and registers the `Command` each one returns under your plugin's slug — so `resources/commands/greet.php` becomes `wp {slug} greet`, and nested directories become nested command namespaces. Writing the file is the whole registration.
 
+Running the new command throws a `LogicException` ("handle() is not written yet") until you write its `handle()`, so a command you forgot cannot pass for one that did something.
+
 Needs the `cli` module, so run `wp zt add cli` first if you have not already.
 
 ## Options

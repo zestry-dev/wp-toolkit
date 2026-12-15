@@ -45,7 +45,7 @@ without the pseudo-cron.
 work is short and the request can carry it.
 
 > [!NOTE]
-> **Two workers running at once is fine, and needs no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win, so overlapping runs divide the queue rather than duplicating it. That is the whole reason the claim is a row update rather than a read followed by a write.
+> **Two workers running at once is fine, and needs no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win, so overlapping runs divide the queue rather than duplicating it. That is the whole reason the claim is decided by that conditional update, not by the read before it.
 
 ## Failure
 
@@ -57,7 +57,7 @@ The attempt is counted **as the job is claimed**, not after it returns, which is
 
 ## The table
 
-One table, `{$wpdb->prefix}{plugin_prefix}_queue`, created by the migration `wp zt add queue` writes into your `resources/migrations/` directory. Nothing creates it behind your back, so **run your migrations before dispatching anything** — until then every call here throws `MissingQueueTableException`, which names the command to run.
+One table, `{$wpdb->prefix}{plugin_prefix}_queue`, created by the migration `wp zt add queue` writes into your `resources/migrations/` directory. Nothing creates it behind your back, so **run your migrations before dispatching anything** — until then every call that touches the table (dispatching, processing, counting, listing rows, retrying, cancelling) throws `MissingQueueTableException`, which names the command to run. Asking which jobs and queues exist reads only your job files, so it works before the table does.
 
 A payload is stored as JSON, so it holds what JSON holds: scalars, arrays and nested arrays. Objects are deliberately not serialized into it — a queue row can outlive the code that wrote it, and a `serialize()`d object whose class has since changed comes back as something that fails far away from here. Put an id in the payload and load the thing in `handle()`.
 

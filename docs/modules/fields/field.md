@@ -11,7 +11,7 @@ One piece of meta — post, term, user or comment — registered with a type and
 
 A file in `resources/fields/` returns one of these. It names what it attaches to, so it works the same for a post type you registered and for one you did not — and the same again for term, user and comment meta.
 
-Registering meta rather than just calling `update_post_meta()` is what gives it a type, a sanitiser, a permission check and a place in the REST API. The block editor reads and writes meta over REST, so a registered field is one your editor JavaScript can bind to; an unregistered one is invisible to it.
+Registering meta rather than just calling `update_post_meta()` is what gives it a type, a sanitiser, a permission check and a place in the REST API. The permission check is WordPress's capability check, which REST and meta boxes go through; `Fields::set()` called directly checks nothing. The block editor reads and writes meta over REST, so a registered field is one your editor JavaScript can bind to; an unregistered one is invisible to it.
 
 **A field holds one value per object.** For several, return `array` from `type()` and store them in one row — the shape REST and the block editor expect. To *find* posts by one of those values, use a taxonomy: meta stored as an array cannot be searched by its individual entries.
 
@@ -104,7 +104,7 @@ return new class() extends Field {
 		return \sanitize_text_field( (string) $value );
 	}
 
-	// A field holds one value per post. For several, return 'array' from
+	// A field holds one value per object. For several, return 'array' from
 	// type() and store them in one row -- and if you need to FIND posts by
 	// one of the values, use a taxonomy instead, which is indexed.
 
@@ -318,7 +318,7 @@ public function is_protected(): ?bool
 
 WordPress answers this by looking for a leading underscore and nothing else, which makes a property of a filename. This says it out loud instead, so `submission-payload` and `_submission_payload` can be the same decision spelled the way you prefer.
 
-**It does not decide who may write the field.** That is `can_edit()`, and every field registers with an `auth_callback` of its own that calls it — so the underscore's usual effect, where WordPress refuses a protected key to everyone, never applies to a field written this way, and the default `can_edit()` is the same as what an unprotected key gets. What protection still decides:
+**It does not decide who may write the field.** That is `can_edit()`, and every field registers with an `auth_callback` of its own that calls it — so the underscore's usual effect, where WordPress refuses a protected key to everyone, does not apply to a field written this way, and the default `can_edit()` is the same as what an unprotected key gets. What protection still decides:
 
 - **The Custom Fields panel**, which lists unprotected keys only. A
 field you render yourself does not want a second, raw editor for the same value sitting under it.
@@ -431,6 +431,8 @@ public function can_edit( int $object_id ): bool {
     return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
 }
 ```
+
+It asks about the current user. WordPress also passes the user it is checking, and that one is ignored here.
 
 <br>
 

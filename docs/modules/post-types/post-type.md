@@ -71,8 +71,9 @@ return new class() extends PostType {
 		return array( 'title', 'editor' );
 	}
 
-	// A bundle: WordPress derives publicly_queryable, show_ui, show_in_menu,
-	// show_in_nav_menus, show_in_admin_bar and exclude_from_search from it.
+	// A bundle: WordPress derives publicly_queryable, show_ui,
+	// show_in_nav_menus and exclude_from_search from it; show_in_menu follows
+	// show_ui, and show_in_admin_bar follows show_in_menu.
 	public function is_public(): bool {
 		return true;
 	}
@@ -220,7 +221,7 @@ public function is_public(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-This is a bundle: WordPress derives `publicly_queryable`, `show_ui`, `show_in_nav_menus` and `exclude_from_search` from it, and `show_in_menu` and `show_in_admin_bar` follow `show_ui`. Each of those has its own method below to break out of the bundle one argument at a time.
+This is a bundle: WordPress derives `publicly_queryable`, `show_ui`, `show_in_nav_menus` and `exclude_from_search` from it; `show_in_menu` follows `show_ui`, and `show_in_admin_bar` follows `show_in_menu`. Each of those has its own method below to break out of the bundle one argument at a time.
 
 <br>
 

@@ -13,7 +13,7 @@ A file in `resources/fields/` returns a `Field`: post meta by default, or term, 
 
 `wp zt make field` files each one under `{object-type}/{subtype}/`, so the directory reads as an index of what is stored where. **Nothing reads those folders** — the filename is the key and `Field::subtypes()` is what the field attaches to — so rearrange them whenever the grouping stops helping. Two folders may hold the same filename, which is how one key holds an integer on `book` and a string on `movie`.
 
-Registering meta is what turns a bare `update_post_meta()` key into something typed, sanitised, permission-checked and visible to the block editor, which reads and writes meta over REST.
+Registering meta is what turns a bare `update_post_meta()` key into something typed, sanitised, permission-checked and visible to the block editor, which reads and writes meta over REST. The permission check is WordPress's own capability check, which REST and the meta boxes go through. `Fields::set()` called directly checks nothing, so check the user yourself first.
 
 **A field holds one value per object.** For several, store an array: one row, which is the shape REST and the block editor expect. You never have to ask whether a key holds one value or many, because it always holds one.
 
@@ -196,6 +196,8 @@ The field's `sanitize()` shapes the value and its `validate()` may then refuse i
 **Returns a `WP_Error` when the field refuses the value**, which is the one place this differs from `Options`, `Globals` and `Transients`: those take anything, and a field is held to its own schema. Check the return with `is_wp_error()` when the value came from a request — the message names the key and what was wrong with it, so a form has something to show.
 
 A plain `false` means the write did not happen for a reason that is not a refusal: storing the value it already had is the usual one.
+
+**This checks no permission.** Check the current user before calling it, as WordPress does before a REST write.
 
 <br>
 

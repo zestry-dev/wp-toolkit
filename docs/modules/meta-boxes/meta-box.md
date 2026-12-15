@@ -239,7 +239,7 @@ public function fields(): array
 | **Return** | Meta keys declared by your `resources/fields/` files |
 | **Throws** | — |
 
-Name them and the module does the reading: for each key present in the request it unslashes the value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply. A key the form did not submit is left alone rather than written empty.
+Name them and the module does the reading: for each key present in the request it unslashes the value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply. A key the form did not submit is left alone rather than written empty. A field the current user may not write is skipped too, silently: the field's own `can_edit()` applies, so listing a field here is not a way around it.
 
 ```php
 public function fields(): array {
@@ -297,7 +297,7 @@ public function can_edit( int $object_id ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. Nothing else checks the object before saving, so to narrow it, keep the default and add your condition: `parent::can_edit( $object_id ) && ...`.
+Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. To narrow it, keep the default and add your condition: `parent::can_edit( $object_id ) && ...`. Each field listed in `fields()` is checked again on its own, and skipped when the user may not write it.
 
 <br>
 

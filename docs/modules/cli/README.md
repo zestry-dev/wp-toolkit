@@ -15,6 +15,8 @@ Command files can be organized in subdirectories. A file at `resources/commands/
 
 > [!IMPORTANT]
 > **A name can be a command or a namespace, never both.** WP-CLI does not allow a command to have subcommands, so `resources/commands/cache.php` cannot sit alongside a `resources/commands/cache/` directory. Pick one: either `cache` is a command, or it is the namespace holding `cache clear`. Discovery checks this before loading anything when plugin debug mode is on (`Plugin::is_plugin_debug()`) and throws `\InvalidArgumentException` naming both files if they collide. With debug mode off, WP-CLI's own "can't have subcommands" error stops the `wp` invocation instead, without naming the files.
+>
+> The same goes for a module's own commands. A file cannot claim a name a module already registered (`queue work`, `migrations run`): that throws `DiscoveryException` at boot in every mode. In plugin debug mode, a file whose name is the start of a module's command (`queue.php` beside the module's `queue work`) throws `\InvalidArgumentException` naming both.
 
 A discovered file that returns anything other than a `Command` throws `DiscoveryException`.
 

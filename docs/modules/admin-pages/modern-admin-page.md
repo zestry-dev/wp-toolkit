@@ -165,6 +165,8 @@ public function parent(): ParentMenu|string|null
 
 Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified page slug — build a sibling's with `$this->get_page_slug( 'dashboard' )` rather than writing the prefix — or an existing WordPress menu slug such as `edit.php`, to nest under that; or null to use the folder-based placement (a nested file nests under its top-level folder's page — WordPress admin menus are only two levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a top-level menu at the root.
 
+A page nested by its folder needs the folder's own page to exist: an `index.php` inside the folder, or `<folder>.php` beside it. Without one, discovery throws, unless the page returns a `parent()` of its own.
+
 An explicit non-null return here always overrides the folder-based placement.
 
 <br>

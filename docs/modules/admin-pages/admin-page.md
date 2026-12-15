@@ -68,7 +68,9 @@ return new class() extends AdminPage {
 	}
 
 	// null (default): placed by folder structure (a file inside a folder
-	// nests under that folder's own page; otherwise it's top-level). Return a
+	// nests under that folder's own page, which must exist as index.php in the
+	// folder or <folder>.php beside it, or discovery throws; otherwise it's
+	// top-level). Return a
 	// ParentMenu case (e.g. ParentMenu::Settings) to nest under a core
 	// WordPress menu instead, or a page slug (build a sibling's via
 	// $this->get_page_slug( 'other-file' )) to nest under that.
@@ -255,6 +257,8 @@ public function parent(): ParentMenu|string|null
 | **Throws** | — |
 
 Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified page slug — build a sibling's with `$this->get_page_slug( 'dashboard' )` rather than writing the prefix — or an existing WordPress menu slug such as `edit.php`, to nest under that; or null to use the folder-based placement (a nested file nests under its top-level folder's page — WordPress admin menus are only two levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a top-level menu at the root.
+
+A page nested by its folder needs the folder's own page to exist: an `index.php` inside the folder, or `<folder>.php` beside it. Without one, discovery throws, unless the page returns a `parent()` of its own.
 
 An explicit non-null return here always overrides the folder-based placement.
 
