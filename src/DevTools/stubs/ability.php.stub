@@ -87,7 +87,7 @@ return new class() extends Ability {
 			'properties' => array(
 				'ok' => array(
 					'type'        => 'boolean',
-					'description' => 'Whether it worked.',
+					'description' => \__( 'Whether it worked.', '{{text_domain}}' ),
 				),
 			),
 		);

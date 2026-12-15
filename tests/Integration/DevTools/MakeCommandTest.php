@@ -310,8 +310,8 @@ final class MakeCommandTest extends TestCase {
 		$this->assertFileExists( $this->target_plugin_dir . '/resources/post-types/book.php' );
 
 		$contents = (string) file_get_contents( $this->target_plugin_dir . '/resources/post-types/book.php' );
-		$this->assertStringContainsString( "return 'Book';", $contents );
-		$this->assertStringContainsString( "return 'Books';", $contents );
+		$this->assertStringContainsString( "return \\__( 'Book', ", $contents );
+		$this->assertStringContainsString( "return \\__( 'Books', ", $contents );
 		$this->assertStringContainsString( 'use Acme\\Plugin\\Core\\Modules\\PostTypes\\PostType;', $contents );
 	}
 
@@ -319,7 +319,7 @@ final class MakeCommandTest extends TestCase {
 		$this->run_make( array( 'book' ), array( 'plural' => 'Books' ), 'post-type.php.stub' );
 
 		$contents = (string) file_get_contents( $this->target_plugin_dir . '/resources/post-types/book.php' );
-		$this->assertStringContainsString( "return 'Book';", $contents );
+		$this->assertStringContainsString( "return \\__( 'Book', ", $contents );
 	}
 
 	public function test_taxonomy_type_writes_a_taxonomy_file_with_names_and_object_type(): void {
@@ -332,8 +332,8 @@ final class MakeCommandTest extends TestCase {
 		$this->assertFileExists( $this->target_plugin_dir . '/resources/taxonomies/genre.php' );
 
 		$contents = (string) file_get_contents( $this->target_plugin_dir . '/resources/taxonomies/genre.php' );
-		$this->assertStringContainsString( "return 'Genre';", $contents );
-		$this->assertStringContainsString( "return 'Genres';", $contents );
+		$this->assertStringContainsString( "return \\__( 'Genre', ", $contents );
+		$this->assertStringContainsString( "return \\__( 'Genres', ", $contents );
 		$this->assertStringContainsString( "array( 'book' )", $contents );
 		$this->assertStringContainsString( 'use Acme\\Plugin\\Core\\Modules\\PostTypes\\Taxonomy;', $contents );
 	}

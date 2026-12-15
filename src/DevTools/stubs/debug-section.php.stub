@@ -39,7 +39,7 @@ return new class() extends DebugSection {
 	// A sentence under the heading, if the labels do not speak for themselves.
 	//
 	// public function description(): string {
-	//     return 'What this plugin is currently doing.';
+	//     return \__( 'What this plugin is currently doing.', '{{text_domain}}' );
 	// }
 
 	// Keep a field out of the copied text with 'private' => true in the field

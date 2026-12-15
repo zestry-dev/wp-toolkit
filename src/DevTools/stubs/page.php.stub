@@ -23,7 +23,7 @@ return new class() extends AdminPage {
 
 	// Page title: shown in the browser tab and as the <h1> if render() uses it.
 	public function title(): string {
-		return '{{title}}';
+		return \__( '{{title}}', '{{text_domain}}' );
 	}
 
 	// WP capability required to see and open this page -- enforced by the
