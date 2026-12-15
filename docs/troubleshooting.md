@@ -274,7 +274,7 @@ The rule reads the same in both directions. In `$deps`, use:
 
 ## `wp zt update` and your edits
 
-Nothing is replaced without being reported first, and your edits are kept by default. Every recorded file lands in one of five states, and a file the toolkit no longer ships is a sixth:
+Nothing is replaced without being reported first, and your edits are kept by default — as long as `zestry.lock.json` is there (see below). Every recorded file lands in one of five states, and a file the toolkit no longer ships is a sixth:
 
 | State | What it means | What `update` does |
 |---|---|---|
@@ -295,7 +295,7 @@ wp zt update --dry-run
 
 Nothing outside `lib/Core/` is ever touched — your own `lib/Modules/` and anything else you wrote are invisible to this command. If you want a copied module to stop being upstream's altogether, move it out of `lib/Core/` and rename its namespace to match; `update` then has nothing to say about it.
 
-**If every file reports as `upstream`,** you have no `zestry.lock.json` — most often because it was not committed. The command warns and degrades to a plain difference report, which cannot tell your edit from upstream's change. Commit `zestry.lock.json` the way you commit `composer.lock`.
+**If every file reports as `upstream`,** you have no `zestry.lock.json` — most often because it was not committed. The command warns, and with nothing to tell your edit from upstream's change, it treats every difference as upstream's: **an update without the lock replaces your edits.** Run `--dry-run`, keep what you changed somewhere first, and commit `zestry.lock.json` the way you commit `composer.lock`.
 
 ---
 

@@ -78,9 +78,10 @@ return new class() extends Command {
 	 * them.
 	 *
 	 * Telling the two apart needs `zestry.lock.json`, written by `init` and every
-	 * `add` since. A plugin that never committed it has none: the
-	 * command says so and falls back to reporting only that a file differs,
-	 * which cannot say whether you or upstream changed it.
+	 * `add` since. A plugin that never committed it has none: the command says
+	 * so, and every file that differs counts as `upstream` -- **so your edits
+	 * are replaced, not kept**. Run `--dry-run` first, and commit or set aside
+	 * what you changed.
 	 *
 	 * A conflicted file is kept with its entry in `zestry.lock.json` as it was:
 	 * the hash and toolkit version from when it was copied. So it is named again

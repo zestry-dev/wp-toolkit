@@ -31,7 +31,7 @@ A file a later release no longer ships — removed or renamed upstream, inside a
 
 Only conflicted files are named individually: they are the ones where a fix from upstream is waiting behind something of yours. Upstream and missing files are counted, and so are edited ones, which have nothing to take — they are named only with `--force`, the run that would discard them.
 
-Telling the two apart needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none: the command says so and falls back to reporting only that a file differs, which cannot say whether you or upstream changed it.
+Telling the two apart needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none: the command says so, and every file that differs counts as `upstream` — **so your edits are replaced, not kept**. Run `--dry-run` first, and commit or set aside what you changed.
 
 A conflicted file is kept with its entry in `zestry.lock.json` as it was: the hash and toolkit version from when it was copied. So it is named again on every run, until `--force` replaces it with the upstream version. A file the toolkit has not changed since it was copied is never reported, however many releases ago that was, and whether or not you edited it.
 
