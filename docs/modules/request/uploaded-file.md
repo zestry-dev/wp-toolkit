@@ -57,8 +57,6 @@ $stored = $this->image->store( array( 'mimes' => array( 'png' => 'image/png' ) )
 
 ### `__construct( $name, $type, $tmp_name, $error, $size )`
 
-@param string $name     The name the file had on the sender's machine. @param string $type     The media type the sender claimed, which is not evidence of anything. @param string $tmp_name Where PHP put it, valid only until this request ends. @param int    $error    One of PHP's `UPLOAD_ERR_*` constants. @param int    $size     Its size in bytes.
-
 ```php
 public function __construct( public readonly string $name, public readonly string $type, public readonly string $tmp_name, public readonly int $error, public readonly int $size )
 ```

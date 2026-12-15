@@ -309,6 +309,12 @@ function zestry_summary( string $body ): string {
 			continue;
 		}
 
+		// A tag is never prose: a docblock opening with `@param` has no summary,
+		// and printing its tags as one would put them on the page raw.
+		if ( str_starts_with( trim( $line ), '@' ) ) {
+			break;
+		}
+
 		$paragraph[] = trim( $line );
 	}
 
