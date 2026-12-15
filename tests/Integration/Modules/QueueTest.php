@@ -299,15 +299,16 @@ final class QueueTest extends TestCase {
 
 	/**
 	 * Retrying every failure asks first, and answering no retries nothing. The
-	 * answer used to be read and thrown away. The prompt here reads the end of
-	 * input, which is a no; --yes answers for it.
+	 * answer used to be read and thrown away. A piped `y` is an answer too, and
+	 * --yes answers without asking.
 	 *
 	 * @dataProvider provide_retry_answers
 	 *
 	 * @param array<string, mixed> $assoc_args The flags the command is run with.
+	 * @param string               $line       The line the prompt reads.
 	 * @param int                  $failed     The failed jobs left afterwards.
 	 */
-	public function test_retrying_every_failure_does_what_the_prompt_was_answered( array $assoc_args, int $failed ): void {
+	public function test_retrying_every_failure_does_what_the_prompt_was_answered( array $assoc_args, string $line, int $failed ): void {
 		$this->define_wp_cli();
 		$this->write_job(
 			'boom',
@@ -318,10 +319,13 @@ final class QueueTest extends TestCase {
 		$this->queue()->process();
 
 		$command = new class() extends RetryQueueCommand {
-			protected function is_interactive(): bool {
-				return true;
+			public string $line = '';
+
+			protected function read_line() {
+				return $this->line;
 			}
 		};
+		$command->line = $line;
 		$this->plugin->wire( $command );
 		$command->set_arguments( array(), $assoc_args );
 
@@ -334,7 +338,8 @@ final class QueueTest extends TestCase {
 
 	/**
 	 * Run from a crontab, the prompt would read as no and the command would
-	 * retry nothing yet exit 0. With no terminal and no --yes it stops instead.
+	 * retry nothing yet exit 0. At the end of input with no --yes it stops
+	 * instead.
 	 */
 	public function test_retrying_every_failure_with_nobody_to_ask_is_an_error(): void {
 		$this->define_wp_cli();
@@ -347,7 +352,7 @@ final class QueueTest extends TestCase {
 		$this->queue()->process();
 
 		$command = new class() extends RetryQueueCommand {
-			protected function is_interactive(): bool {
+			protected function read_line() {
 				return false;
 			}
 		};
@@ -355,9 +360,8 @@ final class QueueTest extends TestCase {
 
 		ob_start();
 		$command->handle( array(), array() );
-		$prompt = ob_get_clean();
+		ob_end_clean();
 
-		$this->assertSame( '', $prompt, 'Nothing is asked.' );
 		$this->assertStringContainsString( 'Pass --yes', (string) \WP_CLI::last( 'error' )[0] );
 		$this->assertCount( 1, $this->queue()->get_rows( Queue::STATUS_FAILED ) );
 	}
@@ -367,8 +371,10 @@ final class QueueTest extends TestCase {
 	 */
 	public static function provide_retry_answers(): array {
 		return array(
-			'no answer, so no' => array( array(), 1 ),
-			'--yes'            => array( array( 'yes' => true ), 0 ),
+			'no'               => array( array(), "n\n", 1 ),
+			'an empty answer'  => array( array(), "\n", 1 ),
+			'a piped y'        => array( array(), "y\n", 0 ),
+			'--yes'            => array( array( 'yes' => true ), '', 0 ),
 		);
 	}
 

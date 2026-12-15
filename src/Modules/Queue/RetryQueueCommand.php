@@ -36,8 +36,8 @@ class RetryQueueCommand extends Command {
 	 *
 	 * Retrying everything asks first, since a queue of failures is usually one
 	 * cause, and putting them all back before fixing it just fails them all
-	 * again. With nobody at the terminal to answer, as from a crontab, it stops
-	 * with an error unless `--yes` is given.
+	 * again. With nothing to answer, as from a crontab, it stops with an error
+	 * unless `--yes` is given.
 	 *
 	 * ## OPTIONS
 	 *
@@ -70,21 +70,17 @@ class RetryQueueCommand extends Command {
 		$queue = \WP_CLI\Utils\get_flag_value( $assoc_args, 'queue', null );
 		$queue = null === $queue ? null : (string) $queue;
 
-		if ( null === $id && empty( $assoc_args['yes'] ) && ! $this->is_interactive() ) {
+		$answer = null === $id && empty( $assoc_args['yes'] ) ? $this->ask_to_retry_all( $queue ) : true;
+
+		if ( null === $answer ) {
 			// Read as a no, the prompt would retry nothing and still exit 0, so a
 			// crontab line missing --yes would look like it worked.
-			$this->error( 'Retrying every failed job asks first, and nobody is at the terminal to answer. Pass --yes to retry them without asking.' );
+			$this->error( 'Retrying every failed job asks first, and nothing answered. Pass --yes to retry them without asking.' );
 
 			return;
 		}
 
-		$declined = null === $id && ! $this->confirm(
-			null === $queue
-				? 'Retry every failed job?'
-				: \sprintf( 'Retry every failed job on the "%s" queue?', $queue )
-		);
-
-		if ( $declined ) {
+		if ( ! $answer ) {
 			$this->log( 'Cancelled.' );
 
 			return;
@@ -115,12 +111,26 @@ class RetryQueueCommand extends Command {
 	}
 
 	/**
-	 * Whether someone can answer a prompt: standard input is a terminal.
+	 * Ask before retrying every failure.
 	 *
-	 * @return bool
+	 * Not `confirm()`, which reads the end of input as a no: here it means
+	 * nobody was there to answer, which the caller treats as an error. A `y`
+	 * piped in is still an answer.
+	 *
+	 * @param string|null $queue The queue being retried, or null for all of them.
+	 * @return bool|null Whether the answer was yes, or null at the end of input.
 	 */
-	protected function is_interactive(): bool {
-		return \stream_isatty( STDIN ); // @codeCoverageIgnore
+	private function ask_to_retry_all( ?string $queue ): ?bool {
+		$question = null === $queue
+			? 'Retry every failed job?'
+			: \sprintf( 'Retry every failed job on the "%s" queue?', $queue );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		\fwrite( STDOUT, $question . ' [y/N] ' );
+
+		$input = $this->read_line();
+
+		return false === $input ? null : 'y' === \strtolower( \trim( $input ) );
 	}
 
 	/**
