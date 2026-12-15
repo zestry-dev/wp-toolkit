@@ -149,6 +149,28 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
+	 * The message raised for a folder named like a file discovery loads.
+	 *
+	 * Discovery takes a name ending in the extension it wants for a file
+	 * without asking the filesystem, so a folder named `reports.php` is handed
+	 * on as one, and PHP's error for loading it never says it is a folder.
+	 * Checked while debugging, where finding it costs nothing anyone notices.
+	 *
+	 * @param string $path The folder's absolute path.
+	 * @return self
+	 *
+	 * @internal
+	 */
+	public static function folder_named_like_a_file( string $path ): self {
+		return new self(
+			\sprintf(
+				'"%s" is a folder, but its name ends like a file this plugin loads, so it would be loaded as one. Rename the folder.',
+				$path
+			)
+		);
+	}
+
+	/**
 	 * The message raised for a page whose slug cannot survive a URL.
 	 *
 	 * An admin page's slug is what WordPress puts after `?page=`, and what it

@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace Zestry\WPToolkit\Tests\Integration\Core;
 
+use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
 use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
@@ -139,8 +141,8 @@ final class FolderWalkerTest extends TestCase {
 
 	/**
 	 * A name ending in the extension is taken for a file without asking the
-	 * filesystem, which is what keeps the walk cheap: a directory named that
-	 * way is listed, and its contents are not.
+	 * filesystem, which is what keeps the walk cheap: outside a debugging
+	 * module, a directory named that way is listed, and its contents are not.
 	 */
 	public function test_a_directory_named_like_a_file_is_listed_as_one(): void {
 		$this->write_plugin_file( 'scan/odd.php/inside.php', '' );
@@ -148,10 +150,50 @@ final class FolderWalkerTest extends TestCase {
 		$this->assertSame( array( 'odd.php' ), $this->walker()->walk( $this->plugin_dir . '/scan' ) );
 	}
 
+	/**
+	 * A module's walk checks each name it takes for a file while its plugin is
+	 * in debug mode -- on by itself on the local test site -- and refuses a folder by name.
+	 */
+	public function test_a_debugging_module_refuses_a_folder_named_like_a_file(): void {
+		$this->write_plugin_file( 'scan/fine.php', '' );
+		$this->write_plugin_file( 'scan/odd.php/inside.php', '' );
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( '/scan/odd.php" is a folder' );
+
+		$this->module_walker()->walk( $this->plugin_dir . '/scan' );
+	}
+
+	public function test_a_debugging_module_still_finds_its_files(): void {
+		$this->write_plugin_file( 'scan/a.php', '' );
+		$this->write_plugin_file( 'scan/sub/b.php', '' );
+
+		$this->assertSame( array( 'a.php', 'sub/b.php' ), $this->module_walker()->walk( $this->plugin_dir . '/scan' ) );
+	}
+
 	public function test_a_missing_root_throws(): void {
 		$this->expectException( \UnexpectedValueException::class );
 
 		$this->walker()->walk( $this->plugin_dir . '/missing' );
+	}
+
+	/**
+	 * The walker as a discovery module uses it: on a module, wired to the plugin.
+	 *
+	 * @return object
+	 */
+	private function module_walker() {
+		$walker = new class() extends Module {
+			use WithFolderWalker;
+
+			public function walk( string $root ): array {
+				return $this->walk_folder( $root );
+			}
+		};
+
+		$this->plugin->wire( $walker );
+
+		return $walker;
 	}
 
 	/**
