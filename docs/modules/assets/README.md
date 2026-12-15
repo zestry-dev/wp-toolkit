@@ -85,7 +85,7 @@ wp_enqueue_script( $app );
 
 A directory under `src/shared/` is an npm workspace imported by name, built once into `{build}/shared/` rather than copied into every entry that imports it. There is usually nothing to call: an importer declares the package in its own `.asset.php`, so loading the importer loads the package. A shared package's stylesheet is loaded with whatever imports it, as the importer's own stylesheet's dependency (or enqueued directly, when the importer has none).
 
-A script or script module built from `@wordpress/i18n` gets its translations pointed at your plugin's text domain and languages folder. For a script module that needs WordPress 7.0 or later; on 6.9 it loads untranslated.
+A script that imports `@wordpress/i18n` gets its translations pointed at your plugin's text domain and languages folder. A script module cannot yet: WordPress ships no `@wordpress/i18n` module, and the build refuses a module that imports the script. Translate its strings in PHP and hand them over, with `wp_interactivity_state()` or the data the module is given.
 
 ```php
 // Only for a package nothing imports, or one a hand-registered script needs.

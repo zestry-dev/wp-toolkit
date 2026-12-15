@@ -112,9 +112,11 @@ use Zestry\WPToolkit\Modules\Path;
  * package's stylesheet is loaded with whatever imports it, as the importer's
  * own stylesheet's dependency (or enqueued directly, when the importer has none).
  *
- * A script or script module built from `@wordpress/i18n` gets its translations
- * pointed at your plugin's text domain and languages folder. For a script
- * module that needs WordPress 7.0 or later; on 6.9 it loads untranslated.
+ * A script that imports `@wordpress/i18n` gets its translations pointed at
+ * your plugin's text domain and languages folder. A script module cannot yet:
+ * WordPress ships no `@wordpress/i18n` module, and the build refuses a module
+ * that imports the script. Translate its strings in PHP and hand them over,
+ * with `wp_interactivity_state()` or the data the module is given.
  *
  * ```
  * // Only for a package nothing imports, or one a hand-registered script needs.
@@ -658,6 +660,11 @@ class Assets extends Module implements Bootable {
 	 * The module counterpart of {@see set_translations()}: WordPress loads a
 	 * module's translations itself only from the `default` text domain, so a
 	 * plugin's own has to be named.
+	 *
+	 * @rationale Unreachable from today's build: WordPress 7.2 registers no
+	 * `@wordpress/i18n` script module, and the dependency-extraction plugin
+	 * throws for a module importing the script. Kept because it costs nothing
+	 * and takes effect the day a build can emit that dependency.
 	 *
 	 * @param string            $handle       The registered module id.
 	 * @param array<int, mixed> $dependencies What it imports.

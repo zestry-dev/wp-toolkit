@@ -46,7 +46,7 @@ The stylesheet comes along under that same handle — scripts and styles are sep
 
 A shared package's stylesheet works the same way: it is enqueued with whatever imports the package, so you do not enqueue it yourself.
 
-Translations need no call either. A script or script module that imports `@wordpress/i18n` is registered with your plugin's text domain and languages folder (for a script module this needs WordPress 7.0 or later; on 6.9 it loads untranslated).
+Translations need no call either. A script that imports `@wordpress/i18n` is registered with your plugin's text domain and languages folder. A script module cannot import it yet — WordPress ships no `@wordpress/i18n` module, and the build refuses one that imports the script — so translate its strings in PHP and hand them over, with `wp_interactivity_state()` or the data the module is given.
 
 An entry can also be **only** a stylesheet: leave out `index.ts` and put `style.scss` in the directory on its own. The build drops the JavaScript webpack would otherwise generate for it — a file of pure runtime — and registers just the style.
 
