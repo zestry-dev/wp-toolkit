@@ -346,11 +346,20 @@ class MetaBoxes extends Module implements Bootable {
 	 * checkbox is absent when unchecked, and so is every field of a box the user
 	 * never opened.
 	 *
+	 * So is a field the user may not write. The box's own can_edit() covers the
+	 * object; a field can narrow that further with its can_edit(), and a box
+	 * listing the field must not be a way around it.
+	 *
 	 * @param MetaBox $box       The box being saved.
 	 * @param int     $object_id The post or comment being saved.
 	 * @return void
 	 */
 	private function store_declared_fields( MetaBox $box, int $object_id ): void {
+		// Built first, so every field's meta is registered -- with the
+		// auth_callback the capability check below consults.
+		$fields = $this->fields();
+		$type   = $this->get_meta_type( $box );
+
 		foreach ( $box->fields() as $key ) {
 			// The nonce was verified by the caller before this runs.
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -358,10 +367,16 @@ class MetaBoxes extends Module implements Bootable {
 				continue;
 			}
 
+			// WordPress's own question before a REST write: may this user edit the
+			// object, and then the field's can_edit(), through its auth_callback.
+			if ( ! \current_user_can( 'edit_' . $type->value . '_meta', $object_id, $key ) ) {
+				continue;
+			}
+
 			// Unslashed, not sanitised: the field's own sanitize() runs inside
 			// WordPress's write, and its validate() inside Fields::set().
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-			$this->fields()->set( $object_id, $key, \wp_unslash( $_POST[ $key ] ), $this->get_meta_type( $box ) );
+			$fields->set( $object_id, $key, \wp_unslash( $_POST[ $key ] ), $type );
 		}
 	}
 

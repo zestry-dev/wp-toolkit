@@ -203,6 +203,34 @@ final class MetaBoxesTest extends TestCase {
 	}
 
 	/**
+	 * A field narrowed past the object's own permission stays narrowed when a
+	 * box lists it: an editor may save the post, not a field only an
+	 * administrator may write.
+	 */
+	public function test_a_declared_field_the_user_may_not_write_is_left_alone(): void {
+		mkdir( $this->plugin_dir . '/resources/fields', 0777, true );
+		file_put_contents(
+			$this->plugin_dir . '/resources/fields/acme-note.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Fields\\Field {\n"
+				. "public function subtypes(): array { return array( 'post' ); }\n"
+				. "public function can_edit( int \$object_id ): bool { return parent::can_edit( \$object_id ) && current_user_can( 'manage_options' ); }\n"
+				. "};\n"
+		);
+		$this->write_box( 'details', array( 'post' ), "public function fields(): array { return array( 'acme-note' ); }\n" );
+
+		$post = get_post( self::factory()->post->create() );
+		update_post_meta( $post->ID, 'acme-note', 'kept' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->submit( 'zestry-test-details' );
+		$_POST['acme-note'] = 'changed';
+
+		$this->boot()->save_all( $post->ID, $post );
+
+		$this->assertSame( 'kept', get_post_meta( $post->ID, 'acme-note', true ) );
+	}
+
+	/**
 	 * A checkbox is absent when unchecked, and so is every field of a box the
 	 * user never opened -- writing those as empty would erase what was there.
 	 */
