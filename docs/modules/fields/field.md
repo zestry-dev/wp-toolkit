@@ -110,7 +110,9 @@ return new class() extends Field {
 
 	// On by default, because the block editor reads and writes meta over
 	// REST -- a field kept out of it cannot be edited there. Turn it off for
-	// anything a reader of the post should not see.
+	// anything that should not be public: it is readable by anyone who can
+	// read the object, and that is anyone for a term, or for a user who has
+	// published a post.
 	//
 	// public function is_shown_in_rest(): bool|array {
 	//     return false;
@@ -119,7 +121,9 @@ return new class() extends Field {
 	// Who may change the value. Add a condition to the parent's, which asks
 	// whether the user can edit the object -- the post, term, user or comment.
 	// WordPress asks that too before saving, but keeping it here means the
-	// answer is still right when your own code calls can_edit().
+	// answer is still right when your own code calls can_edit(). Narrow it on a
+	// user field: every user may edit their own profile, so the default lets
+	// anyone set their own value.
 	//
 	// public function can_edit( int $object_id ): bool {
 	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );
@@ -272,7 +276,14 @@ public function is_shown_in_rest(): bool|array
 | **Return** | True, false, or an array carrying `schema` |
 | **Throws** | — |
 
-**On by default, where WordPress defaults it off.** The block editor reads and writes meta over REST, so a field kept out of it cannot be edited there at all. Turn it off for anything a reader of the post should not see: a field in REST is readable by anyone who can read the post.
+**On by default, where WordPress defaults it off.** The block editor reads and writes meta over REST, so a field kept out of it cannot be edited there at all. Turn it off for anything that should not be public, because a field in REST is readable by anyone who can read the object it is on:
+
+- **post meta**: anyone who can read the post, so a published post's
+fields are public;
+- **term meta**: anyone, since terms are public in REST;
+- **user meta**: anyone who can see the user there, which includes an
+anonymous visitor for any user who has published a post;
+- **comment meta**: anyone who can read the comment.
 
 Two things that make a field silently invisible rather than erroring:
 
@@ -411,7 +422,15 @@ public function can_edit( int $object_id ): bool
 
 Checked on top of WordPress's own edit permission for that object, never instead of it. To narrow it, keep the default and add your condition — `parent::can_edit( $object_id ) && ...` — so the answer stays right when your own code calls this directly, with nothing checked before it.
 
-The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — which is almost always the right answer, and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
+The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
+
+**Narrow it on a user field.** WordPress lets every logged-in user edit their own profile, so the default lets any subscriber set their own value — over REST too, since a field is in REST by default. For anything a user must not set for themselves, such as a plan or a credit balance:
+
+```php
+public function can_edit( int $object_id ): bool {
+    return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
+}
+```
 
 <br>
 

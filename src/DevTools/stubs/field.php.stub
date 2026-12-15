@@ -61,7 +61,9 @@ return new class() extends Field {
 
 	// On by default, because the block editor reads and writes meta over
 	// REST -- a field kept out of it cannot be edited there. Turn it off for
-	// anything a reader of the post should not see.
+	// anything that should not be public: it is readable by anyone who can
+	// read the object, and that is anyone for a term, or for a user who has
+	// published a post.
 	//
 	// public function is_shown_in_rest(): bool|array {
 	//     return false;
@@ -70,7 +72,9 @@ return new class() extends Field {
 	// Who may change the value. Add a condition to the parent's, which asks
 	// whether the user can edit the object -- the post, term, user or comment.
 	// WordPress asks that too before saving, but keeping it here means the
-	// answer is still right when your own code calls can_edit().
+	// answer is still right when your own code calls can_edit(). Narrow it on a
+	// user field: every user may edit their own profile, so the default lets
+	// anyone set their own value.
 	//
 	// public function can_edit( int $object_id ): bool {
 	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );

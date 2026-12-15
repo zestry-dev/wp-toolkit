@@ -210,8 +210,15 @@ abstract class Field implements PluginAware {
 	 *
 	 * **On by default, where WordPress defaults it off.** The block editor reads
 	 * and writes meta over REST, so a field kept out of it cannot be edited
-	 * there at all. Turn it off for anything a reader of the post should not
-	 * see: a field in REST is readable by anyone who can read the post.
+	 * there at all. Turn it off for anything that should not be public, because
+	 * a field in REST is readable by anyone who can read the object it is on:
+	 *
+	 * - **post meta**: anyone who can read the post, so a published post's
+	 *   fields are public;
+	 * - **term meta**: anyone, since terms are public in REST;
+	 * - **user meta**: anyone who can see the user there, which includes an
+	 *   anonymous visitor for any user who has published a post;
+	 * - **comment meta**: anyone who can read the comment.
 	 *
 	 * Two things that make a field silently invisible rather than erroring:
 	 *
@@ -366,11 +373,21 @@ abstract class Field implements PluginAware {
 	 *
 	 * The default asks whether they can edit that object -- `edit_post`,
 	 * `edit_term`, `edit_user` or `edit_comment`, by {@see object_type()} --
-	 * which is almost always the right answer, and is deliberately not what
-	 * WordPress does. Core decides from the key's name: a key starting with `_`
-	 * is refused to everyone, so prefixing a key to hide it from the classic
-	 * custom-fields box also stops the block editor saving it, with nothing to
-	 * say why.
+	 * and is deliberately not what WordPress does. Core decides from the key's
+	 * name: a key starting with `_` is refused to everyone, so prefixing a key
+	 * to hide it from the classic custom-fields box also stops the block editor
+	 * saving it, with nothing to say why.
+	 *
+	 * **Narrow it on a user field.** WordPress lets every logged-in user edit
+	 * their own profile, so the default lets any subscriber set their own
+	 * value -- over REST too, since a field is in REST by default. For anything
+	 * a user must not set for themselves, such as a plan or a credit balance:
+	 *
+	 * ```
+	 * public function can_edit( int $object_id ): bool {
+	 *     return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
+	 * }
+	 * ```
 	 *
 	 * @param int $object_id The post, term, user or comment being edited.
 	 * @return bool
