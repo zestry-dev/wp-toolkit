@@ -149,7 +149,7 @@ class Rule {
 	 * @param array<string, mixed> $schema   Schema keywords the value must meet.
 	 * @param callable|null        $check    Called with the value. Returns `null` when it is fine, or the message.
 	 *                                       A function name or `array( self::class, 'method' )`.
-	 * @param callable|null        $sanitize Called with the value once it passed its schema, before the permission check. Returns the cleaned value.
+	 * @param callable|null        $sanitize Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value.
 	 */
 	public function __construct( array $schema = array(), mixed $check = null, mixed $sanitize = null ) {
 		$this->schema   = $schema;
