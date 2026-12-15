@@ -21,13 +21,14 @@ Releases are newest first. If you are skipping some, work through every section 
 
 A rule's `check()` now runs only once the caller is allowed in, and a route's `permission_check()` can read `$this`: move any decision made on `$request` there.
 
-Routes, abilities and AJAX actions now check a call in this order: each value's schema and each rule's `sanitize()`, then your permission check, then each rule's `check()`, then `handle()`. A rule used to run before the permission check, so it answered callers who weren't allowed in. What to check:
+Routes, abilities and AJAX actions now check a call in this order: each value's schema and each rule's `sanitize()`, then your permission check (an AJAX action's nonce check follows it), then each rule's `check()`, then `handle()`. A rule used to run before the permission check, so it answered callers who weren't allowed in. What to check:
 
 - **Decide on `$this` in a route's `permission_check()`.** Declared properties are now bound when it runs, cast exactly as `handle()` will see them. `$request['ids']` is the value as sent: a list sent as `?ids=1,2` is still the string `"1,2"` there, so a check that loops over it checks nothing, while `handle()` acts on `array( 1, 2 )`. Read `$this->ids` instead.
 - **A refused caller gets a 401 or 403 where a rule used to answer with a 400.** A value of the wrong type is still a 400, before the permission check. Update any test or client that expects a rule's message from a caller without permission.
 - **A `check()` on an `int`, `float` or `bool` property gets the value cast.** `"42"` from a query string reaches it as `42`, so a callback typed `int` works. One that tested for a string, such as `is_string()`, or one typed `string` on such a property, now fails: type it for the property.
 - **A rule's `sanitize()` must be a pure clean.** It runs before the permission check and before its own `check()`, on any value the schema accepts. Move a lookup or anything that assumes the check passed into `check()`. While your plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address.
-- **A rule typed for less than its schema accepts refuses the value.** A `check()` or `sanitize()` whose parameter cannot take what it was given used to end the request with an exception; now the value is refused with a 400 and, in debug mode, the rule is reported. A callback that cannot be called, or that needs more than the value, now throws as the route, ability or action is first loaded, naming the property, rather than when a caller first sends that property.
+- **A rule typed for less than its schema accepts refuses the value.** A `check()` or `sanitize()` whose parameter cannot take what it was given used to end the request with an exception; now the value is refused with a 400 and, in debug mode, the rule is reported. A callback that cannot be called, or that needs more than the value, now throws naming the property, rather than when a caller first sends that property: as a route or an ability is registered, and for an AJAX action on the first request that reaches it, since only the requested action is loaded.
+- **A `validate_callback` in a route's `args()` no longer replaces its rules.** Declaring one for a property used to swap out everything the declarations said about it, so its `#[Rule]` attributes were silently skipped. Now yours replaces only the schema check of that argument, and its rules still run, after your permission check. A callback that repeated a rule's work by hand can go.
 - **An AJAX action's `permission_check()` still reads its bound values.** They have been checked against their schema and cleaned, but not yet checked by their rules.
 
 ### An AJAX action has the same methods as a route and an ability
@@ -49,6 +50,15 @@ A route token bound to an `int` now matches digits only, and one bound to a back
 In a [route](modules/rest-api/route.md) pattern, `{id}` bound to `public int $id` used to match any text and then refuse a non-number with a 400. It now matches `-?\d+`, and a token bound to a backed enum matches only its cases, as core's own routes narrow theirs. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and each URL reaches the one whose type fits. What to check:
 
 - **A client or a test expecting a 400 for `/widgets/abc`** now gets WordPress's `rest_no_route` 404, unless another route on that path takes it.
+
+### A term, user or comment field asks about its own object
+
+A field's `can_edit()` now asks `edit_term`, `edit_user` or `edit_comment` for a field on one of those, not `edit_post`; rename the parameter to `$object_id` in an override.
+
+`Field::can_edit()` asked `edit_post` with the object's id whatever the field was stored against, so a term's, user's or comment's field was checked against whichever post had the same number, and an administrator could be refused. It now asks `edit_post`, `edit_term`, `edit_user` or `edit_comment` by the field's object type. What to check:
+
+- **An override of `can_edit()`** takes `int $object_id` where it took `$post_id`. The type is unchanged, so only a call by name, or a body using the old name, needs the rename.
+- **A user, term or comment field a role could not save before** may now be saved by a role that can edit that object. Check a field you restricted by relying on the old answer.
 
 ### `set_encrypted()` and `get_encrypted()` are gone, and older cookies read as absent
 
