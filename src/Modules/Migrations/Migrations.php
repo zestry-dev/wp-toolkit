@@ -117,7 +117,7 @@ class Migrations extends Module implements Bootable {
 	const OPTIONS_GROUP_NAME = '_migrations_';
 
 	/**
-	 * Default plugin-relative directory of migration files.
+	 * The plugin-relative directory of migration files.
 	 */
 	const MIGRATIONS_ROOT = 'resources/migrations';
 
@@ -156,9 +156,7 @@ class Migrations extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::MIGRATIONS_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			return array();
 		}
 

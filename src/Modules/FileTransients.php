@@ -37,7 +37,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * cache miss. {@see is_available()} says which case you are in, and
  * {@see get_unavailable_reason()} says why, in a sentence you can show an
  * administrator. The `{slug}_file_transients_enabled` filter (with the slug's
- * dashes as underscores) can turn the files off; it is asked once per request.
+ * dashes as underscores) gets that answer and can change it: `false` turns the
+ * files off, and `true` uses them even without OPcache, which is slower than
+ * a transient. It is asked once per request.
  *
  * **Values:** arrays, strings, numbers, booleans and null, nested. They come
  * back exactly as stored, `false` and `null` included, and {@see has()} tells
@@ -296,8 +298,8 @@ class FileTransients extends Module implements Bootable {
 	 * Whether the files are used on this request.
 	 *
 	 * True when OPcache is on and the folder is writable, unless the
-	 * `{slug}_file_transients_enabled` filter turned them off. Decided once,
-	 * on the first call.
+	 * `{slug}_file_transients_enabled` filter changed the answer -- turned them
+	 * off, or forced them on. Decided once, on the first call.
 	 *
 	 * @return bool True when values can be stored.
 	 */
@@ -691,7 +693,7 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * The filter that can turn the files off: `{slug}_file_transients_enabled`.
+	 * The filter that can turn the files off or on: `{slug}_file_transients_enabled`.
 	 *
 	 * @return string The filter name.
 	 */

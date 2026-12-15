@@ -295,9 +295,7 @@ class IconsLibrary extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::SVG_ICONS_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			$this->discovered = array();
 
 			return $this->discovered;
@@ -754,8 +752,9 @@ class IconsLibrary extends Module implements Bootable {
 	private function report_missing_api(): void {
 		\_doing_it_wrong(
 			__METHOD__,
-			// Deliberately not translated: this runs before `init`, where a
-			// __() call would itself trigger _load_textdomain_just_in_time.
+			// Deliberately not translated: this runs as the module is built,
+			// which is before `init` when it is declared under an earlier hook,
+			// and there a __() call reports _load_textdomain_just_in_time.
 			'The icons module requires the Icons API, added in WordPress 7.1. Nothing was registered.',
 			'7.1.0'
 		);

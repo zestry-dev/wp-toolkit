@@ -48,11 +48,13 @@ use Zestry\WPToolkit\Modules\AdminPages\Contracts\RendersCriticalStyles;
  * one element the reset spares.
  *
  * > [!IMPORTANT]
- * > **Admin notices do not appear on these pages.** Everything
+ * > **Admin notices are hidden where WordPress prints them.** Everything
  * > `#wpbody-content` holds except your content and `#screen-meta` is hidden,
- * > yours included — so `add_settings_error()` and anything hooked to
- * > `admin_notices` goes unseen. A page that reports success or failure has to
- * > render that itself, in `render()`.
+ * > and that is where `add_settings_error()` and anything hooked to
+ * > `admin_notices` print. WordPress's own script moves a notice into the
+ * > page, after `<hr class="wp-header-end">` or the first `h1` or `h2` in a
+ * > `.wrap`, so one shows only if your markup has such an element. A page that
+ * > reports success or failure should render that itself, in `render()`.
  *
  * @example Taking the full canvas
  * `wp zt make page <name>` generates a file extending `AdminPage`. Changing

@@ -82,7 +82,7 @@ return new class() extends PostType {
 	// (edit_{type}, delete_{type}s, ...). 'post' reuses the built-in Post
 	// capability set with no extra setup. A distinct name gets its own
 	// capability set, which then needs to be granted to a role explicitly --
-	// otherwise only an administrator can manage it.
+	// otherwise nobody can manage it, an administrator included.
 	public function capability_type(): string {
 		return 'post';
 	}

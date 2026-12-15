@@ -130,12 +130,12 @@ use Zestry\WPToolkit\Modules\Path;
 class Assets extends Module implements Bootable {
 
 	/**
-	 * Default plugin-relative directory of asset files.
+	 * The plugin-relative directory of asset files.
 	 */
 	const ASSETS_ROOT = 'assets';
 
 	/**
-	 * Default plugin-relative directory of `@wordpress/scripts` build output.
+	 * The plugin-relative directory of `@wordpress/scripts` build output.
 	 */
 	const BUILD_ROOT = 'build';
 
@@ -178,7 +178,9 @@ class Assets extends Module implements Bootable {
 	 * The module's `BUILD_ROOT` constant, `build`, which is where the generated
 	 * `webpack.config.js` writes. The manifest every entry and shared package is
 	 * read from lives there too. To build elsewhere, change the constant and the
-	 * output path in `webpack.config.js` together.
+	 * output path in `webpack.config.js` together. The constant is in your copy of
+	 * the module, so `wp zt update` keeps your edit and reports the file as
+	 * edited rather than replacing it.
 	 *
 	 * @return string
 	 */

@@ -11,7 +11,7 @@ use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 return new class() extends MakeCommand {
 
 	/**
-	 * Generate a post edit screen meta box.
+	 * Generate a meta box for the post or comment edit screen.
 	 *
 	 * Writes a file into the plugin's `resources/meta-boxes/` directory, where the
 	 * MetaBoxes module discovers it. The filename becomes the box's identifier,

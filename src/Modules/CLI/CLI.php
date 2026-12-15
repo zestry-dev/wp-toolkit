@@ -65,7 +65,7 @@ class CLI extends Module implements Bootable {
 	use WithFolderWalker;
 
 	/**
-	 * Default plugin-relative directory of command files.
+	 * The plugin-relative directory of command files.
 	 */
 	const COMMANDS_ROOT = 'resources/commands';
 

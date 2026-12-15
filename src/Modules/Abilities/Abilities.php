@@ -280,9 +280,7 @@ class Abilities extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::ABILITIES_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			$this->discovered = array();
 
 			return $this->discovered;

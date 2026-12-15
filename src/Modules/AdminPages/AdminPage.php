@@ -169,10 +169,12 @@ abstract class AdminPage implements PluginAware {
 	 * no menu to sit in, and no other page may nest under this one.
 	 *
 	 * @rationale
-	 * WordPress's mechanism is `add_submenu_page( null, ... )`, which registers
-	 * the hook in `$_registered_pages` -- the thing `admin.php` checks before
-	 * serving `?page=` -- while adding no menu item anywhere. Verified against WP
-	 * 7.1 on PHP 8.1: no deprecation, and no entry in `$menu` or `$submenu`.
+	 * WordPress's mechanism is `add_submenu_page()` with an empty parent, which
+	 * registers the hook in `$_registered_pages` -- the thing `admin.php` checks
+	 * before serving `?page=` -- while the menu entry goes into `$submenu['']`,
+	 * a bucket no top-level menu claims, so nothing lists it. It is `''` rather
+	 * than `null`, which `plugin_basename()` turns into `''` through
+	 * `str_replace()` calls a null argument deprecates on PHP 8.1.
 	 *
 	 * Not a `ParentMenu` case, and not a sentinel from `parent()`: that enum
 	 * answers "which core menu is above me" with a file, and a hidden page has no
@@ -337,8 +339,9 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * Take what the request before this one left, which reads only once.
 	 *
-	 * The second call gives the fallback, so a refresh shows no notice for a save
-	 * that already happened -- the thing `?updated=1` in the URL gets wrong.
+	 * A refresh shows no notice for a save that already happened -- the thing
+	 * `?updated=1` in the URL gets wrong. The value is gone from the next
+	 * request on; within this one it can be read again.
 	 *
 	 * Safe to call from {@see render()}, which is where a page wants it: the
 	 * module took the value on `load-{$hook}`, while a cookie could still be sent

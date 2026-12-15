@@ -24,7 +24,7 @@ return new class() extends MakeCommand {
 	private array $subtypes = array();
 
 	/**
-	 * Generate a post meta field.
+	 * Generate a meta field: post, term, user or comment meta.
 	 *
 	 * Writes a file into the plugin's `resources/fields/` directory, where the Fields
 	 * module discovers it. The name becomes the meta key, which you should
@@ -52,7 +52,8 @@ return new class() extends MakeCommand {
 	 * type names for post meta, taxonomy names for term meta. Prompted for when
 	 * not given. Naming them is what makes the field own its key: `Fields::set()`
 	 * refuses this key on anything else, where nothing would sanitize or
-	 * validate the value. An empty answer attaches it to every subtype.
+	 * validate the value. An empty answer takes the default for post meta, `post`,
+	 * and attaches a term field to every taxonomy.
 	 * User and comment meta have no subtypes -- WordPress answers `user` and
 	 * `comment` for every one of them -- so this is refused there rather than
 	 * registering meta nothing can ever match.

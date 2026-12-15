@@ -41,7 +41,7 @@ use WP_Block_Type_Registry;
  * every one it finds, so adding a block is a matter of building it rather than
  * writing another `register_block_type()` call.
  *
- * The root is the *built* directory (`build/blocks` by default), not the source
+ * The root is the *built* directory (`build/blocks`), not the source
  * one: `block.json`'s own `file:` paths are relative to wherever it sits, so
  * pointing WordPress at the build output is what makes them resolve without any
  * rewriting here.
@@ -100,7 +100,7 @@ class Blocks extends Module implements Bootable {
 	use WithFolderWalker;
 
 	/**
-	 * Default plugin-relative directory of built block directories.
+	 * The plugin-relative directory of built block directories.
 	 */
 	const BLOCKS_ROOT = 'build/blocks';
 
@@ -158,9 +158,10 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Declare the block categories this plugin's blocks sit in.
 	 *
-	 * Call this from the module initializer. A block claims a category by naming
-	 * it in its own `block.json` "category" field; declaring it here only makes
-	 * the inserter show it as a group with a title of its own.
+	 * Call this from the module's entry in `bootstrap.php`, as its callback.
+	 * A block claims a category by naming it in its own `block.json` "category"
+	 * field; declaring it here only makes the inserter show it as a group with a
+	 * title of its own.
 	 *
 	 * Keyed by slug, the same shape `bootstrap.php` uses for modules, so the
 	 * groups read as data. A plain string is the
@@ -310,9 +311,7 @@ class Blocks extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::BLOCKS_ROOT );
 
 		if ( ! $this->with( Path::class )->is_plugin_dir( self::BLOCKS_ROOT ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			return;
 		}
 
@@ -454,9 +453,7 @@ class Blocks extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::BLOCKS_ROOT );
 
 		if ( ! $this->with( Path::class )->is_plugin_dir( self::BLOCKS_ROOT ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			return array();
 		}
 

@@ -20,7 +20,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
 use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 
 /**
- * One piece of post meta, registered with a type and a schema.
+ * One piece of meta -- post, term, user or comment -- registered with a type and a schema.
  *
  * A file in `resources/fields/` returns one of these. It names what it attaches to, so it
  * works the same for a post type you registered and for one you did not — and
@@ -31,7 +31,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * block editor reads and writes meta over REST, so a registered field is one
  * your editor JavaScript can bind to; an unregistered one is invisible to it.
  *
- * **A field holds one value per post.** For several, return `array` from
+ * **A field holds one value per object.** For several, return `array` from
  * {@see type()} and store them in one row — the shape REST and the block editor
  * expect. To *find* posts by one of those values, use a taxonomy: meta stored
  * as an array cannot be searched by its individual entries.
@@ -174,7 +174,7 @@ abstract class Field implements PluginAware {
 	 * > they take a numeric string, which is what a value read back out of the
 	 * > database always is.
 	 *
-	 * Use `array` to hold several values. A field is always one value per post
+	 * Use `array` to hold several values. A field is always one value per object
 	 * here, so many values means one array in one row rather than many rows —
 	 * which is also what REST wants, given a schema.
 	 *
@@ -255,9 +255,10 @@ abstract class Field implements PluginAware {
 	 *
 	 * **It does not decide who may write the field.** That is
 	 * {@see can_edit()}, and every field registers with an `auth_callback` of
-	 * its own that calls it -- so the underscore's most dangerous effect, where
-	 * an unprotected key defaults to writable by anyone who can edit the object,
-	 * never applies to a field written this way. What protection still decides:
+	 * its own that calls it -- so the underscore's usual effect, where WordPress
+	 * refuses a protected key to everyone, never applies to a field written this
+	 * way, and the default {@see can_edit()} is the same as what an unprotected
+	 * key gets. What protection still decides:
 	 *
 	 * - **The Custom Fields panel**, which lists unprotected keys only. A
 	 *   field you render yourself does not want a second, raw editor for the

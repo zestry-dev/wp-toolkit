@@ -77,7 +77,7 @@ class Ajax extends Module implements Bootable {
 	const FORBIDDEN_ERROR_CODE = 'forbidden';
 
 	/**
-	 * Default plugin-relative directory of action files.
+	 * The plugin-relative directory of action files.
 	 */
 	const ACTIONS_ROOT = 'resources/actions';
 

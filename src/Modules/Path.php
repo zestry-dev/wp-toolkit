@@ -285,7 +285,7 @@ class Path extends Module {
 	 * plugin cannot read your files.
 	 *
 	 * > [!WARNING]
-	 * > **Changing the site's salts makes every file written before unreadable.**
+	 * > **Changing the site's secure-auth key or salt makes every file written before unreadable.**
 	 * > Good for caches, exports and anything you can make again; for a record
 	 * > you must keep, such as an audit log, use the database.
 	 *

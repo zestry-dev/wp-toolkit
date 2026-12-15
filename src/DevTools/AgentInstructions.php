@@ -26,8 +26,8 @@ use Zestry\WPToolkit\Modules\Path;
  * that registers nothing visible. Every convention that explains those is in
  * this toolkit's documentation, which is not in that repository -- so the
  * choice is to infer them or to go looking, and inference gets the load-bearing
- * ones wrong: that listing a module is what builds it, that a `private`
- * property is never injected, that a filename is an identifier.
+ * ones wrong: that listing a module is what builds it, that a dependency is
+ * reached with `with()` and nothing else, that a filename is an identifier.
  *
  * So the invariants travel with the plugin. What is written is
  * {@see \Zestry\WPToolkit\DevTools\AgentInstructions::RULES_PAGE} rendered, not summarised

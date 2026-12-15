@@ -124,9 +124,9 @@ abstract class PostType implements PluginAware {
 	 * Whether the post type is intended for public display on the front end.
 	 *
 	 * This is a bundle: WordPress derives `publicly_queryable`, `show_ui`,
-	 * `show_in_menu`, `show_in_nav_menus`, `show_in_admin_bar` and
-	 * `exclude_from_search` from it. Each of those has its own method below to
-	 * break out of the bundle one argument at a time.
+	 * `show_in_nav_menus` and `exclude_from_search` from it, and `show_in_menu`
+	 * and `show_in_admin_bar` follow `show_ui`. Each of those has its own method
+	 * below to break out of the bundle one argument at a time.
 	 *
 	 * @return bool
 	 */
@@ -138,10 +138,10 @@ abstract class PostType implements PluginAware {
 	 * Whether the post type gets a management UI in the admin.
 	 *
 	 * Null (the default) lets WordPress derive it from {@see is_public()}, as
-	 * it does for the five methods below. Return a bool for a combination
-	 * `public` alone cannot express -- the common one being a post type kept
-	 * off the front end but still editable in the admin: `is_public()` false
-	 * and this true.
+	 * it does for the methods below. Return a bool for a combination `public`
+	 * alone cannot express -- the common one being a post type kept off the
+	 * front end but still editable in the admin: `is_public()` false and this
+	 * true.
 	 *
 	 * @return bool|null
 	 */
@@ -251,7 +251,8 @@ abstract class PostType implements PluginAware {
 	 * > [!CAUTION]
 	 * > **A custom capability type has to be granted before anyone can use it.**
 	 * > WordPress derives the capabilities but assigns them to no role, so until
-	 * > a role is granted them, only an administrator can manage the post type.
+	 * > a role is granted them, nobody can manage the post type, an administrator
+	 * > included.
 	 *
 	 * @return string
 	 */

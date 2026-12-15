@@ -25,9 +25,11 @@ use Zestry\WPToolkit\Kernel\Plugin;
  * uses it, so a module has this for free; a class the plugin did not build --
  * a `Command`, an `AjaxAction`, an `AdminPage`, anything a discovered file
  * returns -- uses it directly and is passed through `$plugin->wire( $object )`.
+ * It must also `implements PluginAware`: `wire()` refuses an object that does
+ * not.
  *
  * ```
- * class MyAction {
+ * class MyAction implements PluginAware {
  *     use WithPlugin;
  *
  *     public function handle(): void {

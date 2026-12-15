@@ -21,13 +21,15 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * Reads and writes this plugin's cookies, every one of them encrypted.
  *
  * Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )`
- * writes `acme_plugin_seen_tour` and cannot collide with WordPress's own cookies
- * or another plugin's. {@see get_cookie_name()} hands back the full name for the
- * places you need it verbatim -- JavaScript, or a caching plugin's exclusion list.
+ * writes `acme-plugin_seen_tour` -- the slug as it is, a dash and all, then `_`
+ * and the name -- and cannot collide with WordPress's own cookies or another
+ * plugin's. {@see get_cookie_name()} hands back the full name for the place you
+ * need it verbatim, a caching plugin's exclusion list.
  *
  * The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on
- * HTTPS, and `SameSite=Lax`, which is what lets a cookie survive the redirect
- * that follows a form post.
+ * HTTPS, and `SameSite=Lax`, which still sends the cookie when someone arrives
+ * from another site, such as back from a payment page, where `Strict` would
+ * not.
  *
  * Every value is sealed before it is sent: the browser holds ciphertext, so it
  * can neither read a value nor change it unnoticed, and a cookie that was
@@ -143,8 +145,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * otherwise open until the salts rotate.
  *
  * The key is derived per plugin, so two plugins built with this toolkit on one
- * site cannot read each other's cookies, and rotating the site's salts
- * invalidates every outstanding value. It is also derived per kind of value
+ * site cannot read each other's cookies, and changing the site's secure-auth
+ * key or salt (`SECURE_AUTH_KEY`, `SECURE_AUTH_SALT`) invalidates every
+ * outstanding value; the other salts are not used. It is also derived per kind of value
  * and per cookie name, so a value opens only as what it was sealed as.
  *
  * `maybe_serialize()` rather than `json_encode()`, so an object survives instead
@@ -415,8 +418,10 @@ class Cookie extends Module {
 	 * The full name a cookie is stored under.
 	 *
 	 * Your slug joined to the local name with `_`, the separator WordPress uses for
-	 * its own cookies. Reach for this wherever the name is needed outside PHP --
-	 * reading it in JavaScript, or naming it in a caching plugin's exclusion list.
+	 * its own cookies, and the slug is not rewritten: `acme-plugin` and `seen_tour`
+	 * give `acme-plugin_seen_tour`. Reach for this wherever the name is needed
+	 * outside PHP, such as a caching plugin's exclusion list. A script cannot read
+	 * the cookie itself, which is `HttpOnly`.
 	 *
 	 * @param string $name The local name.
 	 * @return string The full cookie name.
@@ -601,8 +606,8 @@ class Cookie extends Module {
 	 *
 	 * Derived from the site's own salts and this plugin's slug, so nothing has to
 	 * be generated, stored or rotated by hand -- and two plugins built with this
-	 * toolkit on one site cannot read each other's cookies. Rotating the salts
-	 * invalidates every outstanding value, which is what rotating them is for.
+	 * toolkit on one site cannot read each other's cookies. Changing the
+	 * secure-auth key or salt invalidates every outstanding value.
 	 *
 	 * The context makes it a different key for every kind of value and every
 	 * cookie, so a value sealed as one opens as nothing else.

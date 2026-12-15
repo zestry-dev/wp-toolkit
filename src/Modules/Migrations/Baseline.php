@@ -16,7 +16,7 @@ namespace Zestry\WPToolkit\Modules\Migrations;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * A migration that stands in for every migration before it, on a site that has
+ * A migration that stands in for the migrations it lists, on a site that has
  * never run any of them.
  *
  * A plugin two years old has forty migrations, and a fresh install runs all
@@ -67,12 +67,14 @@ namespace Zestry\WPToolkit\Modules\Migrations;
  *
  * The list being explicit is what makes it exact. A migration added later with a
  * backdated filename is not in it, so it still runs; a subsumed migration that
- * has since been deleted is simply skipped. Positional subsumption -- everything
- * sorting before this file -- got both of those wrong, quietly.
+ * has since been deleted is simply skipped.
  *
  * There is at most one baseline. Squashing again rewrites it; two on disk is a
  * {@see ManyBaselinesException}, since nothing could say which of them a fresh
  * install should believe.
+ *
+ * @rationale Subsumption was positional first -- everything sorting before this
+ * file -- and got both of those cases wrong, quietly.
  */
 abstract class Baseline extends Migration {
 

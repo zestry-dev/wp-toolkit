@@ -144,7 +144,7 @@ class Queue extends Module implements Bootable {
 	use WithFolderWalker;
 
 	/**
-	 * Default plugin-relative directory of job files.
+	 * The plugin-relative directory of job files.
 	 */
 	const JOBS_ROOT = 'resources/jobs';
 
@@ -358,6 +358,7 @@ class Queue extends Module implements Bootable {
 	 * @throws \InvalidArgumentException When no job file matches, or the payload will not encode.
 	 * @throws MissingQueueTableException When the queue table does not exist.
 	 * @throws DiscoveryException When the job file returns something other than a Job.
+	 * @throws \RuntimeException When the row could not be inserted.
 	 */
 	public function dispatch( string $job, array $payload = array(), int $delay = 0 ): int {
 		return $this->dispatch_at( $job, $payload, \time() + \max( 0, $delay ) );
@@ -377,6 +378,7 @@ class Queue extends Module implements Bootable {
 	 * @throws \InvalidArgumentException When no job file matches, or the payload will not encode.
 	 * @throws MissingQueueTableException When the queue table does not exist.
 	 * @throws DiscoveryException When the job file returns something other than a Job.
+	 * @throws \RuntimeException When the row could not be inserted.
 	 */
 	public function dispatch_at( string $job, array $payload, int $timestamp ): int {
 		$instance = $this->get_job( $job );
@@ -837,9 +839,7 @@ class Queue extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::JOBS_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			$this->discovered = array();
 
 			return $this->discovered;

@@ -76,7 +76,7 @@ class Cron extends Module implements Bootable {
 	use WithFolderWalker;
 
 	/**
-	 * Default plugin-relative directory of schedule files.
+	 * The plugin-relative directory of schedule files.
 	 */
 	const SCHEDULES_ROOT = 'resources/schedules';
 
@@ -107,9 +107,11 @@ class Cron extends Module implements Bootable {
 	 * Register a custom WP-Cron interval.
 	 *
 	 * WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and
-	 * `'weekly'` — anything else must be added to the
-	 * `cron_schedules` filter before `wp_schedule_event()` will accept it.
-	 * Call this from the module initializer, then reference it from a
+	 * `'weekly'`; there is no `'monthly'`. Anything else has to be registered here:
+	 * a schedule's `recurrence()` is accepted only if it is one of those four or a
+	 * name added with this method, so an interval added to the `cron_schedules`
+	 * filter by hand is refused.
+	 * Call this from the module's configurator in `bootstrap.php`, then reference it from a
 	 * schedule's `recurrence()` via {@see get_custom_interval_slug()}, so the
 	 * name a schedule refers to can never drift out of sync with what was
 	 * actually registered here.
@@ -382,9 +384,7 @@ class Cron extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::SCHEDULES_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			$this->discovered = array();
 
 			return $this->discovered;
@@ -548,7 +548,7 @@ class Cron extends Module implements Bootable {
 	 * Determine how long the concurrency lock should last if never cleared
 	 * explicitly.
 	 *
-	 * Capped at an hour: a schedule with a long recurrence (weekly, monthly)
+	 * Capped at an hour: a schedule with a long recurrence (weekly, or a longer custom interval)
 	 * still only risks being blocked for at most an hour after an
 	 * interruption, rather than for as long as its own interval.
 	 *

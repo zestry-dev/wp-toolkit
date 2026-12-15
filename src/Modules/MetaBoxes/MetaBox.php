@@ -20,7 +20,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
 use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 
 /**
- * One panel on the post edit screen.
+ * One panel on the post or comment edit screen.
  *
  * A file in `resources/meta-boxes/` returns one of these. You write the markup and decide
  * what to store; everything between the two is handled — the nonce, and the

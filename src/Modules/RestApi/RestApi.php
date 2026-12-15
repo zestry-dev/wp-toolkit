@@ -44,10 +44,11 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * published only when the route returns one.
  *
  * Each `{name}` token in a pattern becomes a named regex capture group,
- * matching any run of non-slash characters. Declaring the matching property
- * with a [`#[Property]`](../validation/property.md) or a
- * [rule](../validation/rule.md) is what narrows that -- to an integer, say --
- * and the module throws at registration if a token has no property to bind to.
+ * matching any run of non-slash characters, unless the bound property's type
+ * narrows it: an `int` matches digits only and a backed enum only its cases, so
+ * anything else is a 404. A [`#[Property]`](../validation/property.md) or a
+ * [rule](../validation/rule.md) refuses further, with a 400. The module throws
+ * at registration if a token has no property to bind to.
  *
  * > [!NOTE]
  * > **A property bound to a pattern token is always required**, whatever its
@@ -130,8 +131,10 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * A `check` is for what JSON Schema cannot say -- that a row exists, that a
  * slug is free. It runs only once `permission_check()` has let the caller in,
  * so looking something up tells nothing to a caller who may not ask. Returning
- * a message rejects the request with a 400 before `handle()` runs, and the
- * message is what the caller reads. A number reaches it cast, so
+ * a message rejects the request with a 400 before `handle()` runs, in the
+ * shape core gives any refused parameter: the top-level message is
+ * `Invalid parameter(s): account_id`, and your message is the value under that
+ * name in `data.params`. A number reaches it cast, so
  * `is_own_account()` gets 5 for `?account_id=5`.
  *
  * A check spanning two fields cannot be a rule on the route itself: a route, an
@@ -168,7 +171,7 @@ class RestApi extends Module implements Bootable {
 	use WithFolderWalker;
 
 	/**
-	 * Default plugin-relative directory of route files.
+	 * The plugin-relative directory of route files.
 	 */
 	const ROUTES_ROOT = 'resources/routes';
 
@@ -212,9 +215,7 @@ class RestApi extends Module implements Bootable {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::ROUTES_ROOT );
 
 		if ( ! \is_dir( $root_dir ) ) {
-			// Never named, and the default is absent: this plugin has none of
-			// these yet. Only a directory asked for by name is missing in the
-			// sense worth throwing over.
+			// Absent: this plugin has none of these yet, which is not an error.
 			return;
 		}
 

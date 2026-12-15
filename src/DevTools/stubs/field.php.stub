@@ -1,6 +1,6 @@
 <?php
 /**
- * {{name}} post meta field.
+ * {{name}} meta field.
  */
 
 declare( strict_types=1 );

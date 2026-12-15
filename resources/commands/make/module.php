@@ -51,9 +51,9 @@ return new class() extends MakeCommand {
 	 * {@see \Zestry\WPToolkit\Kernel\Abstracts\Module::on_wp_init()} instead, since a module
 	 * can be built on either side of it.
 	 *
-	 * Requires `wp zt init` to have already run in this plugin. Unlike every
-	 * other `make` type, there is no fixed conventional directory to default
-	 * to -- a plain module is not discovered by anything -- so its home is your
+	 * Requires `wp zt init` to have already run in this plugin. There is no
+	 * fixed conventional directory to default to -- a plain module is not
+	 * discovered by anything -- so its home is your
 	 * own `{zestry.json root}/Modules/` directory, beside the copied `Core/` tree
 	 * rather than inside it, which `wp zt update` never touches.
 	 *
@@ -69,9 +69,9 @@ return new class() extends MakeCommand {
 	 *
 	 * <name>
 	 * : The class name, e.g. 'RequestLog'. Becomes both the filename
-	 * (`{name}.php`) and the class name itself -- unlike every other `make`
-	 * type, this is NOT a kebab-case local name; give it exactly as it
-	 * should appear after `class`.
+	 * (`{name}.php`) and the class name itself -- like `abstract`, `activation`,
+	 * `rule` and `update-handler`, and unlike the rest, this is NOT a kebab-case
+	 * local name; give it exactly as it should appear after `class`.
 	 * Group related modules by qualifying the name: `Services/Mailer` writes
 	 * `Modules/Services/Mailer.php` declaring `{namespace}\Modules\Services`.
 	 * The destination is fixed, since PSR-4 ties a namespace to one directory and
@@ -92,10 +92,12 @@ return new class() extends MakeCommand {
 	 *     # Generate a new module at lib/Modules/RequestLog.php (given a
 	 *     # project initialized with root "lib").
 	 *     $ wp zt make module RequestLog
+	 *     Declared in bootstrap.php, so the plugin builds it.
 	 *     Success: Created lib/Modules/RequestLog.php
 	 *
 	 *     # Grouped: the directory and the namespace come from the same name.
 	 *     $ wp zt make module Services/Mailer
+	 *     Declared in bootstrap.php, so the plugin builds it.
 	 *     Success: Created lib/Modules/Services/Mailer.php
 	 *
 	 *     # One that acts on its own, booting after every other module.

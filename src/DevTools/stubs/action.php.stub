@@ -17,9 +17,10 @@ return new class() extends AjaxAction {
 	// `action` your JavaScript posts, so renaming the file leaves every caller
 	// still sending the old one answered with WordPress's bare `0`.
 
-	// What this action takes, declared once. The value is checked against the
-	// type, unslashed, and bound before the methods below run -- so read
-	// $this->post_id rather than $_POST['post_id']. Uncomment to use:
+	// What this action takes, declared once. The value is checked against its
+	// declared type, unslashed and cast, and bound before the methods below
+	// run -- so read $this->post_id rather than $_POST['post_id']. A rule on it
+	// refuses the request after the permission check. Uncomment to use:
 	//
 	// #[Property( 'Which post to act on.' )]
 	// public int $post_id;

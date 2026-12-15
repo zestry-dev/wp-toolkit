@@ -86,10 +86,12 @@ return new class() extends AddCommand {
 	 *
 	 *     # Copy the REST API module, and the modules it depends on.
 	 *     $ wp zt add rest-api
-	 *     Also adding required dependencies: path
+	 *     Also adding required dependencies: path, validation, request
 	 *     Added path
+	 *     Added validation
+	 *     Added request
 	 *     Added rest-api
-	 *     Declared in bootstrap.php: rest-api
+	 *     Declared in bootstrap.php: path, validation, request, rest-api
 	 *     Success: Done.
 	 *
 	 *     # Copy several in one call.

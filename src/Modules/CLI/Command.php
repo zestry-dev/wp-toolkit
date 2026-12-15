@@ -38,7 +38,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *
  * Give `handle()` its own docblock: WP-CLI parses the `## OPTIONS` and
  * `## EXAMPLES` sections for `wp {plugin-slug} greet --help`, so it is not just
- * a comment.
+ * a comment. The same `## OPTIONS` is the command's synopsis, which decides
+ * what WP-CLI accepts: a positional or a `--flag` you do not list there is
+ * refused, `--yes` included.
  *
  * @stub command.php.stub
  */
@@ -271,6 +273,11 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * version, which exits the process on any other answer: this returns the
 	 * answer, so the caller decides what a "no" means.
 	 *
+	 * WP-CLI rejects a flag the command does not declare, so `--yes` reaches
+	 * here only when `handle()`'s docblock lists `[--yes]` under `## OPTIONS`.
+	 * Without it an unattended run, a crontab line say, finds no terminal,
+	 * reads the end of input as "no" and carries on without the confirmed work.
+	 *
 	 * @param string $message     The confirmation prompt message.
 	 * @param bool   $default_yes Default to yes if no input provided (default false).
 	 * @return bool True if user confirms, false otherwise.
@@ -308,7 +315,8 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * when one is given, then reads one line from STDIN. Empty or whitespace-only
 	 * input returns `$fallback` rather than an empty string.
 	 *
-	 * `--yes` on the invocation takes `$fallback` without reading STDIN.
+	 * `--yes` on the invocation takes `$fallback` without reading STDIN, provided
+	 * `handle()`'s docblock lists `[--yes]` under `## OPTIONS`, as for {@see confirm()}.
 	 * WP-CLI has no free-text counterpart to {@see \WP_CLI::confirm()}, so this
 	 * reads `--yes` as "do not ask me anything" -- the flag a caller running
 	 * unattended already passes. A prompt whose fallback is an empty string has

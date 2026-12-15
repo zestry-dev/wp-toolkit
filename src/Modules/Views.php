@@ -84,7 +84,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 class Views extends Module {
 
 	/**
-	 * Default plugin-relative directory of view files.
+	 * The plugin-relative directory of view files.
 	 */
 	const VIEWS_ROOT = 'resources/views';
 
@@ -130,7 +130,7 @@ class Views extends Module {
 	}
 
 	/**
-	 * Resolve and cache the real absolute path of the configured views root.
+	 * Resolve and cache the real absolute path of the views root.
 	 *
 	 * Only a successful resolution is cached, so a root created after a first miss
 	 * still resolves on a later call.
@@ -153,7 +153,7 @@ class Views extends Module {
 	 * Convert a logical view name into an existing absolute PHP file path.
 	 *
 	 * Both `account/profile` and `account/profile.php` identify the same view.
-	 * The resolved file must lie inside the configured views root: the real,
+	 * The resolved file must lie inside the views root: the real,
 	 * symlink-resolved path is compared against the real path of the root, so a
 	 * caller cannot escape it with `..` segments or a symlink and include an
 	 * arbitrary file. An exception is thrown before rendering when the view is

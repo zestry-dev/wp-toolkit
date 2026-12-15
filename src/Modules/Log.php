@@ -166,9 +166,9 @@ class Log extends Module implements Bootable {
 	/**
 	 * Set the least severe level that gets written.
 	 *
-	 * Call this from the module initializer. Anything less severe than the
-	 * given level is dropped before it is written, so raising the threshold
-	 * costs nothing for the records it excludes.
+	 * Call this from the module's entry in `bootstrap.php`, as its callback.
+	 * Anything less severe than the given level is dropped before it is written,
+	 * so raising the threshold costs nothing for the records it excludes.
 	 *
 	 * @param string $level One of this class's `LEVEL_*` constants.
 	 * @return void

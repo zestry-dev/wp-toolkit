@@ -89,10 +89,23 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * // bootstrap.php
  * use Acme\Plugin\Core\Modules\AdminPages\AdminPages;
  * use Acme\Plugin\Core\Modules\Ajax\Ajax;
+ * use Acme\Plugin\Core\Modules\Cookie;
  * use Acme\Plugin\Core\Modules\Cron\Cron;
+ * use Acme\Plugin\Core\Modules\Path;
+ * use Acme\Plugin\Core\Modules\Request\Request;
+ * use Acme\Plugin\Core\Modules\Transients;
+ * use Acme\Plugin\Core\Modules\Validation\Validation;
+ * use Acme\Plugin\Core\Modules\Views;
  *
  * return array(
+ *     // What the modules below ask for with `with()`: a module that is not
+ *     // listed cannot be reached, so `wp zt add` lists these for you.
  *     Path::class,
+ *     Views::class,
+ *     Transients::class,
+ *     Cookie::class,
+ *     Validation::class,
+ *     Request::class,
  *
  *     'acme_plugin_loaded' => array(
  *         AdminPages::class,
@@ -832,7 +845,7 @@ class Plugin {
 	}
 
 	/**
-	 * Build every declared module, and run an optional ready callback.
+	 * Build every declared module, then announce the plugin on its loaded hook.
 	 *
 	 * Call this from the plugin entry file once the modules are declared. It runs
 	 * synchronously, so the caller controls timing: invoke it directly at plugin
