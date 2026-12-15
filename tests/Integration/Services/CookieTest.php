@@ -144,9 +144,9 @@ final class CookieTest extends TestCase {
 			'deep'  => array( 'yes' => true ),
 		);
 
-		$cookies->set_encrypted( 'cart', $value );
+		$cookies->set( 'cart', $value );
 
-		$this->assertSame( $value, $cookies->get_encrypted( 'cart' ) );
+		$this->assertSame( $value, $cookies->get( 'cart' ) );
 	}
 
 	/**
@@ -158,7 +158,7 @@ final class CookieTest extends TestCase {
 	public function test_the_stored_cookie_does_not_contain_the_plaintext(): void {
 		$cookies = $this->writing_cookies();
 
-		$cookies->set_encrypted( 'secretish', array( 'note' => 'sentinel-value-here' ) );
+		$cookies->set( 'secretish', array( 'note' => 'sentinel-value-here' ) );
 
 		$raw = $this->raw( 'secretish' );
 
@@ -176,7 +176,7 @@ final class CookieTest extends TestCase {
 	public function test_a_tampered_value_is_refused_and_reads_as_absent(): void {
 		$cookies = $this->writing_cookies();
 
-		$cookies->set_encrypted( 'cart', array( 'total' => 10 ) );
+		$cookies->set( 'cart', array( 'total' => 10 ) );
 
 		$sealed = $this->raw( 'cart' );
 
@@ -186,7 +186,7 @@ final class CookieTest extends TestCase {
 
 		$_COOKIE[ $cookies->get_cookie_name( 'cart' ) ] = $sealed;
 
-		$this->assertSame( 'fallback', $cookies->get_encrypted( 'cart', 'fallback' ) );
+		$this->assertSame( 'fallback', $cookies->get( 'cart', 'fallback' ) );
 	}
 
 	/**
@@ -196,7 +196,7 @@ final class CookieTest extends TestCase {
 	 * @return void
 	 */
 	public function test_another_plugins_cookie_does_not_decrypt(): void {
-		$this->writing_cookies()->set_encrypted( 'shared_name', array( 'mine' => true ) );
+		$this->writing_cookies()->set( 'shared_name', array( 'mine' => true ) );
 
 		// A second plugin, same site, same salts, different slug.
 		$other = ( new Plugin( $this->entry_file, 'other-plugin' ) )
@@ -206,7 +206,7 @@ final class CookieTest extends TestCase {
 		// Hand it the first plugin's sealed value under its own name.
 		$_COOKIE[ $other->get_cookie_name( 'shared_name' ) ] = $this->raw( 'shared_name' );
 
-		$this->assertNull( $other->get_encrypted( 'shared_name' ) );
+		$this->assertNull( $other->get( 'shared_name' ) );
 	}
 
 	/**
@@ -284,11 +284,11 @@ final class CookieTest extends TestCase {
 	 * @return void
 	 */
 	public function test_an_oversized_value_is_refused_out_loud(): void {
-		$this->setExpectedIncorrectUsage( 'Zestry\WPToolkit\Modules\Cookie::set_encrypted' );
+		$this->setExpectedIncorrectUsage( 'Zestry\WPToolkit\Modules\Cookie::set' );
 
 		$cookies = $this->cookies();
 
-		$this->assertFalse( $cookies->set_encrypted( 'huge', str_repeat( 'x', Cookie::MAX_COOKIE_BYTES ) ) );
+		$this->assertFalse( $cookies->set( 'huge', str_repeat( 'x', Cookie::MAX_COOKIE_BYTES ) ) );
 		$this->assertFalse( $cookies->has( 'huge' ), 'Nothing was written.' );
 	}
 
@@ -321,7 +321,6 @@ final class CookieTest extends TestCase {
 		$this->assertNull( $cookies->get( 'role' ) );
 		$this->assertSame( 'none', $cookies->get( 'role', 'none' ) );
 		$this->assertFalse( $cookies->has( 'role' ) );
-		$this->assertNull( $cookies->get_encrypted( 'role' ) );
 	}
 
 	/**
@@ -370,20 +369,16 @@ final class CookieTest extends TestCase {
 	}
 
 	/**
-	 * The same string copied into a cookie get_encrypted() reads, which
-	 * unserializes what it opens.
+	 * get() unserializes what it opens, and a string a visitor chose may look
+	 * serialized. It comes back as the same string, never as an object.
 	 *
 	 * @return void
 	 */
-	public function test_a_string_value_cannot_be_read_as_an_encrypted_one(): void {
+	public function test_text_that_looks_serialized_comes_back_as_text(): void {
 		$cookies = $this->writing_cookies();
 
 		$cookies->set( 'search', serialize( new \ArrayObject() ) );
 
-		$_COOKIE[ $cookies->get_cookie_name( 'prefs' ) ] = $this->raw( 'search' );
-
-		$this->assertNull( $cookies->get_encrypted( 'prefs' ) );
-		$this->assertNull( $cookies->get_encrypted( 'search' ) );
 		$this->assertSame( serialize( new \ArrayObject() ), $cookies->get( 'search' ) );
 	}
 
@@ -397,31 +392,17 @@ final class CookieTest extends TestCase {
 		$cookies = $this->writing_cookies();
 
 		$cookies->set( 'role', 'editor' );
-		$cookies->set_encrypted( 'settings', array( 'admin' => true ) );
+		$cookies->set( 'settings', array( 'admin' => true ) );
 
 		$_COOKIE[ $cookies->get_cookie_name( 'plan' ) ]   = $this->raw( 'role' );
 		$_COOKIE[ $cookies->get_cookie_name( 'limits' ) ] = $this->raw( 'settings' );
 
 		$this->assertNull( $cookies->get( 'plan' ) );
 		$this->assertFalse( $cookies->has( 'plan' ) );
-		$this->assertNull( $cookies->get_encrypted( 'limits' ) );
+		$this->assertNull( $cookies->get( 'limits' ) );
 		$this->assertTrue( $cookies->has( 'settings' ) );
 	}
 
-	/**
-	 * Sealing a plain string makes it bigger too, so set() is held to the same
-	 * limit as set_encrypted().
-	 *
-	 * @return void
-	 */
-	public function test_an_oversized_string_is_refused_out_loud(): void {
-		$this->setExpectedIncorrectUsage( 'Zestry\WPToolkit\Modules\Cookie::set' );
-
-		$cookies = $this->cookies();
-
-		$this->assertFalse( $cookies->set( 'huge', str_repeat( 'x', Cookie::MAX_COOKIE_BYTES ) ) );
-		$this->assertFalse( $cookies->has( 'huge' ) );
-	}
 
 	/**
 	 * And the mistake with no other symptom: a cookie written after output has

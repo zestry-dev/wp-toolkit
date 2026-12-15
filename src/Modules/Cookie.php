@@ -31,13 +31,12 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * Every value is sealed before it is sent: the browser holds ciphertext, so it
  * can neither read a value nor change it unnoticed, and a cookie that was
- * edited, written by hand or sealed under old salts reads as absent. Three
- * pairs, differing only in what they hold:
+ * edited, written by hand or sealed under old salts reads as absent. Two
+ * pairs:
  *
  * | Write | Read | Holds |
  * |---|---|---|
- * | {@see set()} | {@see get()} | a string |
- * | {@see set_encrypted()} | {@see get_encrypted()} | any value, which comes back as itself |
+ * | {@see set()} | {@see get()} | any value, which comes back as itself |
  * | {@see set_flash()} | {@see get_flash()} | the same, for exactly one more request |
  *
  * None of them is readable from JavaScript: they are `HttpOnly`, and a script
@@ -64,9 +63,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * back, so an array survives the round trip and the browser sees ciphertext.
  *
  * ```
- * $cookies->set_encrypted( 'cart', array( 'items' => array( 12, 40 ) ), DAY_IN_SECONDS );
+ * $cookies->set( 'cart', array( 'items' => array( 12, 40 ) ), DAY_IN_SECONDS );
  *
- * $cart = $cookies->get_encrypted( 'cart', array( 'items' => array() ) );
+ * $cart = $cookies->get( 'cart', array( 'items' => array() ) );
  * ```
  *
  * @example Carrying a notice across a redirect
@@ -105,9 +104,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * > nothing about size: browsers cap a cookie near 4 KB and drop a longer one
  * > without saying so, and sealing adds about a third. {@see set_flash()}
  * > handles that for you by moving a large payload into a transient.
- * > {@see set()} and {@see set_encrypted()} cannot -- a cookie's lifetime is
- * > yours to choose and a transient could not honour it -- so they refuse and
- * > say so, past {@see MAX_COOKIE_BYTES}.
+ * > {@see set()} cannot -- a cookie's lifetime is yours to choose and a
+ * > transient could not honour it -- so it refuses and says so, past
+ * > {@see MAX_COOKIE_BYTES}.
  *
  * @rationale
  * The payload lives in the cookie, keyed by the cookie rather than by the
@@ -143,10 +142,12 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * `maybe_serialize()` rather than `json_encode()`, so an object survives instead
  * of flattening to an array. `maybe_unserialize()` on untrusted input would be
  * an object-injection hole; the authentication is what makes it safe here, since
- * only what `set_encrypted()` or `set_flash()` serialized ever reaches it. The
- * per-kind key is what holds that: with one key for everything, a string a
- * visitor chose and `set()` sealed could be copied into a cookie
- * `get_encrypted()` reads, and unserialized.
+ * only what `set()` or `set_flash()` serialized ever reaches it -- and
+ * `maybe_serialize()` serializes again a string that already looks
+ * serialized, so text a visitor chose comes back as text. The per-kind key
+ * keeps one kind of value from being opened as another: with one key for
+ * everything, a plain string sealed by an earlier `set()` could be copied into
+ * the flash and unserialized.
  */
 class Cookie extends Module {
 
@@ -176,7 +177,7 @@ class Cookie extends Module {
 	 * attributes; the rest is headroom.
 	 *
 	 * {@see set_flash()} treats this as the point where it moves the payload into a
-	 * transient instead. {@see set_encrypted()} treats it as a limit and says so,
+	 * transient instead. {@see set()} treats it as a limit and says so,
 	 * since a cookie's lifetime is the caller's and a transient could not honour it.
 	 *
 	 * @var int
@@ -198,14 +199,8 @@ class Cookie extends Module {
 	private const STORED_PREFIX = 't';
 
 	/**
-	 * What a value was sealed as, mixed into its key: a string from set().
-	 *
-	 * @var string
-	 */
-	private const KIND_TEXT = 'text';
-
-	/**
-	 * What a value was sealed as: anything, serialized, from set_encrypted().
+	 * What a value was sealed as, mixed into its key: anything, serialized,
+	 * from set().
 	 *
 	 * @var string
 	 */
@@ -235,16 +230,21 @@ class Cookie extends Module {
 	/**
 	 * Read one of this plugin's cookies.
 	 *
-	 * Only a value {@see set()} wrote comes back. A cookie edited in the browser,
-	 * written by hand or left from before the salts were rotated does not
-	 * authenticate, and reads exactly as an absent one.
+	 * Only a value {@see set()} wrote comes back, as itself: a string as a
+	 * string, an array as an array. A cookie edited in the browser, written by
+	 * hand or left from before the salts were rotated does not authenticate, and
+	 * reads exactly as an absent one -- silently, since a truncated cookie, an
+	 * old one and an edited one are one event from here, and none of them is a
+	 * developer's mistake to warn about.
 	 *
-	 * @param string      $name     The local name, without the plugin prefix.
-	 * @param string|null $fallback Returned when there is nothing to read.
-	 * @return string|null The value, or the fallback.
+	 * @param string $name     The local name, without the plugin prefix.
+	 * @param mixed  $fallback Returned when there is nothing to read.
+	 * @return mixed The value, or the fallback.
 	 */
-	public function get( string $name, ?string $fallback = null ): ?string {
-		return $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_TEXT, $name ) ) ?? $fallback;
+	public function get( string $name, mixed $fallback = null ): mixed {
+		$plain = $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_VALUE, $name ) );
+
+		return null === $plain ? $fallback : \maybe_unserialize( $plain );
 	}
 
 	/**
@@ -258,10 +258,7 @@ class Cookie extends Module {
 	 * @return bool
 	 */
 	public function has( string $name ): bool {
-		$raw = $this->get_raw( $name );
-
-		return null !== $this->open( $raw, $this->get_context( self::KIND_TEXT, $name ) )
-			|| null !== $this->open( $raw, $this->get_context( self::KIND_VALUE, $name ) );
+		return null !== $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_VALUE, $name ) );
 	}
 
 	/**
@@ -276,13 +273,16 @@ class Cookie extends Module {
 	 * back -- PHP's own `setcookie()` does not, which is a reliable half hour of
 	 * debugging for anyone who has not met it before.
 	 *
+	 * Any value `maybe_serialize()` can represent: an array or an object comes
+	 * back from {@see get()} as itself.
+	 *
 	 * @param string $name     The local name, without the plugin prefix.
-	 * @param string $value    What to store.
+	 * @param mixed  $value    What to store.
 	 * @param int    $lifetime Seconds from now; 0 for a session cookie.
 	 * @return bool Whether the header was sent.
 	 */
-	public function set( string $name, string $value, int $lifetime = 0 ): bool {
-		return $this->write_sealed( __METHOD__, $name, $value, $lifetime, self::KIND_TEXT );
+	public function set( string $name, mixed $value, int $lifetime = 0 ): bool {
+		return $this->write_sealed( __METHOD__, $name, (string) \maybe_serialize( $value ), $lifetime, self::KIND_VALUE );
 	}
 
 	/**
@@ -301,42 +301,9 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Store any value, serialized and encrypted.
-	 *
-	 * {@see set()} for a value that is not a string: an array or an object
-	 * arrives back as itself rather than as a string.
-	 *
-	 * @param mixed  $value    Anything `maybe_serialize()` can represent.
-	 * @param string $name     The local name, without the plugin prefix.
-	 * @param int    $lifetime Seconds from now; 0 for a session cookie.
-	 * @return bool Whether the header was sent.
-	 */
-	public function set_encrypted( string $name, mixed $value, int $lifetime = 0 ): bool {
-		return $this->write_sealed( __METHOD__, $name, (string) \maybe_serialize( $value ), $lifetime, self::KIND_VALUE );
-	}
-
-	/**
-	 * Read a value written by {@see set_encrypted()}.
-	 *
-	 * A value that does not authenticate is discarded exactly as an absent one is,
-	 * and silently: a cookie the browser truncated, a cookie left over from before
-	 * the salts were rotated, and a cookie somebody edited are one event from here,
-	 * and none of them is a developer's mistake to warn about.
-	 *
-	 * @param string $name     The local name, without the plugin prefix.
-	 * @param mixed  $fallback Returned when there is nothing to read.
-	 * @return mixed The stored value, or the fallback.
-	 */
-	public function get_encrypted( string $name, mixed $fallback = null ): mixed {
-		$plain = $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_VALUE, $name ) );
-
-		return null === $plain ? $fallback : \maybe_unserialize( $plain );
-	}
-
-	/**
 	 * Store a value for the next request only.
 	 *
-	 * Survives exactly one redirect, encrypted like {@see set_encrypted()}, and
+	 * Survives exactly one redirect, encrypted like {@see set()}, and
 	 * nothing of it reaches the URL. Its expiry is sealed in with it, so a
 	 * copied cookie replayed after {@see FLASH_TTL} is refused here, not only
 	 * dropped by a browser that honours the cookie's own expiry.
@@ -360,7 +327,7 @@ class Cookie extends Module {
 		 * Too big for a cookie, so the cookie carries an unguessable id and the
 		 * payload waits in a transient -- still sealed, so the row is opaque too.
 		 * The transient expires on its own, which is why this is worth doing for a
-		 * flash and not for set_encrypted(): a flash already has a lifetime measured
+		 * flash and not for set(): a flash already has a lifetime measured
 		 * in seconds, where a cookie's is the caller's to choose and a transient
 		 * could not honour it. The id is sealed with the same expiry, so this cookie
 		 * is no more replayable than the inline one.
@@ -452,9 +419,9 @@ class Cookie extends Module {
 	/**
 	 * What a value is sealed as: its kind, and the cookie it travels in.
 	 *
-	 * Mixed into the key, so a value opens only as what it was sealed as. One
-	 * key for everything let a value move: a string from set(), which a caller
-	 * may choose, could be copied into a cookie get_encrypted() unserializes.
+	 * Mixed into the key, so a value opens only as what it was sealed as, and
+	 * only in the cookie it was written to: one cookie's value cannot stand in
+	 * for another's.
 	 *
 	 * @param string $kind One of the KIND_* constants.
 	 * @param string $name The local name, without the plugin prefix.
