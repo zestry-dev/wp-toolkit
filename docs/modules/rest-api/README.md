@@ -74,7 +74,7 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 
 ## Narrowing what a route accepts
 
-The property's type is already a rule — `int $id` rejects `abc` with a 400 before `handle()` runs — and a rule states the rest. A client can read every limit a rule publishes before calling, which is why those are worth preferring to a check:
+The property's type is already a rule — `int $id` makes the token match digits only, so `/widgets/abc` reaches no route at all (a 404) — and a rule states the rest. A client can read every limit a rule publishes before calling, which is why those are worth preferring to a check:
 
 ```php
 use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -119,8 +119,10 @@ return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
     #[Property( 'The widget to delete.' )]
     public int $id;
 
+    // A widget is a post here. Ask about this one, not about widgets in
+    // general: 'delete_posts' would let any author delete another's.
     public function permission_check( WP_REST_Request $request ): bool {
-        return current_user_can( 'delete_posts' );
+        return current_user_can( 'delete_post', $this->id );
     }
 
     // ... handle(), schema()

@@ -45,9 +45,9 @@ use Zestry\WPToolkit\Modules\Request\Request;
  *
  * Each `{name}` token in a pattern becomes a named regex capture group,
  * matching any run of non-slash characters. Declaring the matching property
- * with a [`#[Property]`](../validation/property.md) or a [rule](../validation/rule.md) is what narrows
- * that -- to an integer, say -- and the module throws at registration if a token
- * has no property to bind to.
+ * with a [`#[Property]`](../validation/property.md) or a
+ * [rule](../validation/rule.md) is what narrows that -- to an integer, say --
+ * and the module throws at registration if a token has no property to bind to.
  *
  * > [!NOTE]
  * > **A property bound to a pattern token is always required**, whatever its
@@ -93,10 +93,10 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * ```
  *
  * @example Narrowing what a route accepts
- * The property's type is already a rule -- `int $id` rejects `abc` with a 400
- * before `handle()` runs -- and a rule states the rest. A client can read
- * every limit a rule publishes before calling, which is why those are worth
- * preferring to a check:
+ * The property's type is already a rule -- `int $id` makes the token match
+ * digits only, so `/widgets/abc` reaches no route at all (a 404) -- and a rule
+ * states the rest. A client can read every limit a rule publishes before
+ * calling, which is why those are worth preferring to a check:
  *
  * ```
  * use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -134,10 +134,11 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * message is what the caller reads. A number reaches it cast, so
  * `is_own_account()` gets 5 for `?account_id=5`.
  *
- * A check spanning two fields cannot be a rule on the route itself: a route,
- * an ability or an action carrying a class rule throws on its first call. Put
- * those fields in a {@see \Zestry\WPToolkit\Modules\Validation\Structure} with the
- * rule on it and declare one property of that type, or compare them in `handle()`, where every property is bound.
+ * A check spanning two fields cannot be a rule on the route itself: a route, an
+ * ability or an action carrying a class rule throws on its first call. Put
+ * those fields in a {@see \Zestry\WPToolkit\Modules\Validation\Structure} with
+ * the rule on it and declare one property of that type, or compare them in
+ * `handle()`, where every property is bound.
  *
  * @example One route per HTTP method
  * A sibling file can declare that same `/widgets/{id}` pattern under a
@@ -151,8 +152,10 @@ use Zestry\WPToolkit\Modules\Request\Request;
  *     #[Property( 'The widget to delete.' )]
  *     public int $id;
  *
+ *     // A widget is a post here. Ask about this one, not about widgets in
+ *     // general: 'delete_posts' would let any author delete another's.
  *     public function permission_check( WP_REST_Request $request ): bool {
- *         return current_user_can( 'delete_posts' );
+ *         return current_user_can( 'delete_post', $this->id );
  *     }
  *
  *     // ... handle(), schema()
@@ -299,10 +302,11 @@ class RestApi extends Module implements Bootable {
 	 *
 	 * The single source of truth for the `{plugin-slug}/{version}` shape that
 	 * `register_routes()` registers under, matching the accessor every other
-	 * namespacing module exposes ({@see \Zestry\WPToolkit\Modules\Ajax\Ajax::get_action_slug()},
+	 * namespacing module exposes
+	 * ({@see \Zestry\WPToolkit\Modules\Ajax\Ajax::get_action_slug()},
 	 * `Cron::get_schedule_slug()`, `AdminPages::get_page_slug()`,
-	 * `Assets::get_asset_slug()`). Ask for it rather than hardcoding the slug in
-	 * a JS `fetch()` or a `rest_url()` call and reproducing the join.
+	 * `Assets::get_asset_slug()`). Ask for it rather than hardcoding the slug
+	 * in a JS `fetch()` or a `rest_url()` call and reproducing the join.
 	 *
 	 * @param string $version The route's own namespace version, e.g. `'v1'`.
 	 * @return string The full REST namespace, e.g. `'acme-plugin/v1'`.
@@ -542,8 +546,9 @@ class RestApi extends Module implements Bootable {
 	 * permission callback again for the `Allow` header, all for one request;
 	 * kept per request, route and what the request carries, so the values are
 	 * built the first time only -- and again for a request whose parameters
-	 * changed before it was dispatched again. A build checked here is kept apart from one WordPress checked: it ran no
-	 * sanitizer and holds no rule, so it must never reach handle().
+	 * changed before it was dispatched again. A build checked here is kept
+	 * apart from one WordPress checked: it ran no sanitizer and holds no rule,
+	 * so it must never reach handle().
 	 *
 	 * @param RestRoute        $route   The wired route instance.
 	 * @param \WP_REST_Request $request The current request.
