@@ -1148,8 +1148,8 @@ function zestry_generate_module_pages( string $root ): int {
 			$page[] = sprintf( '## Writing %s %s', zestry_article( $base ), $base );
 			$page[] = '';
 			$page[] = sprintf(
-				'A file in `%s` returns %s [`%s`](%s.md) instance%s.',
-				( $module['root_of'][ $base ] ?? $module['roots'][0] ) . '/',
+				'%s returns %s [`%s`](%s.md) instance%s.',
+				ucfirst( zestry_returning_file( $module, $base ) ),
 				zestry_article( $base ),
 				$base,
 				zestry_base_slug( $base ),
@@ -1928,6 +1928,26 @@ function zestry_render_table( array $headings, array $rows ): array {
 }
 
 /**
+ * Which file returns a module's base class, as a phrase.
+ *
+ * Usually any file in the module's root. Not for a block: its folder holds
+ * `block.json` and its assets, and only an optional `block.php` returns a
+ * Block, so "a file in `build/blocks/`" sent readers looking for the wrong
+ * thing.
+ *
+ * @param array<string, mixed> $module The module's extracted data.
+ * @param string               $base   The base class a file returns.
+ * @return string Lowercase, e.g. "a file in `resources/routes/`".
+ */
+function zestry_returning_file( array $module, string $base ): string {
+	$exceptions = array(
+		'Block' => 'a block\'s optional `block.php`',
+	);
+
+	return $exceptions[ $base ] ?? sprintf( 'a file in `%s/`', $module['root_of'][ $base ] ?? $module['roots'][0] );
+}
+
+/**
  * The links a reader is most likely to want after this page.
  *
  * @param array<string, mixed> $module The module's extracted data.
@@ -1939,10 +1959,10 @@ function zestry_render_see_also( array $module, string $name ): array {
 
 	foreach ( $module['returns'] as $base ) {
 		$links[] = sprintf(
-			'[`%s`](%s.md) — what a file in `%s/` returns',
+			'[`%s`](%s.md) — what %s returns',
 			$base,
 			zestry_base_slug( $base ),
-			$module['root_of'][ $base ] ?? $module['roots'][0]
+			zestry_returning_file( $module, $base )
 		);
 	}
 

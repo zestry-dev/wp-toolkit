@@ -16,7 +16,7 @@ return array(
 	'{{render_note}}' => implode(
 		"\n",
 		array(
-			"\t// The markup lives in resources/views/admin-pages/settings.php, generated alongside",
+			"\t// The markup lives in resources/views/admin-pages/example.php, generated alongside",
 			"\t// this file. The template gets exactly what is named here and nothing else",
 			"\t// of this page, so its inputs are readable without opening it. Add your own",
 			"\t// alongside these.",
@@ -30,7 +30,7 @@ return array(
 		"\n",
 		array(
 			"\t\t\$this->view(",
-			"\t\t\t'admin-pages/settings',",
+			"\t\t\t'admin-pages/example',",
 			"\t\t\tarray(",
 			"\t\t\t\t'title'  => \$this->title(),",
 			"\t\t\t\t'action' => \$this->get_page_url(),",
