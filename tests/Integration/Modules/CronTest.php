@@ -426,6 +426,52 @@ final class CronTest extends TestCase {
 		$this->assertFalse( wp_next_scheduled( $slug ) );
 	}
 
+	/**
+	 * Discovery skips a schedule switched off, so asking for it by name must too:
+	 * armed, its event would fire with nothing listening.
+	 */
+	public function test_a_switched_off_schedule_is_neither_armed_nor_run(): void {
+		unset( $GLOBALS['zestry_cron_ran'] );
+
+		$this->write_schedule(
+			'off',
+			"public function recurrence(): string { return 'daily'; }\n"
+				. "public function is_enabled(): bool { return false; }\n"
+				. 'public function run(): void { $GLOBALS["zestry_cron_ran"] = true; }'
+		);
+
+		$cron = $this->boot_cron_with_root( 'schedules' );
+
+		$cron->schedule( 'off' );
+		$cron->run_now( 'off' );
+
+		$this->assertFalse( wp_next_scheduled( $cron->get_schedule_slug( 'off' ) ) );
+		$this->assertArrayNotHasKey( 'zestry_cron_ran', $GLOBALS );
+	}
+
+	/**
+	 * A schedule switched off after it was armed still has its event, and
+	 * deactivation is when it has to go.
+	 */
+	public function test_unschedule_all_clears_a_schedule_switched_off_after_it_was_armed(): void {
+		$this->write_schedule(
+			'retired',
+			"public function recurrence(): string { return 'daily'; }\n"
+				. "public function is_enabled(): bool { return false; }\n"
+				. 'public function run(): void {}'
+		);
+
+		$cron = $this->boot_cron_with_root( 'schedules' );
+		$slug = $cron->get_schedule_slug( 'retired' );
+
+		// Armed while it was still on.
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', $slug );
+
+		$cron->unschedule_all();
+
+		$this->assertFalse( wp_next_scheduled( $slug ) );
+	}
+
 	public function test_a_failing_run_is_caught_and_logged_not_propagated(): void {
 		$this->write_schedule(
 			'flaky',

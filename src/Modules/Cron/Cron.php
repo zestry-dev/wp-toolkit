@@ -111,10 +111,12 @@ class Cron extends Module implements Bootable {
 	 * a schedule's `recurrence()` is accepted only if it is one of those four or a
 	 * name added with this method, so an interval added to the `cron_schedules`
 	 * filter by hand is refused.
-	 * Call this from the module's configurator in `bootstrap.php`, then reference it from a
-	 * schedule's `recurrence()` via {@see get_custom_interval_slug()}, so the
-	 * name a schedule refers to can never drift out of sync with what was
-	 * actually registered here.
+	 *
+	 * Call this from the module's configurator in `bootstrap.php`: the schedules
+	 * are checked as the module boots, and one naming an interval not registered
+	 * by then throws. Reference it from a schedule's `recurrence()` via
+	 * {@see get_custom_interval_slug()}, so the name a schedule refers to can
+	 * never drift out of sync with what was actually registered here.
 	 *
 	 * @param string $name    Local interval name, e.g. 'every_15_minutes'.
 	 * @param int    $seconds Seconds between occurrences.
@@ -156,13 +158,20 @@ class Cron extends Module implements Bootable {
 	 * to every file it discovers — useful to re-arm a schedule that was
 	 * previously cleared, without waiting for the next full discovery pass.
 	 *
+	 * A schedule switched off by its `is_enabled()` is not armed, as discovery
+	 * would not arm it: nothing would be listening when its event fired.
+	 *
 	 * @param string $name The local schedule name (its filename without `.php`).
 	 * @return void
 	 * @throws \InvalidArgumentException When no schedule file matches $name, or its recurrence is not registered.
 	 * @throws DiscoveryException When the file returns something other than a Schedule instance.
 	 */
 	public function schedule( string $name ): void {
-		$this->ensure_scheduled( $name, $this->load_schedule( $name ) );
+		$instance = $this->load_schedule( $name );
+
+		if ( $instance->is_enabled() ) {
+			$this->ensure_scheduled( $name, $instance );
+		}
 	}
 
 	/**
@@ -171,6 +180,7 @@ class Cron extends Module implements Bootable {
 	 * Loads and wires the schedule the same way discovery does, then calls
 	 * its run() synchronously in the current request — the same concurrency
 	 * lock and error handling that a real cron dispatch gets still applies.
+	 * A schedule switched off by its `is_enabled()` does not run.
 	 *
 	 * @param string $name The local schedule name (its filename without `.php`).
 	 * @return void
@@ -178,7 +188,11 @@ class Cron extends Module implements Bootable {
 	 * @throws DiscoveryException When the file returns something other than a Schedule instance.
 	 */
 	public function run_now( string $name ): void {
-		$this->run_schedule( $name, $this->load_schedule( $name ) );
+		$instance = $this->load_schedule( $name );
+
+		if ( $instance->is_enabled() ) {
+			$this->run_schedule( $name, $instance );
+		}
 	}
 
 	/**
@@ -190,15 +204,21 @@ class Cron extends Module implements Bootable {
 	 * automatically; a plugin that schedules events is responsible for
 	 * unscheduling them.
 	 *
-	 * Clearing runs over the schedules discovery finds, so it fails the same
-	 * way discovery does on a broken schedules directory.
+	 * Clearing runs over every schedule file, switched off or not: one turned
+	 * off after it was armed still has its event, and deactivating is when that
+	 * has to go.
 	 *
 	 * @return void
-	 * @throws DiscoveryException When a file returns something other than a Schedule instance.
 	 */
 	public function unschedule_all(): void {
-		foreach ( $this->get_discovered_schedules() as $name => $instance ) {
-			\wp_clear_scheduled_hook( $this->get_schedule_slug( $name ) );
+		$root_dir = $this->with( Path::class )->get_plugin_path( self::SCHEDULES_ROOT );
+
+		if ( ! \is_dir( $root_dir ) ) {
+			return;
+		}
+
+		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
+			\wp_clear_scheduled_hook( $this->get_schedule_slug( \basename( $file, '.php' ) ) );
 		}
 	}
 
