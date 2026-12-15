@@ -78,6 +78,14 @@ return array(
 				. '- **Older cookies reset once.** Each cookie is now encrypted with a key of its own, so a value opens only in the cookie it was written to. As with 0.3, a dismissed notice or a saved preference comes back once for every visitor, and a flash set just before the update is lost.',
 			'modules' => array( 'cookie' ),
 		),
+		array(
+			'title'   => 'Blocks generated with your slug as their text domain',
+			'summary' => 'If your text domain is not your plugin slug, a block `wp zt make block` wrote before 0.5.0 translates under the slug; change it to your text domain in its `block.json` and editor script.',
+			'body'    => '`wp zt make block` wrote the plugin slug where the text domain belongs, so in a plugin whose text domain differs from its slug, the block\'s strings are looked up in a catalogue that does not exist and are never translated. Nothing changes where the two are the same. In each block under `src/blocks/`, change:' . "\n\n"
+				. '- **`block.json`:** `"textdomain"` to your text domain.' . "\n"
+				. '- **`edit.js` or `edit.tsx`:** the second argument of each `__()` to your text domain.',
+			'modules' => array( 'blocks' ),
+		),
 	),
 	'0.4.0' => array(
 		array(

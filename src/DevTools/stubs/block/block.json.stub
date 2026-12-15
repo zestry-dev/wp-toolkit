@@ -6,7 +6,7 @@
 	"category": "widgets",
 	"icon": "block-default",
 	"description": "",
-	"textdomain": "{{slug}}",
+	"textdomain": "{{text_domain}}",
 	"attributes": {
 		"title": {
 			"type": "string",

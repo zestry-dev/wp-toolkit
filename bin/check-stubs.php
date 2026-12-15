@@ -188,7 +188,8 @@ $problems = array_merge(
 	zestry_check_rulesets( $root ),
 	zestry_check_prettier( $root, $target, $prettier ),
 	zestry_check_php( $root, $target, $php ),
-	zestry_check_xml( $xml )
+	zestry_check_xml( $xml ),
+	zestry_check_text_domains( $stubs_root )
 );
 
 array_map( 'unlink', array_keys( $rendered ) );
@@ -476,6 +477,43 @@ function zestry_check_xml( array $xml ): array {
 
 	libxml_clear_errors();
 	libxml_use_internal_errors( $previous );
+
+	return $problems;
+}
+
+/**
+ * Report a stub that translates under the plugin slug instead of its text domain.
+ *
+ * `wp zt init` asks for the text domain separately, so the two can differ, and
+ * every sample value here spells them the same -- which is how `block.json` and
+ * the block's editor script shipped with `{{slug}}` as their domain: correct in
+ * every rendered sample, and the wrong catalogue for any plugin whose domain is
+ * not its slug. Read from the stubs as written, since rendering erases the
+ * difference this looks for.
+ *
+ * @param string $stubs_root Absolute path to the stub directory.
+ * @return string[] Problems found.
+ */
+function zestry_check_text_domains( string $stubs_root ): array {
+	$problems = array();
+	$patterns = array(
+		'/\b(?:__|_e|_x|_ex|_n|_nx|esc_html__|esc_html_e|esc_html_x|esc_attr__|esc_attr_e|esc_attr_x)\([^;]*?,\s*[\'"]\{\{slug\}\}[\'"]\s*\)/',
+		'/"textdomain"\s*:\s*"\{\{slug\}\}"/',
+	);
+
+	foreach ( zestry_stub_files( $stubs_root ) as $stub ) {
+		$contents = (string) file_get_contents( $stub );
+
+		foreach ( $patterns as $pattern ) {
+			if ( preg_match( $pattern, $contents, $match ) ) {
+				$problems[] = sprintf(
+					'%s — translates under {{slug}} (`%s`); use {{text_domain}}, which `wp zt init` sets separately.',
+					substr( $stub, strlen( $stubs_root ) + 1 ),
+					$match[0]
+				);
+			}
+		}
+	}
 
 	return $problems;
 }

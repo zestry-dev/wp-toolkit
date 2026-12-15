@@ -4,7 +4,7 @@ import { __ } from '@wordpress/i18n';
 export default function Edit( { attributes } ) {
 	return (
 		<div { ...useBlockProps() }>
-			{ attributes.title || __( '{{title}}', '{{slug}}' ) }
+			{ attributes.title || __( '{{title}}', '{{text_domain}}' ) }
 		</div>
 	);
 }
