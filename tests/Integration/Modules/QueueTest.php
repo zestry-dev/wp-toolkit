@@ -419,6 +419,54 @@ final class QueueTest extends TestCase {
 		$this->assertSame( 1, $this->queue()->get_counts()['pending'], 'A reclaimed job goes back to pending, not to failed.' );
 	}
 
+	/**
+	 * Two drains can find the same stale row. The one whose write lands second
+	 * must leave it alone: deciding its fate again would call failed() twice.
+	 */
+	public function test_a_row_another_drain_took_back_is_left_to_it(): void {
+		$this->write_job(
+			'record',
+			'public function get_max_attempts(): int { return 1; }'
+				. ' public function failed( array $payload, \WP_Error $error ): void { $GLOBALS["zestry_queue_log"][] = "failed"; }'
+				. $this->recording_body()
+		);
+
+		$this->insert_row(
+			'record',
+			Queue::DEFAULT_QUEUE,
+			array(
+				'status'      => Queue::STATUS_RESERVED,
+				'attempts'    => 1,
+				'reserved_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+			)
+		);
+
+		$wpdb  = $this->plugin->get( DB::class )->get_wpdb();
+		$table = $this->plugin->get( DB::class )->get_table( Queue::TABLE_NAME );
+		$other = static function ( string $query ) use ( $wpdb, $table ): string {
+			// The other drain's write lands between this one's read and its own.
+			static $done = false;
+
+			if ( ! $done && str_starts_with( $query, 'UPDATE `' . $table . '`' ) ) {
+				$done = true;
+				$wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s, reserved_at = NULL', $table, Queue::STATUS_FAILED ) );
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $other );
+
+		try {
+			$released = $this->queue()->release_stale_reservations();
+		} finally {
+			remove_filter( 'query', $other );
+		}
+
+		$this->assertSame( 0, $released, 'The other drain released it.' );
+		$this->assertSame( array(), $GLOBALS['zestry_queue_log'], 'failed() belongs to the drain that failed it.' );
+	}
+
 	public function test_a_dead_worker_cannot_retry_a_job_forever(): void {
 		$this->write_job(
 			'record',

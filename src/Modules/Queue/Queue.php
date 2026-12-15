@@ -217,6 +217,12 @@ class Queue extends Module implements Bootable {
 	private const OUTCOME_FAILED = 'failed';
 
 	/**
+	 * Another worker took the row back before this one finished with it, so
+	 * what happens to it next is that worker's to decide.
+	 */
+	private const OUTCOME_TAKEN = 'taken';
+
+	/**
 	 * How many times a claim is re-attempted when another worker wins the row.
 	 *
 	 * Only bounds a race, not the queue: losing every one of these means that
@@ -492,6 +498,10 @@ class Queue extends Module implements Bootable {
 				continue;
 			}
 
+			if ( self::OUTCOME_TAKEN === $outcome ) {
+				continue;
+			}
+
 			++$failed;
 		}
 
@@ -541,8 +551,10 @@ class Queue extends Module implements Bootable {
 			return 0;
 		}
 
+		$released = 0;
+
 		foreach ( $rows as $row ) {
-			$this->give_up_or_retry(
+			$outcome = $this->give_up_or_retry(
 				$row,
 				new \WP_Error(
 					self::ERROR_INTERRUPTED,
@@ -553,9 +565,14 @@ class Queue extends Module implements Bootable {
 					)
 				)
 			);
+
+			// Another drain releasing the same rows got there first.
+			if ( self::OUTCOME_TAKEN !== $outcome ) {
+				++$released;
+			}
 		}
 
-		return \count( $rows );
+		return $released;
 	}
 
 	/**
@@ -1063,9 +1080,14 @@ class Queue extends Module implements Bootable {
 	/**
 	 * Fail a job for good, or put it back for another attempt.
 	 *
+	 * Written only while the row is still the claim this worker made -- reserved,
+	 * at the attempt count claiming it gave -- like the claim itself. Two drains
+	 * releasing one stale row, or a worker finishing after its row was taken
+	 * back, would otherwise both decide its fate, and both call failed().
+	 *
 	 * @param array<string, mixed> $row   The claimed row, with its attempt counted.
 	 * @param \WP_Error            $error What went wrong.
-	 * @return string OUTCOME_RETRY when it goes back on the queue, OUTCOME_FAILED when it does not.
+	 * @return string OUTCOME_RETRY when it goes back on the queue, OUTCOME_FAILED when it does not, OUTCOME_TAKEN when the row is no longer this worker's.
 	 * @throws MissingQueueTableException When the queue table does not exist.
 	 * @throws DiscoveryException When a job file returns something other than a Job.
 	 */
@@ -1079,12 +1101,17 @@ class Queue extends Module implements Bootable {
 		// No handler means no opinion about retrying, and the row was claimed
 		// before the file went away. One attempt is all it gets.
 		$max_attempts = null === $instance ? 1 : $instance->get_max_attempts();
+		$held         = array(
+			'id'       => $id,
+			'status'   => self::STATUS_RESERVED,
+			'attempts' => $attempts,
+		);
 
 		if ( $attempts < $max_attempts ) {
 			$delay = null === $instance ? \MINUTE_IN_SECONDS : $instance->get_retry_delay( $attempts );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->update(
+			$updated = $wpdb->update(
 				$this->get_table(),
 				array(
 					'status'       => self::STATUS_PENDING,
@@ -1092,26 +1119,30 @@ class Queue extends Module implements Bootable {
 					'available_at' => \gmdate( 'Y-m-d H:i:s', \time() + \max( 0, $delay ) ),
 					'last_error'   => $error->get_error_message(),
 				),
-				array( 'id' => $id ),
+				$held,
 				array( '%s', '%s', '%s', '%s' ),
-				array( '%d' )
+				array( '%d', '%s', '%d' )
 			);
 
-			return self::OUTCOME_RETRY;
+			return 1 === (int) $updated ? self::OUTCOME_RETRY : self::OUTCOME_TAKEN;
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
+		$updated = $wpdb->update(
 			$this->get_table(),
 			array(
 				'status'      => self::STATUS_FAILED,
 				'reserved_at' => null,
 				'last_error'  => $error->get_error_message(),
 			),
-			array( 'id' => $id ),
+			$held,
 			array( '%s', '%s', '%s' ),
-			array( '%d' )
+			array( '%d', '%s', '%d' )
 		);
+
+		if ( 1 !== (int) $updated ) {
+			return self::OUTCOME_TAKEN;
+		}
 
 		$this->report_failure( $name, $id, $error );
 
