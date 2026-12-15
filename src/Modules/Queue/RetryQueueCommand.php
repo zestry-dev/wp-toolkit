@@ -69,12 +69,16 @@ class RetryQueueCommand extends Command {
 		$queue = \WP_CLI\Utils\get_flag_value( $assoc_args, 'queue', null );
 		$queue = null === $queue ? null : (string) $queue;
 
-		if ( null === $id ) {
-			$this->confirm(
-				null === $queue
-					? 'Retry every failed job?'
-					: \sprintf( 'Retry every failed job on the "%s" queue?', $queue )
-			);
+		$declined = null === $id && ! $this->confirm(
+			null === $queue
+				? 'Retry every failed job?'
+				: \sprintf( 'Retry every failed job on the "%s" queue?', $queue )
+		);
+
+		if ( $declined ) {
+			$this->log( 'Cancelled.' );
+
+			return;
 		}
 
 		try {

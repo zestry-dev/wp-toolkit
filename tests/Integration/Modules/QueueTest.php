@@ -10,6 +10,7 @@ use Zestry\WPToolkit\Modules\DB;
 use Zestry\WPToolkit\Modules\Migrations\Migration;
 use Zestry\WPToolkit\Modules\Queue\MissingQueueTableException;
 use Zestry\WPToolkit\Modules\Queue\Queue;
+use Zestry\WPToolkit\Modules\Queue\RetryQueueCommand;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
@@ -294,6 +295,47 @@ final class QueueTest extends TestCase {
 
 		$this->assertCount( 1, $pending );
 		$this->assertSame( 0, $pending[0]['attempts'], 'A retried job starts over with its full attempt count.' );
+	}
+
+	/**
+	 * Retrying every failure asks first, and answering no retries nothing. The
+	 * answer used to be read and thrown away. Under PHPUnit the prompt reads
+	 * the end of input, which is a no; --yes answers for it.
+	 *
+	 * @dataProvider provide_retry_answers
+	 *
+	 * @param array<string, mixed> $assoc_args The flags the command is run with.
+	 * @param int                  $failed     The failed jobs left afterwards.
+	 */
+	public function test_retrying_every_failure_does_what_the_prompt_was_answered( array $assoc_args, int $failed ): void {
+		$this->define_wp_cli();
+		$this->write_job(
+			'boom',
+			'public function get_max_attempts(): int { return 1; }'
+			. ' public function handle( array $payload ): bool|\WP_Error { return false; }'
+		);
+		$this->queue()->dispatch( 'boom' );
+		$this->queue()->process();
+
+		$command = new RetryQueueCommand();
+		$this->plugin->wire( $command );
+		$command->set_arguments( array(), $assoc_args );
+
+		ob_start();
+		$command->handle( array(), $assoc_args );
+		ob_end_clean();
+
+		$this->assertCount( $failed, $this->queue()->get_rows( Queue::STATUS_FAILED ) );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>, 1: int}>
+	 */
+	public static function provide_retry_answers(): array {
+		return array(
+			'no answer, so no' => array( array(), 1 ),
+			'--yes'            => array( array( 'yes' => true ), 0 ),
+		);
 	}
 
 	public function test_a_failed_job_is_announced_on_the_plugins_log_hook(): void {
