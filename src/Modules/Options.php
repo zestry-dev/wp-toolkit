@@ -471,7 +471,15 @@ class Options extends Module {
 		$decide = static function ( $decided, string $option ) use ( $name, $autoloads ) {
 			// Scoped to this option: the filter fires for every option core
 			// writes, and answering for someone else's would move their row.
-			return $option === $name ? $autoloads : $decided;
+			// A no that arrived first stands: core answers false for a row over
+			// its size limit at this same priority (and passes null through
+			// otherwise), and turning that into a yes would load the oversized
+			// row on every request.
+			if ( $option !== $name || false === $decided ) {
+				return $decided;
+			}
+
+			return $autoloads;
 		};
 
 		\add_filter( 'wp_default_autoload_value', $decide, 10, 2 );

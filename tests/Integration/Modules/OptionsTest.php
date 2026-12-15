@@ -357,6 +357,26 @@ final class OptionsTest extends TestCase {
 	}
 
 	/**
+	 * Core refuses to autoload a row over its size limit, and that refusal is
+	 * what auto-on leaves room for: the module answering yes over it would load
+	 * the oversized row on every request.
+	 */
+	public function test_a_row_over_core_s_size_limit_does_not_autoload(): void {
+		$limit = static fn(): int => 100;
+		add_filter( 'wp_max_autoloaded_option_size', $limit );
+
+		try {
+			$options = $this->options();
+			$options->set( 'k', str_repeat( 'x', 500 ) );
+			$options->save();
+		} finally {
+			remove_filter( 'wp_max_autoloaded_option_size', $limit );
+		}
+
+		$this->assertSame( 'auto-off', $this->autoload_flag( self::UNGROUPED_KEY ) );
+	}
+
+	/**
 	 * A group exists to be read by fewer requests than the default row, so it is
 	 * marked not-autoloaded rather than left for core to guess at.
 	 */
