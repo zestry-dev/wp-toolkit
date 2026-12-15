@@ -70,6 +70,17 @@ class CLI extends Module implements Bootable {
 	const COMMANDS_ROOT = 'resources/commands';
 
 	/**
+	 * Each plugin's command names, by what claimed them: a command file, or the
+	 * class a module registered.
+	 *
+	 * Kept per plugin rather than per CLI instance, because a module registers
+	 * its commands without one.
+	 *
+	 * @var \WeakMap<Plugin, array<string, string>>|null
+	 */
+	private static ?\WeakMap $claimed_names = null;
+
+	/**
 	 * Wire (if applicable) and register an already-built command instance
 	 * under a WP-CLI command name, namespaced under the plugin slug.
 	 *
@@ -295,7 +306,7 @@ class CLI extends Module implements Bootable {
 
 		// The name is not re-derived here. Discovery already computed every word
 		// of it, and computing it twice is what let the two spellings disagree.
-		$this->register_command( \implode( ' ', $words ), $instance );
+		self::add_named_command( $this->get_plugin(), \implode( ' ', $words ), $instance, $class_path );
 	}
 
 	/**
@@ -315,12 +326,117 @@ class CLI extends Module implements Bootable {
 	 * discovery or from a module registering its own -- no caller can forget
 	 * the prefix, and `$name` stays plugin-relative in both paths.
 	 *
+	 * A name a command file in `resources/commands/` already has is refused, and
+	 * so is a command file reaching a name registered here first: WP-CLI would
+	 * keep whichever came last, without a word.
+	 *
 	 * @param Plugin $plugin   The plugin the command belongs to; supplies wiring and the slug.
 	 * @param string $name     The command name relative to the plugin slug, e.g. `'migrations run'`.
 	 * @param object $instance The command instance; wired automatically if it is a {@see Command}.
 	 * @return void
+	 * @throws DiscoveryException When a command file or another class already has the name.
 	 */
 	public static function register_command_for( Plugin $plugin, string $name, object $instance ): void {
+		self::add_named_command( $plugin, $name, $instance, $instance::class );
+	}
+
+	/**
+	 * A command's own docblock, handed to WP-CLI explicitly.
+	 *
+	 * WP-CLI reads help off the callable it is given, by reflection. What it is
+	 * given here is the closure above, which carries no docblock of its own, so
+	 * without this `wp help {slug} {command}` has nothing to print but a name
+	 * and a bare synopsis, however carefully the command is documented.
+	 *
+	 * The docblock is therefore read from `handle()`, where it is written, and
+	 * passed as the arguments WP-CLI would otherwise derive. The synopsis is
+	 * composed from the OPTIONS section rather than declared twice: an explicit
+	 * `@synopsis` tag wins where a command wants one, and a command writing its
+	 * argument list a second time is a command whose two lists can disagree.
+	 *
+	 * @param object $instance The command.
+	 * @return array<string, mixed> `shortdesc`, `longdesc` and `synopsis`.
+	 */
+	private static function describe_command( object $instance ): array {
+		$comment = ( new \ReflectionMethod( $instance, 'handle' ) )->getDocComment();
+
+		if ( false === $comment ) {
+			return array();
+		}
+
+		$doc      = new \WP_CLI\DocParser( $comment );
+		$synopsis = $doc->get_synopsis();
+
+		if ( '' === $synopsis ) {
+			/*
+			 * Every line of the OPTIONS section that is an argument rather than
+			 * its description: `<name>`, `[<name>]`, `[--flag]`, `[--key=<key>]`,
+			 * `[--[no-]flag]`, and `[--<field>=<value>]`, which is WP-CLI's own
+			 * spelling for a command that accepts arguments it cannot list.
+			 *
+			 * A letter or a `<` after the dashes, which is what tells an
+			 * argument from the `---` that fences a list of accepted values.
+			 * Getting that wrong is not cosmetic: a synopsis WP-CLI can parse is
+			 * also a synopsis it *enforces*, so a stray token refuses the
+			 * command with "Parameter errors" before it runs -- and so does a
+			 * token it misses. A repeating `<name>...` must reach it with its
+			 * dots, or the second value is "Too many positional arguments".
+			 */
+			$tokens = array();
+
+			\preg_match_all(
+				'/^(\[?<[^>]+>(?:\.\.\.)?\]?|\[--\[no-\][a-z][a-z0-9-]*\]|\[?--[a-z<][^\s\]]*\]?)$/m',
+				$doc->get_longdesc(),
+				$tokens
+			);
+
+			/*
+			 * WP-CLI reads `--no-x` as `x` set to false before it checks the
+			 * synopsis, so a flag declared as `[--no-x]` is one nobody can pass:
+			 * it is refused as an unknown `--x`. `[--[no-]x]` is WP-CLI's own
+			 * spelling for a flag that may be negated.
+			 */
+			$synopsis = \implode(
+				' ',
+				\preg_replace( '/^\[--no-([a-z][a-z0-9-]*)\]$/', '[--[no-]$1]', $tokens[1] )
+			);
+		}
+
+		if ( '' === $synopsis ) {
+			/*
+			 * A command with no arguments to list would be registered with no
+			 * synopsis, and WP-CLI accepts any arguments for a command without
+			 * one: a stray `extra` ran it. An empty string counts as none, but a
+			 * single space is a synopsis WP-CLI parses to nothing and enforces,
+			 * so a stray positional ("Too many positional arguments") or an
+			 * unknown `--flag` refuses the command before it runs. It matters
+			 * most for a command that changes something.
+			 */
+			$synopsis = ' ';
+		}
+
+		return \array_filter(
+			array(
+				'shortdesc' => $doc->get_shortdesc(),
+				'longdesc'  => $doc->get_longdesc(),
+				'synopsis'  => $synopsis,
+			)
+		);
+	}
+
+	/**
+	 * Wire and register a command, after claiming its name for what it came from.
+	 *
+	 * @param Plugin $plugin   The plugin the command belongs to.
+	 * @param string $name     The command name relative to the plugin slug.
+	 * @param object $instance The command instance.
+	 * @param string $source   The command file, or the class registering it.
+	 * @return void
+	 * @throws DiscoveryException When something else already has the name.
+	 */
+	private static function add_named_command( Plugin $plugin, string $name, object $instance, string $source ): void {
+		self::claim_name( $plugin, $plugin->get_namespaced_name( $name, ' ' ), $source );
+
 		if ( ! \is_subclass_of( $instance, Command::class ) ) {
 			\WP_CLI::add_command( $plugin->get_namespaced_name( $name, ' ' ), array( $instance, 'handle' ) );
 
@@ -365,86 +481,27 @@ class CLI extends Module implements Bootable {
 	}
 
 	/**
-	 * A command's own docblock, handed to WP-CLI explicitly.
+	 * Record a command name, refusing one something else already has.
 	 *
-	 * WP-CLI reads help off the callable it is given, by reflection. What it is
-	 * given here is the closure above, which carries no docblock of its own, so
-	 * without this `wp help {slug} {command}` has nothing to print but a name
-	 * and a bare synopsis, however carefully the command is documented.
+	 * The same file or class claiming a name again is not a collision: a module
+	 * built a second time registers its commands again.
 	 *
-	 * The docblock is therefore read from `handle()`, where it is written, and
-	 * passed as the arguments WP-CLI would otherwise derive. The synopsis is
-	 * composed from the OPTIONS section rather than declared twice: an explicit
-	 * `@synopsis` tag wins where a command wants one, and a command writing its
-	 * argument list a second time is a command whose two lists can disagree.
-	 *
-	 * @param object $instance The command.
-	 * @return array<string, mixed> `shortdesc`, `longdesc` and `synopsis`.
+	 * @param Plugin $plugin The plugin the command belongs to.
+	 * @param string $name   The full command name, slug included.
+	 * @param string $source The command file, or the class registering it.
+	 * @return void
+	 * @throws DiscoveryException When something else already has the name.
 	 */
-	private static function describe_command( object $instance ): array {
-		$comment = ( new \ReflectionMethod( $instance, 'handle' ) )->getDocComment();
+	private static function claim_name( Plugin $plugin, string $name, string $source ): void {
+		self::$claimed_names ??= new \WeakMap();
 
-		if ( false === $comment ) {
-			return array();
+		$names = self::$claimed_names[ $plugin ] ?? array();
+
+		if ( isset( $names[ $name ] ) && $names[ $name ] !== $source ) {
+			throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $names[ $name ] ), \esc_html( $source ) );
 		}
 
-		$doc      = new \WP_CLI\DocParser( $comment );
-		$synopsis = $doc->get_synopsis();
-
-		if ( '' === $synopsis ) {
-			/*
-			 * Every line of the OPTIONS section that is an argument rather than
-			 * its description: `<name>`, `[<name>]`, `[--flag]`, `[--key=<key>]`
-			 * and `[--<field>=<value>]`, which is WP-CLI's own spelling for a
-			 * command that accepts arguments it cannot list.
-			 *
-			 * A letter or a `<` after the dashes, which is what tells an
-			 * argument from the `---` that fences a list of accepted values.
-			 * Getting that wrong is not cosmetic: a synopsis WP-CLI can parse is
-			 * also a synopsis it *enforces*, so a stray token refuses the
-			 * command with "Parameter errors" before it runs -- and so does a
-			 * token it misses. A repeating `<name>...` must reach it with its
-			 * dots, or the second value is "Too many positional arguments".
-			 */
-			$tokens = array();
-
-			\preg_match_all(
-				'/^(\[?<[^>]+>(?:\.\.\.)?\]?|\[?--[a-z<][^\s\]]*\]?)$/m',
-				$doc->get_longdesc(),
-				$tokens
-			);
-
-			/*
-			 * WP-CLI reads `--no-x` as `x` set to false before it checks the
-			 * synopsis, so a flag declared as `[--no-x]` is one nobody can pass:
-			 * it is refused as an unknown `--x`. `[--[no-]x]` is WP-CLI's own
-			 * spelling for a flag that may be negated.
-			 */
-			$synopsis = \implode(
-				' ',
-				\preg_replace( '/^\[--no-([a-z][a-z0-9-]*)\]$/', '[--[no-]$1]', $tokens[1] )
-			);
-		}
-
-		if ( '' === $synopsis ) {
-			/*
-			 * A command with no arguments to list would be registered with no
-			 * synopsis, and WP-CLI accepts any arguments for a command without
-			 * one: a stray `extra` ran it. An empty string counts as none, but a
-			 * single space is a synopsis WP-CLI parses to nothing and enforces,
-			 * so a stray positional ("Too many positional arguments") or an
-			 * unknown `--flag` refuses the command before it runs. It matters
-			 * most for a command that changes something.
-			 */
-			$synopsis = ' ';
-		}
-
-		return \array_filter(
-			array(
-				'shortdesc' => $doc->get_shortdesc(),
-				'longdesc'  => $doc->get_longdesc(),
-				'synopsis'  => $synopsis,
-			)
-		);
+		$names[ $name ]                 = $source;
+		self::$claimed_names[ $plugin ] = $names;
 	}
 }

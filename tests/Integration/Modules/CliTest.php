@@ -48,6 +48,52 @@ final class CliTest extends TestCase {
 	}
 
 	/**
+	 * A module's own command and a command file reaching one name would leave
+	 * WP-CLI running whichever was added last, without a word. A module built
+	 * twice registers its own command twice, which is no collision.
+	 *
+	 * @return void
+	 */
+	public function test_a_command_file_and_a_module_command_cannot_share_a_name(): void {
+		$this->define_wp_cli();
+		$this->write_plugin_file( 'resources/commands/greet.php', $this->command_file() );
+
+		$module_command = new class() extends \Zestry\WPToolkit\Modules\CLI\Command {
+			public function handle( array $args, array $assoc_args ): void {}
+		};
+
+		CLI::register_command_for( $this->plugin, 'greet', $module_command );
+		CLI::register_command_for( $this->plugin, 'greet', $module_command );
+
+		try {
+			$this->plugin->get( CLI::class );
+			$this->fail( 'A command file reaching a module command\'s name was registered.' );
+		} catch ( DiscoveryException $e ) {
+			$this->assertStringContainsString( 'resolve to the name "zestry-test greet"', $e->getMessage() );
+		}
+
+	}
+
+	public function test_a_module_command_cannot_take_a_command_file_s_name(): void {
+		$this->define_wp_cli();
+		$this->write_plugin_file( 'resources/commands/greet.php', $this->command_file() );
+
+		$this->plugin->get( CLI::class );
+		$this->plugin->make( CLI::class );
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'resolve to the name "zestry-test greet"' );
+
+		CLI::register_command_for(
+			$this->plugin,
+			'greet',
+			new class() extends \Zestry\WPToolkit\Modules\CLI\Command {
+				public function handle( array $args, array $assoc_args ): void {}
+			}
+		);
+	}
+
+	/**
 	 * WP-CLI reads help off the callable it is handed, and what it is handed is
 	 * a closure with no docblock of its own -- so without the third argument
 	 * every documented command still printed a bare name.
@@ -93,7 +139,7 @@ final class CliTest extends TestCase {
 	 * as "Too many positional arguments" -- `wp zt add path views` did. A
 	 * `[--no-x]` flag becomes `[--[no-]x]`, since WP-CLI reads `--no-x` as `x`
 	 * set to false and refused it as an unknown `--x` -- `wp zt init
-	 * --no-eslint` did.
+	 * --no-eslint` did. WP-CLI's own `[--[no-]x]` spelling is kept as written.
 	 */
 	public function test_the_composed_synopsis_keeps_repeats_and_negations(): void {
 		$this->define_wp_cli();
@@ -114,6 +160,9 @@ final class CliTest extends TestCase {
 				. "     *\n"
 				. "     * [--no-wave]\n"
 				. "     * : Do not wave.\n"
+				. "     *\n"
+				. "     * [--[no-]color]\n"
+				. "     * : Colour the greeting.\n"
 				. "     */\n"
 				. "    public function handle( array \$args, array \$assoc_args ): void {}\n"
 				. "};\n"
@@ -122,7 +171,7 @@ final class CliTest extends TestCase {
 		$this->plugin->get( CLI::class );
 
 		$this->assertSame(
-			'<who>... [<also>...] [--[no-]wave]',
+			'<who>... [<also>...] [--[no-]wave] [--[no-]color]',
 			\WP_CLI::last( 'add_command' )[2]['synopsis']
 		);
 	}

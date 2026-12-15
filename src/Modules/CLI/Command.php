@@ -42,6 +42,11 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * what WP-CLI accepts: a positional or a `--flag` you do not list there is
  * refused, `--yes` included.
  *
+ * A flag that turns something off is listed as `[--no-cache]` or
+ * `[--[no-]cache]`. Either way WP-CLI hands `--no-cache` to `handle()` as
+ * `'cache' => false`, never as a `no-cache` key, so read it as
+ * `$assoc_args['cache'] ?? true`.
+ *
  * @stub command.php.stub
  */
 abstract class Command extends \WP_CLI_Command implements PluginAware {
