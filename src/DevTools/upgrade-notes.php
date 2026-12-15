@@ -67,8 +67,9 @@ return array(
 		array(
 			'title'   => 'A URL token matches only what its property can hold',
 			'summary' => 'A route token bound to an `int` now matches digits only, and one bound to a backed enum only its cases: anything else is a 404 rather than a 400.',
-			'body'    => 'In a [route](modules/rest-api/route.md) pattern, `{id}` bound to `public int $id` used to match any text and then refuse a non-number with a 400. It now matches `-?\\d+`, and a token bound to a backed enum matches only its cases, as core\'s own routes narrow theirs. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and each URL reaches the one whose type fits. What to check:' . "\n\n"
-				. '- **A client or a test expecting a 400 for `/widgets/abc`** now gets WordPress\'s `rest_no_route` 404, unless another route on that path takes it.',
+			'body'    => 'In a [route](modules/rest-api/route.md) pattern, `{id}` bound to `public int $id` used to match any text and then refuse a non-number with a 400. It now matches `-?\\d+`, and a token bound to a backed enum matches only its cases, as core\'s own routes narrow theirs. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and each URL reaches the one whose type fits. Routes also register fewest open tokens first, so of two patterns that both fit a URL, the narrower one wins whatever the files are called; patterns with equally many keep filename order. What to check:' . "\n\n"
+				. '- **A client or a test expecting a 400 for `/widgets/abc`** now gets WordPress\'s `rest_no_route` 404, unless another route on that path takes it.' . "\n"
+				. '- **A plugin that relied on file order between overlapping patterns**, such as `/widgets/{slug}` and `/widgets/special`, may reach a different handler now: `/widgets/special` takes its own URL. Check that the narrower pattern is the one you meant to win.',
 			'modules' => array( 'rest-api' ),
 		),
 		array(
@@ -109,6 +110,40 @@ return array(
 				. '```' . "\n\n"
 				. 'Pass it to `$this->db_delta()` as that migration does: it adds the missing index and leaves the rest of the table alone. Then run your migrations.',
 			'modules' => array( 'queue' ),
+		),
+		array(
+			'title'   => 'A nested admin page needs its folder\'s page',
+			'summary' => 'An admin page nested by its folder now throws a `DiscoveryException` when the folder has no page of its own: add `index.php` in it, or `<folder>.php` beside it, or return `parent()`.',
+			'body'    => 'A page in `resources/admin-pages/reports/` nests under the page for `reports`. If no `reports/index.php` or `reports.php` exists, the page would load by its URL and be listed nowhere; the exception is now thrown when the admin menu is built, naming the page and the missing parent. Either:' . "\n\n"
+				. '- **Add the folder\'s own page**, as `index.php` inside the folder or `<folder>.php` beside it.' . "\n"
+				. '- **Or return a `parent()`** from the page, naming the menu it belongs in.',
+			'modules' => array( 'admin-pages' ),
+		),
+		array(
+			'title'   => 'A page\'s CSS class for another page matches its body class',
+			'summary' => '`get_page_css_classname( \'settings\' )` now returns `{base}--{plugin-slug}-settings`, the class on that page\'s `<body>`, so a stylesheet written for the old `{base}--settings` stops matching.',
+			'body'    => 'The class given for another page left out the plugin slug, so it never matched anything on that page. It now names the class the page really has. A call with no argument is unchanged. Update any selector that used the short form to the one with the plugin slug.',
+			'modules' => array( 'admin-pages' ),
+		),
+		array(
+			'title'   => 'A meta box skips fields its user may not write',
+			'summary' => 'A meta box now saves only the declared fields the current user may write (the field\'s `can_edit()`), and skips the others without a message.',
+			'body'    => 'A box used to save every field in its `fields()` list once the box\'s own `can_edit()` passed, so a field restricted to administrators could be written by an editor through the box. It now asks WordPress\'s `edit_{type}_meta` question for each field first. If a field stopped saving for some users, that is why: widen its `can_edit()`, or move it into a box only the right users see.',
+			'modules' => array( 'meta-boxes' ),
+		),
+		array(
+			'title'   => '`queue retry` without `--yes` fails when nothing can answer',
+			'summary' => 'Add `--yes` to any `wp {slug} queue retry` line run from cron or CI: with no id, no `--yes` and no answer to read, it now exits with an error instead of retrying nothing and exiting 0.',
+			'body'    => 'Retrying every failed job asks first. When standard input is at its end, as in a crontab or a CI step, nothing can answer, so the command stops with an error and a non-zero exit rather than retrying nothing and reporting success. A `y` piped in still answers. Retrying one job by id is unchanged.',
+			'modules' => array( 'queue' ),
+		),
+		array(
+			'title'   => 'Switched-off schedules and oversized options',
+			'summary' => 'A cron schedule whose `is_enabled()` is false is no longer armed or run by name, and an Options row over core\'s autoload size limit now stays off autoload.',
+			'body'    => 'Two small changes a plugin may notice:' . "\n\n"
+				. '- **A switched-off schedule** is skipped by `schedule()` and `run_now()`, and `unschedule_all()` clears it too. Code that armed or ran one by name now does nothing.' . "\n"
+				. '- **An option row over WordPress\'s autoload size limit** is saved with autoload off, whatever you asked for. If you read it expecting it in the autoloaded set, it now costs a query on first use.',
+			'modules' => array( 'cron', 'options' ),
 		),
 	),
 	'0.4.0' => array(
