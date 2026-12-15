@@ -50,6 +50,12 @@ return array(
 				. '- **An AJAX action\'s `capability_check()` still reads its bound values.** They have been checked against their types, but not yet against their rules.',
 			'modules' => array( 'rest-api', 'ajax', 'abilities' ),
 		),
+		array(
+			'title'   => 'Cookies set before the update read as absent, once more',
+			'summary' => 'Each cookie is now encrypted with a key of its own, so one your plugin set with 0.4 reads as absent until the next `set()` replaces it.',
+			'body'    => 'In [`Cookie`](modules/cookie/), a value now opens only in the cookie it was written to, and only as what it was written as: `set()`, `set_encrypted()` or a flash. Before, one key sealed them all, so a value could be copied from one cookie into another. Nothing in your code changes. As with 0.3, long-lived cookies such as a dismissed notice or a saved preference come back once for every visitor, and a flash set just before the update is lost.',
+			'modules' => array( 'cookie' ),
+		),
 	),
 	'0.4.0' => array(
 		array(

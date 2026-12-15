@@ -137,12 +137,16 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * The key is derived per plugin, so two plugins built with this toolkit on one
  * site cannot read each other's cookies, and rotating the site's salts
- * invalidates every outstanding value.
+ * invalidates every outstanding value. It is also derived per kind of value
+ * and per cookie name, so a value opens only as what it was sealed as.
  *
  * `maybe_serialize()` rather than `json_encode()`, so an object survives instead
  * of flattening to an array. `maybe_unserialize()` on untrusted input would be
  * an object-injection hole; the authentication is what makes it safe here, since
- * a payload that did not come from this key never reaches it.
+ * only what `set_encrypted()` or `set_flash()` serialized ever reaches it. The
+ * per-kind key is what holds that: with one key for everything, a string a
+ * visitor chose and `set()` sealed could be copied into a cookie
+ * `get_encrypted()` reads, and unserialized.
  */
 class Cookie extends Module {
 
@@ -194,6 +198,41 @@ class Cookie extends Module {
 	private const STORED_PREFIX = 't';
 
 	/**
+	 * What a value was sealed as, mixed into its key: a string from set().
+	 *
+	 * @var string
+	 */
+	private const KIND_TEXT = 'text';
+
+	/**
+	 * What a value was sealed as: anything, serialized, from set_encrypted().
+	 *
+	 * @var string
+	 */
+	private const KIND_VALUE = 'value';
+
+	/**
+	 * What a value was sealed as: a flash carrying its own payload.
+	 *
+	 * @var string
+	 */
+	private const KIND_FLASH = 'flash';
+
+	/**
+	 * What a value was sealed as: a flash carrying the id of a stored payload.
+	 *
+	 * @var string
+	 */
+	private const KIND_FLASH_ID = 'flash-id';
+
+	/**
+	 * What a value was sealed as: a flash payload stored in a transient.
+	 *
+	 * @var string
+	 */
+	private const KIND_FLASH_STORED = 'flash-stored';
+
+	/**
 	 * Read one of this plugin's cookies.
 	 *
 	 * Only a value {@see set()} wrote comes back. A cookie edited in the browser,
@@ -205,7 +244,7 @@ class Cookie extends Module {
 	 * @return string|null The value, or the fallback.
 	 */
 	public function get( string $name, ?string $fallback = null ): ?string {
-		return $this->open( $this->get_raw( $name ) ) ?? $fallback;
+		return $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_TEXT, $name ) ) ?? $fallback;
 	}
 
 	/**
@@ -219,7 +258,10 @@ class Cookie extends Module {
 	 * @return bool
 	 */
 	public function has( string $name ): bool {
-		return null !== $this->open( $this->get_raw( $name ) );
+		$raw = $this->get_raw( $name );
+
+		return null !== $this->open( $raw, $this->get_context( self::KIND_TEXT, $name ) )
+			|| null !== $this->open( $raw, $this->get_context( self::KIND_VALUE, $name ) );
 	}
 
 	/**
@@ -240,7 +282,7 @@ class Cookie extends Module {
 	 * @return bool Whether the header was sent.
 	 */
 	public function set( string $name, string $value, int $lifetime = 0 ): bool {
-		return $this->write_sealed( __METHOD__, $name, $value, $lifetime );
+		return $this->write_sealed( __METHOD__, $name, $value, $lifetime, self::KIND_TEXT );
 	}
 
 	/**
@@ -270,7 +312,7 @@ class Cookie extends Module {
 	 * @return bool Whether the header was sent.
 	 */
 	public function set_encrypted( string $name, mixed $value, int $lifetime = 0 ): bool {
-		return $this->write_sealed( __METHOD__, $name, (string) \maybe_serialize( $value ), $lifetime );
+		return $this->write_sealed( __METHOD__, $name, (string) \maybe_serialize( $value ), $lifetime, self::KIND_VALUE );
 	}
 
 	/**
@@ -286,7 +328,7 @@ class Cookie extends Module {
 	 * @return mixed The stored value, or the fallback.
 	 */
 	public function get_encrypted( string $name, mixed $fallback = null ): mixed {
-		$plain = $this->open( $this->get_raw( $name ) );
+		$plain = $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_VALUE, $name ) );
 
 		return null === $plain ? $fallback : \maybe_unserialize( $plain );
 	}
@@ -306,7 +348,7 @@ class Cookie extends Module {
 	public function set_flash( mixed $value, string $name = self::FLASH_COOKIE ): bool {
 		$plain   = (string) \maybe_serialize( $value );
 		$expires = \time() + self::FLASH_TTL;
-		$sealed  = $this->encrypt( $expires . ':' . $plain );
+		$sealed  = $this->encrypt( $expires . ':' . $plain, $this->get_context( self::KIND_FLASH, $name ) );
 
 		// Small enough to travel in the cookie, which is almost every flash: a
 		// notice, a count, a handful of names. No database, no cleanup.
@@ -325,9 +367,9 @@ class Cookie extends Module {
 		 */
 		$id = \wp_generate_password( 20, false );
 
-		$this->with( Transients::class )->set( self::STORED_PREFIX . $id, $this->encrypt( $plain ), self::FLASH_TTL );
+		$this->with( Transients::class )->set( self::STORED_PREFIX . $id, $this->encrypt( $plain, $this->get_context( self::KIND_FLASH_STORED, $name ) . ':' . $id ), self::FLASH_TTL );
 
-		return $this->put( $name, self::STORED_PREFIX . $this->encrypt( $expires . ':' . $id ), self::FLASH_TTL );
+		return $this->put( $name, self::STORED_PREFIX . $this->encrypt( $expires . ':' . $id, $this->get_context( self::KIND_FLASH_ID, $name ) ), self::FLASH_TTL );
 	}
 
 	/**
@@ -368,18 +410,24 @@ class Cookie extends Module {
 			$this->forget( $name );
 		}
 
-		$kind    = \substr( $carried, 0, 1 );
-		$content = $this->open_unexpired( \substr( $carried, 1 ) );
+		$kind = \substr( $carried, 0, 1 );
 
-		// Neither shape -- a cookie from before this scheme, or one somebody
-		// wrote -- or a sealed one whose time has passed.
-		if ( null === $content || ( self::INLINE_PREFIX !== $kind && self::STORED_PREFIX !== $kind ) ) {
+		// Neither shape: a cookie from before this scheme, or one somebody wrote.
+		if ( self::INLINE_PREFIX !== $kind && self::STORED_PREFIX !== $kind ) {
+			return $fallback;
+		}
+
+		// Null for a forged value, a value sealed as anything but this, and one
+		// whose time has passed.
+		$content = $this->open_unexpired( \substr( $carried, 1 ), $this->get_context( self::INLINE_PREFIX === $kind ? self::KIND_FLASH : self::KIND_FLASH_ID, $name ) );
+
+		if ( null === $content ) {
 			return $fallback;
 		}
 
 		if ( self::STORED_PREFIX === $kind ) {
 			$key     = self::STORED_PREFIX . $content;
-			$content = $this->open( (string) $this->with( Transients::class )->get( $key, '' ) );
+			$content = $this->open( (string) $this->with( Transients::class )->get( $key, '' ), $this->get_context( self::KIND_FLASH_STORED, $name ) . ':' . $content );
 
 			$this->with( Transients::class )->delete( $key );
 		}
@@ -399,6 +447,21 @@ class Cookie extends Module {
 	 */
 	public function get_cookie_name( string $name ): string {
 		return $this->get_plugin()->get_namespaced_name( $name, '_' );
+	}
+
+	/**
+	 * What a value is sealed as: its kind, and the cookie it travels in.
+	 *
+	 * Mixed into the key, so a value opens only as what it was sealed as. One
+	 * key for everything let a value move: a string from set(), which a caller
+	 * may choose, could be copied into a cookie get_encrypted() unserializes.
+	 *
+	 * @param string $kind One of the KIND_* constants.
+	 * @param string $name The local name, without the plugin prefix.
+	 * @return string
+	 */
+	private function get_context( string $kind, string $name ): string {
+		return $kind . ':' . $this->get_cookie_name( $name );
 	}
 
 	/**
@@ -452,10 +515,11 @@ class Cookie extends Module {
 	 * @param string $name     The local name, without the plugin prefix.
 	 * @param string $plain    What to seal.
 	 * @param int    $lifetime Seconds from now; 0 for a session cookie.
+	 * @param string $kind     What the value is sealed as, one of the KIND_* constants.
 	 * @return bool Whether the header was sent.
 	 */
-	private function write_sealed( string $method, string $name, string $plain, int $lifetime ): bool {
-		$sealed = $this->encrypt( $plain );
+	private function write_sealed( string $method, string $name, string $plain, int $lifetime, string $kind ): bool {
+		$sealed = $this->encrypt( $plain, $this->get_context( $kind, $name ) );
 
 		if ( \strlen( $sealed ) > self::MAX_COOKIE_BYTES ) {
 			\_doing_it_wrong(
@@ -480,21 +544,23 @@ class Cookie extends Module {
 	/**
 	 * Open a sealed value, treating nothing at all the same as a forged one.
 	 *
-	 * @param string|null $sealed The raw cookie value.
+	 * @param string|null $sealed  The raw cookie value.
+	 * @param string      $context What it must have been sealed as, from get_context().
 	 * @return string|null The plaintext, or null.
 	 */
-	private function open( ?string $sealed ): ?string {
-		return null === $sealed || '' === $sealed ? null : $this->decrypt( $sealed );
+	private function open( ?string $sealed, string $context ): ?string {
+		return null === $sealed || '' === $sealed ? null : $this->decrypt( $sealed, $context );
 	}
 
 	/**
 	 * Open a value sealed with its expiry, and refuse it once that has passed.
 	 *
-	 * @param string $sealed The sealed `{expires}:{content}`.
+	 * @param string $sealed  The sealed `{expires}:{content}`.
+	 * @param string $context What it must have been sealed as, from get_context().
 	 * @return string|null The content, or null when it is forged, malformed or late.
 	 */
-	private function open_unexpired( string $sealed ): ?string {
-		$plain = $this->open( $sealed );
+	private function open_unexpired( string $sealed, string $context ): ?string {
+		$plain = $this->open( $sealed, $context );
 		$parts = null === $plain ? array() : \explode( ':', $plain, 2 );
 
 		if ( 2 !== \count( $parts ) || ! \ctype_digit( $parts[0] ) || (int) $parts[0] < \time() ) {
@@ -507,11 +573,12 @@ class Cookie extends Module {
 	/**
 	 * Seal a string so the browser can neither read nor alter it.
 	 *
-	 * @param string $plain What to encrypt.
+	 * @param string $plain   What to encrypt.
+	 * @param string $context What it is sealed as, from get_context().
 	 * @return string The nonce and ciphertext, Base64 encoded.
 	 */
-	private function encrypt( string $plain ): string {
-		$key   = $this->get_key();
+	private function encrypt( string $plain, string $context ): string {
+		$key   = $this->get_key( $context );
 		$nonce = \random_bytes( \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
 
 		// The nonce is not a secret and has to come back to decrypt, so it rides in
@@ -526,17 +593,18 @@ class Cookie extends Module {
 	/**
 	 * Open a string sealed by {@see encrypt()}.
 	 *
-	 * @param string $sealed The Base64 value from the cookie.
+	 * @param string $sealed  The Base64 value from the cookie.
+	 * @param string $context What it must have been sealed as, from get_context().
 	 * @return string|null The plaintext, or null when it does not authenticate.
 	 */
-	private function decrypt( string $sealed ): ?string {
+	private function decrypt( string $sealed, string $context ): ?string {
 		$raw = \base64_decode( $sealed, true );
 
 		if ( false === $raw || \strlen( $raw ) <= \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
 			return null;
 		}
 
-		$key   = $this->get_key();
+		$key   = $this->get_key( $context );
 		$nonce = \substr( $raw, 0, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
 
 		// False on any tampering, truncation or a key that no longer matches --
@@ -553,18 +621,22 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * The encryption key for this plugin's cookies.
+	 * The encryption key for one kind of value in one cookie.
 	 *
 	 * Derived from the site's own salts and this plugin's slug, so nothing has to
 	 * be generated, stored or rotated by hand -- and two plugins built with this
 	 * toolkit on one site cannot read each other's cookies. Rotating the salts
 	 * invalidates every outstanding value, which is what rotating them is for.
 	 *
+	 * The context makes it a different key for every kind of value and every
+	 * cookie, so a value sealed as one opens as nothing else.
+	 *
+	 * @param string $context What the value is sealed as, from get_context().
 	 * @return string A 32-byte key.
 	 */
-	private function get_key(): string {
+	private function get_key( string $context ): string {
 		return \sodium_crypto_generichash(
-			$this->get_plugin()->get_slug(),
+			$this->get_plugin()->get_slug() . "\0" . $context,
 			\substr( \wp_salt( 'secure_auth' ), 0, \SODIUM_CRYPTO_GENERICHASH_KEYBYTES_MAX ),
 			\SODIUM_CRYPTO_SECRETBOX_KEYBYTES
 		);

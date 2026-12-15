@@ -48,7 +48,7 @@ final class CookieTest extends TestCase {
 	}
 
 	/**
-	 * Seal a string with this plugin's key, the way the module does.
+	 * Seal a string with this plugin's key for a flash, the way the module does.
 	 *
 	 * For a cookie no public method would write: one sealed with an expiry
 	 * already past, or in the flash format from before the expiry was sealed.
@@ -57,10 +57,13 @@ final class CookieTest extends TestCase {
 	 * @return string
 	 */
 	private function seal( string $plain ): string {
+		$context = new \ReflectionMethod( Cookie::class, 'get_context' );
+		$context->setAccessible( true );
+
 		$encrypt = new \ReflectionMethod( Cookie::class, 'encrypt' );
 		$encrypt->setAccessible( true );
 
-		return (string) $encrypt->invoke( $this->cookies(), $plain );
+		return (string) $encrypt->invoke( $this->cookies(), $plain, $context->invoke( $this->cookies(), 'flash', Cookie::FLASH_COOKIE ) );
 	}
 
 	/**
@@ -347,6 +350,62 @@ final class CookieTest extends TestCase {
 		$_COOKIE[ $cookies->get_cookie_name( Cookie::FLASH_COOKIE ) ] = 'v' . $this->seal( (string) maybe_serialize( 'Settings saved.' ) );
 
 		$this->assertSame( 'gone', $cookies->get_flash( 'gone' ) );
+	}
+
+	/**
+	 * A string set() sealed may be one the visitor chose. Copied into a flash
+	 * cookie, it used to open there and reach maybe_unserialize(): object
+	 * injection without knowing the salts.
+	 *
+	 * @return void
+	 */
+	public function test_a_string_value_cannot_be_replayed_as_a_flash(): void {
+		$cookies = $this->writing_cookies();
+
+		$cookies->set( 'search', ( time() + 60 ) . ':' . serialize( new \ArrayObject() ) );
+
+		$_COOKIE[ $cookies->get_cookie_name( Cookie::FLASH_COOKIE ) ] = 'v' . $this->raw( 'search' );
+
+		$this->assertSame( 'gone', $cookies->get_flash( 'gone' ) );
+	}
+
+	/**
+	 * The same string copied into a cookie get_encrypted() reads, which
+	 * unserializes what it opens.
+	 *
+	 * @return void
+	 */
+	public function test_a_string_value_cannot_be_read_as_an_encrypted_one(): void {
+		$cookies = $this->writing_cookies();
+
+		$cookies->set( 'search', serialize( new \ArrayObject() ) );
+
+		$_COOKIE[ $cookies->get_cookie_name( 'prefs' ) ] = $this->raw( 'search' );
+
+		$this->assertNull( $cookies->get_encrypted( 'prefs' ) );
+		$this->assertNull( $cookies->get_encrypted( 'search' ) );
+		$this->assertSame( serialize( new \ArrayObject() ), $cookies->get( 'search' ) );
+	}
+
+	/**
+	 * A value is bound to the cookie it was written to, so one cookie's value
+	 * cannot stand in for another's.
+	 *
+	 * @return void
+	 */
+	public function test_a_value_moved_to_another_cookie_reads_as_absent(): void {
+		$cookies = $this->writing_cookies();
+
+		$cookies->set( 'role', 'editor' );
+		$cookies->set_encrypted( 'settings', array( 'admin' => true ) );
+
+		$_COOKIE[ $cookies->get_cookie_name( 'plan' ) ]   = $this->raw( 'role' );
+		$_COOKIE[ $cookies->get_cookie_name( 'limits' ) ] = $this->raw( 'settings' );
+
+		$this->assertNull( $cookies->get( 'plan' ) );
+		$this->assertFalse( $cookies->has( 'plan' ) );
+		$this->assertNull( $cookies->get_encrypted( 'limits' ) );
+		$this->assertTrue( $cookies->has( 'settings' ) );
 	}
 
 	/**
