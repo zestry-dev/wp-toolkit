@@ -1402,11 +1402,13 @@ public function get_header( string $header ): ?string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$header` — The header name as WordPress declares it, e.g. 'Version', 'Text Domain' |
+| **Parameters** | `$header` — The header as the entry file writes it, e.g. 'Text Domain', or its `get_plugin_data()` key, e.g. 'TextDomain' |
 | **Return** | The header's value, or null if absent or blank |
 | **Throws** | — |
 
-Reads the same header comment WordPress itself parses for the plugin list, so nothing needs declaring twice. Not cached — read fresh on every call.
+Reads the same header comment WordPress itself parses for the plugin list, so nothing needs declaring twice. A standard header can be named as the file writes it or by the key `get_plugin_data()` returns it under, so `Plugin Name` and `Name` are the same header, as are `Text Domain` and `TextDomain`. Any other header is named as the file writes it.
+
+The file is read once for WordPress's standard headers, together with any your plugin registers through the `extra_plugin_headers` filter, and each value is remembered for the rest of the request. A header outside both is read on its own the first time it is asked for.
 
 ### `get_version()`
 
@@ -1465,10 +1467,30 @@ public function is_plugin_debug(): bool
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | True if the plugin's debug constant is defined and set to true |
+| **Return** | `bool` |
 | **Throws** | — |
 
-Checks for a plugin-specific debug constant based on the plugin slug. Constant name format: {PLUGIN_SLUG}\_DEBUG (e.g., ACME_PLUGIN_DEBUG).
+The plugin's own constant decides when it is defined: `{SLUG}_DEBUG` (`ACME_PLUGIN_DEBUG` for a plugin slugged `acme-plugin`), on only when it is exactly `true`. Without it, debug mode is on for a site that is only ever its developer's — `is_development_site()` — and off everywhere else. Define it as `false` to turn it off on such a site.
+
+Read fresh each time, so a late `define()` is still reflected.
+
+### `is_development_site()`
+
+Whether this install is only ever its developer's.
+
+```php
+public function is_development_site(): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `bool` |
+| **Throws** | — |
+
+True when WordPress says so — `wp_get_environment_type()` is `local` or `development`, which wp-env and Local set — or when the address can never be public: `localhost`, `127.0.0.1`, `::1`, or a name under `.localhost` or `.test`, the names RFC 6761 reserves. A real domain never counts, so neither does `.local`, which intranets use for live sites, nor `.dev`, which is public. A multisite network is one install, so the address read is the network's main site.
+
+Worked out once per request: reading the address runs the URL filters, which a production site would otherwise pay on every call.
 
 ### `run()`
 
@@ -2307,6 +2329,18 @@ This page lists what that doesn't do for you: the changes you have to make yours
 `wp zt update` keeps every copied file you have edited. If it reports one as `edited` or `conflict`, a change below doesn't reach that file until you merge it by hand or pass `--force`.
 
 Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
+
+## 0.4.0
+
+### Debug mode is on by default on a local site
+
+Without its `{SLUG}_DEBUG` constant, your plugin's debug mode is now on for a local site (wp-env, Local, `localhost`, `*.test`); `wp zt debug off` turns it off.
+
+A constant you define in `wp-config.php` still decides, either way. Without one, `$plugin->is_plugin_debug()` follows the site: on where WordPress's environment type is `local` or `development`, or the address is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`. A real domain never counts, so `.local` and `.dev` sites stay off.
+
+* **What changes on your development site:** anything gated on `is_plugin_debug()` now runs there, yours and the toolkit's: the [`icons-library`](modules/icons-library/) module checks every SVG against WordPress's sanitizer, and every module that loads files from a folder refuses a folder whose name ends like one of those files (`reports.php/`), naming it.
+* **To keep it off locally,** run [`wp zt debug off`](commands/debug.md), which now writes the constant as `false` on such a site rather than removing it.
+* **To see what decided it,** run [`wp zt doctor`](commands/doctor.md): its summary names the constant, the environment type or the address.
 
 ## 0.3.0
 
@@ -3222,7 +3256,7 @@ Run from inside your plugin's directory, with the plugin active.
 | [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 24 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
 | [`wp zt describe`](commands/describe.md) | Reports what this plugin has: each module installed, declared, the directory it reads and the base class a file there returns. `--format`, `--installed` |
 | [`wp zt doctor`](commands/doctor.md) | Reports the wiring mistakes that raise no error — chiefly a module on disk that nothing declares. `--format=report\|csv\|json\|yaml` |
-| [`wp zt debug`](commands/debug.md) | Reports this plugin's own `{SLUG}_DEBUG` constant, or writes it to `wp-config.php`. Takes `on` or `off`; omit both to report. |
+| [`wp zt debug`](commands/debug.md) | Reports whether this plugin's debug mode is on, and why, or writes its `{SLUG}_DEBUG` constant to `wp-config.php`. Without the constant it is on for a local site (environment `local`/`development`, `localhost`, `*.test`). Takes `on` or `off`; omit both to report. |
 | [`wp zt migrations squash`](commands/migrations-squash.md) | Writes `resources/migrations/baseline.php` from the schema this site's tables have, for a plugin using `migrations`. `--check`, `--yes` |
 | [`wp zt update`](commands/update.md) | Re-copies everything under `lib/Core/` from the installed toolkit, keeping files you edited. `--dry-run`, `--diff`, `--force`, `--yes` |
 
@@ -3309,29 +3343,30 @@ Read once, then use this to check yourself. The pages behind the links explain *
 14. **A name a destination could not carry is refused, never repaired.** An admin page whose filename a URL would have to encode, an ability outside WordPress's `[a-z0-9-]`, and an icon outside its own, each throw where they are discovered. — [`DiscoveryException`](kernel/discovery-exception.md)
 15. **A file or directory whose name begins with `.` or `-` is skipped.** A leading `_` is not: WordPress gives it meaning. — [Modules](modules/)
 16. **The directory each module reads is fixed**, and one that does not exist discovers nothing and says nothing. — [Modules](modules/)
+17. **`is_enabled()`, and everything a discovered file computes to register, runs on every request it registers on**, so keep it cheap: no database query, no remote request. — [`WithEnablement`](kernel/with-enablement.md)
 
 ## Names
 
-17. **Your plugin slug is prefixed onto names that land somewhere every plugin shares** — admin pages, cron hooks, AJAX actions, Site Health checks, abilities, REST namespaces, WP-CLI commands. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
-18. **It is not prefixed onto names that are your own public API** — post types, taxonomies, meta keys, blocks. Put your prefix in the filename yourself. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+18. **Your plugin slug is prefixed onto names that land somewhere every plugin shares** — admin pages, cron hooks, AJAX actions, Site Health checks, abilities, REST namespaces, WP-CLI commands. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+19. **It is not prefixed onto names that are your own public API** — post types, taxonomies, meta keys, blocks. Put your prefix in the filename yourself. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
 
 ## What is yours
 
-19. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
-20. **Everything else in your source root is yours**, and no command touches it. — [Getting started](getting-started.md)
-21. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
+20. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
+21. **Everything else in your source root is yours**, and no command touches it. — [Getting started](getting-started.md)
+22. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
 
 ## When it fails
 
-22. **`ModuleException` is the base of every declaration, resolution and boot failure**, so one `catch` covers all of them. — [Errors](errors.md)
-23. **A bad argument is an `InvalidArgumentException`**, not a `ModuleException`. — [Errors](errors.md)
+23. **`ModuleException` is the base of every declaration, resolution and boot failure**, so one `catch` covers all of them. — [Errors](errors.md)
+24. **A bad argument is an `InvalidArgumentException`**, not a `ModuleException`. — [Errors](errors.md)
 
 ## The rest
 
-24. **All JavaScript lives under `src/`** — `src/blocks/`, `src/entries/`, `src/shared/`. — [JavaScript](javascript.md)
-25. **Nothing registers what was never built.** A plugin shipped without running `npm run build` ships without its JavaScript. — [JavaScript](javascript.md)
-26. **Inside a view template, `$this` is the `views` module**, so a subview is `$this->render( … )`. — [`views`](modules/views/)
-27. **A migration runs at most once per site, identified by its filename, and never triggers itself.** — [`migrations`](modules/migrations/)
+25. **All JavaScript lives under `src/`** — `src/blocks/`, `src/entries/`, `src/shared/`. — [JavaScript](javascript.md)
+26. **Nothing registers what was never built.** A plugin shipped without running `npm run build` ships without its JavaScript. — [JavaScript](javascript.md)
+27. **Inside a view template, `$this` is the `views` module**, so a subview is `$this->render( … )`. — [`views`](modules/views/)
+28. **A migration runs at most once per site, identified by its filename, and never triggers itself.** — [`migrations`](modules/migrations/)
 
 ## See also
 
@@ -3375,7 +3410,7 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 | Distribution | A plugin built with every module and every generator passes wordpress.org's Plugin Check. Two plugins built on different versions never collide, since each carries its own namespaced copy. |
 | Agents | `wp zt init` writes an `AGENTS.md` with the rules an agent working in the plugin should follow, and `wp zt describe --installed` reports what the plugin has and where each feature's files go. |
 | Maturity | Pre-1.0. A plugin's copy never changes on its own, so a plugin built on it keeps working. Names and behaviour still change between releases, so taking a newer one with `wp zt update` can mean editing code. |
-| Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so any GPL plugin can include the copied code, wordpress.org's included. |
+| Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so a plugin licensed GPLv2 only, GPLv2 or later, or GPLv3 can include the copied code, wordpress.org's included. Each copied file keeps an SPDX header naming the licence. |
 
 ## Names to use
 
@@ -3655,9 +3690,11 @@ Your plugin has a debug switch of its own, separate from `WP_DEBUG`: the constan
 
 The toolkit reads it too. The [`icons-library`](../modules/icons-library/) module checks every SVG against WordPress's sanitizer while either switch is on, and skips the check entirely when neither is.
 
+**On a local site it is on unless you say otherwise.** Without the constant, debug mode follows the site: on where WordPress's environment type is `local` or `development` (wp-env and Local set it), or the address is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`; off everywhere else. `off` on such a site writes the constant as `false`, since removing it would leave debug mode on.
+
 The constant is written to `wp-config.php` by WP-CLI's own `wp config`, so it is a fact about this install and never ships with the plugin. Running this on a production site is not something to do by habit.
 
-Called with nothing, it reports which the constant currently is and changes nothing.
+Called with nothing, it reports whether debug mode is on, and why, and changes nothing.
 
 ## Options
 
@@ -3668,15 +3705,15 @@ Called with nothing, it reports which the constant currently is and changes noth
 ## Examples
 
 ```bash
-# Which is it?
+# Which is it, and why?
 $ wp zt debug
-ACME_PLUGIN_DEBUG is off.
+ACME_PLUGIN_DEBUG is on: not defined, and this is a development site.
 
 # Turn it on for this install.
 $ wp zt debug on
 Success: ACME_PLUGIN_DEBUG is on.
 
-# And off again, which removes the line rather than setting it false.
+# And off again: the line is removed, or set to false on a local site.
 $ wp zt debug off
 Success: ACME_PLUGIN_DEBUG is off.
 ```
@@ -3745,7 +3782,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/doctor.md
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Seven checks, each targeting a mistake that produces no error at runtime:
+Eight checks, each targeting a mistake that produces no error at runtime, or one whose error does not say what is wrong:
 
 * a `bootstrap.php` that declares modules where nothing built any of them,
   because the entry file never reached `->bootstrap()->run()` — so every module is inert, every hook unbound and every directory unread;
@@ -3758,7 +3795,9 @@ Seven checks, each targeting a mistake that produces no error at runtime:
 * a module needing a newer WordPress than the plugin promises, which on an
   older site registers against an API that is not there;
 * a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
-  rather than guessing which copied files you changed.
+  rather than guessing which copied files you changed;
+* a folder inside a module's directory named like a file the module loads
+  (`resources/routes/reports.php/`), which the module takes for that file: loading it fails with a PHP error that never says it is a folder.
 
 Needs an initialized plugin: with no `zestry.json` in the current directory it exits non-zero telling you to run `wp zt init` first, and it stops the same way when `bootstrap.php` does not parse.
 
@@ -7934,7 +7973,7 @@ public function initial_run_at(): int
 Defaults to as soon as possible (`time()`). Override to anchor a recurring event to a specific time of day (for example, the next occurrence of 6am) — every later occurrence falls at `initial_run_at() + N * recurrence_seconds`, so anchoring the first one anchors all of them.
 
 > \[!NOTE]
-> **Read only when an occurrence is actually created.** That means first registration, and again on the re-schedule a changed `recurrence()` forces, since the old occurrence is cleared and replaced. Change this alone in a later release, with the recurrence untouched, and a site that already has the event keeps its existing anchor. `recurrence()` is the opposite — it is re-checked every request.
+> **Read only when an occurrence is actually created.** That means first registration, and again on the re-schedule a changed `recurrence()` forces, since the old occurrence is cleared and replaced. Change this alone in a later release, with the recurrence untouched, and a site that already has the event keeps its existing anchor. `recurrence()` is the opposite — it is re-checked on every admin page, cron run and WP-CLI command.
 
 ### `allow_concurrent_runs()`
 
@@ -11866,7 +11905,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `check( $value )`
 
@@ -11982,7 +12021,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `check( $value )`
 
@@ -12044,7 +12083,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `check( $value )`
 
@@ -12120,7 +12159,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `check( $value )`
 
@@ -12377,7 +12416,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `get_schema()`
 
@@ -12687,7 +12726,7 @@ A limit on a value, written once and used on any property.
 
 A rule narrows a value that already has a shape: how long a string may be, which values a number may take, whether a post exists. The shape itself comes from the property's type, never from a rule.
 
-A rule has three halves, and each is optional:
+A rule has three parts, and each is optional:
 
 * **`get_schema()`** — what JSON Schema can say: `pattern`, `maxLength`,
   `enum`. It is published, so a caller reads the limit before sending anything, and WordPress checks it.
@@ -12696,7 +12735,7 @@ A rule has three halves, and each is optional:
 * **`sanitize()`** — clean the value once it has passed. It never
   refuses anything: refusing is the job of `check()`. Nothing checks the cleaned value again, so leave a valid value valid.
 
-Write your own by extending this class and overriding the halves you need. `wp zt make rule Slug` writes one into `lib/Rules/`:
+Write your own by extending this class and overriding the parts you need. `wp zt make rule Slug` writes one into `lib/Rules/`:
 
 ```php
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
@@ -12753,7 +12792,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `get_schema()`
 
@@ -12969,7 +13008,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `sanitize( $value )`
 
@@ -14441,7 +14480,7 @@ Overriding `is_enabled()` answers it, and deleting the override is how you turn 
 
 ## Registering only when something else is present
 
-Checked once, before anything is registered, so a false costs nothing afterwards — no hook is bound and WordPress never hears of it.
+Checked once per request, before anything is registered, so a false costs nothing afterwards — no hook is bound and WordPress never hears of it.
 
 ```php
 return new class() extends PostType {
@@ -14456,7 +14495,7 @@ return new class() extends PostType {
 
 ## Behind one of your own settings
 
-The instance is wired before it is asked, so it can reach the whole plugin here — which is what makes a stored setting usable as the switch.
+The instance is wired before it is asked, so it can reach the whole plugin here — which is what makes a stored setting usable as the switch. The plugin's own options autoload, so reading one costs no query.
 
 ```php
 return new class() extends RestRoute {
@@ -14485,7 +14524,9 @@ public function is_enabled(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Called once, after the instance is wired and before anything is registered. Return false and nothing happens: no hook is bound and no WordPress registration is made.
+Called once per request, after the instance is wired and before anything is registered. Return false and nothing happens: no hook is bound and no WordPress registration is made.
+
+**Keep it cheap.** A file that registers on every page view, such as a post type, a field or a schedule, asks this on every page view too. A constant, `class_exists()` or an autoloaded option is fine; a database query or a remote request runs on every request of the site.
 
 The default is true, so a file that says nothing registers — being on disk is the convention, and this is the exception to it.
 
@@ -15210,6 +15251,8 @@ Discovers `resources/actions/`  ·  Each file returns [`AjaxAction`](ajax-acti
 Discovers plugin AJAX actions and registers their WordPress hooks.
 
 An action directory contains PHP files named after the action, such as `resources/actions/save-profile.php`. Each file returns an AjaxAction instance. During an AJAX request the module maps that file to `wp_ajax_{plugin}-{action}` and conditionally maps the equivalent `wp_ajax_nopriv_` hook.
+
+Only the action the request names is loaded. `admin-ajax.php` answers one action per request, so a request for `{plugin}-save-profile` loads `save-profile.php` and no other file, and a request for anything else — WordPress's own heartbeat, another plugin's action — loads none. Keep that in mind when an action calls another: its hooks are not registered.
 
 ## Reach for a REST route first
 
@@ -16557,14 +16600,14 @@ Discovers `resources/schedules/`  ·  Each file returns [`Schedule`](schedule.
 
 Discovers plugin WP-Cron schedules and keeps them registered.
 
-A schedules directory contains PHP files, one per recurring event. Each file returns a `Schedule` instance; a file named `cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `get_schedule_slug()`). The module binds that hook to the schedule's `run()` on every request, since WP-Cron dispatches through a fresh request with no memory of any other. It calls `wp_schedule_event()` only when the event is not already scheduled, so re-running discovery on every `init` never stacks duplicates.
+A schedules directory contains PHP files, one per recurring event. Each file returns a `Schedule` instance; a file named `cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `get_schedule_slug()`). The module binds that hook to the schedule's `run()` on every request, since WP-Cron dispatches through a fresh request with no memory of any other. In wp-admin, during a cron run and under WP-CLI it also checks that the event is scheduled, never on a front-end page view, and calls `wp_schedule_event()` only when it is not, so the check never stacks duplicates. The `{slug}_cron_check_schedules` filter (with the slug's dashes as underscores) decides which requests check, given that default.
 
 > \[!WARNING]
 > **WP-Cron has no background process.** An event fires only when some ordinary page load notices it is due. On a low-traffic site it may fire late, or never. For anything time-sensitive, disable the pseudo-cron with `define( 'DISABLE_WP_CRON', true );` and drive it from a real crontab running `wp cron event run --due-now`.
 
 `wp cron event list` and `wp cron schedule list` show what this module has scheduled, under the hook names `get_schedule_slug()` produces. Both are built into WP-CLI, so this module adds no commands of its own.
 
-Changing `recurrence()` in a later release does take effect: every request compares the scheduled recurrence against what the method now returns and re-schedules the event when they differ. `initial_run_at()` is read only when an occurrence is actually created — on first registration, and again on the re-schedule a changed `recurrence()` forces. Change it on its own and nothing moves on a site that already has the event.
+Changing `recurrence()` in a later release does take effect: that check also compares the scheduled recurrence against what the method now returns and re-schedules the event when they differ. `initial_run_at()` is read only when an occurrence is actually created — on first registration, and again on the re-schedule a changed `recurrence()` forces. Change it on its own and nothing moves on a site that already has the event.
 
 [Adding it](#adding-it)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Schedule](#writing-a-schedule)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 

@@ -31,29 +31,30 @@ Read once, then use this to check yourself. The pages behind the links explain *
 14. **A name a destination could not carry is refused, never repaired.** An admin page whose filename a URL would have to encode, an ability outside WordPress's `[a-z0-9-]`, and an icon outside its own, each throw where they are discovered. — [`DiscoveryException`](kernel/discovery-exception.md)
 15. **A file or directory whose name begins with `.` or `-` is skipped.** A leading `_` is not: WordPress gives it meaning. — [Modules](modules/)
 16. **The directory each module reads is fixed**, and one that does not exist discovers nothing and says nothing. — [Modules](modules/)
+17. **`is_enabled()`, and everything a discovered file computes to register, runs on every request it registers on**, so keep it cheap: no database query, no remote request. — [`WithEnablement`](kernel/with-enablement.md)
 
 ## Names
 
-17. **Your plugin slug is prefixed onto names that land somewhere every plugin shares** — admin pages, cron hooks, AJAX actions, Site Health checks, abilities, REST namespaces, WP-CLI commands. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
-18. **It is not prefixed onto names that are your own public API** — post types, taxonomies, meta keys, blocks. Put your prefix in the filename yourself. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+18. **Your plugin slug is prefixed onto names that land somewhere every plugin shares** — admin pages, cron hooks, AJAX actions, Site Health checks, abilities, REST namespaces, WP-CLI commands. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+19. **It is not prefixed onto names that are your own public API** — post types, taxonomies, meta keys, blocks. Put your prefix in the filename yourself. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
 
 ## What is yours
 
-19. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
-20. **Everything else in your source root is yours**, and no command touches it. — [Getting started](getting-started.md)
-21. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
+20. **Everything under `Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
+21. **Everything else in your source root is yours**, and no command touches it. — [Getting started](getting-started.md)
+22. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
 
 ## When it fails
 
-22. **`ModuleException` is the base of every declaration, resolution and boot failure**, so one `catch` covers all of them. — [Errors](errors.md)
-23. **A bad argument is an `InvalidArgumentException`**, not a `ModuleException`. — [Errors](errors.md)
+23. **`ModuleException` is the base of every declaration, resolution and boot failure**, so one `catch` covers all of them. — [Errors](errors.md)
+24. **A bad argument is an `InvalidArgumentException`**, not a `ModuleException`. — [Errors](errors.md)
 
 ## The rest
 
-24. **All JavaScript lives under `src/`** — `src/blocks/`, `src/entries/`, `src/shared/`. — [JavaScript](javascript.md)
-25. **Nothing registers what was never built.** A plugin shipped without running `npm run build` ships without its JavaScript. — [JavaScript](javascript.md)
-26. **Inside a view template, `$this` is the `views` module**, so a subview is `$this->render( … )`. — [`views`](modules/views/)
-27. **A migration runs at most once per site, identified by its filename, and never triggers itself.** — [`migrations`](modules/migrations/)
+25. **All JavaScript lives under `src/`** — `src/blocks/`, `src/entries/`, `src/shared/`. — [JavaScript](javascript.md)
+26. **Nothing registers what was never built.** A plugin shipped without running `npm run build` ships without its JavaScript. — [JavaScript](javascript.md)
+27. **Inside a view template, `$this` is the `views` module**, so a subview is `$this->render( … )`. — [`views`](modules/views/)
+28. **A migration runs at most once per site, identified by its filename, and never triggers itself.** — [`migrations`](modules/migrations/)
 
 ## See also
 

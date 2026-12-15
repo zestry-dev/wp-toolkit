@@ -54,7 +54,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Return** | — |
 | **Throws** | — |
 
-A rule class of your own does not need to call this: every half defaults to doing nothing.
+A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `check( $value )`
 

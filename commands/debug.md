@@ -9,9 +9,11 @@ Your plugin has a debug switch of its own, separate from `WP_DEBUG`: the constan
 
 The toolkit reads it too. The [`icons-library`](../modules/icons-library/) module checks every SVG against WordPress's sanitizer while either switch is on, and skips the check entirely when neither is.
 
+**On a local site it is on unless you say otherwise.** Without the constant, debug mode follows the site: on where WordPress's environment type is `local` or `development` (wp-env and Local set it), or the address is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`; off everywhere else. `off` on such a site writes the constant as `false`, since removing it would leave debug mode on.
+
 The constant is written to `wp-config.php` by WP-CLI's own `wp config`, so it is a fact about this install and never ships with the plugin. Running this on a production site is not something to do by habit.
 
-Called with nothing, it reports which the constant currently is and changes nothing.
+Called with nothing, it reports whether debug mode is on, and why, and changes nothing.
 
 ## Options
 
@@ -22,15 +24,15 @@ Called with nothing, it reports which the constant currently is and changes noth
 ## Examples
 
 ```bash
-# Which is it?
+# Which is it, and why?
 $ wp zt debug
-ACME_PLUGIN_DEBUG is off.
+ACME_PLUGIN_DEBUG is on: not defined, and this is a development site.
 
 # Turn it on for this install.
 $ wp zt debug on
 Success: ACME_PLUGIN_DEBUG is on.
 
-# And off again, which removes the line rather than setting it false.
+# And off again: the line is removed, or set to false on a local site.
 $ wp zt debug off
 Success: ACME_PLUGIN_DEBUG is off.
 ```

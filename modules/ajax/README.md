@@ -9,6 +9,8 @@ Discovers plugin AJAX actions and registers their WordPress hooks.
 
 An action directory contains PHP files named after the action, such as `resources/actions/save-profile.php`. Each file returns an AjaxAction instance. During an AJAX request the module maps that file to `wp_ajax_{plugin}-{action}` and conditionally maps the equivalent `wp_ajax_nopriv_` hook.
 
+Only the action the request names is loaded. `admin-ajax.php` answers one action per request, so a request for `{plugin}-save-profile` loads `save-profile.php` and no other file, and a request for anything else — WordPress's own heartbeat, another plugin's action — loads none. Keep that in mind when an action calls another: its hooks are not registered.
+
 ## Reach for a REST route first
 
 For something new, a `Route` is usually the better answer, and the difference is bigger than the transport:

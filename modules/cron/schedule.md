@@ -117,7 +117,7 @@ public function initial_run_at(): int
 Defaults to as soon as possible (`time()`). Override to anchor a recurring event to a specific time of day (for example, the next occurrence of 6am) — every later occurrence falls at `initial_run_at() + N * recurrence_seconds`, so anchoring the first one anchors all of them.
 
 > \[!NOTE]
-> **Read only when an occurrence is actually created.** That means first registration, and again on the re-schedule a changed `recurrence()` forces, since the old occurrence is cleared and replaced. Change this alone in a later release, with the recurrence untouched, and a site that already has the event keeps its existing anchor. `recurrence()` is the opposite — it is re-checked every request.
+> **Read only when an occurrence is actually created.** That means first registration, and again on the re-schedule a changed `recurrence()` forces, since the old occurrence is cleared and replaced. Change this alone in a later release, with the recurrence untouched, and a site that already has the event keeps its existing anchor. `recurrence()` is the opposite — it is re-checked on every admin page, cron run and WP-CLI command.
 
 ### `allow_concurrent_runs()`
 

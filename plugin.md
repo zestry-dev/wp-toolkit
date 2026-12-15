@@ -460,11 +460,13 @@ public function get_header( string $header ): ?string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$header` — The header name as WordPress declares it, e.g. 'Version', 'Text Domain' |
+| **Parameters** | `$header` — The header as the entry file writes it, e.g. 'Text Domain', or its `get_plugin_data()` key, e.g. 'TextDomain' |
 | **Return** | The header's value, or null if absent or blank |
 | **Throws** | — |
 
-Reads the same header comment WordPress itself parses for the plugin list, so nothing needs declaring twice. Not cached — read fresh on every call.
+Reads the same header comment WordPress itself parses for the plugin list, so nothing needs declaring twice. A standard header can be named as the file writes it or by the key `get_plugin_data()` returns it under, so `Plugin Name` and `Name` are the same header, as are `Text Domain` and `TextDomain`. Any other header is named as the file writes it.
+
+The file is read once for WordPress's standard headers, together with any your plugin registers through the `extra_plugin_headers` filter, and each value is remembered for the rest of the request. A header outside both is read on its own the first time it is asked for.
 
 ### `get_version()`
 
@@ -523,10 +525,30 @@ public function is_plugin_debug(): bool
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | True if the plugin's debug constant is defined and set to true |
+| **Return** | `bool` |
 | **Throws** | — |
 
-Checks for a plugin-specific debug constant based on the plugin slug. Constant name format: {PLUGIN_SLUG}\_DEBUG (e.g., ACME_PLUGIN_DEBUG).
+The plugin's own constant decides when it is defined: `{SLUG}_DEBUG` (`ACME_PLUGIN_DEBUG` for a plugin slugged `acme-plugin`), on only when it is exactly `true`. Without it, debug mode is on for a site that is only ever its developer's — `is_development_site()` — and off everywhere else. Define it as `false` to turn it off on such a site.
+
+Read fresh each time, so a late `define()` is still reflected.
+
+### `is_development_site()`
+
+Whether this install is only ever its developer's.
+
+```php
+public function is_development_site(): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `bool` |
+| **Throws** | — |
+
+True when WordPress says so — `wp_get_environment_type()` is `local` or `development`, which wp-env and Local set — or when the address can never be public: `localhost`, `127.0.0.1`, `::1`, or a name under `.localhost` or `.test`, the names RFC 6761 reserves. A real domain never counts, so neither does `.local`, which intranets use for live sites, nor `.dev`, which is public. A multisite network is one install, so the address read is the network's main site.
+
+Worked out once per request: reading the address runs the URL filters, which a production site would otherwise pay on every call.
 
 ### `run()`
 
