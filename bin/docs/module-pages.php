@@ -1261,7 +1261,11 @@ function zestry_generate_module_pages( string $root ): int {
 					'' === $summary ? '' : ', ' . lcfirst( rtrim( $summary, '.' ) )
 				);
 
-				zestry_write_base_class_page( $root, $module_dir, $companion, null );
+				// A companion a consumer extends through `wp zt make` -- a Rule --
+				// shows the file it gets, as a discovered base class does.
+				$companion_file = zestry_find_class_file( $root, $companion );
+
+				zestry_write_base_class_page( $root, $module_dir, $companion, null === $companion_file ? null : zestry_read_stub_example( $root, $companion, $companion_file ) );
 			}
 
 			$page[] = '';

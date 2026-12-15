@@ -111,6 +111,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * is refused when `Slug` already states a `maxLength`. Keep one, or write the
  * combined limit as one rule. For "either this or that", state `anyOf` in a
  * single rule.
+ *
+ * @stub rule.php.stub
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY | \Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE )]
 class Rule {
