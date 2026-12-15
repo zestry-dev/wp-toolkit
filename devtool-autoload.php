@@ -27,8 +27,8 @@
  * Each gate below explains itself through `WP_CLI::debug()` before returning.
  * Every one of them produces the same visible symptom -- `'zt' is not a
  * registered wp command` -- so without that line several unrelated
- * misconfigurations are indistinguishable. Run any `wp` command with `--debug`
- * to see which one applies.
+ * misconfigurations are indistinguishable. Run `wp --debug zt` to see which one
+ * applies.
  *
  * One case those lines cannot reach: if the consuming plugin is not active,
  * WordPress never loads its `vendor/autoload.php`, so this file does not run
