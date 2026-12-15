@@ -86,6 +86,11 @@ return array(
 				. '- **`edit.js` or `edit.tsx`:** the second argument of each `__()` to your text domain.',
 			'modules' => array( 'blocks' ),
 		),
+		array(
+			'title'   => 'The generated test case names a hook nothing fires',
+			'summary' => 'In `tests/php/Support/TestCase.php`, rename the heading `\'{slug}-test_loaded\'` to the underscored `\'{slug_with_underscores}_test_loaded\'`, or the modules under it never boot in a test that calls `run()`.',
+			'body'    => '`wp zt init` headed the modules that act on their own with `\'acme-plugin-test_loaded\'`, but a plugin\'s loaded hook is underscored throughout, so the test plugin fires `acme_plugin_test_loaded`. A test that only declares modules and `get()`s them never noticed; one that calls `run()` boots none of them. In [`tests/php/Support/TestCase.php`](testing.md), change the heading to your slug with every dash an underscore, followed by `_test_loaded`.',
+		),
 	),
 	'0.4.0' => array(
 		array(

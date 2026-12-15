@@ -912,10 +912,7 @@ class Plugin {
 	 * @return string The action name.
 	 */
 	public function get_loaded_hook(): string {
-		// A slug is a lowercase letter, then lowercase letters, digits and single
-		// dashes, so swapping the separator is the whole conversion --
-		// `Str::snake()` would read `acme-crm2` as `acme_crm_2`.
-		return \str_replace( '-', '_', $this->slug ) . '_loaded';
+		return self::get_loaded_hook_of( $this->slug );
 	}
 
 	/**
@@ -971,6 +968,24 @@ class Plugin {
 	 */
 	public static function get_debug_constant( string $slug ): string {
 		return \str_replace( '-', '_', \strtoupper( $slug ) ) . '_DEBUG';
+	}
+
+	/**
+	 * The name of the action a plugin fires once it has run.
+	 *
+	 * What {@see get_loaded_hook()} answers for a running plugin. Static, and
+	 * taking the slug, so tooling can name the hook for a plugin that is not
+	 * running -- the generated test case heads its acting modules with it, and
+	 * a second spelling of the rule would be a heading nothing fires.
+	 *
+	 * @param string $slug The plugin slug.
+	 * @return string
+	 */
+	public static function get_loaded_hook_of( string $slug ): string {
+		// A slug is a lowercase letter, then lowercase letters, digits and single
+		// dashes, so swapping the separator is the whole conversion --
+		// `Str::snake()` would read `acme-crm2` as `acme_crm_2`.
+		return \str_replace( '-', '_', $slug ) . '_loaded';
 	}
 
 	/**

@@ -670,3 +670,21 @@ public static function get_debug_constant( string $slug ): string
 `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores, so a plugin slugged `acme-crm` reads `ACME_CRM_DEBUG`. `is_plugin_debug()` is what asks whether it is set.
 
 Static, and taking the slug rather than reading its own, so tooling can name the constant for a plugin that is not running — `wp zt debug` writes this name into `wp-config.php`, and a second spelling of the rule would be a command that turns on a constant nothing reads.
+
+<br>
+
+### `get_loaded_hook_of( $slug )`
+
+The name of the action a plugin fires once it has run.
+
+```php
+public static function get_loaded_hook_of( string $slug ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$slug` — The plugin slug |
+| **Return** | `string` |
+| **Throws** | — |
+
+What `get_loaded_hook()` answers for a running plugin. Static, and taking the slug, so tooling can name the hook for a plugin that is not running — the generated test case heads its acting modules with it, and a second spelling of the rule would be a heading nothing fires.

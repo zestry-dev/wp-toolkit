@@ -18,6 +18,7 @@ namespace Zestry\WPToolkit\DevTools;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
+use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\Path;
 
@@ -527,7 +528,7 @@ final class TestSuite extends Command {
 				$lines[] = '';
 			}
 
-			$lines[] = "\t\t\t\t'" . $test_slug . "_loaded' => array(";
+			$lines[] = "\t\t\t\t'" . Plugin::get_loaded_hook_of( $test_slug ) . "' => array(";
 
 			foreach ( $acting as $entry ) {
 				$lines[] = "\t" . $entry;

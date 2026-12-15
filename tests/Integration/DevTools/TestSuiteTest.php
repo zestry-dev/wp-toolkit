@@ -205,9 +205,9 @@ final class TestSuiteTest extends TestCase {
 		$test_case = $this->read_target_file( 'tests/php/Support/TestCase.php' );
 
 		$this->assertMatchesRegularExpression(
-			"/'zestry-tests-demo-test_loaded' => array\(\s*PostTypes::class,/",
+			"/'zestry_tests_demo_test_loaded' => array\(\s*PostTypes::class,/",
 			$test_case,
-			'A Bootable module belongs under the throwaway plugin\'s own loaded hook.'
+			'A Bootable module belongs under the hook the throwaway plugin fires -- underscored, as every loaded hook is.'
 		);
 
 		// And the plain one stays at the top level, above that heading.
