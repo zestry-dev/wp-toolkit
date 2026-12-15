@@ -16,7 +16,7 @@ For keys you know in advance, write a `Structure` instead: its properties can ca
 
 A value takes the same types as a `ListOf` item. Rules for each value go in `Each`, rules for each key in `Keys`.
 
-A list is refused where a map is declared, so `[ "a", "b" ]` is not read as `{ "0": "a", "1": "b" }`. An empty one is accepted either way, since `{}` and `[]` decode to the same empty array.
+A list is accepted where a map is declared, since PHP decodes `{ "0": "a" }` and `[ "a" ]` to the same array: `[ "a", "b" ]` is read as `{ "0": "a", "1": "b" }`. An empty one is accepted either way, since `{}` and `[]` decode to the same empty array.
 
 ## Methods
 

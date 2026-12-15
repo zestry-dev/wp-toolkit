@@ -1,18 +1,19 @@
 # Errors
 
-Four exception classes cover every way a module can fail to come up. They form one chain, so a single `catch` handles all of them:
+Every way a module can fail to come up is a `ModuleException`, so a single `catch` handles all of them. The kernel has four classes, and three modules add their own below the same base:
 
 ```
 \RuntimeException
 └── ModuleException                    declaring, resolving or booting failed
     ├── ModuleNotFoundException        the class cannot be built
     ├── CircularDependencyException    two classes need each other
-    └── DiscoveryException             a directory or a discovered file is wrong
+    ├── DiscoveryException             a discovered file is wrong
+    ├── RenamedMigrationException      migrations module
+    ├── ManyBaselinesException         migrations module
+    └── MissingQueueTableException     queue module
 ```
 
-All four live under `Acme\Plugin\Core\Kernel\Exceptions\` once `wp zt init` has copied the kernel into your plugin.
-
-One more sits outside that chain: [`RenamedMigrationException`](modules/migrations/), raised when a pending migration shares a timestamp with one that already ran and no longer has a file. Nothing runs when it is thrown.
+The first four live under `Acme\Plugin\Core\Kernel\Exceptions\` once `wp zt init` has copied the kernel into your plugin. The other three come with their module: [`RenamedMigrationException`](modules/migrations/) is raised when a pending migration shares a timestamp with one that already ran and no longer has a file (nothing runs when it is thrown), `ManyBaselinesException` when two baseline files are on disk, and `MissingQueueTableException` when the queue is used before `migrations run` has created its table.
 
 ## Catching them
 
@@ -280,7 +281,7 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Views`](modules/views/) | `View file does not exist: dashboard (in views root: views)`, `Invalid view name.` |
 | [`Assets`](modules/assets/) | `Asset manifest does not exist: /…/build/panel.asset.php` |
 | [`DB`](modules/db/) | `Table name "acme-reports" must contain only letters, digits and underscores.` |
-| [`CLI`](modules/cli/) | `Command name collision: "report" (report.php) is also used as a subdirectory by "report list" (report/list.php).` |
+| [`CLI`](modules/cli/) | `Command name collision: "report" (report.php) is also used as a subdirectory by "report list" (report/list.php).` (only in plugin debug mode; otherwise WP-CLI's own `can't have subcommands` error, without the file names) |
 | [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily, weekly).` |
 | [`RestApi`](modules/rest-api/) | `The file "/…/routes/report.php" has a pattern placeholder with no matching declared property: id. Give the route a property of that name with #[Property] or a rule.` |
 | [`Validation`](modules/validation/) | `Acme\Plugin\Routes\Report::$id needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.` |

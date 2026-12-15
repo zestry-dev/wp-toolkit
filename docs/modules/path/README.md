@@ -189,7 +189,7 @@ public function get_plugin_private_dir(): string
 `uploads/<slug>/<private folder>`, without a trailing slash: logs, exports, caches, anything a visitor must not be able to download. Creates the directory if it does not exist, and guards it four ways, since no single guard works on every server:
 
 - an `.htaccess` refusing every request, which Apache obeys;
-- an empty `index.php`, so a server listing directories lists nothing;
+- an `index.php` holding only a comment, so a server listing directories lists nothing;
 - a folder name nobody can guess, made once per site and kept in the
 `<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this is the protection;
 - permissions for its owner only (`0700`), set when a web request creates

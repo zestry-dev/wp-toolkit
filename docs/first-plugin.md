@@ -331,11 +331,11 @@ curl "$(wp option get siteurl)/wp-json/acme-books/v1/books?search=dune"
 
 The namespace is `{plugin-slug}/{version}`, so the full path is `/wp-json/acme-books/v1/books`.
 
-`RestRoute` has three abstract methods, so a route file implements all three:
+`RestRoute` has two abstract methods, `permission_check()` and `handle()`, and one optional one, `schema()`:
 
 - **`permission_check()`** — there is no default. A public route returns `true` explicitly, which for a REST route means callable by anyone on the internet. A private one returns `current_user_can( ... )`, or a `WP_Error`.
 - **`handle()`** — runs only after the permission check passes and after every bound property is populated.
-- **`schema()`** — describes the *response*. Return `null` to publish none; return an array and WordPress exposes it through an `OPTIONS` request, the same way core's own routes do.
+- **`schema()`** — optional. Describes the *response*. Return `null` to publish none; return an array and WordPress exposes it through an `OPTIONS` request, the same way core's own routes do.
 
 `#[Property]` binds a request parameter — a `{token}` in the pattern, a query-string value, or a body field — onto a typed property, so `handle()` reads `$this->search` and never `$request->get_param( 'search' )`.
 
@@ -465,7 +465,7 @@ The template gets exactly what that `render()` call named, and nothing of the pa
 
 Inside any template `$this` is the [`views`](modules/views/) module, so a subview is the same call everything else makes: `$this->render( 'admin-pages/-fields', array( 'per_page' => $per_page ) )`. A template is included rather than called, so the `@var` block at the top describes the whole scope and gives your editor completion.
 
-`resources/admin-pages/settings.php` registers the page slug `acme-books-settings`. Returning `'edit.php?post_type=book'` from `parent()` nests it under the Books menu the post type created; return a `ParentMenu` case such as `ParentMenu::Settings` to nest under a core menu instead, or `null` to get a top-level menu of its own.
+`resources/admin-pages/settings.php` registers the page slug `acme-books-settings`. Returning `'edit.php?post_type=book'` from `parent()` nests it under the Books menu the post type created; return a `ParentMenu` case such as `ParentMenu::Settings` to nest under a core menu instead, or `null` to place it by its folder, which for a file at the root of `resources/admin-pages/` is a top-level menu of its own.
 
 The module enforces `capability()` before anything on the page runs, verifies the nonce on every POST, and only then calls `handle_submit()`. `nonce_field()` emits the matching field. There is no `add_menu_page()`, no `admin_menu` hook, and no `check_admin_referer()` to write.
 
@@ -543,8 +543,8 @@ Rewrite rules need flushing once, when the `book` post type first appears. That 
 
 ```bash
 $ wp zt make activation Activation
+Declared in bootstrap.php under `acme_books_loaded`.
 Success: Created lib/Modules/Activation.php
-Declared Activation in bootstrap.php.
 ```
 
 `make activation` writes to `lib/Modules/` — **your** tree, beside the copied `lib/Core/` rather than inside it — and appends the class to `bootstrap.php`, because nothing discovers a plain module: being listed is what builds it. That matters more here than anywhere else. WordPress fires the activation hook immediately after your plugin file loads, so the class has to exist by then for `activate()` to bind in time.
@@ -598,6 +598,7 @@ One class of mistake in this system produces no error: a module on disk that `bo
 ```bash
 $ wp zt doctor
 zestry.json    Acme\Books -> lib/
+debug mode     on (ACME_BOOKS_DEBUG is not set, and the environment type is "local")
 bootstrap.php  13 classes declared
 Success: No problems found.
 ```

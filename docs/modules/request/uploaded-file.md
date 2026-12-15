@@ -19,7 +19,7 @@ public UploadedFile $image;
 public array $pages;
 ```
 
-**Only a route can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema — so WordPress keeps uploads out of a request's parameters entirely, and an `Ability` declaring one is refused at registration rather than left waiting for input that can never come.
+**Only a route or an AJAX action can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema — so WordPress keeps uploads out of a request's parameters entirely, and an `Ability` declaring one is refused at registration rather than left waiting for input that can never come.
 
 A file is therefore not validated against a schema the way every other argument is: it is absent from the route's published `args`, and all the checking there is to do is yours.
 

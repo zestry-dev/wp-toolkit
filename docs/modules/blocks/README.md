@@ -20,6 +20,8 @@ The root is the *built* directory (`build/blocks` by default), not the source on
 
 A block declares its PHP with `"supports": { "{plugin-slug}-php": "file:./block.php" }`, and that file returns a `Block` instance — loaded the first time the block renders, wired, and called, so its PHP reaches the plugin's own modules with `with()`. A file returning anything else raises a DiscoveryException.
 
+**A block's namespace must be exactly your plugin slug.** A block is named `{namespace}/{name}`, and the namespace is set in its `block.json`, which `wp zt make block` writes as `{plugin-slug}/{name}`. The module decides a block is yours by comparing that namespace to your slug, and skips any other: it still registers and works in the editor, but its PHP render never runs. The toolkit renames nothing, so an edit to that namespace is what breaks it.
+
 A block declaring WordPress's own `render` field instead is left alone entirely, and a block declaring neither is static. Both are still registered.
 
 A block is dynamic when it declares PHP and static when it does not: `wp zt make block --dynamic` writes the `block.php`, and asks when you leave the flag out. `Block` covers what that file returns.

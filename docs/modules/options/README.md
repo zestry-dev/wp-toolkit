@@ -160,6 +160,8 @@ public function delete( string $key ): void
 
 Removing something that was never there is not an error, and leaves the group clean rather than queueing a write that would change nothing. Like `set()`, this only reaches the database through `save()`.
 
+Also like `set()`, a dotted path is always split, so a key literally named `a.b` (written outside Options) cannot be deleted through it.
+
 <br>
 
 ### `set_group_name( $group_name )`

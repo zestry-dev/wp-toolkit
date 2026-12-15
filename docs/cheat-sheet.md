@@ -141,7 +141,7 @@ The filename is what a file registers as. Whether your slug is prefixed onto it 
 | `resources/actions/` → `{slug}-send` | `resources/post-types/` → `book` |
 | `resources/admin-pages/` → `{slug}-settings` | `resources/taxonomies/` → `genre` |
 | `resources/schedules/` → `{slug}-sync` | `resources/fields/` → `rating` |
-| `resources/health-checks/` → `{slug}-api-key` | `build/blocks/` → from `block.json` |
+| `resources/health-checks/` → `{slug}-api-key` | `src/blocks/` → the namespace in `block.json`, which must be your slug (see below) |
 | `resources/abilities/` → `{slug}/create-order` | |
 | `resources/debug-sections/` → `{slug}-status` | |
 | `resources/commands/` → `wp {slug} greet` | |
@@ -150,7 +150,9 @@ The filename is what a file registers as. Whether your slug is prefixed onto it 
 > [!IMPORTANT]
 > **The right-hand column is shared with every other plugin on the site.** Two plugins registering a `book` post type, a `genre` taxonomy or a `rating` meta key are registering the same thing, and one of them loses.
 >
-> Those four are not prefixed for a reason — WordPress caps post type names at 20 characters and taxonomies at 32, a meta key is part of your own REST responses, and a block's namespace already lives in its `block.json`. So put your prefix in the filename: `resources/post-types/acme-book.php`, `resources/fields/acme_rating.php`.
+> The first three are not prefixed for a reason — WordPress caps post type names at 20 characters and taxonomies at 32, and a meta key is part of your own REST responses. So put your prefix in the filename: `resources/post-types/acme-book.php`, `resources/fields/acme_rating.php`.
+>
+> A block is different: its folder is only the second half of the name. The namespace is whatever `block.json` says, and it must be exactly your plugin slug (`{slug}/hero`). Any other namespace registers and works in the editor, but the module does not treat the block as yours, so its PHP render never runs. [`make block`](commands/make-block.md) writes it right.
 
 Nine modules do nothing on their own — no `Bootable`, no `on_boot()`. They are listed in `bootstrap.php` like the rest, and reached the same way:
 
@@ -210,7 +212,7 @@ Run from inside your plugin's directory, with the plugin active.
 |---|---|
 | [`wp zt init`](commands/init.md) | Copies the kernel; writes `zestry.json`, `zestry.lock.json`, `bootstrap.php`, the PSR-4 entry, `.gitignore`, the linter configs, `AGENTS.md`, the test suites and `.distignore`. `--no-phpcs`, `--no-eslint`, `--no-prettier`, `--no-agents`, `--no-php-tests`, `--no-js-tests`, `--no-e2e-tests`, `--no-wp-env-test`, `--yes` |
 | [`wp zt add <name>...`](commands/add.md) | Copies modules and their dependencies; declares each in `bootstrap.php`. Skips what is already there, unless `--force` replaces it after one confirmation. `--force`, `--yes` |
-| [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 24 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
+| [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 23 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
 | [`wp zt describe`](commands/describe.md) | Reports what this plugin has: each module installed, declared, the directory it reads and the base class a file there returns. `--format`, `--installed` |
 | [`wp zt doctor`](commands/doctor.md) | Reports the wiring mistakes that raise no error — chiefly a module on disk that nothing declares. `--format=report\|csv\|json\|yaml` |
 | [`wp zt debug`](commands/debug.md) | Reports whether this plugin's debug mode is on, and why, or writes its `{SLUG}_DEBUG` constant to `wp-config.php`. Without the constant it is on for a local site (environment `local`/`development`, `localhost`, `*.test`). Takes `on` or `off`; omit both to report. |
@@ -253,7 +255,7 @@ Each type writes one file into the directory its module discovers, so the genera
 **6 of the 23 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`script`](commands/make-script.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 17 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
 <!-- /zestry:include -->
 
-`make module` and `make activation` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.
+`make module`, `make activation` and `make update-handler` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.
 
 ## What throws what
 
@@ -265,4 +267,4 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`CircularDependencyException`](kernel/circular-dependency-exception.md) | Two modules built with `make()` reached for each other while building. `get()` cannot cycle |
 | [`RenamedMigrationException`](modules/migrations/) | A pending migration shares a timestamp with one that ran and no longer has a file. Nothing ran when this is thrown |
 
-Bad arguments stay `\InvalidArgumentException`: a `Path` call escaping the plugin root, an unknown `Cron` schedule name, a REST placeholder with nothing bound to it, a CLI command name already taken.
+Bad arguments stay `\InvalidArgumentException`: a `Path` call escaping the plugin root, an unknown `Cron` schedule name, a REST placeholder with nothing bound to it, a CLI command name used as both a command and a namespace (named in debug mode).

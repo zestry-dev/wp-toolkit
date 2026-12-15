@@ -14,9 +14,11 @@ A commands directory contains PHP files, one per command, each returning a `Comm
 Command files can be organized in subdirectories. A file at `resources/commands/cache/clear.php`, for example, is registered as `plugin-slug cache clear`, where `plugin-slug` is the plugin slug.
 
 > [!IMPORTANT]
-> **A name can be a command or a namespace, never both.** WP-CLI does not allow a command to have subcommands, so `resources/commands/cache.php` cannot sit alongside a `resources/commands/cache/` directory. Pick one: either `cache` is a command, or it is the namespace holding `cache clear`. Discovery checks this before loading anything and throws `\InvalidArgumentException` naming both files if they collide, which aborts the `wp` invocation.
+> **A name can be a command or a namespace, never both.** WP-CLI does not allow a command to have subcommands, so `resources/commands/cache.php` cannot sit alongside a `resources/commands/cache/` directory. Pick one: either `cache` is a command, or it is the namespace holding `cache clear`. Discovery checks this before loading anything when plugin debug mode is on (`Plugin::is_plugin_debug()`) and throws `\InvalidArgumentException` naming both files if they collide. With debug mode off, WP-CLI's own "can't have subcommands" error stops the `wp` invocation instead, without naming the files.
 
 A discovered file that returns anything other than a `Command` throws `DiscoveryException`.
+
+WP-CLI enforces a command's arguments, so the module builds the synopsis from the `## OPTIONS` section of the `handle()` docblock: every line that is itself an argument (`<name>`, `[<name>...]`, `[--flag]`, `[--key=<key>]`) counts, and a `[--no-x]` flag is registered as `[--[no-]x]`, since WP-CLI would otherwise read `--no-x` as `x` set to false and refuse it. An explicit `@synopsis` tag in the docblock wins over all of that. A command that lists no arguments accepts none: a stray positional or flag is refused before it runs.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Command](#writing-a-command) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 

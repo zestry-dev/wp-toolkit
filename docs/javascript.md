@@ -16,7 +16,7 @@ One command sets all of it up:
 wp zt add assets
 ```
 
-which copies the [`assets`](modules/assets/) module and writes the `webpack.config.js`, the npm workspace declaration and the `build`/`start` scripts. `wp zt add blocks` writes those same two scripts from the same definition, so whichever you add first writes them and the second leaves them alone. An existing `webpack.config.js` is never replaced, so the generated one is yours to edit.
+which copies the [`assets`](modules/assets/) module and writes the `webpack.config.js`, the npm workspace declaration and the `build`/`start` scripts. `wp zt add blocks` writes those same two scripts from the same definition, so whichever you add first writes them and the second leaves them alone. An existing `webpack.config.js` is left alone by `wp zt add` and `wp zt update`, so the generated one is yours to edit; only `wp zt add assets --force` replaces it.
 
 > [!IMPORTANT]
 > **Blocks alone need no config.** `wp-scripts` finds every block by globbing for a `block.json`, so a plugin that only builds blocks can stop reading here.
@@ -43,6 +43,10 @@ public function enqueue_assets(): void {
 There is no registration call. The module registers every built entry on `init`, under the handle `{plugin-slug}-settings`, so the local name is all you ever pass.
 
 The stylesheet comes along under that same handle — scripts and styles are separate WordPress registries, so one name serves both, and there is no second thing to remember. It is built because `index.ts` imports it; delete the import and it stops being built.
+
+A shared package's stylesheet works the same way: it is enqueued with whatever imports the package, so you do not enqueue it yourself.
+
+Translations need no call either. A script or script module that imports `@wordpress/i18n` is registered with your plugin's text domain and languages folder (for a script module this needs WordPress 7.0 or later; on 6.9 it loads untranslated).
 
 An entry can also be **only** a stylesheet: leave out `index.ts` and put `style.scss` in the directory on its own. The build drops the JavaScript webpack would otherwise generate for it — a file of pure runtime — and registers just the style.
 

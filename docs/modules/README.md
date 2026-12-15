@@ -14,7 +14,9 @@ A discovered file's name is the thing it registers as: `resources/commands/greet
 Whether your plugin slug is prefixed onto that name depends on where the name lands:
 
 - **Prefixed**, when the name goes into something every plugin on the site shares — admin page slugs, cron hooks, AJAX actions, Site Health checks, REST namespaces, WP-CLI commands. Two plugins with a `sync` schedule must not collide, so yours is `your-plugin-sync`. A hyphen joins the two halves wherever the destination takes one; the few that take something else say so — an option name joins with `_`, a REST namespace with `/`, a WP-CLI command with a space.
-- **Not prefixed**, when the name is your own public API and something else constrains it — post types and taxonomies, which WordPress caps at 20 and 32 characters; meta keys, which appear in your REST responses; block names, which `block.json` already qualifies. Prefix these yourself in the filename when you need to.
+- **Not prefixed**, when the name is your own public API and something else constrains it — post types and taxonomies, which WordPress caps at 20 and 32 characters; meta keys, which appear in your REST responses. Prefix these yourself in the filename when you need to.
+
+A block is its own case. The folder is only the second half of its name; the namespace is set in its `block.json`, and it must be exactly your plugin slug, not just a prefix of it. A block namespaced anything else still registers and works in the editor, but its PHP render never runs.
 
 All of them extend [`Module`](module.md). One that acts on its own also implements [`Bootable`](../kernel/bootable.md), whose `on_boot()` runs when the plugin builds it; a module without it works only when you call it.
 
@@ -35,7 +37,7 @@ Add nothing up front. Reach for one when you hit what it solves:
 | [`cookie`](cookie/) | read and write a cookie, and carry a value across a redirect | — | — | `transients` |
 | [`cron`](cron/) | run something on a schedule | `resources/schedules/` | [`Schedule`](cron/schedule.md) | `path` |
 | [`db`](db/) | name a database table, yours or WordPress's | — | — | — |
-| [`fields`](fields/) | register post meta, and render it on the editor | `resources/fields/` | [`Field`](fields/field.md) | `path` |
+| [`fields`](fields/) | register meta for posts, terms, users or comments | `resources/fields/` | [`Field`](fields/field.md) | `path` |
 | [`file-transients`](file-transients/) | keep a large value in memory between requests, with OPcache | — | — | `path` |
 | [`globals`](globals/) | pass a value between classes within one request | — | — | — |
 | [`icons-library`](icons-library/) | publish an SVG icon, for the editor and your own markup (WordPress 7.1+) | `resources/svg-icons/` | — | `path` |

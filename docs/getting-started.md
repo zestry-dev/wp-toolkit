@@ -38,7 +38,7 @@ wp plugin activate acme-plugin
 **Declare both version headers now.** WordPress checks them before it will activate the plugin anywhere, and `wp zt add` reads `Requires at least:` to decide whether a module is safe to give you — see step 4.
 
 > [!IMPORTANT]
-> **`wp zt` — short for *zestry toolkit* — only exists inside a plugin that requires this package, and only while that plugin is active.** Run it from inside the plugin's own directory, or from anywhere on the site when it is the only active plugin with the toolkit, which is how `studio wp zt` works in WordPress Studio. Anything else reports `'zt' is not a registered wp command`; add `--debug` to any `wp` command to see which condition failed.
+> **`wp zt` — short for *zestry toolkit* — only exists inside a plugin that requires this package, and only while that plugin is active.** Run it from inside the plugin's own directory, or from anywhere on the site when it is the only active plugin with the toolkit, which is how `studio wp zt` works in WordPress Studio. Anything else reports `'zt' is not a registered wp command`; add `--debug` to a `zt` command (`wp --debug zt`) to see which condition failed.
 
 ## 3. Initialize
 
@@ -207,7 +207,7 @@ $ wp acme-plugin greet Alice
 Success: Done.
 ```
 
-Fill in the `handle()` method it generated, and keep its docblock up to date — WP-CLI reads the `## OPTIONS` and `## EXAMPLES` sections for `wp acme-plugin greet --help`, so it is not just a comment.
+Fill in the `handle()` method it generated, and keep its docblock up to date — WP-CLI reads the `## OPTIONS` and `## EXAMPLES` sections for `wp acme-plugin greet --help`, and the argument lines in `## OPTIONS` (`<name>`, `[--flag]`) are the synopsis it enforces, so it is not just a comment. A command that lists none accepts none.
 
 There is no `WP_CLI::add_command()` to write: the module walks `resources/commands/`, wires the returned object, and registers it under your plugin slug. The same holds for every other module — see [`wp zt make`](commands/) for each type, and each module's page for what its files look like.
 

@@ -14,7 +14,7 @@ Eight checks, each targeting a mistake that produces no error at runtime, or one
 - a `bootstrap.php` that declares modules where nothing built any of them,
 because the entry file never reached `->bootstrap()->run()` — so every module is inert, every hook unbound and every directory unread;
 - a module on disk that `bootstrap.php` does not list — never built, so
-`on_boot()` never runs and the feature is simply absent;
+`on_boot()` never runs and the feature is simply absent. When another declared module reaches that one with `with()`, the problem says which ("The "cookie" module is used by "admin-pages", and never declared"), since that one throws the first time the code runs;
 - a declaration whose class file is gone;
 - a `zestry.json` naming a root directory that is not there;
 - no `Requires at least:` header, so WordPress will activate the plugin on
@@ -60,7 +60,7 @@ Whether a module's directory holds anything is not checked. Every module reads o
 ## Options
 
 - **`[--format=<format>]`**  
-  Render output in a particular format. `report` is the default read by a person: the two summary lines, then each problem with what it causes and where. The machine-readable formats print the problems alone, with a `file` and a `problem` field — the advice is guidance for a reader, not data for a script, so it is left out. Every format exits non-zero when there is at least one problem, so any of them can gate a build.  
+  Render output in a particular format. `report` is the default read by a person: the summary (the namespace and root, whether plugin debug mode is on and what decided it, and how many classes `bootstrap.php` declares), then each problem with what it causes and where. The machine-readable formats print the problems alone, with a `file` and a `problem` field — the advice is guidance for a reader, not data for a script, so it is left out. Every format exits non-zero when there is at least one problem, so any of them can gate a build.  
   Accepts `report`, `csv`, `json`, `yaml`.
 
 ## Examples
@@ -69,6 +69,7 @@ Whether a module's directory holds anything is not checked. Every module reads o
 # Check the plugin in the current directory.
 $ wp zt doctor
 zestry.json    Acme\Plugin -> lib/
+debug mode     on (ACME_PLUGIN_DEBUG is not set, and the environment type is "local")
 bootstrap.php  6 classes declared
 
 ! The "cron" module is copied in but never declared.

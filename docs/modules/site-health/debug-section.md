@@ -21,7 +21,6 @@ Most plugins want exactly one, listing the handful of values you would ask for f
 
 ```php
 use Acme\Plugin\Core\Modules\Options;
-use Acme\Plugin\Core\Modules\Options;
 use Acme\Plugin\Core\Modules\SiteHealth\DebugSection;
 
 return new class extends DebugSection {
@@ -74,7 +73,7 @@ return new class() extends DebugSection {
 
 	// The heading shown above this panel on Site Health -> Info.
 	public function label(): string {
-		return 'Example';
+		return \__( 'Example', 'acme-plugin' );
 	}
 
 	// The values the panel lists, keyed by field id. Each needs a translated
@@ -86,7 +85,7 @@ return new class() extends DebugSection {
 	public function fields(): array {
 		return array(
 			'version' => array(
-				'label' => 'Version',
+				'label' => \__( 'Version', 'acme-plugin' ),
 				'value' => $this->get_plugin()->get_version(),
 			),
 		);

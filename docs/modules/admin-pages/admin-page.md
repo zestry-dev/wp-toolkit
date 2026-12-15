@@ -123,7 +123,7 @@ return new class() extends AdminPage {
 	// Outputs the page's markup, wrapped in the admin container. Called on
 	// every GET view, and again after handle_submit() unless that redirected.
 	//
-	// The markup lives in views/admin-pages/settings.php, generated alongside
+	// The markup lives in resources/views/admin-pages/settings.php, generated alongside
 	// this file. The template gets exactly what is named here and nothing else
 	// of this page, so its inputs are readable without opening it. Add your own
 	// alongside these.
@@ -154,7 +154,7 @@ These 3 methods are abstract: a subclass that does not declare all of them will 
 
 ### `title()`
 
-The page title shown in the browser and at the top of the page.
+The page title, used for the browser tab and as the default menu label.
 
 ```php
 abstract public function title(): string
@@ -165,6 +165,8 @@ abstract public function title(): string
 | **Parameters** | — |
 | **Return** | `string` |
 | **Throws** | — |
+
+The module prints no heading of its own: show it in your markup, as the generated template does.
 
 <br>
 
@@ -436,7 +438,7 @@ public function render(): void {
 }
 ```
 
-Anything serializable, so an array carries a notice and a count together. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
+An array or object comes back as itself, so one carries a notice and a count together. Anything else comes back as text: `5` as `'5'`, `true` as `'1'`, and `null` or `false` as `''`. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
 
 <br>
 

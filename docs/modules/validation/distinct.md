@@ -73,7 +73,7 @@ public function check( mixed $value ): ?string
 | **Return** | Null when the value is fine, or the message saying what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is what was sent, once it has passed the schema. For an object, a list or a map, it is what was built from it.
+For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
 
 <br>
 
@@ -91,4 +91,4 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-Runs before the permission check and before `check()`, so keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.

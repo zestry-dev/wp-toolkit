@@ -25,7 +25,7 @@ Anything that has to wait for `init` goes through `Module::on_wp_init()` instead
 
 Requires `wp zt init` to have already run in this plugin. Unlike every other `make` type, there is no fixed conventional directory to default to — a plain module is not discovered by anything — so its home is your own `{zestry.json root}/Modules/` directory, beside the copied `Core/` tree rather than inside it, which `wp zt update` never touches.
 
-Because nothing discovers it, this is also the one `make` type that writes to your `bootstrap.php`: the new class is appended there, and being listed is the only thing that builds a module.
+Because nothing discovers it, this is also a `make` type that writes to your `bootstrap.php`, like `activation` and `update-handler`: the new class is appended there, and being listed is the only thing that builds a module.
 
 A generated file that does not yet parse is not declared at all. The command says so, and declaring it is one edit away once the file parses.
 
@@ -54,6 +54,6 @@ Success: Created lib/Modules/Services/Mailer.php
 
 # One that acts on its own, booting after every other module.
 $ wp zt make module Shortcodes --bootable
-Declared in bootstrap.php, booting on `acme_plugin_loaded`.
+Declared in bootstrap.php under `acme_plugin_loaded`.
 Success: Created lib/Modules/Shortcodes.php
 ```

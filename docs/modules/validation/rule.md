@@ -18,7 +18,7 @@ email is not yet registered. Return `null` when the value is fine, or the messag
 - **`sanitize()`** — clean the value. It never refuses anything:
 refusing is the job of `check()`. Nothing checks the cleaned value again, so leave a valid value valid.
 
-**`sanitize()` runs before the permission check, and `check()` after it.** On a route, an ability or an AJAX action, the values are cleaned and bound before the caller is authorized, so the permission check can decide on them; each `check()` waits until the caller is allowed in. So a `sanitize()` must be a pure clean of any value its schema accepts: no lookup, no request, nothing that assumes its `check()` passed, and no throwing. A lookup belongs in `check()`. While the plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address — which may come from a filter another plugin hooks into a WordPress sanitizer you call.
+**`sanitize()` runs before the permission check, and `check()` after it.** On a route, an ability or an AJAX action, the values are cleaned and bound before the caller is authorized, so the permission check can decide on them; each `check()` waits until the caller is allowed in. When nobody is being authorized — `Validation::parse()` and `validate()` — `check()` runs first and `sanitize()` after it. So a `sanitize()` must be a pure clean of any value its schema accepts: no lookup, no request, nothing that assumes its `check()` passed, and no throwing. A lookup belongs in `check()`. While the plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address — which may come from a filter another plugin hooks into a WordPress sanitizer you call.
 
 A `check()` or `sanitize()` typed for less than its schema accepts refuses the values it cannot take, as any bad value is refused, and reports itself in debug mode: the caller chose the value, so it must not end the request. A callback that cannot be called, or needs more than the value, is refused as the declaration is first read, whatever anyone sends.
 
@@ -57,7 +57,7 @@ Once an inline rule appears on a second property, move it into a class.
 
 Only what WordPress enforces, so nothing is published that is never checked: `format`, `enum`, `pattern`, `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `anyOf`, `oneOf`, plus `title` and `description`. Anything else is refused with a message naming the rule.
 
-`format` is checked for `email`, `date-time`, `uuid`, `ip` and `hex-color`. WordPress only cleans `uri`, so a rule stating it must also have a `check()` — `Url` is that rule.
+`format` is checked for `email`, `date-time`, `uuid`, `ip`, `hex-color`, `text-field` and `textarea-field`. WordPress only cleans `uri`, so a rule stating it must also have a `check()` — `Url` is that rule.
 
 Shape keywords — `type`, `items`, `properties`, `required`, `additionalProperties` — are refused: those come from the property's type, `ListOf` and `MapOf`.
 
@@ -110,9 +110,10 @@ final class Slug extends Rule {
 	// }
 
 	// Clean the value: trim it, lowercase it. Never refuse a value here --
-	// refusing is the job of this rule's check() method, above. sanitize() runs
-	// before the route's, ability's or action's permission_check() and before
-	// this rule's check(), so keep it a pure clean: no database lookups, no
+	// refusing is the job of this rule's check() method, above. On a route,
+	// ability or action, sanitize() runs before permission_check() and before
+	// this rule's check(); for Validation::parse() and validate() it runs after
+	// check(). Either way keep it a pure clean: no database lookups, no
 	// requests, and nothing that assumes check() has passed.
 	//
 	// public function sanitize( mixed $value ): mixed {
@@ -171,7 +172,7 @@ public function check( mixed $value ): ?string
 | **Return** | Null when the value is fine, or the message saying what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is what was sent, once it has passed the schema. For an object, a list or a map, it is what was built from it.
+For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
 
 <br>
 
@@ -189,4 +190,4 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-Runs before the permission check and before `check()`, so keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.

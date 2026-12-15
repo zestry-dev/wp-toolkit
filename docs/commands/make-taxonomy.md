@@ -14,7 +14,7 @@ Needs the `post-types` module — the same one that registers post types — so 
 ## Options
 
 - **`<name>`**  
-  The local name, e.g. 'genre'. Becomes both the filename (`{name}.php`) under `resources/taxonomies/` and the registered taxonomy itself — unlike every other `make` type, this name is NOT namespaced to the plugin slug (WordPress caps a taxonomy name at 32 characters), so pick something short and globally unique.
+  The local name, e.g. 'genre'. Becomes both the filename (`{name}.php`) under `resources/taxonomies/` and the registered taxonomy itself — this name is NOT namespaced to the plugin slug (WordPress caps a taxonomy name at 32 characters), so pick something short and globally unique.
 
 - **`[--singular=<singular>]`**  
   The singular display name, e.g. 'Genre'.  

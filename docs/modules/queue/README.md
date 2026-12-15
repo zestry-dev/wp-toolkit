@@ -422,7 +422,7 @@ public function get_rows( ?string $status = null, ?string $queue = null, int $li
 |  | Details |
 |---|---|
 | **Parameters** | `$status` — Restrict to one status, or null for every status<br>`$queue` — Restrict to one queue, or null for every queue<br>`$limit` — How many rows at most |
-| **Return** | Status: string, attempts: int, available_at: string, reserved_at: string\|null, created_at: string, last_error: string\|null}> |
+| **Return** | `array` |
 | **Throws** | `InvalidArgumentException` — When the status is not one this module uses<br>`MissingQueueTableException` — When the queue table does not exist |
 
 The payload comes back decoded, so a row reads the way it was dispatched. For inspection — an admin screen, `wp {slug} queue list`, a Site Health check counting failures — rather than for running anything.

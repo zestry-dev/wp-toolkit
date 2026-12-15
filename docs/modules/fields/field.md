@@ -117,7 +117,9 @@ return new class() extends Field {
 	// }
 
 	// Checked on top of WordPress's own permission to edit the object -- the
-	// post, term, user or comment -- never instead of it.
+	// post, term, user or comment -- never instead of it. WordPress has already
+	// required that before asking here, so this only adds a condition: no need
+	// to call parent::can_edit(), which asks the same question again.
 	//
 	// public function can_edit( int $object_id ): bool {
 	//     return \current_user_can( 'manage_options' );
@@ -189,7 +191,7 @@ public function subtypes(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Post type names for post meta, taxonomy names for term meta, comment types for comment meta. Users have no subtypes.
+Post type names for post meta, taxonomy names for term meta. User and comment meta have no subtypes: leave this empty there, since naming one throws a `DiscoveryException`.
 
 **This is what decides the field owns its key**, not the filename and not the folder it sits in. A meta key belongs to a subtype, the way WordPress registers it: `rating` on `book` and `rating` on `movie` can be two fields with a type and a schema each. So naming your subtypes is also what stops `Fields::set()` writing this field's key to a post type it was never registered for — a write nothing here would sanitise or validate, because to WordPress it is someone else's key.
 

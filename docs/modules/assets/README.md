@@ -9,7 +9,7 @@ Reads from `assets/`, `build/` &nbsp;·&nbsp; Dependencies [`path`](../path/)
 
 Registers what the JavaScript build produced, and composes plugin asset URLs.
 
-On `init` it registers every entry and shared package the build wrote into its manifest, each under the handle the build composed for it — so `enqueue_entry( 'settings' )` works from anywhere with no registration call first. For an asset the build did not produce, `register_script()` and `register_style()` resolve a URL under the configured assets directory and namespace the handle to the plugin slug, so `'app'` becomes `'{plugin-slug}-app'` and cannot collide with core, a theme or another plugin.
+On `init` it registers every entry and shared package the build wrote into its manifest, each under the handle the build composed for it — so `enqueue_entry( 'settings' )` works from anywhere with no registration call first. For an asset the build did not produce, `register_script()` and `register_style()` resolve a URL under the plugin's `assets/` directory and namespace the handle to the plugin slug, so `'app'` becomes `'{plugin-slug}-app'` and cannot collide with core, a theme or another plugin.
 
 **Everything that returns a handle returns a real one**, ready to hand straight to WordPress. Attaching inline code or data, adding registration metadata, and enqueueing something registered by hand are WordPress's own functions, called with that handle:
 
@@ -73,7 +73,7 @@ The stylesheet the entry imports is registered under that same handle, so it com
 
 ## An asset the build did not produce
 
-`$src` is resolved through `get_asset_url()` — relative to the configured assets directory (`assets` by default) — into a full URL via the `path` module, so you never construct asset URLs by hand.
+`$src` is resolved through `get_asset_url()` — relative to the plugin's `assets/` directory — into a full URL via the `path` module, so you never construct asset URLs by hand.
 
 ```php
 $app = $assets->register_script( 'app', 'app.js' );
@@ -83,7 +83,9 @@ wp_enqueue_script( $app );
 
 ## Sharing code between entries
 
-A directory under `src/shared/` is an npm workspace imported by name, built once into `{build}/shared/` rather than copied into every entry that imports it. There is usually nothing to call: an importer declares the package in its own `.asset.php`, so loading the importer loads the package.
+A directory under `src/shared/` is an npm workspace imported by name, built once into `{build}/shared/` rather than copied into every entry that imports it. There is usually nothing to call: an importer declares the package in its own `.asset.php`, so loading the importer loads the package. A shared package's stylesheet is loaded with whatever imports it, as the importer's own stylesheet's dependency (or enqueued directly, when the importer has none).
+
+A script or script module built from `@wordpress/i18n` gets its translations pointed at your plugin's text domain and languages folder. For a script module that needs WordPress 7.0 or later; on 6.9 it loads untranslated.
 
 ```php
 // Only for a package nothing imports, or one a hand-registered script needs.
@@ -137,7 +139,7 @@ public function get_build_root(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Whatever `--output-path` the build was given, or `build` by default. The manifest every entry and shared package is read from lives there too, so moving the build moves both without a second setting to keep in step.
+The module's `BUILD_ROOT` constant, `build`, which is where the generated `webpack.config.js` writes. The manifest every entry and shared package is read from lives there too. To build elsewhere, change the constant and the output path in `webpack.config.js` together.
 
 <br>
 
@@ -159,7 +161,7 @@ public function get_asset_slug( string $name ): string
 
 ### `get_asset_url( $path, $query_args )`
 
-Get the URL of a file in the configured assets directory.
+Get the URL of a file in the plugin's `assets/` directory.
 
 ```php
 public function get_asset_url( string $path, array $query_args = array() ): string
@@ -175,7 +177,7 @@ public function get_asset_url( string $path, array $query_args = array() ): stri
 
 ### `get_build_url( $path, $query_args )`
 
-Get the URL of a file in the configured `@wordpress/scripts` build directory.
+Get the URL of a file in the `@wordpress/scripts` build directory (`build/`).
 
 ```php
 public function get_build_url( string $path, array $query_args = array() ): string
@@ -199,7 +201,7 @@ public function register_script( string $handle, string $src, array $deps = arra
 
 |  | Details |
 |---|---|
-| **Parameters** | `$handle` — The local script handle<br>`$src` — The script path, relative to the configured assets directory, resolved via get_asset_url()<br>`$deps` — Handles this script depends on, as WordPress knows them — the return value of a previous register_script()/register_script_from_manifest() call for one of your own, or the plain handle ('jquery', 'wp-element') for anything registered outside this module. An external handle is passed straight through; running it through get_asset_slug() would namespace it to your plugin and leave the dependency unregistered<br>`$version` — Script version, false for the plugin's own, or null for none<br>`$args` — Extra registration args, or a bool for the legacy in-footer flag |
+| **Parameters** | `$handle` — The local script handle<br>`$src` — The script path, relative to the `assets/` directory, resolved via get_asset_url()<br>`$deps` — Handles this script depends on, as WordPress knows them — the return value of a previous register_script()/register_script_from_manifest() call for one of your own, or the plain handle ('jquery', 'wp-element') for anything registered outside this module. An external handle is passed straight through; running it through get_asset_slug() would namespace it to your plugin and leave the dependency unregistered<br>`$version` — Script version, false for the plugin's own, or null for none<br>`$args` — Extra registration args, or a bool for the legacy in-footer flag |
 | **Return** | The namespaced handle, for use in a dependent asset's $deps |
 | **Throws** | `InvalidArgumentException` — When $src escapes the plugin root |
 
@@ -215,7 +217,7 @@ public function register_style( string $handle, string $src, array $deps = array
 
 |  | Details |
 |---|---|
-| **Parameters** | `$handle` — The local style handle<br>`$src` — The style path, relative to the configured assets directory, resolved via get_asset_url()<br>`$deps` — Handles this style depends on, as WordPress knows them — the return value of a previous register_style() call for one of your own, or the plain handle ('wp-components') for anything registered outside this module. An external handle is passed straight through; running it through get_asset_slug() would namespace it to your plugin and leave the dependency unregistered<br>`$version` — Style version, false for the plugin's own, or null for none<br>`$media` — The media type the style applies to |
+| **Parameters** | `$handle` — The local style handle<br>`$src` — The style path, relative to the `assets/` directory, resolved via get_asset_url()<br>`$deps` — Handles this style depends on, as WordPress knows them — the return value of a previous register_style() call for one of your own, or the plain handle ('wp-components') for anything registered outside this module. An external handle is passed straight through; running it through get_asset_slug() would namespace it to your plugin and leave the dependency unregistered<br>`$version` — Style version, false for the plugin's own, or null for none<br>`$media` — The media type the style applies to |
 | **Return** | The namespaced handle, for use in a dependent asset's $deps |
 | **Throws** | `InvalidArgumentException` — When $src escapes the plugin root |
 
@@ -235,7 +237,7 @@ public function register_script_from_manifest( string $handle, string $entry, ar
 | **Return** | The namespaced handle, for use in a dependent asset's $deps |
 | **Throws** | `InvalidArgumentException` — When the entry's manifest file does not exist or is malformed |
 
-Reads `{entry}.asset.php` next to `{entry}.js` in the configured build directory for the script's WordPress dependencies and content-hash version, rather than requiring them to be hand-maintained. Any extra $deps are merged in after the manifest's own dependencies. When the build also produced `{entry}.css` (an entry that imports a stylesheet), it is registered too, under the same handle — scripts and styles are separate WordPress registries, so this cannot collide — versioned from the same manifest, since `@wordpress/scripts` does not generate a separate one for the stylesheet. Defaults to `in_footer`, since a script depending on `wp-element`/`wp-api-fetch`/etc. almost always needs to run after the DOM and those dependencies are available; pass an explicit $args to opt out.
+Reads `{entry}.asset.php` next to `{entry}.js` in the build directory for the script's WordPress dependencies and content-hash version, rather than requiring them to be hand-maintained. Any extra $deps are merged in after the manifest's own dependencies. When the build also produced `{entry}.css` (an entry that imports a stylesheet), it is registered too, under the same handle — scripts and styles are separate WordPress registries, so this cannot collide — versioned from the same manifest, since `@wordpress/scripts` does not generate a separate one for the stylesheet. Defaults to `in_footer`, since a script depending on `wp-element`/`wp-api-fetch`/etc. almost always needs to run after the DOM and those dependencies are available; pass an explicit $args to opt out.
 
 <br>
 

@@ -8,8 +8,8 @@
 `zt` is short for *zestry toolkit*.
 
 Run these from inside your own plugin's directory, with the plugin active.
-Every command except [`wp zt init`](init.md) also needs that plugin to have
-been initialized — see [Getting started](../getting-started.md).
+Every command except [`wp zt init`](init.md) and [`wp zt debug`](debug.md) also
+needs that plugin to have been initialized — see [Getting started](../getting-started.md).
 
 ## Set the plugin up
 

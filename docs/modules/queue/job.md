@@ -41,8 +41,6 @@ return new class() extends Job {
 $this->with( Queue::class )->dispatch( 'send-receipt', array( 'order_id' => $order->ID ) );
 ```
 
-@stub job.php.stub
-
 ## Generated starting point
 
 [`wp zt make job <name>`](../../commands/make-job.md) writes this file:

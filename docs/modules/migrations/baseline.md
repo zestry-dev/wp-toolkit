@@ -17,8 +17,8 @@ A baseline is that last step, written down. `wp zt migrations squash` generates 
 
 **Only on a site where no migration has ever run.** That is the whole rule, and it is what makes a baseline safe: a site with a history has some of these migrations behind it and the rest genuinely pending, and only running them one by one gets it to the same place.
 
-- **Fresh install.** The baseline runs. Every migration sorting before it is
-recorded as run without being executed, and anything after it runs as normal.
+- **Fresh install.** The baseline runs. Every migration `subsumes()`
+names is recorded as run without being executed, and anything else runs as normal.
 - **Existing install.** The baseline is recorded as run *without* being
 executed — the schema it describes is already here — and the migrations it would have subsumed run individually, exactly as they did before it existed.
 

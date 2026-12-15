@@ -24,7 +24,7 @@ Needs the `admin-pages` module, so run `wp zt add admin-pages` first if you have
   Skip the template, and generate a `render()` that echoes its own markup instead of rendering one. The page class is written either way.
 
 - **`[--views-dir=<dir>]`**  
-  Write the template under this plugin-relative directory instead of `resources/views` — pass it when you have pointed the `views` module's root somewhere other than its default.
+  Write the template under this plugin-relative directory instead of `resources/views` — pass it when you have changed `VIEWS_ROOT` in your copy of the `views` module.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.

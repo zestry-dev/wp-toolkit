@@ -13,7 +13,7 @@ A schedule file returns a subclass instance. The Cron module wires it (assigning
 
 A file at `resources/schedules/cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `Cron::get_schedule_slug()`). `wp zt make schedule <name>` generates a starting point.
 
-`recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`, `'weekly'`) or a key from `Cron::get_custom_interval_slug()`, for an interval the plugin registered itself with `Cron::add_custom_interval()`. Either way the Cron module checks the key resolves before scheduling anything, so a typo or a missing `add_custom_interval()` call fails at registration rather than silently later.
+`recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`, `'weekly'`) or a key from `Cron::get_custom_interval_slug()`, for an interval the plugin registered itself with `Cron::add_custom_interval()`. Either way the Cron module checks the key resolves before scheduling anything, so a typo or a missing `add_custom_interval()` call throws rather than failing silently later. The check runs where events are scheduled — in wp-admin, during a cron run and under WP-CLI — not on an ordinary front-end request.
 
 ## Generated starting point
 
@@ -48,8 +48,9 @@ return new class() extends Schedule {
 	// Timestamp of this event's FIRST-EVER occurrence only -- every later
 	// occurrence falls at initial_run_at() + N * recurrence(), so anchor this
 	// to a specific time of day (e.g. next 6am) if that matters. Read only
-	// once: once the event is scheduled, changing this method has no effect
-	// on a site that already has an occurrence recorded.
+	// when an occurrence is created (the first time, or when recurrence()
+	// changes): changing this method alone has no effect on a site that
+	// already has the event scheduled.
 	public function initial_run_at(): int {
 		return \time();
 	}

@@ -62,7 +62,7 @@ A file in `resources/actions/` returns an [`AjaxAction`](ajax-action.md) instanc
 const FORBIDDEN_ERROR_CODE = 'forbidden';
 ```
 
-WP_Error code used for every rejected AJAX request — a failed capability check, a failed nonce check, and an unprivileged request to an action that does not allow it all reject with this same code, only the message differs.
+WP_Error code the module's own refusals use — a `permission_check()` that returns `false`, a failed nonce check, and an unprivileged request to an action that does not allow it all reject with this same code, only the message differs. A `WP_Error` returned from `permission_check()` is sent with its own code and message instead.
 
 ### `ACTIONS_ROOT`
 

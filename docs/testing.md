@@ -25,6 +25,7 @@ Skipped one at `init`? There is no command that adds it later: copy the files be
 | `phpunit.xml.dist` | Collects `tests/php/`. Support code sits in `tests/php/Support/` and is excluded from the suite. |
 | `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader. |
 | `tests/php/Support/TestCase.php` | The base every test extends. Declares the modules you have installed. |
+| `tests/php/Support/PluginTestCase.php` | For tests about what you ship: extends the base and adds a second `Plugin` pointed at your real entry file, so every module walks `resources/` itself, under the test slug. |
 | `tests/php/Support/wp-cli-stubs.php` | Recording doubles for `WP_CLI` and `WP_CLI_Command`. |
 | `tests/php/ExampleTest.php` | One passing test. Delete it once you have your own. |
 | `tests/js/…/index.test.ts` | One unit test for your first package under `src/shared/` or `src/entries/`, if you have one. |

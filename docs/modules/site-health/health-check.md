@@ -72,7 +72,7 @@ return new class() extends HealthCheck {
 
 	// The name shown for this check on the Site Health screen.
 	public function label(): string {
-		return 'Example';
+		return \__( 'Example', 'acme-plugin' );
 	}
 
 	// The check itself. Return good(), recommended() or critical() -- each
@@ -84,7 +84,7 @@ return new class() extends HealthCheck {
 	// with `$this->with( Options::class )` and report real state rather than
 	// guessing.
 	public function run(): array {
-		return $this->good( 'Everything looks fine.' );
+		return $this->good( \__( 'Everything looks fine.', 'acme-plugin' ) );
 	}
 
 	// Which category this check is filed under, and the colour beside it.

@@ -137,7 +137,7 @@ public function delete( string $key ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
-Deleting something that was never there is not an error; it just returns false.
+Deleting something that was never there is not an error, and nothing is returned either way.
 
 There is deliberately no "delete everything" companion. Every plugin's transients share one object-cache group, and that cache offers no way to list keys — so such a method could only either miss everything on a site with an object cache, or delete other plugins' entries along with yours. Track the keys you need to clear, or give them a short enough `$ttl` that clearing is unnecessary.
 
