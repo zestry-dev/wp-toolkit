@@ -26,6 +26,10 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * - **Two files resolve to one registered name**, which only happens where the
  *   name is built from more than the filename -- `reports.php` and
  *   `reports/index.php` are two paths meaning one admin page.
+ * - **An admin page nested under one that cannot hold it**: a page whose
+ *   folder has no page of its own (add `index.php` in it, or `<folder>.php`
+ *   beside it, or return a `parent()`), or whose parent is hidden or in the
+ *   other admin menu. Each would load by its URL and be listed nowhere.
  * - **A filename the destination could not carry**: an admin page slug a URL
  *   would have to encode, an ability name outside WordPress's `[a-z0-9-]`, or an
  *   icon name outside its own.

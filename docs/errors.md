@@ -237,6 +237,28 @@ and resources/admin-pages/reports/index.php. Only one of them can be it, so rena
 
 Your filenames register as written, so this only happens where a name is built from more than the filename — `reports.php` and `reports/index.php` are two paths meaning one admin page. Rename one of them.
 
+A command file and a module's own command can collide the same way. A module such as `queue` registers `wp acme-plugin queue work` itself, so a file named `resources/commands/queue/work.php` claims the same name, and the message is the same one, naming the file and the command's class. It is thrown in every mode, not only in plugin debug mode. Rename the file.
+
+**An admin page nested under a page that cannot hold it.** Three refusals, each raised when WordPress builds the admin menu:
+
+```
+The page "acme-plugin-summary" is nested by its folder under "acme-plugin-reports", but no
+page has that slug. Add the folder's own page as index.php inside it, or return a parent()
+from "acme-plugin-summary".
+```
+
+```
+The page "acme-plugin-summary" is nested under "acme-plugin-reports", which is hidden and
+therefore on no menu for it to appear in.
+```
+
+```
+The page "acme-plugin-summary" is nested under "acme-plugin-reports", which is in the
+network admin menu instead of the site one.
+```
+
+A page in `resources/admin-pages/reports/` nests under the page for `reports`, so that page has to exist: add `reports/index.php`, or `reports.php` beside the folder, or return a `parent()` from the nested page. A hidden page is on no menu, and a page in the site menu cannot sit under one in the network menu. Without the check, each of these pages would load by its URL and be listed nowhere.
+
 **A name the destination cannot carry.**
 
 ```
@@ -275,6 +297,20 @@ Raised where WordPress reports a refusal by returning something falsy rather tha
 
 ---
 
+## `\LogicException`: a generated file not yet written
+
+A file from `wp zt make` whose method runs only when something calls it throws until you write it:
+
+```
+greet: handle() is not written yet.
+GET /reports/{id}: handle() is not written yet.
+Acme\Plugin\Rules\Slug::check() is not written yet.
+```
+
+The message is the stub, so write the method. Seven types do it: a command, a job, a route, an AJAX action and an ability (`handle()`), a page (`handle_submit()`) and a rule (`check()`). A file that runs by itself keeps an empty default instead, so it never throws: an activation handler, a migration, a schedule, a health check.
+
+---
+
 ## What is not a `ModuleException`
 
 Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around `run()` does not swallow them.
@@ -287,7 +323,7 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Views`](modules/views/) | `View file does not exist: dashboard (in views root: views)`, `Invalid view name.` |
 | [`Assets`](modules/assets/) | `Asset manifest does not exist: /…/build/panel.asset.php` |
 | [`DB`](modules/db/) | `Table name "acme-reports" must contain only letters, digits and underscores.` |
-| [`CLI`](modules/cli/) | `Command name collision: "report" (report.php) is also used as a subdirectory by "report list" (report/list.php).` (only in plugin debug mode; otherwise WP-CLI's own `can't have subcommands` error, without the file names) |
+| [`CLI`](modules/cli/) | `Command name collision: "acme-plugin report" (report.php) is also used as a subdirectory by "acme-plugin report list" (report/list.php). A command file cannot share its name with a folder of commands beneath it.` (only in plugin debug mode; otherwise WP-CLI's own `can't have subcommands` error, without the file names). A command file against a module's own command gets `Command name collision: "acme-plugin queue" (/…/resources/commands/queue.php) is also the start of "acme-plugin queue work" (Acme\Plugin\Core\Modules\Queue\WorkQueueCommand). A command cannot have subcommands, so one name cannot be both.`, also only in plugin debug mode. |
 | [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily, weekly).` |
 | [`RestApi`](modules/rest-api/) | `The file "/…/routes/report.php" has a pattern placeholder with no matching declared property: id. Give the route a property of that name with #[Property] or a rule.` |
 | [`Validation`](modules/validation/) | `Acme\Plugin\Routes\Report::$id needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.` |

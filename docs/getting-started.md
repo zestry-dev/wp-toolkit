@@ -204,7 +204,7 @@ That writes `resources/commands/greet.php` with your namespace already filled in
 
 ```php
 public function handle( array $args, array $assoc_args ): void {
-    $this->success( 'Hello, ' . $args[0] . '.' );
+    $this->success( sprintf( __( 'Hello, %s.', 'acme-plugin' ), $args[0] ) );
 }
 ```
 
