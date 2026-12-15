@@ -181,6 +181,17 @@ class Abilities extends Module implements Bootable {
 	private array $registered = array();
 
 	/**
+	 * What the last validation built for each ability, by its full name: the
+	 * input it was given, the values built from it, and what runs its rules.
+	 *
+	 * WordPress validates an ability's input, then checks permission, then
+	 * executes, all for one input; this carries the one walk across the three.
+	 *
+	 * @var array<string, array{0: array<string, mixed>, 1: array<string, mixed>, 2: \Closure(): (true|\WP_Error)}>
+	 */
+	private array $prepared = array();
+
+	/**
 	 * Declare ability categories of your own.
 	 *
 	 * Every ability belongs to exactly one category, and WordPress refuses to
@@ -464,23 +475,24 @@ class Abilities extends Module implements Bootable {
 				 * at all when an ability declares no input schema -- which is the
 				 * shape of every "list everything" and "get status" there is.
 				 */
-				'execute_callback'    => function ( $input = null ) use ( $ability ) {
-					$built = array();
+				'execute_callback'    => function ( $input = null ) use ( $ability, $name ) {
+					[ $built, $rules ] = $this->get_prepared( $this->get_ability_name( $name ), $ability, $input );
+
+					unset( $this->prepared[ $this->get_ability_name( $name ) ] );
+
+					if ( \is_wp_error( $built ) ) {
+						return $built;
+					}
+
+					// WordPress has checked permission by now, so the rules run
+					// here: validation held them back.
+					$verdict = $rules();
+
+					if ( \is_wp_error( $verdict ) ) {
+						return $verdict;
+					}
 
 					if ( \is_array( $input ) ) {
-						// WordPress has checked permission by now, so the rules
-						// run here: validate_input() checked the schema only.
-						$built = $this->with( Validation::class )->resolve(
-							$ability,
-							$input,
-							'ability_invalid_input',
-							$ability->input_schema()
-						);
-
-						if ( \is_wp_error( $built ) ) {
-							return $built;
-						}
-
 						// handle() is given the input it was always given, with
 						// each declared value cast and cleaned in place -- as the
 						// caller would have sent it, not as the objects bound.
@@ -498,13 +510,12 @@ class Abilities extends Module implements Bootable {
 
 					return $ability->handle( $input );
 				},
-				'permission_callback' => function ( $input = null ) use ( $ability ) {
-					$validation = $this->with( Validation::class );
-					$built      = \is_array( $input ) ? $validation->resolve( $ability, $input, 'ability_invalid_input', $ability->input_schema(), false ) : array();
+				'permission_callback' => function ( $input = null ) use ( $ability, $name ) {
+					[ $built ] = $this->get_prepared( $this->get_ability_name( $name ), $ability, $input );
 
 					// Input that cannot even be cast binds nothing: execute is
 					// where the refusal is reported.
-					$validation->bind( $ability, \is_wp_error( $built ) ? array() : $built );
+					$this->with( Validation::class )->bind( $ability, \is_wp_error( $built ) ? array() : $built );
 
 					return $ability->permission_check( $input );
 				},
@@ -549,11 +560,12 @@ class Abilities extends Module implements Bootable {
 	 * Check an ability's input against its declarations where WordPress
 	 * validates it.
 	 *
-	 * The schema only, so every problem is reported by path. WordPress runs this
-	 * before it checks permission -- more than once on 7.2 -- and a rule's
-	 * `check()` is the plugin's own code, which may look something up. The rules
-	 * run from the execute callback, which WordPress calls only for a caller the
-	 * permission check allowed in.
+	 * One walk checks the input against its schema, reporting every problem by
+	 * path, and builds the values the permission check and handle() will read.
+	 * Each rule's `check()` is held: WordPress runs this before it checks
+	 * permission, and a rule is the plugin's own code, which may look something
+	 * up. The execute callback runs them, which WordPress calls only for a
+	 * caller the permission check allowed in.
 	 *
 	 * @param true|\WP_Error $is_valid     What the schema check decided.
 	 * @param mixed          $input        The input as it was sent.
@@ -571,9 +583,17 @@ class Abilities extends Module implements Bootable {
 
 		// An object passes core's check as readily as an array, and core turns
 		// it into one before execute -- so it is checked the same way here.
-		$built = $this->with( Validation::class )->resolve( $ability, \rest_sanitize_object( $input ), 'ability_invalid_input', $ability->input_schema(), true, false );
+		$input = \rest_sanitize_object( $input );
 
-		return \is_wp_error( $built ) ? $built : true;
+		[ $built, $rules ] = $this->with( Validation::class )->resolve_holding_rules( $ability, $input, 'ability_invalid_input', $ability->input_schema() );
+
+		if ( \is_wp_error( $built ) ) {
+			return $built;
+		}
+
+		$this->prepared[ $ability_name ] = array( $input, $built, $rules );
+
+		return true;
 	}
 
 	/**
@@ -602,6 +622,37 @@ class Abilities extends Module implements Bootable {
 		\add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
 
 		\add_filter( 'wp_ability_validate_input', array( $this, 'validate_input' ), 10, 3 );
+	}
+
+	/**
+	 * The values built for an ability's input, and what runs its rules.
+	 *
+	 * Taken from the validation WordPress just ran on this input when there
+	 * was one. Otherwise -- no input at all, or a call that skipped validation
+	 * -- built here, with its rules held all the same.
+	 *
+	 * @param string  $ability_name The ability's full name.
+	 * @param Ability $ability      The ability.
+	 * @param mixed   $input        The input WordPress passed the callback.
+	 * @return array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}
+	 */
+	private function get_prepared( string $ability_name, Ability $ability, mixed $input ): array {
+		if ( ! \is_array( $input ) ) {
+			return array(
+				array(),
+				static function () {
+					return true;
+				},
+			);
+		}
+
+		$prepared = $this->prepared[ $ability_name ] ?? null;
+
+		if ( null !== $prepared && $prepared[0] === $input ) {
+			return array( $prepared[1], $prepared[2] );
+		}
+
+		return $this->with( Validation::class )->resolve_holding_rules( $ability, $input, 'ability_invalid_input', $ability->input_schema() );
 	}
 
 	/**

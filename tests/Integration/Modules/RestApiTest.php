@@ -321,6 +321,38 @@ final class RestApiTest extends TestCase {
 	}
 
 	/**
+	 * The rules wait until the caller is allowed in, and still run inside out:
+	 * an item that fails its rule is reported, and the rule on the list holding
+	 * it never runs.
+	 */
+	public function test_a_held_rule_that_fails_skips_the_rules_around_it(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"#[{$v}Property( 'Widget ids.' ), {$v}ListOf( 'int' ), {$v}Each( new {$v}Rule( check: [ self::class, 'positive' ] ) ), {$v}Rule( check: [ self::class, 'whole' ] )]\npublic array \$ids;\n"
+				. "public static function positive( int \$value ): ?string { return \$value > 0 ? null : 'Must be positive.'; }\n"
+				. "public static function whole( array \$value ): ?string { \$GLOBALS['zestry_whole_ran'] = true; return null; }\n"
+				. $this->open_get()
+		);
+		$this->boot_and_discover();
+
+		$GLOBALS['zestry_whole_ran'] = false;
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' );
+		$request->set_query_params( array( 'ids' => '1,-2' ) );
+		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertArrayHasKey( 'ids[1]', $response->get_data()['data']['errors'] ?? array() );
+		$this->assertFalse( $GLOBALS['zestry_whole_ran'] );
+		unset( $GLOBALS['zestry_whole_ran'] );
+	}
+
+	/**
 	 * permission_check() decides on the values handle() acts on. `$request`
 	 * keeps a list sent as `1,2` as that string, so a check looping over it
 	 * would vouch for nothing while handle() went on to act on both.

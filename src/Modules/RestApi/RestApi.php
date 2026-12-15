@@ -170,6 +170,13 @@ class RestApi extends Module implements Bootable {
 	const ROUTES_ROOT = 'resources/routes';
 
 	/**
+	 * The rules' checks each request in flight is holding.
+	 *
+	 * @var \WeakMap<\WP_REST_Request, \Closure(): (true|\WP_Error)>|null
+	 */
+	private ?\WeakMap $held_rules = null;
+
+	/**
 	 * Discover route files, wire them, and register each with WordPress.
 	 *
 	 * Runs on `rest_api_init`, the hook WordPress itself uses to collect every
@@ -368,7 +375,7 @@ class RestApi extends Module implements Bootable {
 	 * WordPress has checked every argument against its schema by now, so the
 	 * values bound here are cast and built exactly as handle() will see them --
 	 * `$this->ids` is `array( 1, 2 )` whether the caller sent a list or `1,2`,
-	 * which `$request['ids']` is not. The rules have not run yet: they are the
+	 * which `$request['ids']` is not. The rules' checks are held: they are the
 	 * plugin's own code, and run once the caller is allowed in.
 	 *
 	 * @param RestRoute $route The wired route instance.
@@ -376,50 +383,79 @@ class RestApi extends Module implements Bootable {
 	 */
 	private function get_permission_callback( RestRoute $route ): callable {
 		return function ( \WP_REST_Request $request ) use ( $route ) {
-			$built = $this->get_values( $route, $request, false );
+			[ $built, $rules ] = $this->get_values( $route, $request );
 
 			// Bound even when nothing is, so the last call's values are gone.
 			$this->with( Validation::class )->bind( $route, \is_wp_error( $built ) ? array() : $built );
 
-			return \is_wp_error( $built ) ? $built : $route->permission_check( $request );
+			if ( \is_wp_error( $built ) ) {
+				return $built;
+			}
+
+			$this->get_held_rules()[ $request ] = $rules;
+
+			return $route->permission_check( $request );
 		};
 	}
 
 	/**
-	 * Build the callback WordPress invokes for this route: run the rules on what
-	 * the request sent, bind it, then call the route's own handle().
+	 * Build the callback WordPress invokes for this route: run the rules held
+	 * for this request, then the route's own handle().
 	 *
-	 * Binding happens per request rather than at registration time in
-	 * register_routes(): that runs once, at rest_api_init, before any request
-	 * exists to read values from. Bound again here, after the rules, so a
-	 * rule's sanitize() is what handle() reads.
+	 * The values were bound by the permission callback, which WordPress runs
+	 * first for the same request; nothing is read or built again here.
 	 *
 	 * @param RestRoute $route The wired route instance.
 	 * @return callable(\WP_REST_Request): (\WP_REST_Response|\WP_Error) The callback to register.
 	 */
 	private function get_handle_callback( RestRoute $route ): callable {
 		return function ( \WP_REST_Request $request ) use ( $route ) {
-			$built = $this->get_values( $route, $request, true );
+			$held  = $this->get_held_rules();
+			$rules = $held[ $request ] ?? null;
 
-			if ( \is_wp_error( $built ) ) {
-				return $built;
+			unset( $held[ $request ] );
+
+			if ( null === $rules ) {
+				// Called without its permission callback, which WordPress never
+				// does: nothing was bound, so this call builds its own.
+				[ $built, $rules ] = $this->get_values( $route, $request );
+
+				if ( \is_wp_error( $built ) ) {
+					return $built;
+				}
+
+				$this->with( Validation::class )->bind( $route, $built );
 			}
 
-			$this->with( Validation::class )->bind( $route, $built );
+			$verdict = $rules();
 
-			return $route->handle( $request );
+			return \is_wp_error( $verdict ) ? $verdict : $route->handle( $request );
 		};
+	}
+
+	/**
+	 * The rules' checks each request in flight is holding, by request.
+	 *
+	 * Weak, so a request that is never handled -- refused by its permission
+	 * check -- takes its entry with it.
+	 *
+	 * @return \WeakMap<\WP_REST_Request, \Closure(): (true|\WP_Error)>
+	 */
+	private function get_held_rules(): \WeakMap {
+		return $this->held_rules ??= new \WeakMap();
 	}
 
 	/**
 	 * Build the values a request sent for a route's declared properties.
 	 *
-	 * @param RestRoute        $route The wired route instance.
+	 * WordPress has checked every parameter against its schema, so only casting,
+	 * cleaning and building is left, with the rules' checks held.
+	 *
+	 * @param RestRoute        $route   The wired route instance.
 	 * @param \WP_REST_Request $request The current request.
-	 * @param bool             $rules Whether to run the rules, or only cast and build what WordPress already checked.
-	 * @return array<string, mixed>|\WP_Error The values, ready to bind, or the refusal.
+	 * @return array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)} The values or the refusal, and what runs the rules.
 	 */
-	private function get_values( RestRoute $route, \WP_REST_Request $request, bool $rules ) {
+	private function get_values( RestRoute $route, \WP_REST_Request $request ): array {
 		$validation = $this->with( Validation::class );
 		$values     = array();
 
@@ -459,7 +495,7 @@ class RestApi extends Module implements Bootable {
 			}
 
 			if ( $is_required ) {
-				return new \WP_Error(
+				$missing = new \WP_Error(
 					'rest_missing_callback_param',
 					\sprintf(
 						/* translators: %s: file parameter name. */
@@ -471,14 +507,16 @@ class RestApi extends Module implements Bootable {
 						'params' => array( $name ),
 					)
 				);
+
+				return array(
+					$missing,
+					static function () {
+						return true;
+					},
+				);
 			}
 		}
 
-		/*
-		 * WordPress checked every parameter against its schema, so without the
-		 * rules only casting, cleaning and building is left. With them, the
-		 * schema is checked again on the way -- cheap, and the walk's order.
-		 */
-		return $validation->resolve( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ), $rules, $rules );
+		return $validation->resolve_holding_rules( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ), false );
 	}
 }

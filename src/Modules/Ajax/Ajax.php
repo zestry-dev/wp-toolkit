@@ -367,23 +367,24 @@ class Ajax extends Module implements Bootable {
 	 * An action that declares none reads the request itself, and nothing here
 	 * touches it.
 	 *
-	 * Called twice. First without the rules, before the capability and nonce
-	 * checks, which may read the values. Then with them, once the caller is
-	 * allowed in: a rule's `check()` is the plugin's own code and may look
-	 * something up.
+	 * Bound before the capability and nonce checks, which may read the values.
+	 * Each rule's `check()` is held rather than run: it is the plugin's own
+	 * code and may look something up, so it waits until the caller is allowed
+	 * in. The closure returned runs it.
 	 *
 	 * @param AjaxAction $instance The wired action.
-	 * @param bool       $rules    Whether to run each rule's `check()`, or the schema only.
-	 * @return true|\WP_Error True once bound, or why the request was refused.
+	 * @return \Closure(): (true|\WP_Error)|\WP_Error What runs the rules once bound, or why the request was refused.
 	 */
-	private function bind_arguments( AjaxAction $instance, bool $rules ) {
+	private function bind_arguments( AjaxAction $instance ) {
 		$validation = $this->with( Validation::class );
 
 		if ( array() === $validation->get_properties( $instance ) ) {
-			return true;
+			return static function () {
+				return true;
+			};
 		}
 
-		$values = $validation->resolve( $instance, $this->with( Request::class )->get_submitted_values( $instance ), 'rest_invalid_param', array(), true, $rules );
+		[ $values, $rules ] = $validation->resolve_holding_rules( $instance, $this->with( Request::class )->get_submitted_values( $instance ), 'rest_invalid_param' );
 
 		if ( \is_wp_error( $values ) ) {
 			return $values;
@@ -391,7 +392,7 @@ class Ajax extends Module implements Bootable {
 
 		$validation->bind( $instance, $values );
 
-		return true;
+		return $rules;
 	}
 
 	/**
@@ -412,10 +413,10 @@ class Ajax extends Module implements Bootable {
 			 * side effect a caller who is then refused could have provoked. The
 			 * rules wait until the caller is allowed in.
 			 */
-			$bound = $this->bind_arguments( $instance, false );
+			$rules = $this->bind_arguments( $instance );
 
-			if ( \is_wp_error( $bound ) ) {
-				$this->send_invalid_json_error( $bound );
+			if ( \is_wp_error( $rules ) ) {
+				$this->send_invalid_json_error( $rules );
 			}
 
 			// Authorization next: a nonce proves intent, not permission, so the
@@ -433,12 +434,11 @@ class Ajax extends Module implements Bootable {
 				}
 			}
 
-			// Allowed in: now the rules, and bound again so a rule's sanitize()
-			// is what handle() reads.
-			$bound = $this->bind_arguments( $instance, true );
+			// Allowed in: now the rules.
+			$verdict = $rules();
 
-			if ( \is_wp_error( $bound ) ) {
-				$this->send_invalid_json_error( $bound );
+			if ( \is_wp_error( $verdict ) ) {
+				$this->send_invalid_json_error( $verdict );
 			}
 
 			$instance->handle();
