@@ -489,7 +489,7 @@ final protected function cookies(): Cookie
 
 ### `get_page_css_classname( $page )`
 
-A BEM modifier class scoping a rule to one page, delegated to the module.
+A BEM modifier class scoping a rule to one page: the class the module adds to `<body>` on that page.
 
 ```php
 final protected function get_page_css_classname( ?string $page = null ): string
@@ -497,8 +497,8 @@ final protected function get_page_css_classname( ?string $page = null ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$page` — A page's own short slug, or null for this page |
-| **Return** | The `{base}--{slug}` class name |
+| **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
+| **Return** | The `{base}--{plugin-slug}-{page-slug}` class name |
 | **Throws** | — |
 
 <br>

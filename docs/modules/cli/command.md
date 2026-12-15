@@ -17,6 +17,8 @@ A file at `resources/commands/greet.php` registers as `wp {plugin-slug} greet <n
 
 Give `handle()` its own docblock: WP-CLI parses the `## OPTIONS` and `## EXAMPLES` sections for `wp {plugin-slug} greet --help`, so it is not just a comment. The same `## OPTIONS` is the command's synopsis, which decides what WP-CLI accepts: a positional or a `--flag` you do not list there is refused, `--yes` included.
 
+A flag that turns something off is listed as `[--no-cache]` or `[--[no-]cache]`. Either way WP-CLI hands `--no-cache` to `handle()` as `'cache' => false`, never as a `no-cache` key, so read it as `$assoc_args['cache'] ?? true`.
+
 ## Generated starting point
 
 [`wp zt make command <name>`](../../commands/make-command.md) writes this file:

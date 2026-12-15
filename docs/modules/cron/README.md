@@ -83,7 +83,9 @@ public function add_custom_interval( string $name, int $seconds, string $display
 | **Return** | — |
 | **Throws** | — |
 
-WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'`; there is no `'monthly'`. Anything else has to be registered here: a schedule's `recurrence()` is accepted only if it is one of those four or a name added with this method, so an interval added to the `cron_schedules` filter by hand is refused. Call this from the module's configurator in `bootstrap.php`, then reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
+WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'`; there is no `'monthly'`. Anything else has to be registered here: a schedule's `recurrence()` is accepted only if it is one of those four or a name added with this method, so an interval added to the `cron_schedules` filter by hand is refused.
+
+Call this from the module's configurator in `bootstrap.php`: the schedules are checked as the module boots, and one naming an interval not registered by then throws. Reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
 
 <br>
 
@@ -135,6 +137,8 @@ public function schedule( string $name ): void
 
 Loads the schedule the same way discovery does, then applies the same already-scheduled/recurrence-drift check register_schedules() applies to every file it discovers — useful to re-arm a schedule that was previously cleared, without waiting for the next full discovery pass.
 
+A schedule switched off by its `is_enabled()` is not armed, as discovery would not arm it: nothing would be listening when its event fired.
+
 <br>
 
 ### `run_now( $name )`
@@ -151,7 +155,7 @@ public function run_now( string $name ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When no schedule file matches $name<br>`DiscoveryException` — When the file returns something other than a Schedule instance |
 
-Loads and wires the schedule the same way discovery does, then calls its run() synchronously in the current request — the same concurrency lock and error handling that a real cron dispatch gets still applies.
+Loads and wires the schedule the same way discovery does, then calls its run() synchronously in the current request — the same concurrency lock and error handling that a real cron dispatch gets still applies. A schedule switched off by its `is_enabled()` does not run.
 
 <br>
 
@@ -163,15 +167,9 @@ Clear every discovered schedule's WP-Cron events.
 public function unschedule_all(): void
 ```
 
-|  | Details |
-|---|---|
-| **Parameters** | — |
-| **Return** | — |
-| **Throws** | `DiscoveryException` — When a file returns something other than a Schedule instance |
-
 Exposed for your own [`ActivationHandler`](../activation-handler.md) subclass to call from `deactivate()` — Cron does not implement `ActivationHandler` itself, so nothing clears scheduled events automatically; a plugin that schedules events is responsible for unscheduling them.
 
-Clearing runs over the schedules discovery finds, so it fails the same way discovery does on a broken schedules directory.
+Clearing runs over every schedule file, switched off or not: one turned off after it was armed still has its event, and deactivating is when that has to go.
 
 <br>
 

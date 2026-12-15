@@ -96,13 +96,15 @@ public static function register_command_for( Plugin $plugin, string $name, objec
 |---|---|
 | **Parameters** | `$plugin` — The plugin the command belongs to; supplies wiring and the slug<br>`$name` — The command name relative to the plugin slug, e.g. `'migrations run'`<br>`$instance` — The command instance; wired automatically if it is a `Command` |
 | **Return** | — |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a command file or another class already has the name |
 
 `static`, and taking the plugin as its first argument, so you never have to resolve the CLI module to reach it. That matters: resolving a module boots it, and booting CLI walks `resources/commands/` and registers everything under it — work a module registering one command of its own has no reason to trigger.
 
 If you already hold a CLI instance, `register_command()` is the same thing without the first argument.
 
 The plugin slug is prepended here rather than by the caller, so every command name is namespaced identically whether it came from file discovery or from a module registering its own — no caller can forget the prefix, and `$name` stays plugin-relative in both paths.
+
+A name a command file in `resources/commands/` already has is refused, and so is a command file reaching a name registered here first: WP-CLI would keep whichever came last, without a word.
 
 <br>
 
