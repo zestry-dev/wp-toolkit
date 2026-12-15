@@ -182,7 +182,11 @@ class CLI extends Module implements Bootable {
 			);
 		}
 
-		$this->assert_no_namespace_collisions( $commands );
+		// A mistake in the folder, the same on every call; WP-CLI still refuses
+		// it without this, only without naming both files.
+		if ( $this->get_plugin()->is_plugin_debug() ) {
+			$this->assert_no_namespace_collisions( $commands );
+		}
 
 		foreach ( $commands as $command ) {
 			// Drop the leading plugin-slug word: register_command() (which
