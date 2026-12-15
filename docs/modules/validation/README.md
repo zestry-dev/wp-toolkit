@@ -63,6 +63,8 @@ For each value: its type and the schema of its rules are checked, then each rule
 
 Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`.
 
+On a route, an ability or an AJAX action, the permission check comes in between: the schema and each rule's `sanitize()` run before it, so it can decide on the values `handle()` gets, and each rule's `check()` runs once the caller is allowed in. That is why a `sanitize()` has to be a pure clean — see `Rule`.
+
 ## Translating
 
 An attribute takes only constant expressions, so `__()` cannot go in one. State what needs working out at runtime as a partial schema over the derived one — `$overrides` here, `args()` on a route, `input_schema()` on an ability:
@@ -119,7 +121,7 @@ Shipped with this module, and written against directly:
 - [`Property`](property.md) — attribute, declares a property as part of its class's shape, and describes it
 - [`Range`](range.md) — attribute, the values a number may take
 - [`Rule`](rule.md) — attribute, a limit on a value, written once and used on any property
-- [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed every check
+- [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed its schema
 - [`Structure`](structure.md) — abstract class, a value with properties of its own — a booking, an address, a guest — built from an array by `Validation`
 - [`Url`](url.md) — attribute, an absolute `http` or `https` address
 - [`Uuid`](uuid.md) — attribute, a UUID, in its usual hyphenated form

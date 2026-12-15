@@ -68,7 +68,7 @@ For a value on a property, `$value` is what was sent, once it has passed the sch
 
 ### `sanitize( $value )`
 
-Clean the value once it has passed.
+Clean a value that passed its schema.
 
 ```php
 public function sanitize( mixed $value ): mixed
@@ -79,3 +79,5 @@ public function sanitize( mixed $value ): mixed
 | **Parameters** | `$value` — The value to clean |
 | **Return** | The cleaned value |
 | **Throws** | — |
+
+Runs before the permission check and before `check()`, so keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.

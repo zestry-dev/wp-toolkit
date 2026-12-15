@@ -257,7 +257,7 @@ abstract public function permission_check( mixed $input ): bool
 
 Checked before `handle()`, on every way into the ability — REST, MCP, and your own PHP alike. This is the gate, so a capability check belongs here rather than in `handle()`.
 
-Any declared properties are already bound, so a check can name the thing being acted on: `current_user_can( 'edit_post', $this->id )`. They have been checked against their types, but no rule's `check()` has run yet: the rules run after this allows the call, so a caller turned away never learns what they would have said.
+Any declared properties are already bound, so a check can name the thing being acted on: `current_user_can( 'edit_post', $this->id )`. They have been checked against their schema, cast, and cleaned by each rule's `sanitize()`, but no rule's `check()` has run yet: the rules run after this allows the call, so a caller turned away never learns what they would have said.
 
 Unlike `RestRoute::permission_check()` this returns a plain `bool`. WordPress replaces a refusal with a message of its own before the caller sees it — deliberately, so a check cannot leak why it said no to someone who is not allowed — and treats a returned `WP_Error` as a mistake worth reporting with `_doing_it_wrong()`.
 

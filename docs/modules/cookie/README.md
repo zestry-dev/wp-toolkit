@@ -17,7 +17,7 @@ Every value is sealed before it is sent: the browser holds ciphertext, so it can
 
 | Write | Read | Holds |
 |---|---|---|
-| `set()` | `get()` | any value, which comes back as itself |
+| `set()` | `get()` | an array or an object as itself, anything else as text |
 | `set_flash()` | `get_flash()` | the same, for exactly one more request |
 
 None of them is readable from JavaScript: they are `HttpOnly`, and a script could not open the seal anyway. A value your script needs goes into the page with `wp_add_inline_script()`.
@@ -91,6 +91,9 @@ public function render(): void {
 
 `AdminPage::set_flash()` and `get_flash()` are the two-line version of this for a page, and need no wiring at all.
 
+> [!WARNING]
+> A sealed value proves this plugin wrote it and nobody changed it — not whose it is. It is tied to no user, to no one site of a multisite network, and, except for a flash, to no expiry: a copy opens for whoever sends it, until the salts rotate. So never decide what someone may do from a cookie. Their role and their id come from `current_user_can()` and `get_current_user_id()`, which WordPress checks on every request.
+
 > [!IMPORTANT]
 > Encryption stops the browser reading or forging the contents, and does nothing about size: browsers cap a cookie near 4 KB and drop a longer one without saying so, and sealing adds about a third. `set_flash()` handles that for you by moving a large payload into a transient. `set()` cannot — a cookie's lifetime is yours to choose and a transient could not honour it — so it refuses and says so, past `MAX_COOKIE_BYTES`.
 
@@ -140,7 +143,7 @@ public function get( string $name, mixed $fallback = null ): mixed
 | **Return** | The value, or the fallback |
 | **Throws** | — |
 
-Only a value `set()` wrote comes back, as itself: a string as a string, an array as an array. A cookie edited in the browser, written by hand or left from before the salts were rotated does not authenticate, and reads exactly as an absent one — silently, since a truncated cookie, an old one and an edited one are one event from here, and none of them is a developer's mistake to warn about.
+Only a value `set()` wrote comes back. An array or an object comes back as itself; anything else as the text it was written as: `5` as `"5"`, `true` as `"1"`, and `false` or `null` as `""`. A cookie edited in the browser, written by hand or left from before the salts were rotated does not authenticate, and reads exactly as an absent one — silently, since a truncated cookie, an old one and an edited one are one event from here, and none of them is a developer's mistake to warn about.
 
 <br>
 
@@ -180,7 +183,7 @@ The browser holds ciphertext, so it can neither read the value nor change it unn
 
 The value is also put into `$_COOKIE`, so the rest of *this* request reads it back — PHP's own `setcookie()` does not, which is a reliable half hour of debugging for anyone who has not met it before.
 
-Any value `maybe_serialize()` can represent: an array or an object comes back from `get()` as itself.
+Any value `maybe_serialize()` can represent: an array or an object comes back from `get()` as itself, and a number or a boolean as text.
 
 <br>
 

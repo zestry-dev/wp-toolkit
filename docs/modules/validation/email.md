@@ -32,7 +32,7 @@ public function get_schema(): array
 
 ### `sanitize( $value )`
 
-Clean the value once it has passed.
+Strip what an email address cannot hold, from any text.
 
 ```php
 public function sanitize( mixed $value ): mixed
@@ -56,7 +56,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
 

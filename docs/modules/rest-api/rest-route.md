@@ -17,7 +17,7 @@ One file handles one HTTP method: `get.php` and `post.php` for the same resource
 
 ## You must implement
 
-These 3 methods are abstract: a subclass that does not declare all of them will not load.
+These 2 methods are abstract: a subclass that does not declare all of them will not load.
 
 ### `permission_check( $request )`
 
@@ -48,7 +48,7 @@ What remains is the question this method exists to answer: what is this user all
 
 ## Your arguments are already bound
 
-Every declared property holds what the caller sent, checked against its type and cast: decide on `$this->id`, the same value `handle()` will act on.
+Every declared property holds what the caller sent, checked against its schema, cast, and cleaned by each rule's `sanitize()`: decide on `$this->id`, the same value `handle()` will act on.
 
 ```php
 public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -59,6 +59,8 @@ public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
 Don't decide on `$request['id']`. It is the value as sent, not as cast: a list sent as `?ids=1,2` is still the string `"1,2"` there, while `$this->ids` is `array( 1, 2 )`.
 
 A rule's `check()` has not run yet. It runs after this method allows the request, so a caller turned away here never learns what it would have said. An optional property the caller left out holds its default.
+
+WordPress also asks this method for the `Allow` header of a request to another method on the same path, which rarely carries this route's fields. A required property is unset then, and reading it only leaves this method out of the header.
 
 ## A public route is public to the internet
 
@@ -84,14 +86,14 @@ abstract public function handle( WP_REST_Request $request ): WP_REST_Response|\W
 
 Runs only after permission_check() has allowed the request and, if this route declares any properties (see `Property`), after every rule on them has passed and their values are bound onto those properties — so this method can read `$this->id` for a bound parameter instead of reaching into `$request` for it. Implementations return a WP_REST_Response (or a WP_Error, which WordPress converts to an error response using its `status` data).
 
-<br>
+## Methods you can use
 
 ### `schema()`
 
 Describe the shape of this route's response, conforming to JSON Schema.
 
 ```php
-abstract public function schema(): ?array
+public function schema(): ?array
 ```
 
 |  | Details |
@@ -100,9 +102,9 @@ abstract public function schema(): ?array
 | **Return** | A JSON Schema description of the response, or null to publish none |
 | **Throws** | — |
 
-Abstract, like permission_check(), so a route makes a conscious decision rather than silently inheriting a default — return null explicitly to publish no schema. This documents the RESPONSE (what handle() returns), unrelated to a declared property's own validation (what a REQUEST accepts). WordPress exposes a non-null return through REST discovery: a client can retrieve it with an OPTIONS request or `?context=help`, the same mechanism `WP_REST_Controller::get_item_schema()` provides for core routes.
+Optional, like an ability's `output_schema()`: left out, the route publishes none. This documents the RESPONSE (what handle() returns), unrelated to a declared property's own validation (what a REQUEST accepts). WordPress exposes a non-null return through REST discovery: a client can retrieve it with an OPTIONS request or `?context=help`, the same mechanism `WP_REST_Controller::get_item_schema()` provides for core routes.
 
-## Methods you can use
+<br>
 
 ### `args()`
 
@@ -139,7 +141,7 @@ The other case is anything worked out while the request runs, which an attribute
 
 **This is `register_rest_route()`'s `args`, not an ability's `input_schema()`**, and the shapes differ where WordPress differs: entries are flat rather than under `properties`, `required` is a boolean on the entry rather than a list of names beside it, and an entry may carry `validate_callback` and `sanitize_callback`, which JSON Schema has no word for. A nested schema written here registers parameters called `type` and `properties`, and validates nothing.
 
-A keyed map is merged into and a list — an `enum`, a nullable `type` — is replaced whole. Everything you write wins, `validate_callback` and `sanitize_callback` included: naming one of those replaces the check the property's type and rules wired, which is worth doing on purpose rather than by accident. An argument with no declaration behind it is published and validated like any other, but nothing binds it — read that one off `$request`.
+A keyed map is merged into and a list — an `enum`, a nullable `type` — is replaced whole. Everything you write wins, `validate_callback` and `sanitize_callback` included, and both run before `permission_check()`. A `validate_callback` replaces the schema check of that argument, but not its rules: their `check()` still runs after `permission_check()`. Since the property is built from what yours lets through, refuse anything its type cannot hold. A `sanitize_callback` changes what `$request` holds, and what the property is built from. An argument with no declaration behind it is published and validated like any other, but nothing binds it — read that one off `$request`.
 
 <br>
 

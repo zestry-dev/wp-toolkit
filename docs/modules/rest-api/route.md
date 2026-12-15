@@ -111,10 +111,10 @@ return Route::get(
 		//
 		// A route that acts on one thing asks about that thing, not only the
 		// kind: 'edit_posts' lets any author through to every post, including
-		// another author's, by changing the id. Properties are not bound yet
-		// here -- $this->id is a fatal -- so read it from $request:
+		// another author's, by changing the id. Properties are already bound
+		// here, checked and cast, so decide on the same value handle() gets:
 		//
-		// return \current_user_can( 'edit_post', (int) $request['id'] );
+		// return \current_user_can( 'edit_post', $this->id );
 		//
 		// If it is not a post, check that the row belongs to the current user.
 		public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -128,11 +128,10 @@ return Route::get(
 			return new WP_REST_Response( array() );
 		}
 
-		// Describes the shape of the response handle() returns, as a JSON
+		// Optional: the shape of the response handle() returns, as a JSON
 		// Schema array -- unrelated to the request-side validation of the
-		// properties above. null means "publish no schema" -- return it explicitly, the
-		// same way permission_check() has to; a non-null array becomes
-		// discoverable via an OPTIONS request, same as core's own REST routes.
+		// properties above. null, or leaving this out, publishes none; an array
+		// becomes discoverable via an OPTIONS request, same as core's own routes.
 		public function schema(): ?array {
 			return null;
 		}

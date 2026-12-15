@@ -164,18 +164,18 @@ public function verify_action_nonce( string $name, string|int|null $context = nu
 
 <br>
 
-### `get_slug_of( $action )`
+### `get_name_of( $action )`
 
-This action's slug, from the file it was discovered in.
+This action's name, from the file it was discovered in.
 
 ```php
-public function get_slug_of( AjaxAction $action ): string
+public function get_name_of( AjaxAction $action ): string
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$action` — The instance to look up |
-| **Return** | The `{plugin-slug}-{name}` slug it is registered under |
+| **Return** | The `{plugin-slug}-{name}` name it is registered under |
 | **Throws** | `InvalidArgumentException` — When the instance was not discovered by this module |
 
 <br>
@@ -194,7 +194,7 @@ public function get_discovered_actions(): array
 | **Return** | Wired instances keyed by local name |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
-Kept rather than rebuilt, so `get_slug_of()` compares against the same instances a caller is holding.
+Kept rather than rebuilt, so `get_name_of()` compares against the same instances a caller is holding.
 
 <br>
 

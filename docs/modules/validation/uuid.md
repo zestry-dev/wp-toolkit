@@ -61,7 +61,7 @@ public function sanitize( mixed $value ): mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$value` — The value, already checked |
+| **Parameters** | `$value` — The value, as its schema accepted it |
 | **Return** | `mixed` |
 | **Throws** | — |
 
