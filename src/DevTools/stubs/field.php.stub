@@ -67,13 +67,13 @@ return new class() extends Field {
 	//     return false;
 	// }
 
-	// Checked on top of WordPress's own permission to edit the object -- the
-	// post, term, user or comment -- never instead of it. WordPress has already
-	// required that before asking here, so this only adds a condition: no need
-	// to call parent::can_edit(), which asks the same question again.
+	// Who may change the value. Add a condition to the parent's, which asks
+	// whether the user can edit the object -- the post, term, user or comment.
+	// WordPress asks that too before saving, but keeping it here means the
+	// answer is still right when your own code calls can_edit().
 	//
 	// public function can_edit( int $object_id ): bool {
-	//     return \current_user_can( 'manage_options' );
+	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );
 	// }
 
 	// Save the value with each revision, so it reverts with the post. The post

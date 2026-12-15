@@ -297,7 +297,7 @@ public function can_edit( int $object_id ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box.
+Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. Nothing else checks the object before saving, so to narrow it, keep the default and add your condition: `parent::can_edit( $object_id ) && ...`.
 
 <br>
 

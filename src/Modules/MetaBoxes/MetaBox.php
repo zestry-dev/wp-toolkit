@@ -199,7 +199,9 @@ abstract class MetaBox implements PluginAware {
 	 *
 	 * Checked before {@see save()}, on top of the nonce. The default asks
 	 * whether they can edit the object, which is what the screen itself required
-	 * to show them the box.
+	 * to show them the box. Nothing else checks the object before saving, so to
+	 * narrow it, keep the default and add your condition:
+	 * `parent::can_edit( $object_id ) && ...`.
 	 *
 	 * @param int $object_id The post or comment being saved.
 	 * @return bool

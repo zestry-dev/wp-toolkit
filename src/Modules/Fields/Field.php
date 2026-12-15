@@ -360,7 +360,9 @@ abstract class Field implements PluginAware {
 	 * Whether the current user may write this field on one object.
 	 *
 	 * Checked on top of WordPress's own edit permission for that object, never
-	 * instead of it.
+	 * instead of it. To narrow it, keep the default and add your condition --
+	 * `parent::can_edit( $object_id ) && ...` -- so the answer stays right when
+	 * your own code calls this directly, with nothing checked before it.
 	 *
 	 * The default asks whether they can edit that object -- `edit_post`,
 	 * `edit_term`, `edit_user` or `edit_comment`, by {@see object_type()} --

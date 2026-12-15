@@ -116,13 +116,13 @@ return new class() extends Field {
 	//     return false;
 	// }
 
-	// Checked on top of WordPress's own permission to edit the object -- the
-	// post, term, user or comment -- never instead of it. WordPress has already
-	// required that before asking here, so this only adds a condition: no need
-	// to call parent::can_edit(), which asks the same question again.
+	// Who may change the value. Add a condition to the parent's, which asks
+	// whether the user can edit the object -- the post, term, user or comment.
+	// WordPress asks that too before saving, but keeping it here means the
+	// answer is still right when your own code calls can_edit().
 	//
 	// public function can_edit( int $object_id ): bool {
-	//     return \current_user_can( 'manage_options' );
+	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );
 	// }
 
 	// Save the value with each revision, so it reverts with the post. The post
@@ -409,7 +409,7 @@ public function can_edit( int $object_id ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked on top of WordPress's own edit permission for that object, never instead of it.
+Checked on top of WordPress's own edit permission for that object, never instead of it. To narrow it, keep the default and add your condition — `parent::can_edit( $object_id ) && ...` — so the answer stays right when your own code calls this directly, with nothing checked before it.
 
 The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — which is almost always the right answer, and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
 
