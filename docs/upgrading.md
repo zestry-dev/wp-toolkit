@@ -23,7 +23,7 @@ Without its `{SLUG}_DEBUG` constant, your plugin's debug mode is now on for a lo
 
 A constant you define in `wp-config.php` still decides, either way. Without one, `$plugin->is_plugin_debug()` follows the site: on where WordPress's environment type is `local` or `development`, or the address is `localhost`, `127.0.0.1` or a name under `.localhost` or `.test`. A real domain never counts, so `.local` and `.dev` sites stay off.
 
-- **What changes on your development site:** anything gated on `is_plugin_debug()` now runs there, yours and the toolkit's: the [`icons-library`](modules/icons-library/) module checks every SVG against WordPress's sanitizer.
+- **What changes on your development site:** anything gated on `is_plugin_debug()` now runs there, yours and the toolkit's: the [`icons-library`](modules/icons-library/) module checks every SVG against WordPress's sanitizer, and every module that loads files from a folder refuses a folder whose name ends like one of those files (`reports.php/`), naming it.
 - **To keep it off locally,** run [`wp zt debug off`](commands/debug.md), which now writes the constant as `false` on such a site rather than removing it.
 - **To see what decided it,** run [`wp zt doctor`](commands/doctor.md): its summary names the constant, the environment type or the address.
 
