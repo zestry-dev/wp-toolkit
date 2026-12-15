@@ -200,14 +200,20 @@ Every module that discovers files has a `make` command:
 wp zt make command greet
 ```
 
-That writes `resources/commands/greet.php` with your namespace already filled in, and it is live immediately:
+That writes `resources/commands/greet.php` with your namespace already filled in, and it is live immediately. Its `handle()` throws `greet: handle() is not written yet.` until you replace that line — a generated method that runs only when something calls it does, so an unfinished file says so instead of quietly doing nothing:
+
+```php
+public function handle( array $args, array $assoc_args ): void {
+    $this->success( 'Hello, ' . $args[0] . '.' );
+}
+```
 
 ```bash
 $ wp acme-plugin greet Alice
-Success: Done.
+Success: Hello, Alice.
 ```
 
-Fill in the `handle()` method it generated, and keep its docblock up to date — WP-CLI reads the `## OPTIONS` and `## EXAMPLES` sections for `wp acme-plugin greet --help`, and the argument lines in `## OPTIONS` (`<name>`, `[--flag]`) are the synopsis it enforces, so it is not just a comment. A command that lists none accepts none.
+Keep the docblock above `handle()` up to date — WP-CLI reads the `## OPTIONS` and `## EXAMPLES` sections for `wp acme-plugin greet --help`, and the argument lines in `## OPTIONS` (`<name>`, `[--flag]`) are the synopsis it enforces, so it is not just a comment. A command that lists none accepts none.
 
 There is no `WP_CLI::add_command()` to write: the module walks `resources/commands/`, wires the returned object, and registers it under your plugin slug. The same holds for every other module — see [`wp zt make`](commands/) for each type, and each module's page for what its files look like.
 

@@ -16,5 +16,7 @@ describe( '{{source}}', () => {
 		expect( subject ).toBeDefined();
 	} );
 
-	it.todo( 'does what it says' );
+	it( 'does what it says', () => {
+		throw new Error( 'Not written yet: write the first assertion.' );
+	} );
 } );
