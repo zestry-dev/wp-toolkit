@@ -380,6 +380,34 @@ final class RestApiTest extends TestCase {
 	}
 
 	/**
+	 * WordPress gives a request to the first route that fits, and an open token
+	 * fits a number too. The slug route's file sorts first here, so only the
+	 * order the module registers in keeps a number from reaching it.
+	 */
+	public function test_a_narrower_route_wins_whatever_its_file_is_called(): void {
+		$this->write_route(
+			'get',
+			'a-by-slug',
+			'v1',
+			'/widgets/{slug}',
+			"#[Property( 'A slug.' )]\npublic string \$slug;\n" . $this->open_get_returning( "array( 'by' => 'slug' )" )
+		);
+		$this->write_route(
+			'get',
+			'b-by-id',
+			'v1',
+			'/widgets/{id}',
+			"#[Property( 'An id.' )]\npublic int \$id;\n" . $this->open_get_returning( "array( 'by' => 'id' )" )
+		);
+		$this->boot_and_discover();
+
+		$server = $GLOBALS['wp_rest_server'];
+
+		$this->assertSame( array( 'by' => 'id' ), $server->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/42' ) )->get_data() );
+		$this->assertSame( array( 'by' => 'slug' ), $server->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/blue-ones' ) )->get_data() );
+	}
+
+	/**
 	 * A path segment and a query string always arrive as text, and a check
 	 * typed `int` used to end the request on a TypeError -- the toolkit's own
 	 * example did, for every caller.

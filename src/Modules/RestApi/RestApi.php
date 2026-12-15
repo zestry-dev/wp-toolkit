@@ -170,6 +170,12 @@ class RestApi extends Module implements Bootable {
 	const ROUTES_ROOT = 'resources/routes';
 
 	/**
+	 * What a token matches when its property is not an `int` or a backed enum:
+	 * any one path segment.
+	 */
+	private const OPEN_TOKEN = '[^/]+';
+
+	/**
 	 * What each request in flight has built, by request, then by route.
 	 *
 	 * @var \WeakMap<\WP_REST_Request, array<string, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>|null
@@ -209,7 +215,8 @@ class RestApi extends Module implements Bootable {
 			return;
 		}
 
-		$files = $this->walk_folder( $root_dir, array( 'php' ), 0 );
+		$files  = $this->walk_folder( $root_dir, array( 'php' ), 0 );
+		$routes = array();
 
 		foreach ( $files as $file ) {
 			$route_file = $root_dir . '/' . $file;
@@ -261,6 +268,25 @@ class RestApi extends Module implements Bootable {
 				};
 			}
 
+			$routes[] = array( $rest_namespace, $pattern, $options );
+		}
+
+		/*
+		 * Narrowest first. WordPress hands a request to the first route whose
+		 * pattern fits, in the order they were registered, and an open token
+		 * fits a number as well as a word: registered first, `/widgets/{slug}`
+		 * would take `/widgets/42` from `/widgets/{id}`. Counting the open
+		 * tokens orders every route on a path the same way, whatever its file
+		 * is called; usort() is stable, so routes alike stay in file order.
+		 */
+		\usort(
+			$routes,
+			static function ( array $a, array $b ): int {
+				return \substr_count( $a[1], self::OPEN_TOKEN ) <=> \substr_count( $b[1], self::OPEN_TOKEN );
+			}
+		);
+
+		foreach ( $routes as [ $rest_namespace, $pattern, $options ] ) {
 			// The return is deliberately not checked: every refusal
 			// `register_rest_route()` can make calls `_doing_it_wrong()` first,
 			// so WordPress has already reported it.
@@ -356,7 +382,8 @@ class RestApi extends Module implements Bootable {
 	 * `int` (`(?P<id>-?\d+)`), one of the cases for a backed enum, and any run
 	 * of non-slash characters for anything else (`(?P<slug>[^/]+)`). So
 	 * `/widgets/{id}` and `/widgets/{slug}` are two routes, and a URL reaches
-	 * the one whose type fits rather than being refused by the first.
+	 * the one whose type fits rather than being refused by the first: routes
+	 * are registered narrowest first, so the open one is tried last.
 	 *
 	 * @param string    $pattern The URL pattern as declared in the route file, e.g. `/widgets/{id}`.
 	 * @param RestRoute $route   The wired route, whose properties the tokens bind to.
@@ -384,7 +411,7 @@ class RestApi extends Module implements Bootable {
 						)
 					);
 				} else {
-					$match = '[^/]+';
+					$match = self::OPEN_TOKEN;
 				}
 
 				return '(?P<' . $token[1] . '>' . $match . ')';
