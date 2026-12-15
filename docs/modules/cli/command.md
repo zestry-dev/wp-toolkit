@@ -61,7 +61,7 @@ return new class() extends Command {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		$this->success( 'Done.' );
+		$this->success( \__( 'Done.', 'acme-plugin' ) );
 	}
 };
 ```
