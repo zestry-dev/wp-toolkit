@@ -159,6 +159,23 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * Declining the prompt writes nothing, the lock included: dropping a deleted
+	 * module's entries is one of the writes the prompt asks about.
+	 */
+	public function test_declining_the_prompt_leaves_the_lock_as_it_was(): void {
+		$this->run_command( 'add.php', array( 'ajax' ), array() );
+		$this->pretend_upstream_changed( 'lib/Core/Modules/Path.php' );
+		$this->remove_dir( $this->target_plugin_dir . '/lib/Core/Modules/Ajax' );
+
+		$before = $this->read_manifest();
+
+		// No --yes: end of input answers the prompt no.
+		$this->run_command( 'update.php', array(), array() );
+
+		$this->assertSame( $before, $this->read_manifest() );
+	}
+
+	/**
 	 * A module deleted from the plugin that another still needs is named, with
 	 * the command that puts it back: update copies only what is there.
 	 */
@@ -227,14 +244,13 @@ final class UpdateCommandTest extends TestCase {
 		unlink( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
 		mkdir( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
 
-		try {
-			$this->run_command( 'update.php', array(), array( 'yes' => true ) );
-			$this->fail( 'The copy was expected to fail.' );
-		} catch ( \Throwable $e ) {
-			$this->assertStringNotContainsString( 'was expected to fail', $e->getMessage() );
-		}
+		$before = $this->read_manifest();
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
 
 		$this->assertSame( '<?php // hand-edited', (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' ) );
+		$this->assertStringContainsString( 'The update stopped partway', (string) \WP_CLI::last( 'error' )[0] );
+		$this->assertSame( $before, $this->read_manifest(), 'Nothing was recorded.' );
 	}
 
 	/**

@@ -219,12 +219,7 @@ return new class() extends Command {
 			return;
 		}
 
-		// The lock records what was copied here, and these no longer are --
-		// left in, they are reported again on every run for as long as the
-		// plugin exists.
-		$this->with( Manifest::class )->forget( $plugin_root, $gone );
-
-		$this->apply( $plugin_root, $config, $sources, $grouped, $assoc_args );
+		$this->apply( $plugin_root, $config, $sources, $grouped, $gone, $assoc_args );
 	}
 
 	/**
@@ -233,11 +228,12 @@ return new class() extends Command {
 	 * @param array<string, string> $config     The project's zestry.json.
 	 * @param array<string, string> $sources    Source path => destination path, as get_installed_sources() returns.
 	 * @param array<string, string[]> $grouped  Status => plugin-relative paths.
+	 * @param string[]              $gone       Recorded files whose module was deleted, to drop from the lock.
 	 * @param array<string, mixed>  $assoc_args The command's flags.
 	 * @param string                $plugin_root Absolute path to the plugin root.
 	 * @return void
 	 */
-	private function apply( string $plugin_root, array $config, array $sources, array $grouped, array $assoc_args ): void {
+	private function apply( string $plugin_root, array $config, array $sources, array $grouped, array $gone, array $assoc_args ): void {
 		$force = $this->is_flag( $assoc_args, 'force' );
 
 		// The files carrying local work, which --force is the decision to
@@ -260,7 +256,14 @@ return new class() extends Command {
 		// toolkit's to take back; an edited one is yours, unless --force.
 		$delete = array_merge( $grouped[ self::RETIRED ] ?? array(), $force ? $grouped[ self::RETIRED_EDITED ] ?? array() : array() );
 
+		/*
+		 * The lock records what was copied here, and the files of a deleted
+		 * module no longer are -- left in, they are reported again on every run
+		 * for as long as the plugin exists. Dropped with the other writes, so a
+		 * cancelled run leaves the lock as it was.
+		 */
 		if ( array() === $change && array() === $delete ) {
+			$this->with( Manifest::class )->forget( $plugin_root, $gone );
 			$this->with( Manifest::class )->stamp( $plugin_root, $current );
 			$this->success( 'Already up to date.' );
 			return;
@@ -272,6 +275,7 @@ return new class() extends Command {
 				return;
 			}
 
+			$this->with( Manifest::class )->forget( $plugin_root, $gone );
 			$this->delete_retired( $plugin_root, $delete );
 			$this->with( Manifest::class )->stamp( $plugin_root, $current );
 			$this->success( sprintf( 'Deleted %d file%s.', count( $delete ), 1 === count( $delete ) ? '' : 's' ) );
@@ -299,9 +303,23 @@ return new class() extends Command {
 		 * destination, which is the mapping `Copier` already owns -- and getting
 		 * it subtly wrong is how a file ends up written from the wrong module.
 		 */
-		$kept    = $this->read_kept( $plugin_root, $keep );
-		$backup  = $this->back_up_kept( $kept );
+		$kept = $this->read_kept( $plugin_root, $keep );
+
+		if ( null === $kept ) {
+			return;
+		}
+
+		$backup = $this->back_up_kept( $kept );
+
+		// Nothing is copied over an edit that exists only in memory: a fatal
+		// error partway through would take it with the process.
+		if ( array() !== $kept && null === $backup ) {
+			$this->error( sprintf( 'Could not write a backup of the %d file%s you edited to %s, so nothing was updated.', count( $kept ), 1 === count( $kept ) ? '' : 's', get_temp_dir() ) );
+			return;
+		}
+
 		$written = array();
+		$failure = null;
 
 		/*
 		 * The kept files go back however the copy ends: a copy that throws
@@ -314,28 +332,44 @@ return new class() extends Command {
 					? $this->with( Copier::class )->copy_directory( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] )
 					: $this->with( Copier::class )->copy_file( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] );
 			}
-		} finally {
-			$unrestored = $this->restore_kept( $plugin_root, $kept );
+		} catch ( \Throwable $exception ) {
+			$failure = $exception;
 		}
+
+		$unrestored = $this->restore_kept( $plugin_root, $kept );
 
 		if ( array() !== $unrestored ) {
 			$this->error(
 				sprintf(
-					'Could not put back %s, which you had edited. Each one\'s contents are in %s, keyed by its path.',
+					'%sCould not put back %s, which you had edited. Each one\'s contents are in %s, keyed by its path.',
+					null === $failure ? '' : 'The update stopped partway (' . $failure->getMessage() . '). ',
 					implode( ', ', $unrestored ),
-					$backup ?? 'no backup either'
+					$backup
 				)
 			);
+			return;
 		}
 
 		if ( null !== $backup ) {
 			wp_delete_file( $backup );
 		}
 
+		if ( null !== $failure ) {
+			$this->error(
+				sprintf(
+					'The update stopped partway: %s The files you edited are as they were, the rest of %s may be half updated, and nothing was recorded. Fix the cause and run it again.',
+					rtrim( $failure->getMessage(), '.' ) . '.',
+					Copier::COPIED_SEGMENT . '/'
+				)
+			);
+			return;
+		}
+
 		// A kept file keeps the entry it had: the hash and release it was copied
 		// as are what the next run compares it against. Recording what is on disk
 		// instead made the edit read as the copy, so the next run saw only an
 		// upstream change and replaced the file without asking.
+		$this->with( Manifest::class )->forget( $plugin_root, $gone );
 		$this->with( Manifest::class )->record( $plugin_root, $this->without_kept( $plugin_root, $written, $kept ) );
 		$this->with( Manifest::class )->stamp( $plugin_root, $current );
 		$this->delete_retired( $plugin_root, $delete );
@@ -786,16 +820,26 @@ return new class() extends Command {
 	 *
 	 * @param string   $plugin_root Absolute path to the plugin root.
 	 * @param string[] $keep        Plugin-relative paths to preserve.
-	 * @return array<string, string> Plugin-relative path => its current contents.
+	 * @return array<string, string>|null Plugin-relative path => its current contents, or null when one could not be read (already reported).
 	 */
-	private function read_kept( string $plugin_root, array $keep ): array {
+	private function read_kept( string $plugin_root, array $keep ): ?array {
 		$root = rtrim( $plugin_root, '/\\' ) . '/';
 		$kept = array();
 
 		foreach ( $keep as $relative ) {
-			if ( is_file( $root . $relative ) ) {
-				$kept[ $relative ] = (string) file_get_contents( $root . $relative );
+			if ( ! is_file( $root . $relative ) ) {
+				continue;
 			}
+
+			$contents = file_get_contents( $root . $relative );
+
+			// Read as empty, it would be put back empty after the copy.
+			if ( false === $contents ) {
+				$this->error( sprintf( 'Could not read %s, which you edited, so nothing was updated.', $relative ) );
+				return null;
+			}
+
+			$kept[ $relative ] = $contents;
 		}
 
 		return $kept;
