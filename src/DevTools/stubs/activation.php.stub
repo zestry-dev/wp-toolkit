@@ -43,8 +43,8 @@ class {{class_name}} extends ActivationHandler {
 	 * rebuild, and leave the user's data alone:
 	 *
 	 * ```
-	 * wp_clear_scheduled_hook( 'acme_plugin_daily' );  // yes
-	 * // $wpdb->query( 'DROP TABLE ...' );            // no, an update would wipe it
+	 * $this->with( Cron::class )->unschedule_all();  // yes
+	 * // $wpdb->query( 'DROP TABLE ...' );          // no, an update would wipe it
 	 * ```
 	 *
 	 * @param bool $network_wide Whether the plugin was deactivated network-wide.

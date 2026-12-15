@@ -20,8 +20,9 @@ return new class() extends Command {
 	 * {{title}}.
 	 *
 	 * Keep this docblock's ## OPTIONS/## EXAMPLES sections filled in --
-	 * WP-CLI parses them for this command's own `--help` output, so this is
-	 * not just a comment:
+	 * WP-CLI prints them for this command's own `--help`, and enforces the
+	 * arguments listed under ## OPTIONS: <name> below is required, and a
+	 * command that lists none accepts none. So this is not just a comment:
 	 *
 	 * ## OPTIONS
 	 *
