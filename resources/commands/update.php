@@ -207,6 +207,7 @@ return new class() extends Command {
 		$this->report_counts( $grouped );
 		$this->report_files( $grouped, $this->is_flag( $assoc_args, 'force' ) );
 		$this->report_removed( $removed );
+		$this->report_missing_dependencies( $plugin_root, $config );
 		$this->report_notes( $plugin_root, $config );
 
 		if ( $this->is_flag( $assoc_args, 'diff' ) ) {
@@ -450,6 +451,42 @@ return new class() extends Command {
 		}
 
 		return $sources;
+	}
+
+	/**
+	 * Name each module a copied one depends on that is not copied in.
+	 *
+	 * `add` brings a module's dependencies with it, but one deleted later, or a
+	 * dependency a later release added, is not here: update copies only what
+	 * the plugin has.
+	 *
+	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $config      The project's zestry.json.
+	 * @return void
+	 */
+	private function report_missing_dependencies( string $plugin_root, array $config ): void {
+		$registry  = Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
+		$installed = $this->get_installed_modules( $plugin_root, $config );
+		$missing   = array();
+
+		foreach ( $installed as $name ) {
+			foreach ( $registry[ $name ]['depends'] ?? array() as $dependency ) {
+				if ( ! in_array( $dependency, $installed, true ) ) {
+					$missing[ $dependency ][] = $name;
+				}
+			}
+		}
+
+		foreach ( $missing as $dependency => $users ) {
+			$this->log(
+				sprintf(
+					'"%s" needs the "%s" module, which is not copied in. `wp zt add %s` adds it.',
+					implode( '", "', $users ),
+					$dependency,
+					$dependency
+				)
+			);
+		}
 	}
 
 	/**

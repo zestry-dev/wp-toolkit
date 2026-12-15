@@ -359,8 +359,10 @@ return new class() extends Command {
 	 * @return void
 	 */
 	private function check_undeclared_modules( string $plugin_root, array $config, array $declarations ): void {
-		$registry  = Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
-		$namespace = Copier::get_target_namespace( $config['namespace'] );
+		$registry    = Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
+		$namespace   = Copier::get_target_namespace( $config['namespace'] );
+		$target_root = Copier::get_target_root( Str::join_path( $plugin_root, trim( $config['root'], '/\\' ) ) );
+		$copied      = array();
 
 		foreach ( $registry as $name => $entry ) {
 			// Guards the registry rather than the plugin: every entry is a
@@ -375,20 +377,202 @@ return new class() extends Command {
 			$class_name = $namespace . '\\' . Copier::get_relative_class( $entry['source'] );
 			$relative   = (string) $this->get_relative_class_path( $class_name, $config );
 
-			if ( ! is_file( rtrim( $plugin_root, '/\\' ) . '/' . $relative ) ) {
+			if ( is_file( rtrim( $plugin_root, '/\\' ) . '/' . $relative ) ) {
+				$copied[ $class_name ] = array(
+					'name'     => (string) $name,
+					'relative' => $relative,
+					'source'   => $target_root . '/' . Copier::get_relative_source( $entry['source'] ),
+				);
+			}
+		}
+
+		/*
+		 * Who reaches whom, read from the copied source rather than the
+		 * registry's `depends`: some of those edges are for copying only --
+		 * migrations reaches CLI through a static call, and needs no CLI
+		 * declared -- while a `with()` aimed at an undeclared module throws the
+		 * first time it runs. That is how one undeclared Cookie made every
+		 * admin page answer with an error.
+		 */
+		$used_by = array();
+
+		foreach ( $copied as $class_name => $module ) {
+			if ( ! array_key_exists( $class_name, $declarations ) ) {
 				continue;
 			}
 
+			foreach ( $this->get_reached_modules( $module['source'] ) as $reached ) {
+				if ( isset( $copied[ $reached ] ) && ! array_key_exists( $reached, $declarations ) ) {
+					$used_by[ $reached ][ $module['name'] ] = $module['name'];
+				}
+			}
+		}
+
+		foreach ( $copied as $class_name => $module ) {
 			if ( array_key_exists( $class_name, $declarations ) ) {
 				continue;
 			}
 
+			if ( isset( $used_by[ $class_name ] ) ) {
+				$users = array_values( $used_by[ $class_name ] );
+
+				$this->add_problem(
+					sprintf( 'The "%s" module is used by "%s", and never declared.', $module['name'], implode( '", "', $users ) ),
+					sprintf(
+						'%s reach%s it with `with()`, which throws for a module bootstrap.php does not list, so the code that asks fails every time it runs. Add it to bootstrap.php.',
+						1 === count( $users ) ? 'That module' : 'Those modules',
+						1 === count( $users ) ? 'es' : ''
+					),
+					$module['relative']
+				);
+
+				continue;
+			}
+
 			$this->add_problem(
-				sprintf( 'The "%s" module is copied in but never declared.', $name ),
+				sprintf( 'The "%s" module is copied in but never declared.', $module['name'] ),
 				'A module is built because bootstrap.php lists it, so one that is not listed is never built: it discovers no files and binds no hooks. Add it to bootstrap.php.',
-				$relative
+				$module['relative']
 			);
 		}
+	}
+
+	/**
+	 * The classes a copied module reaches with `$this->with( X::class )`.
+	 *
+	 * Read with the tokenizer, resolving each name through the file's own
+	 * namespace and imports, so a comment or a string naming a class is not
+	 * mistaken for a call.
+	 *
+	 * @param string $source The module's copied file, or its directory.
+	 * @return string[] Fully qualified class names.
+	 */
+	private function get_reached_modules( string $source ): array {
+		$files = array( $source );
+
+		if ( is_dir( $source ) ) {
+			$files = array();
+
+			foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $source, \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+				if ( 'php' === $file->getExtension() ) {
+					$files[] = $file->getPathname();
+				}
+			}
+		}
+
+		$reached = array();
+
+		foreach ( $files as $file ) {
+			if ( ! is_string( $file ) || ! is_file( $file ) ) {
+				continue;
+			}
+
+			foreach ( $this->get_with_calls( (string) file_get_contents( $file ) ) as $class_name ) {
+				$reached[ $class_name ] = $class_name;
+			}
+		}
+
+		return array_values( $reached );
+	}
+
+	/**
+	 * The classes one file names in `->with( X::class )`.
+	 *
+	 * @param string $code PHP source.
+	 * @return string[] Fully qualified class names.
+	 */
+	private function get_with_calls( string $code ): array {
+		$tokens = array_values(
+			array_filter(
+				token_get_all( $code ),
+				static function ( $token ): bool {
+					return ! is_array( $token ) || ! in_array( $token[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true );
+				}
+			)
+		);
+
+		$namespace = '';
+		$imports   = array();
+		$depth     = 0;
+		$found     = array();
+		$names     = array( T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED );
+		$count     = count( $tokens );
+
+		for ( $i = 0; $i < $count; $i++ ) {
+			$token = $tokens[ $i ];
+
+			if ( '{' === $token || ( is_array( $token ) && in_array( $token[0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+				++$depth;
+				continue;
+			}
+
+			if ( '}' === $token ) {
+				--$depth;
+				continue;
+			}
+
+			if ( ! is_array( $token ) ) {
+				continue;
+			}
+
+			if ( T_NAMESPACE === $token[0] && isset( $tokens[ $i + 1 ] ) && is_array( $tokens[ $i + 1 ] ) && in_array( $tokens[ $i + 1 ][0], $names, true ) ) {
+				$namespace = ltrim( $tokens[ $i + 1 ][1], '\\' );
+				continue;
+			}
+
+			// An import: only at the top level, where `use` is not a closure's.
+			if ( T_USE === $token[0] && 0 === $depth && isset( $tokens[ $i + 1 ] ) && is_array( $tokens[ $i + 1 ] ) && in_array( $tokens[ $i + 1 ][0], $names, true ) ) {
+				$imported = ltrim( $tokens[ $i + 1 ][1], '\\' );
+				$alias    = substr( (string) strrchr( '\\' . $imported, '\\' ), 1 );
+
+				if ( isset( $tokens[ $i + 2 ], $tokens[ $i + 3 ] ) && is_array( $tokens[ $i + 2 ] ) && T_AS === $tokens[ $i + 2 ][0] && is_array( $tokens[ $i + 3 ] ) ) {
+					$alias = $tokens[ $i + 3 ][1];
+				}
+
+				$imports[ $alias ] = $imported;
+				continue;
+			}
+
+			// -> with ( Name :: class
+			if ( T_STRING !== $token[0] || 'with' !== strtolower( $token[1] ) || ! isset( $tokens[ $i + 5 ] ) ) {
+				continue;
+			}
+
+			$before = $tokens[ $i - 1 ] ?? null;
+			$name   = $tokens[ $i + 2 ];
+
+			if ( ! is_array( $before ) || T_OBJECT_OPERATOR !== $before[0] || '(' !== $tokens[ $i + 1 ] || ! is_array( $name ) || ! in_array( $name[0], $names, true )
+				|| ! is_array( $tokens[ $i + 3 ] ) || T_DOUBLE_COLON !== $tokens[ $i + 3 ][0] || ! is_array( $tokens[ $i + 4 ] ) || T_CLASS !== $tokens[ $i + 4 ][0] ) {
+				continue;
+			}
+
+			$found[] = $this->resolve_name( $name, $namespace, $imports );
+		}
+
+		return $found;
+	}
+
+	/**
+	 * A class name as one file wrote it, fully qualified.
+	 *
+	 * @param array{0: int, 1: string} $name      The name token.
+	 * @param string                   $current   The file's namespace.
+	 * @param array<string, string>    $imports   Alias => imported class.
+	 * @return string
+	 */
+	private function resolve_name( array $name, string $current, array $imports ): string {
+		if ( T_NAME_FULLY_QUALIFIED === $name[0] ) {
+			return ltrim( $name[1], '\\' );
+		}
+
+		$first = explode( '\\', $name[1] )[0];
+		$rest  = substr( $name[1], strlen( $first ) );
+
+		if ( isset( $imports[ $first ] ) ) {
+			return $imports[ $first ] . $rest;
+		}
+
+		return ( '' === $current ? '' : $current . '\\' ) . $name[1];
 	}
 
 	/**

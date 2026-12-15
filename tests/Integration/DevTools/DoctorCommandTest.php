@@ -266,6 +266,36 @@ final class DoctorCommandTest extends TestCase {
 	}
 
 	/**
+	 * A declared module that reaches an undeclared one with `with()` fails every
+	 * time that code runs -- how an undeclared Cookie made every admin page
+	 * answer with an error, while doctor called Cookie merely unused. It is
+	 * named with whoever uses it. A `with()` in a comment counts for nothing.
+	 */
+	public function test_an_undeclared_module_a_declared_one_uses_is_named_with_its_user(): void {
+		mkdir( $this->target_plugin_dir . '/lib/Core/Modules/AdminPages', 0777, true );
+		file_put_contents(
+			$this->target_plugin_dir . '/lib/Core/Modules/AdminPages/AdminPages.php',
+			"<?php\nnamespace Acme\\Plugin\\Core\\Modules\\AdminPages;\nuse Acme\\Plugin\\Core\\Modules\\Cookie;\nuse Acme\\Plugin\\Core\\Modules\\Path;\n"
+				. "class AdminPages extends Module {\n\tpublic function flash() { return \\is_object( \$this->with( Cookie::class ) ); }\n\t// \$this->with( Path::class );\n}\n"
+		);
+
+		foreach ( array( 'Cookie', 'Path' ) as $single ) {
+			file_put_contents(
+				$this->target_plugin_dir . "/lib/Core/Modules/{$single}.php",
+				"<?php\nnamespace Acme\\Plugin\\Core\\Modules;\nclass {$single} extends Module {}\n"
+			);
+		}
+
+		$this->write_bootstrap( array( '\\Acme\\Plugin\\Core\\Modules\\AdminPages\\AdminPages::class' ) );
+
+		$this->run_doctor();
+
+		$this->assertStringContainsString( '"cookie" module is used by "admin-pages", and never declared', $this->stdout() );
+		$this->assertStringContainsString( '"path" module is copied in but never declared', $this->stdout() );
+		$this->assertStringNotContainsString( '"cookie" module is copied in but never declared', $this->stdout() );
+	}
+
+	/**
 	 * A service is built the moment something asks for it, so one that is copied
 	 * in and never declared is doing exactly what it should.
 	 */

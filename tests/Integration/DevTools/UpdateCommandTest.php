@@ -159,6 +159,19 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * A module deleted from the plugin that another still needs is named, with
+	 * the command that puts it back: update copies only what is there.
+	 */
+	public function test_a_dependency_that_is_not_copied_in_is_named(): void {
+		$this->run_command( 'add.php', array( 'admin-pages' ), array() );
+		unlink( $this->target_plugin_dir . '/lib/Core/Modules/Cookie.php' );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+
+		$this->assertStringContainsString( '"admin-pages" needs the "cookie" module, which is not copied in. `wp zt add cookie` adds it.', $this->stdout() );
+	}
+
+	/**
 	 * A file an earlier release copied into a module that is still installed,
 	 * which the toolkit no longer ships: removed or renamed upstream. Left as
 	 * it was copied, it is deleted and dropped from the lock -- it used to
