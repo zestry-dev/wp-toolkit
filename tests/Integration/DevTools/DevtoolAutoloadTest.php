@@ -55,6 +55,23 @@ final class DevtoolAutoloadTest extends TestCase {
 		$this->assertStringContainsString( 'no active plugin requires', $this->run_shim( $this->plugin_dir, array() ) );
 	}
 
+	/**
+	 * Any other command stays where it was started. The move lasts for the
+	 * whole process, so `wp db export dump.sql` from the site root used to
+	 * write the dump into the plugin.
+	 */
+	public function test_another_command_is_left_where_it_started(): void {
+		$this->install( 'acme' );
+
+		$this->assertSame( '', $this->run_shim( $this->plugin_dir, array( 'acme/acme.php' ), array( 'db', 'export', 'dump.sql' ) ) );
+	}
+
+	public function test_help_for_zt_uses_the_one_active_plugin(): void {
+		$this->install( 'acme' );
+
+		$this->assertSame( 'loaded from acme', $this->run_shim( $this->plugin_dir, array( 'acme/acme.php' ), array( 'help', 'zt' ) ) );
+	}
+
 	public function test_names_every_candidate_when_several_could_be_meant(): void {
 		$this->install( 'acme' );
 		$this->install( 'beta' );
@@ -81,14 +98,16 @@ final class DevtoolAutoloadTest extends TestCase {
 	/**
 	 * Run the shim from a directory with the given plugins active.
 	 *
-	 * @param string   $cwd    Where WP-CLI was started.
-	 * @param string[] $active The `active_plugins` option.
+	 * @param string   $cwd       Where WP-CLI was started.
+	 * @param string[] $active    The `active_plugins` option.
+	 * @param string[] $arguments The command WP-CLI was asked to run.
 	 * @return string What the shim printed, debug lines included.
 	 */
-	private function run_shim( string $cwd, array $active ): string {
+	private function run_shim( string $cwd, array $active, array $arguments = array( 'zt', 'describe' ) ): string {
 		$script = sprintf(
 			'define( "WP_CLI", true ); define( "WP_PLUGIN_DIR", %1$s );'
-				. ' class WP_CLI { public static function debug( $m ) { echo $m; } }'
+				. ' class WP_CLI { public static function debug( $m ) { echo $m; }'
+				. ' public static function get_runner() { return (object) array( "arguments" => %5$s ); } }'
 				. ' function trailingslashit( $p ) { return rtrim( $p, "/" ) . "/"; }'
 				. ' function wp_normalize_path( $p ) { return $p; }'
 				. ' function get_option( $n, $d = false ) { return %2$s; }'
@@ -96,7 +115,8 @@ final class DevtoolAutoloadTest extends TestCase {
 			var_export( realpath( $this->plugins_dir ), true ),
 			var_export( $active, true ),
 			var_export( realpath( $cwd ), true ),
-			var_export( dirname( __DIR__, 3 ) . '/devtool-autoload.php', true )
+			var_export( dirname( __DIR__, 3 ) . '/devtool-autoload.php', true ),
+			var_export( $arguments, true )
 		);
 
 		$output = array();

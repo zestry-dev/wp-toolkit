@@ -80,6 +80,22 @@ $zestry_devtool_cwd         = trailingslashit( wp_normalize_path( (string) getcw
 
 if ( ! str_starts_with( $zestry_devtool_cwd, $zestry_devtool_plugins_dir ) ) {
 	/*
+	 * Only for `wp zt` itself, or `wp help zt`. The move below lasts for the
+	 * whole process, so made for any other command it changes where that
+	 * command's relative paths land: `wp db export dump.sql` from the site root
+	 * wrote the dump into the plugin.
+	 */
+	$zestry_devtool_args = method_exists( 'WP_CLI', 'get_runner' ) ? (array) WP_CLI::get_runner()->arguments : array();
+
+	if ( 'help' === ( $zestry_devtool_args[0] ?? null ) ) {
+		$zestry_devtool_args = array_slice( $zestry_devtool_args, 1 );
+	}
+
+	if ( 'zt' !== ( $zestry_devtool_args[0] ?? null ) ) {
+		return;
+	}
+
+	/*
 	 * Outside every plugin, which is where a host's own WP-CLI runs: WordPress
 	 * Studio's `studio wp` always starts in the site's root. When exactly one
 	 * active plugin requires this package, that plugin is the only one `wp zt`
