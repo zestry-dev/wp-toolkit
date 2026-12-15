@@ -105,8 +105,8 @@ final class AjaxDiscoveryTest extends TestCase {
 		$this->write_plugin_file(
 			'resources/actions/ping.php',
 			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\nreturn new class extends AjaxAction {\n"
-				. "    public function capability_check(): bool { return true; }\n"
-				. "    public function handle(): void {}\n};\n"
+				. "    public function permission_check(): bool { return true; }\n"
+				. "    public function handle(): mixed {}\n};\n"
 		);
 
 		// Build the module without booting it, so on_boot()'s did_action( 'init' )
@@ -188,8 +188,8 @@ final class AjaxDiscoveryTest extends TestCase {
 		$this->write_plugin_file(
 			'resources/actions/ping.php',
 			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\nreturn new class extends AjaxAction {\n"
-				. "public function capability_check(): bool { return true; }\n"
-				. "public function handle(): void {}\n};\n"
+				. "public function permission_check(): bool { return true; }\n"
+				. "public function handle(): mixed {}\n};\n"
 		);
 
 		// Simulate "init has not fired yet" by clearing its recorded action count for
@@ -331,7 +331,7 @@ final class AjaxDiscoveryTest extends TestCase {
 
 	/**
 	 * The action loaded for the request is the instance discovery returns, so
-	 * get_slug_of() still knows it once the rest of the directory is read.
+	 * get_name_of() still knows it once the rest of the directory is read.
 	 */
 	public function test_the_requested_action_is_the_discovered_instance(): void {
 		$this->force_ajax_request();
@@ -343,7 +343,7 @@ final class AjaxDiscoveryTest extends TestCase {
 		$discovered = $ajax->get_discovered_actions();
 
 		$this->assertSame( array( 'pong', 'ping' ), $GLOBALS['zestry_ajax_loaded'], 'Each file is required once.' );
-		$this->assertSame( $this->plugin->get_namespaced_name( 'pong' ), $ajax->get_slug_of( $discovered['pong'] ) );
+		$this->assertSame( $this->plugin->get_namespaced_name( 'pong' ), $ajax->get_name_of( $discovered['pong'] ) );
 	}
 
 	/**
@@ -357,8 +357,8 @@ final class AjaxDiscoveryTest extends TestCase {
 			"resources/actions/{$name}.php",
 			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\n\$GLOBALS['zestry_ajax_loaded'][] = '{$name}';\n"
 				. "return new class extends AjaxAction {\n"
-				. "public function capability_check(): bool { return true; }\n"
-				. "public function handle(): void {}\n};\n"
+				. "public function permission_check(): bool { return true; }\n"
+				. "public function handle(): mixed {}\n};\n"
 		);
 	}
 }

@@ -26,7 +26,8 @@ return new class() extends AjaxAction {
 
 
 	// Authorization check, run before the nonce check and before handle().
-	// Return false to reject the request with a 403 -- a nonce proves the
+	// Return false to reject the request with a 403, or a WP_Error to say
+	// why (its 'status' data, or 403) -- a nonce proves the
 	// request was intended, not that the user is permitted, so both checks
 	// run independently. Replace 'manage_options' with whatever capability
 	// this action actually requires.
@@ -39,17 +40,17 @@ return new class() extends AjaxAction {
 	// return \current_user_can( 'edit_post', $this->post_id );
 	//
 	// If it is not a post, check that the row belongs to the current user.
-	public function capability_check(): bool {
+	public function permission_check(): bool|\WP_Error {
 		return \current_user_can( 'manage_options' );
 	}
 
 	// false (default): only logged-in users may call this action at all --
-	// wp_ajax_nopriv_ requests are rejected with a 403 before capability_check()
+	// wp_ajax_nopriv_ requests are rejected with a 403 before permission_check()
 	// even runs. Return true only for an endpoint meant for logged-out
 	// visitors, and if you do: a nonce provides NO protection for it (WordPress
 	// mints anonymous nonces under user id 0, effectively shared by every
 	// logged-out visitor), so treat every request to it as hostile input.
-	public function allow_not_privileged(): bool {
+	public function is_public(): bool {
 		return false;
 	}
 
@@ -63,17 +64,18 @@ return new class() extends AjaxAction {
 	}
 
 	// true (default): the request must carry a valid nonce (verified after
-	// capability_check(), before handle()) or it is rejected with a 403.
+	// permission_check(), before handle()) or it is rejected with a 403.
 	// Nonces protect logged-in users against CSRF; they do nothing for a
-	// nopriv-allowed endpoint (see allow_not_privileged()) -- return false
+	// public endpoint (see is_public()) -- return false
 	// only for a deliberately nonce-free endpoint such as a public webhook.
 	public function is_nonce_required(): bool {
 		return true;
 	}
 
-	// Runs only once both checks above pass. Send a response with
-	// wp_send_json_success()/wp_send_json_error() -- both end the request.
-	public function handle(): void {
-		\wp_send_json_success();
+	// Runs only once both checks above pass. Return what the caller gets --
+	// sent as {"success":true,"data":...} -- or a WP_Error for a failure it
+	// should see (its 'status' data, or 500).
+	public function handle(): mixed {
+		return array();
 	}
 };

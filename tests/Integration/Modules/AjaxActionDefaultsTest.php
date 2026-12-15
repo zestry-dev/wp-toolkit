@@ -11,8 +11,8 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  * Base overridable defaults of the abstract AjaxAction.
  *
  * A concrete subclass only has to implement the two abstract members
- * (`capability_check()` and `handle()`); the three overridable defaults it
- * inherits — `allow_not_privileged()`, `get_nonce_context()`, and
+ * (`permission_check()` and `handle()`); the three overridable defaults it
+ * inherits — `is_public()`, `get_nonce_context()`, and
  * `is_nonce_required()` — supply the security-conservative base behavior and are
  * what this test pins.
  *
@@ -27,18 +27,18 @@ final class AjaxActionDefaultsTest extends TestCase {
 	 */
 	private function make_action(): AjaxAction {
 		return new class() extends AjaxAction {
-			public function capability_check(): bool {
+			public function permission_check(): bool {
 				return true;
 			}
 
-			public function handle(): void {
+			public function handle(): mixed {
 			}
 		};
 	}
 
-	public function test_allow_not_privileged_defaults_to_false(): void {
+	public function test_is_public_defaults_to_false(): void {
 		$this->assertFalse(
-			$this->make_action()->allow_not_privileged(),
+			$this->make_action()->is_public(),
 			'By default the nopriv path must stay protected.'
 		);
 	}

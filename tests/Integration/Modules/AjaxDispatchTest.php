@@ -118,9 +118,9 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_an_action_can_ask_what_it_is_registered_as(): void {
 		$slug = $this->register_action(
 			'whoami',
-			'public function capability_check(): bool { return true; }
+			'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "slug" => $this->get_slug() ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "slug" => $this->get_name() ) ); }'
 		);
 
 		$response = $this->dispatch( $slug );
@@ -139,9 +139,9 @@ final class AjaxDispatchTest extends TestCase {
 				. "public int \$post_id;\n"
 				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Whether to notify.' )]\n"
 				. "public bool \$notify = false;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "id" => $this->post_id, "notify" => $this->notify ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "id" => $this->post_id, "notify" => $this->notify ) ); }'
 		);
 
 		$_POST['post_id'] = '42';
@@ -162,9 +162,9 @@ final class AjaxDispatchTest extends TestCase {
 			'save-name',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A name.' )]\n"
 				. "public string \$name;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "name" => $this->name ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "name" => $this->name ) ); }'
 		);
 
 		// As WordPress leaves it for the hook.
@@ -187,9 +187,9 @@ final class AjaxDispatchTest extends TestCase {
 			'cookie-proof',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "id" => $this->post_id ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "id" => $this->post_id ) ); }'
 		);
 
 		$_POST['post_id']   = '42';
@@ -212,9 +212,9 @@ final class AjaxDispatchTest extends TestCase {
 			'json-body',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "id" => $this->post_id ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "id" => $this->post_id ) ); }'
 		);
 
 		// WP_REST_Server::get_raw_data() reads php://input once and caches it here,
@@ -236,9 +236,9 @@ final class AjaxDispatchTest extends TestCase {
 			'body-first',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "id" => $this->post_id ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "id" => $this->post_id ) ); }'
 		);
 
 		$_GET['post_id']  = '7';
@@ -250,6 +250,34 @@ final class AjaxDispatchTest extends TestCase {
 	}
 
 	/**
+	 * A sanitizer that cannot take the value it was sent refuses it, rather
+	 * than ending the request before anyone was authorized.
+	 */
+	public function test_a_sanitizer_that_cannot_take_the_value_refuses_it(): void {
+		$slug = $this->register_action(
+			'clean',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: [ self::class, 'listed' ] )]\n"
+				. "public int \$post_id;\n"
+				. "public static function listed( array \$value ): array { return \$value; }\n"
+				. 'public function permission_check(): bool { return true; }
+			 public function is_nonce_required(): bool { return false; }
+			 public function handle(): mixed { $GLOBALS["zestry_handle_ran"] = true; wp_send_json_success( array() ); }'
+		);
+
+		$this->setExpectedIncorrectUsage( \Zestry\WPToolkit\Modules\Validation\Rule::class . '::sanitize' );
+		$GLOBALS['zestry_handle_ran'] = false;
+		$_POST['post_id']       = '7';
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertFalse( $response['success'] );
+		$this->assertSame( array( 'post_id' ), $response['data']['params'] );
+		$this->assertFalse( $GLOBALS['zestry_handle_ran'] );
+
+		unset( $GLOBALS['zestry_handle_ran'] );
+	}
+
+	/**
 	 * And the query string still answers when the body does not, which is what a
 	 * link-shaped AJAX call sends.
 	 */
@@ -258,9 +286,9 @@ final class AjaxDispatchTest extends TestCase {
 			'query-only',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "id" => $this->post_id ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "id" => $this->post_id ) ); }'
 		);
 
 		$_GET['post_id'] = '7';
@@ -275,9 +303,9 @@ final class AjaxDispatchTest extends TestCase {
 			'typed',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { $GLOBALS["zestry_handle_ran"] = true; wp_send_json_success( array() ); }'
+			 public function handle(): mixed { $GLOBALS["zestry_handle_ran"] = true; wp_send_json_success( array() ); }'
 		);
 
 		$GLOBALS['zestry_handle_ran'] = false;
@@ -297,9 +325,9 @@ final class AjaxDispatchTest extends TestCase {
 			'needs-one',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return true; }
+				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array() ); }'
+			 public function handle(): mixed { wp_send_json_success( array() ); }'
 		);
 
 		$response = $this->dispatch( $slug );
@@ -313,14 +341,14 @@ final class AjaxDispatchTest extends TestCase {
 	 * Bound before the capability check, so a check can name what it is deciding
 	 * about rather than reaching into the request for it.
 	 */
-	public function test_arguments_are_bound_before_the_capability_check(): void {
+	public function test_arguments_are_bound_before_the_permission_check(): void {
 		$slug = $this->register_action(
 			'guarded-by-arg',
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
 				. "public int \$post_id;\n"
-				. 'public function capability_check(): bool { return 1 === $this->post_id; }
+				. 'public function permission_check(): bool { return 1 === $this->post_id; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "ok" => true ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "ok" => true ) ); }'
 		);
 
 		$_POST['post_id'] = '2';
@@ -333,12 +361,12 @@ final class AjaxDispatchTest extends TestCase {
 	/**
 	 * A rule's check() is the plugin's own code and may look something up, so
 	 * it runs only once the capability and nonce checks have let the caller in.
-	 * The type is still checked first, which is what lets capability_check()
+	 * The type is still checked first, which is what lets permission_check()
 	 * read the value.
 	 *
 	 * @dataProvider provide_refusals_before_the_rules
 	 *
-	 * @param bool $capable Whether capability_check() allows the call.
+	 * @param bool $capable Whether permission_check() allows the call.
 	 * @param bool $nonced  Whether the request carries a valid nonce.
 	 */
 	public function test_a_rule_does_not_run_for_a_caller_who_is_refused( bool $capable, bool $nonced ): void {
@@ -347,8 +375,8 @@ final class AjaxDispatchTest extends TestCase {
 			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\n"
 				. "public int \$post_id;\n"
 				. "public static function counted( int \$value ): ?string { \$GLOBALS['zestry_rule_calls']++; return null; }\n"
-				. 'public function capability_check(): bool { return ' . ( $capable ? 'true' : 'false' ) . '; }
-			 public function handle(): void { wp_send_json_success( array( "ran" => true ) ); }'
+				. 'public function permission_check(): bool { return ' . ( $capable ? 'true' : 'false' ) . '; }
+			 public function handle(): mixed { wp_send_json_success( array( "ran" => true ) ); }'
 		);
 
 		$this->set_request_nonce( $nonced ? $this->ajax()->create_action_nonce( 'ruled' ) : 'not-a-valid-nonce' );
@@ -373,12 +401,92 @@ final class AjaxDispatchTest extends TestCase {
 		);
 	}
 
+	/**
+	 * An action returns what the caller gets, as a route and an ability do,
+	 * and the module sends it: no action has to remember to end the request.
+	 */
+	public function test_what_handle_returns_is_sent(): void {
+		$slug = $this->register_action(
+			'returns',
+			'public function permission_check(): bool { return true; }
+			 public function is_nonce_required(): bool { return false; }
+			 public function handle(): mixed { return array( "saved" => 3 ); }'
+		);
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertSame( array( 'success' => true, 'data' => array( 'saved' => 3 ) ), $response );
+	}
+
+	/**
+	 * A WP_Error from handle() reaches the caller, as a route's does.
+	 */
+	public function test_an_error_handle_returns_is_sent(): void {
+		$slug = $this->register_action(
+			'fails',
+			"public function permission_check(): bool { return true; }
+			 public function is_nonce_required(): bool { return false; }
+			 public function handle(): mixed { return new WP_Error( 'taken', 'That name is taken.', array( 'status' => 409 ) ); }"
+		);
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertSame( array( 'success' => false, 'data' => array( array( 'code' => 'taken', 'message' => 'That name is taken.' ) ) ), $response );
+	}
+
+	/**
+	 * The status an action's error is sent with: the one its data names, or
+	 * the module's own for that step. Read directly, since a test's output
+	 * has already started and status_header() sends nothing after that.
+	 *
+	 * @dataProvider provide_error_statuses
+	 *
+	 * @param mixed $data     The error's data.
+	 * @param int   $fallback The module's own status for the step.
+	 * @param int   $expected The status sent.
+	 */
+	public function test_an_action_error_is_sent_with_the_status_its_data_names( mixed $data, int $fallback, int $expected ): void {
+		$status = ( new \ReflectionMethod( Ajax::class, 'get_error_status' ) )->invoke( null, new \WP_Error( 'x', 'X.', $data ), $fallback );
+
+		$this->assertSame( $expected, $status );
+	}
+
+	/**
+	 * @return array<string, array{0: mixed, 1: int, 2: int}>
+	 */
+	public static function provide_error_statuses(): array {
+		return array(
+			'its own status'          => array( array( 'status' => 409 ), 500, 409 ),
+			'none, from handle()'     => array( '', 500, 500 ),
+			'none, from a refusal'    => array( array( 'reason' => 'x' ), 403, 403 ),
+			'not a number'            => array( array( 'status' => '409' ), 403, 403 ),
+		);
+	}
+
+	/**
+	 * permission_check() may say why it refuses, as a route's can: the
+	 * caller gets the message and the status, and handle() never runs.
+	 */
+	public function test_a_refusal_with_a_reason_reaches_the_caller(): void {
+		$slug = $this->register_action(
+			'quota',
+			"public function permission_check(): bool|\\WP_Error { return new WP_Error( 'no_quota', 'Out of quota.', array( 'status' => 429 ) ); }
+			 public function is_nonce_required(): bool { return false; }
+			 public function handle(): mixed { return array( 'ran' => true ); }"
+		);
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertFalse( $response['success'] );
+		$this->assertSame( 'Out of quota.', $response['data'][0]['message'] );
+	}
+
 	public function test_denied_capability_returns_403_before_handle_runs(): void {
 		$slug = $this->register_action(
 			'guarded',
-			'public function capability_check(): bool { return false; }
+			'public function permission_check(): bool { return false; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function handle(): void { wp_send_json_success( array( "ran" => true ) ); }'
+			 public function handle(): mixed { wp_send_json_success( array( "ran" => true ) ); }'
 		);
 
 		$response = $this->dispatch( $slug );
@@ -390,8 +498,8 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_capability_passes_but_bad_nonce_returns_403(): void {
 		$slug = $this->register_action(
 			'nonced',
-			'public function capability_check(): bool { return true; }
-			 public function handle(): void { wp_send_json_success( array( "ran" => true ) ); }'
+			'public function permission_check(): bool { return true; }
+			 public function handle(): mixed { wp_send_json_success( array( "ran" => true ) ); }'
 		);
 
 		$this->set_request_nonce( 'not-a-valid-nonce' );
@@ -403,8 +511,8 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_capability_and_nonce_pass_then_handle_runs(): void {
 		$slug = $this->register_action(
 			'ok',
-			'public function capability_check(): bool { return true; }
-			 public function handle(): void { wp_send_json_success( array( "ran" => true ) ); }'
+			'public function permission_check(): bool { return true; }
+			 public function handle(): mixed { wp_send_json_success( array( "ran" => true ) ); }'
 		);
 
 		$this->set_request_nonce( $this->ajax()->create_action_nonce( 'ok' ) );
@@ -417,11 +525,11 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_nopriv_request_is_forbidden_by_default(): void {
 		$slug = $this->register_action(
 			'members-only',
-			'public function capability_check(): bool { return true; }
-			 public function handle(): void { wp_send_json_success(); }'
+			'public function permission_check(): bool { return true; }
+			 public function handle(): mixed { wp_send_json_success(); }'
 		);
 
-		// The unauthenticated hook rejects the request (allow_not_privileged() is false).
+		// The unauthenticated hook rejects the request (is_public() is false).
 		$response = $this->dispatch( $slug, 'wp_ajax_nopriv_' );
 
 		$this->assertFalse( $response['success'] );
@@ -431,10 +539,10 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_nopriv_request_is_allowed_when_the_action_opts_in(): void {
 		$slug = $this->register_action(
 			'public-ping',
-			'public function capability_check(): bool { return true; }
+			'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
-			 public function allow_not_privileged(): bool { return true; }
-			 public function handle(): void { wp_send_json_success( array( "public" => true ) ); }'
+			 public function is_public(): bool { return true; }
+			 public function handle(): mixed { wp_send_json_success( array( "public" => true ) ); }'
 		);
 
 		$response = $this->dispatch( $slug, 'wp_ajax_nopriv_' );

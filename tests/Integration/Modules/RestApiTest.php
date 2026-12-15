@@ -78,6 +78,27 @@ final class RestApiTest extends TestCase {
 		$this->assertArrayHasKey( 'DELETE', $methods );
 	}
 
+	/**
+	 * A response schema is optional, as an ability's output_schema() is: a
+	 * route that says nothing about it publishes none.
+	 */
+	public function test_a_route_without_a_response_schema_answers(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'ok' => true ] ); }"
+		);
+		$this->boot_and_discover();
+
+		$response = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' ) );
+
+		$this->assertSame( array( 'ok' => true ), $response->get_data() );
+		$this->assertArrayNotHasKey( 'schema', $GLOBALS['wp_rest_server']->get_routes()['/zestry-test/v1/widgets'][0] );
+	}
+
 	public function test_get_dispatches_to_handle_when_permission_check_allows(): void {
 		$this->write_route(
 			'get',

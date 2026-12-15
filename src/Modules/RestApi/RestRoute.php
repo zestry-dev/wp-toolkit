@@ -144,9 +144,8 @@ abstract class RestRoute implements PluginAware {
 	/**
 	 * Describe the shape of this route's response, conforming to JSON Schema.
 	 *
-	 * Abstract, like permission_check(), so a route makes a conscious decision
-	 * rather than silently inheriting a default — return null explicitly to
-	 * publish no schema. This documents the RESPONSE (what handle() returns),
+	 * Optional, like an ability's `output_schema()`: left out, the route
+	 * publishes none. This documents the RESPONSE (what handle() returns),
 	 * unrelated to a declared property's own validation (what a
 	 * REQUEST accepts). WordPress exposes a non-null return through REST
 	 * discovery: a client can retrieve it with an OPTIONS request or
@@ -155,7 +154,9 @@ abstract class RestRoute implements PluginAware {
 	 *
 	 * @return array<string, mixed>|null A JSON Schema description of the response, or null to publish none.
 	 */
-	abstract public function schema(): ?array;
+	public function schema(): ?array {
+		return null;
+	}
 
 	/**
 	 * State the parts of an argument's schema an attribute cannot carry.

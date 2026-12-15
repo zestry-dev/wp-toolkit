@@ -87,8 +87,8 @@ final class VerbatimNamesTest extends TestCase {
 		$this->write_plugin_file(
 			'resources/actions/send_welcome.php',
 			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\nreturn new class extends AjaxAction {\n"
-				. "public function capability_check(): bool { return true; }
-" . "public function handle(): void {}\n};\n"
+				. "public function permission_check(): bool { return true; }
+" . "public function handle(): mixed {}\n};\n"
 		);
 
 		$ajax = $this->plugin->get( Ajax::class );

@@ -82,11 +82,10 @@ return Route::{{method}}(
 			return new WP_REST_Response( array() );
 		}
 
-		// Describes the shape of the response handle() returns, as a JSON
+		// Optional: the shape of the response handle() returns, as a JSON
 		// Schema array -- unrelated to the request-side validation of the
-		// properties above. null means "publish no schema" -- return it explicitly, the
-		// same way permission_check() has to; a non-null array becomes
-		// discoverable via an OPTIONS request, same as core's own REST routes.
+		// properties above. null, or leaving this out, publishes none; an array
+		// becomes discoverable via an OPTIONS request, same as core's own routes.
 		public function schema(): ?array {
 			return null;
 		}

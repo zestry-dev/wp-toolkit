@@ -49,8 +49,19 @@ return array(
 				. '- **A `check()` on an `int`, `float` or `bool` property gets the value cast.** `"42"` from a query string reaches it as `42`, so a callback typed `int` works. One that tested for a string, such as `is_string()`, or one typed `string` on such a property, now fails: type it for the property.' . "\n"
 				. '- **A rule\'s `sanitize()` must be a pure clean.** It runs before the permission check and before its own `check()`, on any value the schema accepts. Move a lookup or anything that assumes the check passed into `check()`. While your plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address.' . "\n"
 				. '- **A rule typed for less than its schema accepts refuses the value.** A `check()` or `sanitize()` whose parameter cannot take what it was given used to end the request with an exception; now the value is refused with a 400 and, in debug mode, the rule is reported. A callback that cannot be called, or that needs more than the value, now throws as the route, ability or action is first loaded, naming the property, rather than when a caller first sends that property.' . "\n"
-				. '- **An AJAX action\'s `capability_check()` still reads its bound values.** They have been checked against their schema and cleaned, but not yet checked by their rules.',
+				. '- **An AJAX action\'s `permission_check()` still reads its bound values.** They have been checked against their schema and cleaned, but not yet checked by their rules.',
 			'modules' => array( 'rest-api', 'ajax', 'abilities' ),
+		),
+		array(
+			'title'   => 'An AJAX action has the same methods as a route and an ability',
+			'summary' => 'In an AJAX action, rename `capability_check()` to `permission_check()` and `allow_not_privileged()` to `is_public()`, and have `handle()` return its result instead of calling `wp_send_json_success()`.',
+			'body'    => 'A [route](modules/rest-api/rest-route.md), an [AJAX action](modules/ajax/ajax-action.md) and an [ability](modules/abilities/ability.md) now read alike: `permission_check()` decides, then `handle()` returns what the caller gets. What to change in each action:' . "\n\n"
+				. '- **Rename `capability_check()` to `permission_check()`.** It may now return a `WP_Error` as well as `false`, to tell the caller why: its message is sent, with the `status` in its data, or 403.' . "\n"
+				. '- **Rename `allow_not_privileged()` to `is_public()`**, the word an ability uses.' . "\n"
+				. '- **Make `handle()` return its result.** Declare it `handle(): mixed` and return the data: it is sent as `{"success":true,"data":…}`. Return a `WP_Error` for a failure, sent with its `status`, or 500. A `handle()` that still calls `wp_send_json_success()` itself keeps working, but `: void` no longer fits.' . "\n"
+				. '- **`get_slug()` is now `get_name()`**, as on an ability, and `Ajax::get_slug_of()` is `get_name_of()`.' . "\n"
+				. '- **A route\'s `schema()` is optional.** Leave it out to publish no response schema, as an ability leaves out `output_schema()`.',
+			'modules' => array( 'ajax', 'rest-api' ),
 		),
 		array(
 			'title'   => '`set_encrypted()` and `get_encrypted()` are gone, and older cookies read as absent',

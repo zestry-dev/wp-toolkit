@@ -235,7 +235,7 @@ class Ajax extends Module implements Bootable {
 	 * this plugin's files, registers nothing.
 	 *
 	 * Security ordering: the generated `wp_ajax_*` handler always runs the action's
-	 * `capability_check()` before it verifies the nonce. A nonce proves the request
+	 * `permission_check()` before it verifies the nonce. A nonce proves the request
 	 * was intended (anti-CSRF); it does not prove the requester is permitted to make
 	 * it. Deciding authorization first means an unauthorized caller is rejected
 	 * regardless of nonce validity, instead of nonce verification standing in as a
@@ -243,7 +243,7 @@ class Ajax extends Module implements Bootable {
 	 *
 	 * Logged-out access is opt-in per action: the `wp_ajax_nopriv_` hook is always
 	 * registered, but it only reaches the real handler when the action's
-	 * `allow_not_privileged()` returns true; otherwise it is wired to a handler that
+	 * `is_public()` returns true; otherwise it is wired to a handler that
 	 * unconditionally rejects the request with a 403.
 	 *
 	 * @rationale
@@ -273,13 +273,13 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * This action's slug, from the file it was discovered in.
+	 * This action's name, from the file it was discovered in.
 	 *
 	 * @param AjaxAction $action The instance to look up.
-	 * @return string The `{plugin-slug}-{name}` slug it is registered under.
+	 * @return string The `{plugin-slug}-{name}` name it is registered under.
 	 * @throws \InvalidArgumentException When the instance was not discovered by this module.
 	 */
-	public function get_slug_of( AjaxAction $action ): string {
+	public function get_name_of( AjaxAction $action ): string {
 		$name = \array_search( $action, $this->get_discovered_actions(), true );
 
 		if ( false === $name ) {
@@ -294,7 +294,7 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Every discovered action, keyed by its local name.
 	 *
-	 * Kept rather than rebuilt, so {@see get_slug_of()} compares against the
+	 * Kept rather than rebuilt, so {@see get_name_of()} compares against the
 	 * same instances a caller is holding.
 	 *
 	 * @return array<string, AjaxAction> Wired instances keyed by local name.
@@ -420,9 +420,15 @@ class Ajax extends Module implements Bootable {
 			}
 
 			// Authorization next: a nonce proves intent, not permission, so the
-			// action's explicit capability decision gates the request before any
-			// nonce work or application code runs.
-			if ( ! $instance->capability_check() ) {
+			// action's explicit decision gates the request before any nonce work
+			// or application code runs.
+			$allowed = $instance->permission_check();
+
+			if ( \is_wp_error( $allowed ) ) {
+				$this->send_error( $allowed, 403 );
+			}
+
+			if ( true !== $allowed ) {
 				$this->send_forbidden_json_error( \__( 'You are not allowed to access this action.', 'zestry-toolkit' ) );
 			}
 
@@ -441,7 +447,13 @@ class Ajax extends Module implements Bootable {
 				$this->send_invalid_json_error( $verdict );
 			}
 
-			$instance->handle();
+			$result = $instance->handle();
+
+			if ( \is_wp_error( $result ) ) {
+				$this->send_error( $result, 500 );
+			}
+
+			\wp_send_json_success( $result );
 		};
 
 		$nopriv_forbidden_handler = function () {
@@ -454,7 +466,7 @@ class Ajax extends Module implements Bootable {
 		\add_action(
 			'wp_ajax_nopriv_' . $slug,
 			// Logged-out access is opt-in on individual action classes.
-			$instance->allow_not_privileged() ? $handler : $nopriv_forbidden_handler,
+			$instance->is_public() ? $handler : $nopriv_forbidden_handler,
 			self::HANDLER_PRIORITY
 		);
 	}
@@ -475,6 +487,17 @@ class Ajax extends Module implements Bootable {
 			),
 			400
 		);
+	}
+
+	/**
+	 * Send an action's own error, with the status its data names.
+	 *
+	 * @param \WP_Error $error    The error.
+	 * @param int       $fallback The status when its data names none.
+	 * @return void
+	 */
+	private function send_error( \WP_Error $error, int $fallback ): void {
+		\wp_send_json_error( $error, self::get_error_status( $error, $fallback ) );
 	}
 
 	/**
@@ -525,7 +548,7 @@ class Ajax extends Module implements Bootable {
 	 *
 	 * Kept by name, so an action loaded for the request and the same action
 	 * found by {@see get_discovered_actions()} are one instance -- which is
-	 * what {@see get_slug_of()} compares.
+	 * what {@see get_name_of()} compares.
 	 *
 	 * @param string $name The action's local name; its file is `{name}.php` in the root.
 	 * @return AjaxAction|null The wired action, or null when it is not enabled.
@@ -558,5 +581,18 @@ class Ajax extends Module implements Bootable {
 		// Discovered but switched off: wired first, so is_enabled() can reach a
 		// module with `with()`, then nothing about it is registered.
 		return $this->loaded[ $name ]->is_enabled() ? $this->loaded[ $name ] : null;
+	}
+
+	/**
+	 * The status an error's data names, or a fallback.
+	 *
+	 * @param \WP_Error $error    The error.
+	 * @param int       $fallback The status when its data names none.
+	 * @return int
+	 */
+	private static function get_error_status( \WP_Error $error, int $fallback ): int {
+		$data = $error->get_error_data();
+
+		return \is_array( $data ) && \is_int( $data['status'] ?? null ) ? $data['status'] : $fallback;
 	}
 }

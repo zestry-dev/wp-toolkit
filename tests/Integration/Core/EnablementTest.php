@@ -137,8 +137,8 @@ final class EnablementTest extends TestCase {
 			'resources/actions/off.php',
 			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\nreturn new class extends AjaxAction {\n"
 				. "public function is_enabled(): bool { return false; }\n"
-				. "public function capability_check(): bool { return true; }\n"
-				. "public function handle(): void {}\n};\n"
+				. "public function permission_check(): bool { return true; }\n"
+				. "public function handle(): mixed {}\n};\n"
 		);
 
 		// Requested, so the only thing keeping its hook away is is_enabled().
