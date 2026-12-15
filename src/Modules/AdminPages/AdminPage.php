@@ -142,6 +142,10 @@ abstract class AdminPage implements PluginAware {
 	 * levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a
 	 * top-level menu at the root.
 	 *
+	 * A page nested by its folder needs the folder's own page to exist: an
+	 * `index.php` inside the folder, or `<folder>.php` beside it. Without one,
+	 * discovery throws, unless the page returns a `parent()` of its own.
+	 *
 	 * An explicit non-null return here always overrides the folder-based placement.
 	 *
 	 * @return ParentMenu|string|null

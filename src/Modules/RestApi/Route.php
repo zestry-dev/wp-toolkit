@@ -60,8 +60,11 @@ namespace Zestry\WPToolkit\Modules\RestApi;
  * `name` binds to it. Its type narrows the match: an `int` matches digits,
  * a backed enum one of its cases, and anything else any run of non-slash
  * characters. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and a
- * URL reaches the one whose type fits. A rule does not narrow the match; it
- * refuses a value that reached the route.
+ * URL reaches the one whose type fits. Routes are registered with the fewest
+ * open tokens (those that match any run of non-slash characters) first, and
+ * equal counts in filename order, so `/widgets/special` wins over
+ * `/widgets/{slug}` whatever the files are called. A rule does not narrow the
+ * match; it refuses a value that reached the route.
  *
  * `$version` is combined with the plugin's own slug to form WordPress's
  * actual REST namespace (`{plugin-slug}/{version}`) — the same

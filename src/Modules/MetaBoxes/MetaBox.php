@@ -158,7 +158,9 @@ abstract class MetaBox implements PluginAware {
 	 * request it unslashes the value and writes it through
 	 * {@see \Zestry\WPToolkit\Modules\Fields\Fields::set()}, so the field's `validate()`
 	 * and `sanitize()` both apply. A key the form did not submit is left alone
-	 * rather than written empty.
+	 * rather than written empty. A field the current user may not write is
+	 * skipped too, silently: the field's own `can_edit()` applies, so listing a
+	 * field here is not a way around it.
 	 *
 	 * ```
 	 * public function fields(): array {
@@ -199,9 +201,10 @@ abstract class MetaBox implements PluginAware {
 	 *
 	 * Checked before {@see save()}, on top of the nonce. The default asks
 	 * whether they can edit the object, which is what the screen itself required
-	 * to show them the box. Nothing else checks the object before saving, so to
-	 * narrow it, keep the default and add your condition:
-	 * `parent::can_edit( $object_id ) && ...`.
+	 * to show them the box. To narrow it, keep the default and add your
+	 * condition: `parent::can_edit( $object_id ) && ...`. Each field listed in
+	 * {@see fields()} is checked again on its own, and skipped when the user may
+	 * not write it.
 	 *
 	 * @param int $object_id The post or comment being saved.
 	 * @return bool

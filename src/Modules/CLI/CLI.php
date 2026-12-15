@@ -45,6 +45,12 @@ use Zestry\WPToolkit\Modules\Path;
  * > naming both files if they collide. With debug mode off, WP-CLI's own
  * > "can't have subcommands" error stops the `wp` invocation instead, without
  * > naming the files.
+ * >
+ * > The same goes for a module's own commands. A file cannot claim a name a
+ * > module already registered (`queue work`, `migrations run`): that throws
+ * > `DiscoveryException` at boot in every mode. In plugin debug mode, a file
+ * > whose name is the start of a module's command (`queue.php` beside the
+ * > module's `queue work`) throws `\InvalidArgumentException` naming both.
  *
  * A discovered file that returns anything other than a {@see Command} throws
  * `DiscoveryException`.

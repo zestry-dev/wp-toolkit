@@ -36,8 +36,9 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  *
  * It refuses nothing. Several run in the order they are written.
  *
- * Every check sees the value as it was sent, wherever cleaning runs, so a
- * sanitizer has to leave a valid value valid: with
+ * Every check on a property sees the value as it was sent, wherever cleaning
+ * runs (a rule on a class sees the instance after its properties were
+ * cleaned), so a sanitizer has to leave a valid value valid: with
  * `Length( min: 1 ), Sanitize( 'trim' )`, a name of three spaces passes and
  * then becomes empty. Say what you mean about what was sent instead:
  * {@see NotBlank} refuses a value that is only spaces.

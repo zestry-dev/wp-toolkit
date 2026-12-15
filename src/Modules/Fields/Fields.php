@@ -39,7 +39,9 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * Registering meta is what turns a bare `update_post_meta()` key into something
  * typed, sanitised, permission-checked and visible to the block editor, which
- * reads and writes meta over REST.
+ * reads and writes meta over REST. The permission check is WordPress's own
+ * capability check, which REST and the meta boxes go through. {@see Fields::set()}
+ * called directly checks nothing, so check the user yourself first.
  *
  * **A field holds one value per object.** For several, store an array: one row,
  * which is the shape REST and the block editor expect. You never have to ask
@@ -273,6 +275,9 @@ class Fields extends Module implements Bootable {
 	 *
 	 * A plain `false` means the write did not happen for a reason that is not a
 	 * refusal: storing the value it already had is the usual one.
+	 *
+	 * **This checks no permission.** Check the current user before calling it,
+	 * as WordPress does before a REST write.
 	 *
 	 * @param int      $object_id The object to write to.
 	 * @param string   $key       A meta key one of your fields declares.

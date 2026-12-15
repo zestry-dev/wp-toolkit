@@ -114,7 +114,10 @@ class Cron extends Module implements Bootable {
 	 *
 	 * Call this from the module's configurator in `bootstrap.php`: the schedules
 	 * are checked as the module boots, and one naming an interval not registered
-	 * by then throws. Reference it from a schedule's `recurrence()` via
+	 * by then throws. That throw is not caught: it happens during boot, so it
+	 * breaks every admin, cron and `wp` request until the interval is registered,
+	 * which is why this belongs in the configurator. Reference it from a
+	 * schedule's `recurrence()` via
 	 * {@see get_custom_interval_slug()}, so the name a schedule refers to can
 	 * never drift out of sync with what was actually registered here.
 	 *
@@ -228,8 +231,8 @@ class Cron extends Module implements Bootable {
 	 * A schedule's hook is its filename -- `resources/schedules/sync.php` is
 	 * `{slug}-sync` -- so renaming the file schedules a new event and abandons
 	 * the old one. Nothing cleans it up: booting only schedules what discovery
-	 * finds, and {@see unschedule_all()} clears the same set, so an event whose
-	 * file is gone is in neither list. WordPress keeps firing it, on time,
+	 * finds, and {@see unschedule_all()} clears the schedule files that exist, so an
+	 * event whose file is gone is in neither list. WordPress keeps firing it, on time,
 	 * forever, with nothing listening.
 	 *
 	 * This reports; {@see unschedule_orphaned()} clears.

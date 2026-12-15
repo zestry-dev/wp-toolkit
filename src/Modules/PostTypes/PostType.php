@@ -124,9 +124,10 @@ abstract class PostType implements PluginAware {
 	 * Whether the post type is intended for public display on the front end.
 	 *
 	 * This is a bundle: WordPress derives `publicly_queryable`, `show_ui`,
-	 * `show_in_nav_menus` and `exclude_from_search` from it, and `show_in_menu`
-	 * and `show_in_admin_bar` follow `show_ui`. Each of those has its own method
-	 * below to break out of the bundle one argument at a time.
+	 * `show_in_nav_menus` and `exclude_from_search` from it; `show_in_menu`
+	 * follows `show_ui`, and `show_in_admin_bar` follows `show_in_menu`. Each of
+	 * those has its own method below to break out of the bundle one argument at
+	 * a time.
 	 *
 	 * @return bool
 	 */

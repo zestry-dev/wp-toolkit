@@ -543,8 +543,8 @@ class Blocks extends Module implements Bootable {
 	 * which matters on a filter every registered block on the site reaches.
 	 *
 	 * The namespace rather than the file path: it does not care where the plugin
-	 * is installed, whether a symlink stands between the two paths, or what the
-	 * blocks root is set to. A block naming a different namespace in
+	 * is installed, whether a symlink stands between the two paths, or where the
+	 * blocks root is. A block naming a different namespace in
 	 * `block.json` opts out of this module's rendering.
 	 *
 	 * @param string $block_name The block's namespaced name.

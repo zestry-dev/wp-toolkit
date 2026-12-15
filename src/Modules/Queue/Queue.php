@@ -84,7 +84,7 @@ use Zestry\WPToolkit\Modules\Path;
  * > **Two workers running at once is fine, and needs no lock.** A job is claimed
  * > with a conditional `UPDATE` that only one worker can win, so overlapping
  * > runs divide the queue rather than duplicating it. That is the whole reason
- * > the claim is a row update rather than a read followed by a write.
+ * > the claim is decided by that conditional update, not by the read before it.
  *
  * ## Failure
  *
@@ -114,8 +114,11 @@ use Zestry\WPToolkit\Modules\Path;
  * One table, `{$wpdb->prefix}{plugin_prefix}_queue`, created by the migration
  * `wp zt add queue` writes into your `resources/migrations/` directory. Nothing
  * creates it behind your back, so **run your migrations before dispatching
- * anything** -- until then every call here throws
- * {@see MissingQueueTableException}, which names the command to run.
+ * anything** -- until then every call that touches the table (dispatching,
+ * processing, counting, listing rows, retrying, cancelling) throws
+ * {@see MissingQueueTableException}, which names the command to run. Asking
+ * which jobs and queues exist reads only your job files, so it works before
+ * the table does.
  *
  * A payload is stored as JSON, so it holds what JSON holds: scalars, arrays and
  * nested arrays. Objects are deliberately not serialized into it -- a queue row

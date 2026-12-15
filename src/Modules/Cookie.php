@@ -146,8 +146,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * The key is derived per plugin, so two plugins built with this toolkit on one
  * site cannot read each other's cookies, and changing the site's secure-auth
- * key or salt (`SECURE_AUTH_KEY`, `SECURE_AUTH_SALT`) invalidates every
- * outstanding value; the other salts are not used. It is also derived per kind of value
+ * key (`SECURE_AUTH_KEY`) invalidates every
+ * outstanding value; the other keys and salts are not used. It is also derived per kind of value
  * and per cookie name, so a value opens only as what it was sealed as.
  *
  * `maybe_serialize()` rather than `json_encode()`, so an object survives instead
@@ -607,7 +607,7 @@ class Cookie extends Module {
 	 * Derived from the site's own salts and this plugin's slug, so nothing has to
 	 * be generated, stored or rotated by hand -- and two plugins built with this
 	 * toolkit on one site cannot read each other's cookies. Changing the
-	 * secure-auth key or salt invalidates every outstanding value.
+	 * secure-auth key (`SECURE_AUTH_KEY`) invalidates every outstanding value.
 	 *
 	 * The context makes it a different key for every kind of value and every
 	 * cookie, so a value sealed as one opens as nothing else.

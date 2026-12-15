@@ -28,6 +28,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *
  * Registering meta rather than just calling `update_post_meta()` is what gives
  * it a type, a sanitiser, a permission check and a place in the REST API. The
+ * permission check is WordPress's capability check, which REST and meta boxes
+ * go through; `Fields::set()` called directly checks nothing. The
  * block editor reads and writes meta over REST, so a registered field is one
  * your editor JavaScript can bind to; an unregistered one is invisible to it.
  *
@@ -256,7 +258,7 @@ abstract class Field implements PluginAware {
 	 * **It does not decide who may write the field.** That is
 	 * {@see can_edit()}, and every field registers with an `auth_callback` of
 	 * its own that calls it -- so the underscore's usual effect, where WordPress
-	 * refuses a protected key to everyone, never applies to a field written this
+	 * refuses a protected key to everyone, does not apply to a field written this
 	 * way, and the default {@see can_edit()} is the same as what an unprotected
 	 * key gets. What protection still decides:
 	 *
@@ -389,6 +391,9 @@ abstract class Field implements PluginAware {
 	 *     return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
 	 * }
 	 * ```
+	 *
+	 * It asks about the current user. WordPress also passes the user it is
+	 * checking, and that one is ignored here.
 	 *
 	 * @param int $object_id The post, term, user or comment being edited.
 	 * @return bool

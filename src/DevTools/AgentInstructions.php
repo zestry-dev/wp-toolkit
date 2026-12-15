@@ -31,7 +31,7 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * So the invariants travel with the plugin. What is written is
  * {@see \Zestry\WPToolkit\DevTools\AgentInstructions::RULES_PAGE} rendered, not summarised
- * and not restated: the same numbered rules a person reads on the
+ * and not restated: the same rules a person reads on the
  * documentation site, with their citations stripped because the pages they
  * cite are not there either. A second wording would be a second thing to keep
  * true, which is the failure this whole file exists to avoid.
@@ -133,7 +133,7 @@ class AgentInstructions extends Module {
 	}
 
 	/**
-	 * Every rule on the rules page, renumbered and stripped of its citations.
+	 * Every rule on the rules page as a bulleted list, stripped of its citations.
 	 *
 	 * The page's shape is a contract, checked by `zestry_check_rules_page()` in the
 	 * docs build: a rule is a numbered list item, its statement is the leading

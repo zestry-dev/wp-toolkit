@@ -164,7 +164,7 @@ class Views extends Module {
 	 * resolved path: disclosing the real filesystem path would leak server
 	 * layout information to whatever surface eventually displays the error.
 	 *
-	 * @param string $view Logical view name relative to the configured root.
+	 * @param string $view Logical view name relative to the views root.
 	 * @return string Absolute path to the template file.
 	 * @throws \InvalidArgumentException When the views root is missing, the view is missing, or the view resolves outside the root.
 	 */
