@@ -31,9 +31,10 @@ return new class() extends Migration {
 		// this table stays the size of what is outstanding rather than of
 		// everything ever run.
 		//
-		// The `claim` index is the one that matters: every drain asks for the
-		// oldest available row on a queue, and this is what keeps that from
-		// scanning a backlog.
+		// The `claim` and `available` indexes are the ones that matter: every
+		// drain asks for the oldest available row, on one queue (`claim`) or on
+		// all of them (`available`), and these keep that from scanning a
+		// backlog.
 		$this->db_delta(
 			"CREATE TABLE {$table} (
 				id bigint(20) unsigned NOT NULL auto_increment,
@@ -48,6 +49,7 @@ return new class() extends Migration {
 				last_error text,
 				PRIMARY KEY  (id),
 				KEY claim (queue,status,available_at),
+				KEY available (status,available_at),
 				KEY job (job,status)
 			) {$this->get_charset_collate()};"
 		);

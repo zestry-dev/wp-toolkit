@@ -100,6 +100,16 @@ return array(
 			'summary' => 'In `tests/php/Support/TestCase.php`, rename the heading `\'{slug}-test_loaded\'` to the underscored `\'{slug_with_underscores}_test_loaded\'`, or the modules under it never boot in a test that calls `run()`.',
 			'body'    => '`wp zt init` headed the modules that act on their own with `\'acme-plugin-test_loaded\'`, but a plugin\'s loaded hook is underscored throughout, so the test plugin fires `acme_plugin_test_loaded`. A test that only declares modules and `get()`s them never noticed; one that calls `run()` boots none of them. In [`tests/php/Support/TestCase.php`](testing.md), change the heading to your slug with every dash an underscore, followed by `_test_loaded`.',
 		),
+		array(
+			'title'   => 'A drain of every queue reads the whole table',
+			'summary' => 'Add the queue table\'s new `available` index with a migration, or `process()` without a queue name reads every row to find the next job.',
+			'body'    => 'The queue table\'s only index for claiming work started with the queue name, so a drain of every queue at once (`process()`, or `wp {slug} queue work` without `--queue`) could not use it. Nothing breaks, but a long backlog makes each claim slower. A new table gets a second index, `available`. For a table already there, run `wp zt make migration add-queue-index` and give its `up()` the `CREATE TABLE` from your `*-create-queue-table.php` migration, with this line added under `KEY claim`:' . "\n\n"
+				. '```' . "\n"
+				. 'KEY available (status,available_at),' . "\n"
+				. '```' . "\n\n"
+				. 'Pass it to `$this->db_delta()` as that migration does: it adds the missing index and leaves the rest of the table alone. Then run your migrations.',
+			'modules' => array( 'queue' ),
+		),
 	),
 	'0.4.0' => array(
 		array(
