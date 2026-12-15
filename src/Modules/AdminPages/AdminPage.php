@@ -440,13 +440,14 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * A BEM modifier class scoping a rule to one page, delegated to the module.
+	 * A BEM modifier class scoping a rule to one page: the class the module adds
+	 * to `<body>` on that page.
 	 *
-	 * @param string|null $page A page's own short slug, or null for this page.
-	 * @return string The `{base}--{slug}` class name.
+	 * @param string|null $page A page's own short slug (e.g. `settings`), or null for this page.
+	 * @return string The `{base}--{plugin-slug}-{page-slug}` class name.
 	 */
 	final protected function get_page_css_classname( ?string $page = null ): string {
-		return $this->admin_pages()->get_page_css_classname( $page ? $page : $this );
+		return $this->admin_pages()->get_page_css_classname( $this->get_page_slug( $page ) );
 	}
 
 	/**

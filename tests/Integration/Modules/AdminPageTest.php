@@ -177,8 +177,8 @@ final class AdminPageTest extends TestCase {
 		$this->assertSame( 'zestry-test-admin-page', $page->base_css_classname() );
 		// No argument -> this page's own (BEM modifier) class; sanitize_key() lowercases it.
 		$this->assertSame( 'zestry-test-admin-page--zestry-test-adminpagetest', $page->page_css_classname() );
-		// An explicit slug is used verbatim (sanitized), not plugin-prefixed.
-		$this->assertSame( 'zestry-test-admin-page--settings', $page->page_css_classname( 'settings' ) );
+		// Another page's own name gets the plugin slug, as the class on that page's <body> has it.
+		$this->assertSame( 'zestry-test-admin-page--zestry-test-settings', $page->page_css_classname( 'settings' ) );
 	}
 
 	/**
