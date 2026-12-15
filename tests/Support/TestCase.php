@@ -153,6 +153,21 @@ abstract class TestCase extends WPTestCase {
 	}
 
 	/**
+	 * Put the plugin under test on the production path: debug mode off.
+	 *
+	 * The test site is a local one, so debug mode is on by itself; this answers
+	 * the development-site question as a live site would. Nothing defines the
+	 * test slug's constant, so that answer is the one that decides.
+	 *
+	 * @return void
+	 */
+	protected function turn_off_plugin_debug(): void {
+		( new \ReflectionProperty( Plugin::class, 'is_development_site' ) )->setValue( $this->plugin, false );
+
+		$this->assertFalse( $this->plugin->is_plugin_debug() );
+	}
+
+	/**
 	 * Create a unique temporary directory.
 	 *
 	 * @param string $prefix Directory name prefix.

@@ -697,6 +697,22 @@ final class FieldsTest extends TestCase {
 	}
 
 	/**
+	 * The second registration of a key replaces the first, its auth_callback and
+	 * sanitize_callback with it, so the overlap is refused with debug mode off
+	 * too: which file's permissions applied would otherwise depend on load order.
+	 */
+	public function test_two_files_claiming_one_key_throw_with_debug_mode_off(): void {
+		$this->turn_off_plugin_debug();
+		$this->write_field( 'rating-a', array( 'post' ), "public function key(): string { return 'rating'; }\n" );
+		$this->write_field( 'rating-b', array( 'post' ), "public function key(): string { return 'rating'; }\n" );
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'One key, one file per subtype' );
+
+		$this->boot()->get_discovered_fields();
+	}
+
+	/**
 	 * A field naming no subtypes is registered against every one, so it overlaps
 	 * a named claim on its key -- the case a per-subtype check alone would miss.
 	 */
@@ -749,6 +765,25 @@ final class FieldsTest extends TestCase {
 	 * that is visible, so it is refused at discovery.
 	 */
 	public function test_a_subtype_on_an_object_type_that_has_none_throws(): void {
+		$this->write_field(
+			'acme-tier',
+			array( 'administrator' ),
+			"public function object_type(): MetaType { return MetaType::User; }\n"
+		);
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'on user meta, which has no subtypes' );
+
+		$this->boot()->get_discovered_fields();
+	}
+
+	/**
+	 * Meta never registered falls back to WordPress's own permissions, which may
+	 * be looser than the field's, so an impossible subtype is refused with debug
+	 * mode off too.
+	 */
+	public function test_a_subtype_on_an_object_type_that_has_none_throws_with_debug_mode_off(): void {
+		$this->turn_off_plugin_debug();
 		$this->write_field(
 			'acme-tier',
 			array( 'administrator' ),

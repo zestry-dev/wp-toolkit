@@ -658,6 +658,20 @@ final class RestApiTest extends TestCase {
 	}
 
 	/**
+	 * An unbound placeholder reaches the handler checked by the pattern alone,
+	 * so it is refused with debug mode off too.
+	 */
+	public function test_an_unbound_placeholder_throws_with_debug_mode_off(): void {
+		$this->turn_off_plugin_debug();
+		$this->write_route( 'get', 'widgets', 'v1', '/widgets/{id}', $this->open_get() );
+		$this->plugin->get( RestApi::class );
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'no matching' );
+		do_action( 'rest_api_init', $GLOBALS['wp_rest_server'] );
+	}
+
+	/**
 	 * What a list, a map or a class holds is checked, not only that it is one.
 	 *
 	 * Each case once reached handle(): `["abc"]` for a list of ints was cast to

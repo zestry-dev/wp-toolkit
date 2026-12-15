@@ -274,6 +274,52 @@ final class ValidationTest extends TestCase {
 	}
 
 	/**
+	 * A declaration WordPress would enforce less than it says is refused with
+	 * debug mode off too: skipping the check would publish a limit nothing
+	 * checks, so production would accept what a development site refuses.
+	 *
+	 * @dataProvider provide_declarations_enforced_less_than_they_say
+	 *
+	 * @param object $target A class whose declaration says more than is enforced.
+	 */
+	public function test_declaration_checks_run_with_debug_mode_off( object $target ): void {
+		$this->turn_off_plugin_debug();
+
+		$this->expectException( \InvalidArgumentException::class );
+
+		$this->plugin->make( Validation::class )->get_properties( $target );
+	}
+
+	/**
+	 * A rule that never applies to its value, two rules on one keyword, and a
+	 * keyword WordPress does not check.
+	 *
+	 * @return array<string, array{object}>
+	 */
+	public static function provide_declarations_enforced_less_than_they_say(): array {
+		return array(
+			'Length on an int'        => array(
+				new class() {
+					#[Length( max: 3 )]
+					public int $code = 0;
+				},
+			),
+			'two rules, one keyword'  => array(
+				new class() {
+					#[ValidationTestSlug, Length( max: 100 )]
+					public string $handle = '';
+				},
+			),
+			'an unchecked keyword'    => array(
+				new class() {
+					#[ValidationTestBadKeyword]
+					public int $count = 0;
+				},
+			),
+		);
+	}
+
+	/**
 	 * `array( 'properties' => $route->args() )` is the shape for a route with no
 	 * args too, and an empty array replaces whole -- so it once dropped every
 	 * property. A list keeps that meaning: an empty `enum` is still stated.

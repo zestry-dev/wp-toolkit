@@ -33,11 +33,10 @@ final class IconsLibraryTest extends TestCase {
 			$this->markTestSkipped( 'Requires the Icons API, added in WordPress 7.1.' );
 		}
 
-		// The sanitizer check is asked for per plugin rather than site-wide, so
-		// the constant the plugin reads has to be on for these tests to see it.
-		if ( ! defined( 'ZESTRY_TEST_DEBUG' ) ) {
-			define( 'ZESTRY_TEST_DEBUG', true );
-		}
+		// The sanitizer check runs in the plugin's debug mode, which the local
+		// test site turns on by itself. Never define the constant here: it would
+		// outlive this class and pin debug mode on for every test after it.
+		$this->assertTrue( $this->plugin->is_plugin_debug() );
 
 		mkdir( $this->plugin_dir . '/resources/svg-icons', 0777, true );
 
