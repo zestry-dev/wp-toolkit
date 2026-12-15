@@ -74,6 +74,31 @@ final class CliTest extends TestCase {
 
 	}
 
+	/**
+	 * A command file named for a module's command namespace -- `queue.php`
+	 * beside the module's `queue work` -- is refused in debug mode naming both
+	 * sides, where WP-CLI names neither.
+	 *
+	 * @return void
+	 */
+	public function test_a_command_file_cannot_be_the_start_of_a_module_command_in_debug_mode(): void {
+		$this->define_wp_cli();
+		$this->write_plugin_file( 'resources/commands/queue.php', $this->command_file() );
+
+		CLI::register_command_for(
+			$this->plugin,
+			'queue work',
+			new class() extends \Zestry\WPToolkit\Modules\CLI\Command {
+				public function handle( array $args, array $assoc_args ): void {}
+			}
+		);
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( '"zestry-test queue" (' );
+
+		$this->plugin->get( CLI::class );
+	}
+
 	public function test_a_module_command_cannot_take_a_command_file_s_name(): void {
 		$this->define_wp_cli();
 		$this->write_plugin_file( 'resources/commands/greet.php', $this->command_file() );

@@ -486,11 +486,16 @@ class CLI extends Module implements Bootable {
 	 * The same file or class claiming a name again is not a collision: a module
 	 * built a second time registers its commands again.
 	 *
+	 * In plugin debug mode it also refuses a name that is the start of another,
+	 * such as `queue` beside `queue work`: WP-CLI refuses that too, as a command
+	 * that cannot have subcommands, but without naming either side.
+	 *
 	 * @param Plugin $plugin The plugin the command belongs to.
 	 * @param string $name   The full command name, slug included.
 	 * @param string $source The command file, or the class registering it.
 	 * @return void
 	 * @throws DiscoveryException When something else already has the name.
+	 * @throws \InvalidArgumentException When one name is the start of another, in plugin debug mode.
 	 */
 	private static function claim_name( Plugin $plugin, string $name, string $source ): void {
 		self::$claimed_names ??= new \WeakMap();
@@ -499,6 +504,32 @@ class CLI extends Module implements Bootable {
 
 		if ( isset( $names[ $name ] ) && $names[ $name ] !== $source ) {
 			throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $names[ $name ] ), \esc_html( $source ) );
+		}
+
+		if ( $plugin->is_plugin_debug() ) {
+			foreach ( $names as $other => $other_source ) {
+				if ( $other_source === $source ) {
+					continue;
+				}
+
+				$is_start = \str_starts_with( $other . ' ', $name . ' ' ) || \str_starts_with( $name . ' ', $other . ' ' );
+
+				if ( $is_start && $other !== $name ) {
+					[ $leaf, $leaf_source, $longer, $longer_source ] = \strlen( $name ) < \strlen( $other )
+						? array( $name, $source, $other, $other_source )
+						: array( $other, $other_source, $name, $source );
+
+					throw new \InvalidArgumentException(
+						\sprintf(
+							'Command name collision: "%1$s" (%2$s) is also the start of "%3$s" (%4$s). A command cannot have subcommands, so one name cannot be both.',
+							\esc_html( $leaf ),
+							\esc_html( $leaf_source ),
+							\esc_html( $longer ),
+							\esc_html( $longer_source )
+						)
+					);
+				}
+			}
 		}
 
 		$names[ $name ]                 = $source;
