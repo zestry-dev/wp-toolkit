@@ -260,8 +260,8 @@ function zestry_generate_command_pages( string $root ): int {
 	$page[] = '`zt` is short for *zestry toolkit*.';
 	$page[] = '';
 	$page[] = 'Run these from inside your own plugin\'s directory, with the plugin active.';
-	$page[] = 'Every command except [`wp zt init`](init.md) also needs that plugin to have';
-	$page[] = 'been initialized — see [Getting started](../getting-started.md).';
+	$page[] = 'Every command except [`wp zt init`](init.md) and [`wp zt debug`](debug.md) also';
+	$page[] = 'needs that plugin to have been initialized — see [Getting started](../getting-started.md).';
 	$page[] = '';
 
 	/*

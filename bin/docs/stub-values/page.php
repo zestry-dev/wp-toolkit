@@ -16,7 +16,7 @@ return array(
 	'{{render_note}}' => implode(
 		"\n",
 		array(
-			"\t// The markup lives in views/admin-pages/settings.php, generated alongside",
+			"\t// The markup lives in resources/views/admin-pages/settings.php, generated alongside",
 			"\t// this file. The template gets exactly what is named here and nothing else",
 			"\t// of this page, so its inputs are readable without opening it. Add your own",
 			"\t// alongside these.",

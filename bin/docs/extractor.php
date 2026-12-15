@@ -441,10 +441,12 @@ function zestry_parse_tags( string $body ): array {
 		 * A return type has no `$name` to anchor on, so the type is matched by
 		 * consuming any bracketed group whole -- `array<string, mixed>|false`
 		 * contains a space that would otherwise end the type and leave
-		 * `mixed>|false` as the description.
+		 * `mixed>|false` as the description. Groups nest, recursively: in
+		 * `array<int, array{payload: array<string, mixed>, status: string}>` the
+		 * first `>` is not the end of the type.
 		 */
-		if ( preg_match( '/^@return\s+((?:[^\s<{(]|<[^>]*>|\{[^}]*\}|\([^)]*\))+)\s*(.*)$/', $trimmed, $match ) ) {
-			$return  = trim( $match[2] );
+		if ( preg_match( '/^@return\s+(?<type>(?:[^\s<{(]|(?<group>[<{(](?:[^<>{}()]|(?&group))*[>})]))+)\s*(?<description>.*)$/', $trimmed, $match ) ) {
+			$return  = trim( $match['description'] );
 			$current = 'return';
 			continue;
 		}
@@ -804,6 +806,17 @@ function zestry_extract_custom_tags( string $body ): array {
 
 		if ( null !== $current ) {
 			/*
+			 * Any other tag ends the block: `@stub` after an example's fenced
+			 * sample was taken for the prose that follows the sample, and was
+			 * printed under it as `@stub job.php.stub`.
+			 */
+			if ( ! $fenced && preg_match( '/^@\w+/', $trimmed ) ) {
+				$flush();
+				$rest[] = $line;
+				continue;
+			}
+
+			/*
 			 * A ``` fence marks the code explicitly, so prose can sit between
 			 * the caption and the sample without the generator having to guess
 			 * where the code starts. Everything outside the fence is
@@ -811,8 +824,11 @@ function zestry_extract_custom_tags( string $body ): array {
 			 */
 			if ( str_starts_with( $trimmed, '```' ) ) {
 				if ( ! $fenced ) {
-					// An info string after the opening fence names the language.
-					$language = trim( substr( $trimmed, 3 ) );
+					// An info string after the opening fence names the language;
+					// a second sample's names its own, below.
+					if ( ! $had_fence ) {
+						$language = trim( substr( $trimmed, 3 ) );
+					}
 
 					/*
 					 * The fence decides, so anything zestry_looks_like_code() had
@@ -838,15 +854,28 @@ function zestry_extract_custom_tags( string $body ): array {
 					/*
 					 * A second fence in the same block is another sample, not a
 					 * new block -- the model holds one `code` per block, so the
-					 * two are concatenated. They need the blank line between
-					 * them that the trailing-prose branch above swallowed, and
-					 * anything that branch collected was between the samples
-					 * rather than after them, so it goes back with the code.
+					 * two are concatenated. Anything the trailing-prose branch
+					 * above collected was between the samples rather than after
+					 * them. Prose there stays prose: the first fence is closed
+					 * around it and a second one opened, since the renderer
+					 * wraps `code` in one fence and would otherwise print the
+					 * paragraph as code.
 					 */
 					if ( $had_fence && array() !== $code ) {
-						$code[] = '';
-						$code   = array_merge( $code, $after );
-						$after  = array();
+						$between = zestry_render_inline_tags( zestry_unwrap_prose( trim( implode( "\n", $after ) ) ) );
+						$between = implode( "\n", array_map( 'zestry_typography', explode( "\n", $between ) ) );
+
+						if ( '' === $between ) {
+							$code[] = '';
+						} else {
+							$second = trim( substr( $trimmed, 3 ) );
+							$code   = array_merge(
+								$code,
+								array( '```', '', $between, '', '```' . ( '' !== $second ? $second : ( '' !== $language ? $language : 'php' ) ) )
+							);
+						}
+
+						$after = array();
 					}
 
 					$had_fence = true;
@@ -1032,6 +1061,99 @@ function zestry_read_constant( array $tokens, int $index ): array {
 	}
 
 	return array( $name, trim( (string) preg_replace( '/\s+/', ' ', $value ) ) );
+}
+
+/**
+ * The cases an enum declares, in source order, each with its value and summary.
+ *
+ * Read from the tokens rather than by reflection, since nothing here loads the
+ * classes it documents. Only a `case` directly inside the enum's own braces
+ * counts, so a `switch` in one of its methods is not mistaken for one. The
+ * name is whatever token follows `case`, because a case may be called
+ * `Default`, which the tokenizer reads as the keyword.
+ *
+ * @param string $source The PHP source of the file declaring the enum.
+ * @return array<int, array{name: string, value: string, summary: string}> Empty when the file declares no enum.
+ */
+function zestry_enum_cases( string $source ): array {
+	$tokens   = token_get_all( $source );
+	$cases    = array();
+	$docblock = '';
+	$in_enum  = false;
+	$depth    = 0;
+	$count    = count( $tokens );
+
+	for ( $index = 0; $index < $count; $index++ ) {
+		$token = $tokens[ $index ];
+
+		if ( is_array( $token ) && T_ENUM === $token[0] ) {
+			$in_enum = true;
+			continue;
+		}
+
+		if ( ! $in_enum ) {
+			continue;
+		}
+
+		if ( '{' === $token || ( is_array( $token ) && in_array( $token[0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+			++$depth;
+			continue;
+		}
+
+		if ( '}' === $token ) {
+			--$depth;
+			continue;
+		}
+
+		if ( 1 !== $depth || ! is_array( $token ) ) {
+			continue;
+		}
+
+		if ( T_DOC_COMMENT === $token[0] ) {
+			$docblock = $token[1];
+			continue;
+		}
+
+		if ( T_CASE !== $token[0] ) {
+			// A docblock followed by anything but a case belonged to that.
+			if ( ! in_array( $token[0], array( T_WHITESPACE, T_COMMENT ), true ) ) {
+				$docblock = '';
+			}
+
+			continue;
+		}
+
+		$name  = '';
+		$value = '';
+
+		for ( $next = $index + 1; $next < $count && ';' !== $tokens[ $next ]; $next++ ) {
+			$part = $tokens[ $next ];
+
+			if ( is_array( $part ) && T_WHITESPACE === $part[0] ) {
+				continue;
+			}
+
+			if ( '' === $name ) {
+				$name = is_array( $part ) ? $part[1] : $part;
+				continue;
+			}
+
+			if ( '=' !== $part ) {
+				$value .= is_array( $part ) ? $part[1] : $part;
+			}
+		}
+
+		$cases[] = array(
+			'name'    => $name,
+			'value'   => $value,
+			'summary' => zestry_render_inline_tags( zestry_summary( zestry_strip_docblock( zestry_docblock_body( $docblock ) ) ) ),
+		);
+
+		$docblock = '';
+		$index    = $next;
+	}
+
+	return $cases;
 }
 
 /**

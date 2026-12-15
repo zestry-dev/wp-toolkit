@@ -1324,7 +1324,7 @@ function zestry_generate_module_pages( string $root ): int {
 
 	$kernel_types = array(
 		'ModuleException'             => 'Every module failure, and the one class that catches them all',
-		'DiscoveryException'          => 'A discovered file returned the wrong thing, or a named directory is missing',
+		'DiscoveryException'          => 'A discovered file returned the wrong thing, or two files claim one name',
 		'ModuleNotFoundException'     => 'A class was asked for that cannot be built',
 		'CircularDependencyException' => 'Two classes depend on each other',
 		'PluginAware'                 => 'The contract that makes an object wireable',
@@ -1398,9 +1398,13 @@ function zestry_generate_module_pages( string $root ): int {
 			. ' command with a space.';
 		$index[] = '- **Not prefixed**, when the name is your own public API and something else'
 			. ' constrains it — post types and taxonomies, which WordPress caps at 20 and 32'
-			. ' characters; meta keys, which appear in your REST responses; block names,'
-			. ' which `block.json` already qualifies. Prefix these yourself in the filename'
-			. ' when you need to.';
+			. ' characters; meta keys, which appear in your REST responses. Prefix these'
+			. ' yourself in the filename when you need to.';
+		$index[] = '';
+		$index[] = 'A block is its own case. The folder is only the second half of its name; the'
+			. ' namespace is set in its `block.json`, and it must be exactly your plugin slug,'
+			. ' not just a prefix of it. A block namespaced anything else still registers and'
+			. ' works in the editor, but its PHP render never runs.';
 		$index[] = '';
 		$index[] = 'All of them extend [`Module`](module.md). One that acts on its own also'
 			. ' implements [`Bootable`](../kernel/bootable.md), whose `on_boot()` runs when'
@@ -1635,6 +1639,46 @@ function zestry_render_api_section( string $root, string $class, string $level, 
 	$lines     = array();
 	$constants = zestry_class_constants( $root, $class );
 	$methods   = zestry_public_api( $root, $class );
+	$path      = zestry_find_class_file( $root, $class );
+	$cases     = null === $path ? array() : zestry_enum_cases( (string) file_get_contents( $path ) );
+
+	/*
+	 * An enum is a closed set, and the set is the whole of what a reader came
+	 * for: which values exist. Its docblock usually talks about the set rather
+	 * than listing it, and a case with no docblock of its own appeared nowhere.
+	 */
+	if ( array() !== $cases ) {
+		$columns = array( 'Case' );
+
+		if ( '' !== $cases[0]['value'] ) {
+			$columns[] = 'Value';
+		}
+
+		if ( array() !== array_filter( array_column( $cases, 'summary' ) ) ) {
+			$columns[] = 'Description';
+		}
+
+		$lines[] = $level . ' Cases';
+		$lines[] = '';
+		$lines[] = '| ' . implode( ' | ', $columns ) . ' |';
+		$lines[] = '|' . str_repeat( ' --- |', count( $columns ) );
+
+		foreach ( $cases as $case ) {
+			$cells = array( sprintf( '`%s::%s`', $class, $case['name'] ) );
+
+			if ( in_array( 'Value', $columns, true ) ) {
+				$cells[] = '`' . $case['value'] . '`';
+			}
+
+			if ( in_array( 'Description', $columns, true ) ) {
+				$cells[] = str_replace( '|', '\|', $case['summary'] );
+			}
+
+			$lines[] = '| ' . implode( ' | ', $cells ) . ' |';
+		}
+
+		$lines[] = '';
+	}
 
 	if ( array() !== $constants ) {
 		$lines[] = $level . ' Constants';
@@ -2027,7 +2071,7 @@ function zestry_entry_purpose( string $name ): string {
 		'blocks'          => 'build a block for the editor',
 		'cli'             => 'add a `wp` command',
 		'cron'            => 'run something on a schedule',
-		'fields'          => 'register post meta, and render it on the editor',
+		'fields'          => 'register meta for posts, terms, users or comments',
 		'file-transients' => 'keep a large value in memory between requests, with OPcache',
 		'icons-library'   => 'publish an SVG icon, for the editor and your own markup (WordPress 7.1+)',
 		'log'             => 'record what went wrong',
