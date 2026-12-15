@@ -61,6 +61,7 @@ function zestry_verify_consistency( string $root ): array {
 		zestry_check_example_slugs( $root, $pages ),
 		zestry_check_block_php_field( $pages ),
 		zestry_check_stranded_docblocks( $root ),
+		zestry_check_docblock_indentation( $root ),
 		zestry_check_dropped_examples( $root ),
 		zestry_check_cheat_sheet_flags( $root, $pages ),
 		zestry_check_fenced_table_cells( $pages )
@@ -443,6 +444,62 @@ function zestry_check_stranded_docblocks( string $root ): array {
 					$line,
 					$summary
 				);
+			}
+		}
+	}
+
+	return $problems;
+}
+
+/**
+ * Report a docblock line indented differently from the line that opens it.
+ *
+ * A line pasted into a tab-indented docblock with a leading space instead of the
+ * tab sits at column 0 while the rest of the comment is indented, and no sniff
+ * notices: WPCS does not check a docblock's indentation, so `composer lint:fix`
+ * leaves it too. `AdminPage::parent()` gained four such lines. Stubs are read as
+ * well, since a generated file carries their docblocks into a plugin.
+ *
+ * @param string $root Absolute path to the repository root.
+ * @return string[] Problems found.
+ */
+function zestry_check_docblock_indentation( string $root ): array {
+	$problems = array();
+
+	foreach ( array( 'bin', 'resources', 'src', 'tests' ) as $dir ) {
+		$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root . '/' . $dir ) );
+
+		foreach ( $files as $file ) {
+			if ( ! in_array( $file->getExtension(), array( 'php', 'stub' ), true ) ) {
+				continue;
+			}
+
+			$lines    = explode( "\n", (string) file_get_contents( $file->getPathname() ) );
+			$relative = substr( $file->getPathname(), strlen( $root ) + 1 );
+			$indent   = null;
+
+			foreach ( $lines as $index => $line ) {
+				if ( null === $indent ) {
+					// An opening that does not also close on the same line.
+					if ( preg_match( '~^([ \t]*)/\*\*(?!.*\*/)~', $line, $match ) ) {
+						$indent = $match[1];
+					}
+
+					continue;
+				}
+
+				if ( ! str_starts_with( $line, $indent . ' *' ) ) {
+					$problems[] = sprintf(
+						'%s:%d: a docblock line is indented differently from the /** that opens it -- "%s"',
+						$relative,
+						$index + 1,
+						trim( $line )
+					);
+				}
+
+				if ( str_contains( $line, '*/' ) ) {
+					$indent = null;
+				}
 			}
 		}
 	}
