@@ -330,6 +330,49 @@ final class AjaxDispatchTest extends TestCase {
 		$this->assertTrue( $this->dispatch( $slug )['success'] );
 	}
 
+	/**
+	 * A rule's check() is the plugin's own code and may look something up, so
+	 * it runs only once the capability and nonce checks have let the caller in.
+	 * The type is still checked first, which is what lets capability_check()
+	 * read the value.
+	 *
+	 * @dataProvider provide_refusals_before_the_rules
+	 *
+	 * @param bool $capable Whether capability_check() allows the call.
+	 * @param bool $nonced  Whether the request carries a valid nonce.
+	 */
+	public function test_a_rule_does_not_run_for_a_caller_who_is_refused( bool $capable, bool $nonced ): void {
+		$slug = $this->register_action(
+			'ruled',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\n"
+				. "public int \$post_id;\n"
+				. "public static function counted( int \$value ): ?string { \$GLOBALS['zestry_rule_calls']++; return null; }\n"
+				. 'public function capability_check(): bool { return ' . ( $capable ? 'true' : 'false' ) . '; }
+			 public function handle(): void { wp_send_json_success( array( "ran" => true ) ); }'
+		);
+
+		$this->set_request_nonce( $nonced ? $this->ajax()->create_action_nonce( 'ruled' ) : 'not-a-valid-nonce' );
+		$_POST['post_id']             = '7';
+		$GLOBALS['zestry_rule_calls'] = 0;
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertSame( $capable && $nonced, $response['success'] );
+		$this->assertSame( $capable && $nonced ? 1 : 0, $GLOBALS['zestry_rule_calls'] );
+		unset( $GLOBALS['zestry_rule_calls'] );
+	}
+
+	/**
+	 * @return array<string, array{0: bool, 1: bool}>
+	 */
+	public static function provide_refusals_before_the_rules(): array {
+		return array(
+			'capability refused' => array( false, true ),
+			'nonce refused'      => array( true, false ),
+			'both allowed'       => array( true, true ),
+		);
+	}
+
 	public function test_denied_capability_returns_403_before_handle_runs(): void {
 		$slug = $this->register_action(
 			'guarded',

@@ -95,12 +95,17 @@ class Request extends Module {
 
 			/*
 			 * A validate_callback replaces WordPress's own schema check, and
-			 * Validation's walk runs that same check at every level before the
-			 * rules -- so every problem is reported, not just the first. It walks
-			 * the schema as Validation states it, not as reshaped for WordPress.
+			 * Validation's walk runs that same check at every level -- so every
+			 * problem is reported, not just the first. It walks the schema as
+			 * Validation states it, not as reshaped for WordPress.
+			 *
+			 * The schema only: WordPress validates arguments before it asks the
+			 * route's permission_check(), and a rule's check() is the plugin's
+			 * own code, which may look something up. The route runs the rules
+			 * once the caller is allowed in.
 			 */
 			$args[ $name ]['validate_callback'] = $handlers['validate_callback'] ?? function ( $value ) use ( $validation, $target, $name, $property ) {
-				$errors = $validation->get_property_errors( $target, $name, $value, $property );
+				$errors = $validation->get_property_errors( $target, $name, $value, $property, false );
 
 				return array() === $errors ? true : $validation->get_refusal( $errors, 'rest_invalid_param', array( 'status' => 400 ) );
 			};

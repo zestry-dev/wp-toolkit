@@ -128,8 +128,11 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * ```
  *
  * A `check` is for what JSON Schema cannot say -- that a row exists, that a
- * slug is free. Returning a message rejects the request with a 400 before
- * `handle()` runs, and the message is what the caller reads.
+ * slug is free. It runs only once `permission_check()` has let the caller in,
+ * so looking something up tells nothing to a caller who may not ask. Returning
+ * a message rejects the request with a 400 before `handle()` runs, and the
+ * message is what the caller reads. A number reaches it cast, so
+ * `is_own_account()` gets 5 for `?account_id=5`.
  *
  * A check spanning two fields cannot be a rule on the route itself: a route,
  * an ability or an action carrying a class rule throws on its first call. Put
@@ -225,7 +228,7 @@ class RestApi extends Module implements Bootable {
 			$options = array(
 				'methods'             => $definition->method,
 				'callback'            => $this->get_handle_callback( $instance ),
-				'permission_callback' => array( $instance, 'permission_check' ),
+				'permission_callback' => $this->get_permission_callback( $instance ),
 				// A URL token is always present on a matching request -- there is
 				// no optional path segment -- so it is required whatever its
 				// property declares. And args() states whatever the attribute
@@ -359,86 +362,123 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * Build the callback WordPress invokes for this route: bind each declared
-	 * property from the (already validated) request, then call the
-	 * route's own handle().
+	 * Build the permission callback for this route: bind what the request sent,
+	 * then ask the route.
 	 *
-	 * Binding happens here, inside the per-request callback, rather than at
-	 * registration time in register_routes(): register_routes() runs once, at
-	 * rest_api_init, before any specific request exists to read values from,
-	 * while this callback runs once per matching request, after WordPress has
-	 * validated and sanitized its parameters against the args built above.
+	 * WordPress has checked every argument against its schema by now, so the
+	 * values bound here are cast and built exactly as handle() will see them --
+	 * `$this->ids` is `array( 1, 2 )` whether the caller sent a list or `1,2`,
+	 * which `$request['ids']` is not. The rules have not run yet: they are the
+	 * plugin's own code, and run once the caller is allowed in.
+	 *
+	 * @param RestRoute $route The wired route instance.
+	 * @return callable(\WP_REST_Request): (bool|\WP_Error) The callback to register.
+	 */
+	private function get_permission_callback( RestRoute $route ): callable {
+		return function ( \WP_REST_Request $request ) use ( $route ) {
+			$built = $this->get_values( $route, $request, false );
+
+			// Bound even when nothing is, so the last call's values are gone.
+			$this->with( Validation::class )->bind( $route, \is_wp_error( $built ) ? array() : $built );
+
+			return \is_wp_error( $built ) ? $built : $route->permission_check( $request );
+		};
+	}
+
+	/**
+	 * Build the callback WordPress invokes for this route: run the rules on what
+	 * the request sent, bind it, then call the route's own handle().
+	 *
+	 * Binding happens per request rather than at registration time in
+	 * register_routes(): that runs once, at rest_api_init, before any request
+	 * exists to read values from. Bound again here, after the rules, so a
+	 * rule's sanitize() is what handle() reads.
 	 *
 	 * @param RestRoute $route The wired route instance.
 	 * @return callable(\WP_REST_Request): (\WP_REST_Response|\WP_Error) The callback to register.
 	 */
 	private function get_handle_callback( RestRoute $route ): callable {
 		return function ( \WP_REST_Request $request ) use ( $route ) {
-			$validation = $this->with( Validation::class );
-			$values     = array();
-
-			$params = $request->get_params();
-
-			foreach ( $validation->get_properties( $route ) as $name => $property ) {
-				if ( ! \array_key_exists( $name, $params ) ) {
-					continue;
-				}
-
-				/*
-				 * WordPress decides whether a parameter was sent with isset(), so
-				 * for a sent null it checked the default instead. Taken only
-				 * where null is a value the property holds; anywhere else it
-				 * counts as not sent, which is what was checked.
-				 */
-				if ( null === $params[ $name ] && ! ( $property->getType()?->allowsNull() ?? false ) ) {
-					continue;
-				}
-
-				$values[ $name ] = $params[ $name ];
-			}
-
-			/*
-			 * Uploads are not parameters: WordPress leaves them out of a request's
-			 * parameter order entirely, so nothing above finds them and no arg
-			 * declared for one could have been validated. They are read from
-			 * their own place, and their presence is checked here because
-			 * WordPress cannot check it there.
-			 */
-			$files = $request->get_file_params();
-
-			foreach ( $validation->get_file_properties( $route ) as $name => $is_required ) {
-				if ( isset( $files[ $name ] ) ) {
-					$values[ $name ] = $files[ $name ];
-					continue;
-				}
-
-				if ( $is_required ) {
-					return new \WP_Error(
-						'rest_missing_callback_param',
-						\sprintf(
-							/* translators: %s: file parameter name. */
-							\__( 'Missing file parameter: %s', 'zestry-toolkit' ),
-							$name
-						),
-						array(
-							'status' => 400,
-							'params' => array( $name ),
-						)
-					);
-				}
-			}
-
-			// WordPress checked every parameter against the args above, so only
-			// casting, cleaning and building is left.
-			$built = $validation->resolve( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ), false );
+			$built = $this->get_values( $route, $request, true );
 
 			if ( \is_wp_error( $built ) ) {
 				return $built;
 			}
 
-			$validation->bind( $route, $built );
+			$this->with( Validation::class )->bind( $route, $built );
 
 			return $route->handle( $request );
 		};
+	}
+
+	/**
+	 * Build the values a request sent for a route's declared properties.
+	 *
+	 * @param RestRoute        $route The wired route instance.
+	 * @param \WP_REST_Request $request The current request.
+	 * @param bool             $rules Whether to run the rules, or only cast and build what WordPress already checked.
+	 * @return array<string, mixed>|\WP_Error The values, ready to bind, or the refusal.
+	 */
+	private function get_values( RestRoute $route, \WP_REST_Request $request, bool $rules ) {
+		$validation = $this->with( Validation::class );
+		$values     = array();
+
+		$params = $request->get_params();
+
+		foreach ( $validation->get_properties( $route ) as $name => $property ) {
+			if ( ! \array_key_exists( $name, $params ) ) {
+				continue;
+			}
+
+			/*
+			 * WordPress decides whether a parameter was sent with isset(), so
+			 * for a sent null it checked the default instead. Taken only
+			 * where null is a value the property holds; anywhere else it
+			 * counts as not sent, which is what was checked.
+			 */
+			if ( null === $params[ $name ] && ! ( $property->getType()?->allowsNull() ?? false ) ) {
+				continue;
+			}
+
+			$values[ $name ] = $params[ $name ];
+		}
+
+		/*
+		 * Uploads are not parameters: WordPress leaves them out of a request's
+		 * parameter order entirely, so nothing above finds them and no arg
+		 * declared for one could have been validated. They are read from
+		 * their own place, and their presence is checked here because
+		 * WordPress cannot check it there.
+		 */
+		$files = $request->get_file_params();
+
+		foreach ( $validation->get_file_properties( $route ) as $name => $is_required ) {
+			if ( isset( $files[ $name ] ) ) {
+				$values[ $name ] = $files[ $name ];
+				continue;
+			}
+
+			if ( $is_required ) {
+				return new \WP_Error(
+					'rest_missing_callback_param',
+					\sprintf(
+						/* translators: %s: file parameter name. */
+						\__( 'Missing file parameter: %s', 'zestry-toolkit' ),
+						$name
+					),
+					array(
+						'status' => 400,
+						'params' => array( $name ),
+					)
+				);
+			}
+		}
+
+		/*
+		 * WordPress checked every parameter against its schema, so without the
+		 * rules only casting, cleaning and building is left. With them, the
+		 * schema is checked again on the way -- cheap, and the walk's order.
+		 */
+		return $validation->resolve( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ), $rules, $rules );
 	}
 }

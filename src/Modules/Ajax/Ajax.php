@@ -367,17 +367,23 @@ class Ajax extends Module implements Bootable {
 	 * An action that declares none reads the request itself, and nothing here
 	 * touches it.
 	 *
+	 * Called twice. First without the rules, before the capability and nonce
+	 * checks, which may read the values. Then with them, once the caller is
+	 * allowed in: a rule's `check()` is the plugin's own code and may look
+	 * something up.
+	 *
 	 * @param AjaxAction $instance The wired action.
+	 * @param bool       $rules    Whether to run each rule's `check()`, or the schema only.
 	 * @return true|\WP_Error True once bound, or why the request was refused.
 	 */
-	private function bind_arguments( AjaxAction $instance ) {
+	private function bind_arguments( AjaxAction $instance, bool $rules ) {
 		$validation = $this->with( Validation::class );
 
 		if ( array() === $validation->get_properties( $instance ) ) {
 			return true;
 		}
 
-		$values = $validation->resolve( $instance, $this->with( Request::class )->get_submitted_values( $instance ), 'rest_invalid_param' );
+		$values = $validation->resolve( $instance, $this->with( Request::class )->get_submitted_values( $instance ), 'rest_invalid_param', array(), true, $rules );
 
 		if ( \is_wp_error( $values ) ) {
 			return $values;
@@ -402,22 +408,14 @@ class Ajax extends Module implements Bootable {
 			/*
 			 * Arguments first, so a capability decision can name the thing it is
 			 * deciding about -- current_user_can( 'edit_post', $this->post_id ).
-			 * Nothing has happened yet at this point: the values are checked
-			 * against what the action declared, and reading them causes no side
-			 * effect that a caller who is then refused could have provoked.
+			 * Checked against their schema only: WordPress's own checks have no
+			 * side effect a caller who is then refused could have provoked. The
+			 * rules wait until the caller is allowed in.
 			 */
-			$bound = $this->bind_arguments( $instance );
+			$bound = $this->bind_arguments( $instance, false );
 
 			if ( \is_wp_error( $bound ) ) {
-				\wp_send_json_error(
-					array(
-						'code'    => $bound->get_error_code(),
-						'message' => $bound->get_error_message(),
-						'params'  => $bound->get_error_data()['params'] ?? array(),
-						'errors'  => $bound->get_error_data()['errors'] ?? array(),
-					),
-					400
-				);
+				$this->send_invalid_json_error( $bound );
 			}
 
 			// Authorization next: a nonce proves intent, not permission, so the
@@ -435,6 +433,14 @@ class Ajax extends Module implements Bootable {
 				}
 			}
 
+			// Allowed in: now the rules, and bound again so a rule's sanitize()
+			// is what handle() reads.
+			$bound = $this->bind_arguments( $instance, true );
+
+			if ( \is_wp_error( $bound ) ) {
+				$this->send_invalid_json_error( $bound );
+			}
+
 			$instance->handle();
 		};
 
@@ -450,6 +456,24 @@ class Ajax extends Module implements Bootable {
 			// Logged-out access is opt-in on individual action classes.
 			$instance->allow_not_privileged() ? $handler : $nopriv_forbidden_handler,
 			self::HANDLER_PRIORITY
+		);
+	}
+
+	/**
+	 * Send a refusal for arguments that failed their checks.
+	 *
+	 * @param \WP_Error $error The refusal, carrying each problem by path.
+	 * @return void
+	 */
+	private function send_invalid_json_error( \WP_Error $error ): void {
+		\wp_send_json_error(
+			array(
+				'code'    => $error->get_error_code(),
+				'message' => $error->get_error_message(),
+				'params'  => $error->get_error_data()['params'] ?? array(),
+				'errors'  => $error->get_error_data()['errors'] ?? array(),
+			),
+			400
 		);
 	}
 

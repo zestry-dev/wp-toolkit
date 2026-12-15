@@ -130,7 +130,10 @@ abstract class Ability implements PluginAware {
 	 *
 	 * Any declared properties are already bound, so a
 	 * check can name the thing being acted on:
-	 * `current_user_can( 'edit_post', $this->id )`.
+	 * `current_user_can( 'edit_post', $this->id )`. They have been checked
+	 * against their types, but no rule's `check()` has run yet: the rules run
+	 * after this allows the call, so a caller turned away never learns what
+	 * they would have said.
 	 *
 	 * Unlike {@see \Zestry\WPToolkit\Modules\RestApi\RestRoute::permission_check()} this
 	 * returns a plain `bool`. WordPress replaces a refusal with a message of its

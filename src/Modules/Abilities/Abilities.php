@@ -468,14 +468,13 @@ class Abilities extends Module implements Bootable {
 					$built = array();
 
 					if ( \is_array( $input ) ) {
-						// validate_input() already checked it, so only casting,
-						// cleaning and building is left.
+						// WordPress has checked permission by now, so the rules
+						// run here: validate_input() checked the schema only.
 						$built = $this->with( Validation::class )->resolve(
 							$ability,
 							$input,
 							'ability_invalid_input',
-							$ability->input_schema(),
-							false
+							$ability->input_schema()
 						);
 
 						if ( \is_wp_error( $built ) ) {
@@ -547,13 +546,14 @@ class Abilities extends Module implements Bootable {
 	}
 
 	/**
-	 * Run this plugin's argument rules where WordPress validates an ability.
+	 * Check an ability's input against its declarations where WordPress
+	 * validates it.
 	 *
-	 * Since 7.2, WordPress casts an ability's input to its schema's types after
-	 * validating it, so a rule's `check()` run from the execute callback would
-	 * see `42` where `"42"` was sent. This filter runs between the two, which is
-	 * where a route runs the same rule. 7.1 has the filter and no cast, so a
-	 * rule sees what was sent on both.
+	 * The schema only, so every problem is reported by path. WordPress runs this
+	 * before it checks permission -- more than once on 7.2 -- and a rule's
+	 * `check()` is the plugin's own code, which may look something up. The rules
+	 * run from the execute callback, which WordPress calls only for a caller the
+	 * permission check allowed in.
 	 *
 	 * @param true|\WP_Error $is_valid     What the schema check decided.
 	 * @param mixed          $input        The input as it was sent.
@@ -571,7 +571,7 @@ class Abilities extends Module implements Bootable {
 
 		// An object passes core's check as readily as an array, and core turns
 		// it into one before execute -- so it is checked the same way here.
-		$built = $this->with( Validation::class )->resolve( $ability, \rest_sanitize_object( $input ), 'ability_invalid_input', $ability->input_schema() );
+		$built = $this->with( Validation::class )->resolve( $ability, \rest_sanitize_object( $input ), 'ability_invalid_input', $ability->input_schema(), true, false );
 
 		return \is_wp_error( $built ) ? $built : true;
 	}
@@ -589,7 +589,7 @@ class Abilities extends Module implements Bootable {
 	 * @internal
 	 */
 	public function on_boot(): void {
-		// The rules run from a filter older versions never call.
+		// Input is checked from a filter older versions never call.
 		if ( ! \function_exists( 'wp_register_ability' ) || \version_compare( $GLOBALS['wp_version'], self::REQUIRED_WP_VERSION . '-alpha', '<' ) ) {
 			$this->report_missing_api();
 

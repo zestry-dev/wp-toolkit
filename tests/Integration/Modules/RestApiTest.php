@@ -247,6 +247,106 @@ final class RestApiTest extends TestCase {
 		unset( $GLOBALS['zestry_handle_ran'] );
 	}
 
+	/**
+	 * WordPress validates arguments before it asks permission_check(), and a
+	 * rule's check() is the plugin's own code: run there, it would answer a
+	 * caller who may not ask -- "that account is not yours" says it exists.
+	 */
+	public function test_a_rule_does_not_run_for_a_caller_who_is_refused(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets/{id}',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\npublic int \$id;\n"
+				. "public static function counted( \$value ): ?string { \$GLOBALS['zestry_rule_calls']++; return 'Not yours.'; }\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return false; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$GLOBALS['zestry_rule_calls'] = 0;
+		$response                     = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/42' ) );
+
+		$this->assertContains( $response->get_status(), array( 401, 403 ) );
+		$this->assertSame( 0, $GLOBALS['zestry_rule_calls'] );
+		unset( $GLOBALS['zestry_rule_calls'] );
+	}
+
+	/**
+	 * The type is still checked first, as WordPress does for every route: a
+	 * malformed value is a 400 whoever sends it.
+	 */
+	public function test_a_value_of_the_wrong_type_is_refused_before_permission_check(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets/{id}',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' )]\npublic int \$id;\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return false; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$response = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/abc' ) );
+
+		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * A path segment and a query string always arrive as text, and a check
+	 * typed `int` used to end the request on a TypeError -- the toolkit's own
+	 * example did, for every caller.
+	 */
+	public function test_a_rule_typed_int_gets_a_number_from_the_url(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets/{id}',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
+				. "public static function is_even( int \$value ): ?string { return 0 === \$value % 2 ? null : 'Must be even.'; }\n"
+				. $this->open_get_returning_id()
+		);
+		$this->boot_and_discover();
+
+		$even = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/42' ) );
+		$odd  = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/43' ) );
+
+		$this->assertSame( array( 'id' => 42 ), $even->get_data() );
+		$this->assertSame( 400, $odd->get_status() );
+	}
+
+	/**
+	 * permission_check() decides on the values handle() acts on. `$request`
+	 * keeps a list sent as `1,2` as that string, so a check looping over it
+	 * would vouch for nothing while handle() went on to act on both.
+	 */
+	public function test_permission_check_sees_the_values_handle_acts_on(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Widget ids.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\ListOf( 'int' )]\npublic array \$ids;\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { \$GLOBALS['zestry_seen'] = \$this->ids; return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'ids' => \$this->ids ] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' );
+		$request->set_query_params( array( 'ids' => '1,2' ) );
+		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
+
+		$this->assertSame( array( 1, 2 ), $GLOBALS['zestry_seen'] );
+		$this->assertSame( array( 'ids' => array( 1, 2 ) ), $response->get_data() );
+		unset( $GLOBALS['zestry_seen'] );
+	}
+
 	public function test_an_argument_with_no_default_rejects_a_missing_value_before_handle_runs(): void {
 		$this->write_route(
 			'post',

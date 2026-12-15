@@ -87,7 +87,9 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * For each value: its type and the schema of its rules are checked, then each
  * rule's own `check()`, then it is cast to its type, then each rule's
- * `sanitize()` runs, in the order written. A class, a list or a map is checked
+ * `sanitize()` runs, in the order written. A rule checks text as it was sent,
+ * and a number or a boolean already cast, so a `check()` typed `int` gets 5
+ * where a query string sent `"5"`. A class, a list or a map is checked
  * from the inside out -- every property, item and entry first, then the rules
  * on the whole -- and a level whose contents failed is not checked as a whole.
  *
@@ -197,6 +199,25 @@ class Validation extends Module {
 	private const CONTENT_KEYWORDS = array( 'items', 'properties', 'required', 'additionalProperties', 'patternProperties', 'default' );
 
 	/**
+	 * Check nothing: the values were checked already, so only build them.
+	 */
+	private const CHECK_NOTHING = 0;
+
+	/**
+	 * Check each value against its schema, and run no rule.
+	 *
+	 * What runs before the caller is authorized: WordPress's own checks have
+	 * no side effects, while a rule's `check()` is the plugin's code and may
+	 * look something up.
+	 */
+	private const CHECK_SCHEMA = 1;
+
+	/**
+	 * Check each value against its schema, then run every rule.
+	 */
+	private const CHECK_ALL = 2;
+
+	/**
 	 * What each class declares, worked out once.
 	 *
 	 * @var array<string, array<string, array<string, mixed>>>
@@ -287,7 +308,7 @@ class Validation extends Module {
 	public function validate( string $class_name, mixed $data, array $overrides = array() ): array {
 		$errors = array();
 
-		$this->walk( $this->get_root_node( $class_name ), $data, $this->get_schema( $class_name, $overrides ), '', true, $errors );
+		$this->walk( $this->get_root_node( $class_name ), $data, $this->get_schema( $class_name, $overrides ), '', self::CHECK_ALL, $errors );
 
 		return $errors;
 	}
@@ -317,7 +338,7 @@ class Validation extends Module {
 	public function parse( string $class_name, mixed $data, array $overrides = array() ): object {
 		$errors = array();
 
-		[ $passed, $built ] = $this->walk( $this->get_root_node( $class_name ), $data, $this->get_schema( $class_name, $overrides ), '', true, $errors );
+		[ $passed, $built ] = $this->walk( $this->get_root_node( $class_name ), $data, $this->get_schema( $class_name, $overrides ), '', self::CHECK_ALL, $errors );
 
 		return $passed ? $built : $this->get_refusal( $errors, 'validation_failed' );
 	}
@@ -330,19 +351,22 @@ class Validation extends Module {
 	 * returned rather than assigned, so the object is untouched when they fail.
 	 *
 	 * Pass `$check` false when the platform has already checked them, and only
-	 * the casting, cleaning and building is left.
+	 * the casting, cleaning and building is left. Pass `$rules` false to check
+	 * the values against their schema only: what runs before the caller is
+	 * authorized, with the rules run once they are.
 	 *
 	 * @param object               $target     The object declaring the properties.
 	 * @param array<string, mixed> $values     The values, as they arrived.
 	 * @param string               $error_code The code a refusal carries.
 	 * @param array<string, mixed> $overrides  A partial schema stated over the derived one.
 	 * @param bool                 $check      Whether to check the values, or only build them.
+	 * @param bool                 $rules      Whether checking runs each rule's `check()` as well as the schema.
 	 * @return array<string, mixed>|\WP_Error The values, ready to bind, or the refusal.
 	 * @throws \InvalidArgumentException When a declaration cannot be described, or the object carries a rule of its own.
 	 *
 	 * @internal
 	 */
-	public function resolve( object $target, array $values, string $error_code = 'validation_failed', array $overrides = array(), bool $check = true ) {
+	public function resolve( object $target, array $values, string $error_code = 'validation_failed', array $overrides = array(), bool $check = true, bool $rules = true ) {
 		$class_name = $target::class;
 
 		$this->get_slots( $class_name );
@@ -360,7 +384,7 @@ class Validation extends Module {
 
 		$errors = array();
 
-		[ $passed, $built ] = $this->walk_properties( $class_name, $values, $this->get_schema( $class_name, $overrides ), '', $check, $errors );
+		[ $passed, $built ] = $this->walk_properties( $class_name, $values, $this->get_schema( $class_name, $overrides ), '', self::get_check_level( $check, $rules ), $errors );
 
 		return $passed ? $built : $this->get_refusal( $errors, $error_code, array( 'status' => 400 ) );
 	}
@@ -372,12 +396,13 @@ class Validation extends Module {
 	 * @param string               $name   The property's name.
 	 * @param mixed                $value  The value, as it arrived.
 	 * @param array<string, mixed> $schema The property's schema, as the platform holds it.
+	 * @param bool                 $rules  Whether to run each rule's `check()` as well as the schema.
 	 * @return array<string, string> Each problem's message, keyed by its path.
 	 * @throws \InvalidArgumentException When a declaration cannot be described.
 	 *
 	 * @internal
 	 */
-	public function get_property_errors( object|string $target, string $name, mixed $value, array $schema ): array {
+	public function get_property_errors( object|string $target, string $name, mixed $value, array $schema, bool $rules = true ): array {
 		$slots = $this->get_slots( \is_object( $target ) ? $target::class : $target );
 
 		if ( ! isset( $slots[ $name ] ) ) {
@@ -393,7 +418,7 @@ class Validation extends Module {
 		 */
 		$schema = \array_diff_key( $schema, \array_flip( array( 'validate_callback', 'sanitize_callback', 'arg_options' ) ) );
 
-		$this->walk( $slots[ $name ], $value, $schema, $name, true, $errors );
+		$this->walk( $slots[ $name ], $value, $schema, $name, self::get_check_level( true, $rules ), $errors );
 
 		return $errors;
 	}
@@ -1238,11 +1263,11 @@ class Validation extends Module {
 	 * @param mixed                 $value  The value, as it arrived.
 	 * @param array<string, mixed>  $schema The value's schema.
 	 * @param string                $path   Where the value is, for a message.
-	 * @param bool                  $check  Whether to check the value, or only build it.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
 	 * @param array<string, string> $errors Collects every problem, keyed by path.
 	 * @return array{0: bool, 1: mixed} Whether it passed, and the value built.
 	 */
-	private function walk( array $node, mixed $value, array $schema, string $path, bool $check, array &$errors ): array {
+	private function walk( array $node, mixed $value, array $schema, string $path, int $check, array &$errors ): array {
 		if ( null === $value && $node['nullable'] ) {
 			return array( true, null );
 		}
@@ -1283,22 +1308,29 @@ class Validation extends Module {
 				break;
 
 			default:
-				// A value with no contents: checking it as a whole is all there is,
-				// and the rules see it as it was sent -- the order a route runs in.
-				if ( $check ) {
+				$cast = \rest_sanitize_value_from_schema( $value, $schema, $label );
+
+				if ( \is_wp_error( $cast ) ) {
+					return $this->fail( $errors, $path, $cast->get_error_message() );
+				}
+
+				/*
+				 * A value with no contents: checking it as a whole is all there
+				 * is. A number or a boolean reaches the rules cast, since a query
+				 * string sends `"5"` for 5 and the schema has already said it is
+				 * one. Anything else is seen as it was sent, before any cleaning
+				 * -- a rule refusing blank text has to see the blank.
+				 */
+				if ( self::CHECK_ALL === $check ) {
+					$subject = 'scalar' === $node['kind'] && 'string' !== $node['type'] ? $cast : $value;
+
 					foreach ( $node['rules'] as $rule ) {
-						$message = $this->get_rule_message( $rule, $value, $path );
+						$message = $this->get_rule_message( $rule, $subject, $path );
 
 						if ( null !== $message ) {
 							return $this->fail( $errors, $path, $message );
 						}
 					}
-				}
-
-				$cast = \rest_sanitize_value_from_schema( $value, $schema, $label );
-
-				if ( \is_wp_error( $cast ) ) {
-					return $this->fail( $errors, $path, $cast->get_error_message() );
 				}
 
 				foreach ( $node['rules'] as $rule ) {
@@ -1321,7 +1353,7 @@ class Validation extends Module {
 				return $this->fail( $errors, $path, $valid->get_error_message() );
 			}
 
-			foreach ( $node['rules'] as $rule ) {
+			foreach ( self::CHECK_ALL === $check ? $node['rules'] : array() as $rule ) {
 				$message = $this->get_rule_message( $rule, $built, $path );
 
 				if ( null !== $message ) {
@@ -1344,11 +1376,11 @@ class Validation extends Module {
 	 * @param mixed                 $value  The list, as it arrived.
 	 * @param array<string, mixed>  $schema The list's schema.
 	 * @param string                $path   Where the list is.
-	 * @param bool                  $check  Whether to check, or only build.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
 	 * @param array<string, string> $errors Collects every problem.
 	 * @return array{0: bool, 1: mixed}
 	 */
-	private function walk_list( array $node, mixed $value, array $schema, string $path, bool $check, array &$errors ): array {
+	private function walk_list( array $node, mixed $value, array $schema, string $path, int $check, array &$errors ): array {
 		$passed = true;
 		$built  = array();
 
@@ -1371,11 +1403,11 @@ class Validation extends Module {
 	 * @param mixed                 $value  The map, as it arrived.
 	 * @param array<string, mixed>  $schema The map's schema.
 	 * @param string                $path   Where the map is.
-	 * @param bool                  $check  Whether to check, or only build.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
 	 * @param array<string, string> $errors Collects every problem.
 	 * @return array{0: bool, 1: mixed}
 	 */
-	private function walk_map( array $node, mixed $value, array $schema, string $path, bool $check, array &$errors ): array {
+	private function walk_map( array $node, mixed $value, array $schema, string $path, int $check, array &$errors ): array {
 		/*
 		 * PHP decodes `{ "0": "a", "1": "b" }` and `[ "a", "b" ]` to the same
 		 * array, so nothing here can tell the two apart -- and refusing both
@@ -1397,7 +1429,7 @@ class Validation extends Module {
 			$entry_path = $path . ( \preg_match( '/^[A-Za-z_][A-Za-z0-9_-]*$/', $key ) ? '.' . $key : "['" . $key . "']" );
 
 			if ( $check ) {
-				$message = $this->get_key_problem( $node['keys'], $key, $entry_path );
+				$message = $this->get_key_problem( $node['keys'], $key, $entry_path, self::CHECK_ALL === $check );
 
 				if ( null !== $message ) {
 					$this->fail( $errors, $entry_path, $message );
@@ -1440,11 +1472,11 @@ class Validation extends Module {
 	 * @param mixed                 $value  The value, as it arrived.
 	 * @param array<string, mixed>  $schema The class's schema.
 	 * @param string                $path   Where the value is.
-	 * @param bool                  $check  Whether to check, or only build.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
 	 * @param array<string, string> $errors Collects every problem.
 	 * @return array{0: bool, 1: mixed}
 	 */
-	private function walk_object( string $class_name, mixed $value, array $schema, string $path, bool $check, array &$errors ): array {
+	private function walk_object( string $class_name, mixed $value, array $schema, string $path, int $check, array &$errors ): array {
 		if ( \is_object( $value ) && $value instanceof $class_name ) {
 			return array( true, $value );
 		}
@@ -1465,7 +1497,7 @@ class Validation extends Module {
 		}
 
 		foreach ( $this->class_rules[ $class_name ] as $rule ) {
-			$message = $check ? $this->get_rule_message( $rule, $instance, $path ) : null;
+			$message = self::CHECK_ALL === $check ? $this->get_rule_message( $rule, $instance, $path ) : null;
 
 			if ( null !== $message ) {
 				return $this->fail( $errors, $path, $message );
@@ -1484,11 +1516,11 @@ class Validation extends Module {
 	 * @param array<string, mixed>  $values The values, as they arrived.
 	 * @param array<string, mixed>  $schema The class's schema.
 	 * @param string                $path   Where the values are.
-	 * @param bool                  $check  Whether to check, or only build.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
 	 * @param array<string, string> $errors Collects every problem.
 	 * @return array{0: bool, 1: array<string, mixed>}
 	 */
-	private function walk_properties( string $class_name, array $values, array $schema, string $path, bool $check, array &$errors ): array {
+	private function walk_properties( string $class_name, array $values, array $schema, string $path, int $check, array &$errors ): array {
 		$slots      = $this->get_slots( $class_name );
 		$properties = \is_array( $schema['properties'] ?? null ) ? $schema['properties'] : array();
 		$required   = \is_array( $schema['required'] ?? null ) ? $schema['required'] : array();
@@ -1588,9 +1620,10 @@ class Validation extends Module {
 	 * @param Rule[] $rules The rules in Keys.
 	 * @param string $key   The key.
 	 * @param string $path  Where the entry is, for a message.
+	 * @param bool   $run   Whether to run each rule's `check()`, or only the schema.
 	 * @return string|null
 	 */
-	private function get_key_problem( array $rules, string $key, string $path ): ?string {
+	private function get_key_problem( array $rules, string $key, string $path, bool $run ): ?string {
 		$schema = array( 'type' => 'string' );
 
 		foreach ( $rules as $rule ) {
@@ -1603,7 +1636,7 @@ class Validation extends Module {
 			return $valid->get_error_message();
 		}
 
-		foreach ( $rules as $rule ) {
+		foreach ( $run ? $rules : array() as $rule ) {
 			$message = $this->get_rule_message( $rule, $key, $path );
 
 			if ( null !== $message ) {
@@ -1872,5 +1905,20 @@ class Validation extends Module {
 		}
 
 		return $overrides;
+	}
+
+	/**
+	 * How much a walk checks, from what the caller asked for.
+	 *
+	 * @param bool $check Whether to check at all.
+	 * @param bool $rules Whether checking runs the rules too.
+	 * @return int One of the CHECK_* constants.
+	 */
+	private static function get_check_level( bool $check, bool $rules ): int {
+		if ( ! $check ) {
+			return self::CHECK_NOTHING;
+		}
+
+		return $rules ? self::CHECK_ALL : self::CHECK_SCHEMA;
 	}
 }

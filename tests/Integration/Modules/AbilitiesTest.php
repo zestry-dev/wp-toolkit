@@ -19,6 +19,12 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  */
 final class AbilitiesTest extends TestCase {
 
+	/**
+	 * A rule check typed `int`, refusing anything below 1 and counting its calls
+	 * in `$GLOBALS['zestry_rule_calls']`. Goes into an ability's class body.
+	 */
+	private const POSITIVE_RULE = "public static function positive( int \$value ): ?string { \$GLOBALS['zestry_rule_calls'] = ( \$GLOBALS['zestry_rule_calls'] ?? 0 ) + 1; return \$value > 0 ? null : 'Must be positive.'; }\n";
+
 	public function set_up(): void {
 		parent::set_up();
 
@@ -679,21 +685,23 @@ final class AbilitiesTest extends TestCase {
 	}
 
 	/**
-	 * The rule sees what was sent, before any cast -- the same order a route
-	 * runs them in.
+	 * A number reaches a rule cast, so a check typed `int` takes `"42"` rather
+	 * than ending the request on a TypeError.
 	 */
-	public function test_a_validate_rule_sees_the_value_as_it_was_sent(): void {
+	public function test_a_rule_gets_a_number_cast(): void {
 		$this->write_ability(
 			'strict',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_int' )]\n"
+			self::POSITIVE_RULE
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $id;'
 		);
 
 		$abilities = $this->register();
 
 		$this->assertSame( array( 'ok' => true ), $abilities->run( 'strict', array( 'id' => 42 ) ) );
-		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'strict', array( 'id' => '42' ) ) );
+		$this->assertSame( array( 'ok' => true ), $abilities->run( 'strict', array( 'id' => '42' ) ) );
+		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'strict', array( 'id' => '-4' ) ) );
 	}
 
 	/**
@@ -704,14 +712,59 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'strict-object',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_int' )]\n"
+			self::POSITIVE_RULE
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $id;'
 		);
 
 		$abilities = $this->register();
 
 		$this->assertSame( array( 'ok' => true ), $abilities->run( 'strict-object', (object) array( 'id' => 42 ) ) );
-		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'strict-object', (object) array( 'id' => '42' ) ) );
+		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'strict-object', (object) array( 'id' => -4 ) ) );
+	}
+
+	/**
+	 * A rule's check() is the plugin's own code and may look something up, so
+	 * a caller the permission check turns away never reaches it -- it would
+	 * otherwise learn what the check says, on every call.
+	 */
+	public function test_a_rule_does_not_run_for_a_caller_who_is_refused(): void {
+		$this->write_ability(
+			'guarded',
+			"return array( 'ok' => true );",
+			self::POSITIVE_RULE
+				. "public function permission_check( mixed \$input ): bool { return false; }\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. 'public int $id;'
+		);
+
+		$abilities = $this->register();
+
+		$GLOBALS['zestry_rule_calls'] = 0;
+
+		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'guarded', array( 'id' => 42 ) ) );
+		$this->assertSame( 0, $GLOBALS['zestry_rule_calls'] );
+	}
+
+	/**
+	 * Allowed in, a call runs each rule once, however many times WordPress
+	 * validates the input on the way.
+	 */
+	public function test_a_rule_runs_once_for_a_caller_who_is_allowed(): void {
+		$this->write_ability(
+			'counted',
+			"return array( 'ok' => true );",
+			self::POSITIVE_RULE
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. 'public int $id;'
+		);
+
+		$abilities = $this->register();
+
+		$GLOBALS['zestry_rule_calls'] = 0;
+
+		$this->assertSame( array( 'ok' => true ), $abilities->run( 'counted', array( 'id' => 42 ) ) );
+		$this->assertSame( 1, $GLOBALS['zestry_rule_calls'] );
 	}
 
 	/**
@@ -758,20 +811,21 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'picky',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'One.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_int' )]\n"
+			self::POSITIVE_RULE
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'One.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. "public int \$first;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Two.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_int' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Two.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. "public int \$second;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Three.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_int' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Three.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $third;'
 		);
 
 		$refused = $this->register()->run(
 			'picky',
 			array(
-				'first'  => '1',
+				'first'  => '-1',
 				'second' => 2,
-				'third'  => '3',
+				'third'  => -3,
 			)
 		);
 

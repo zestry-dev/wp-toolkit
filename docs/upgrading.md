@@ -15,6 +15,19 @@ This page lists what that doesn't do for you: the changes you have to make yours
 Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
 
 <!-- zestry:include generator="upgrade-notes" -->
+## 0.5.0
+
+### Rules run after the permission check
+
+A rule's `check()` now runs only once the caller is allowed in, and a route's `permission_check()` can read `$this`: move any decision made on `$request` there.
+
+Routes, abilities and AJAX actions now check a call in this order: each value's type, then your permission check, then each rule's `check()`, then `handle()`. A rule used to run before the permission check, so it answered callers who weren't allowed in. What to check:
+
+- **Decide on `$this` in a route's `permission_check()`.** Declared properties are now bound when it runs, cast exactly as `handle()` will see them. `$request['ids']` is the value as sent: a list sent as `?ids=1,2` is still the string `"1,2"` there, so a check that loops over it checks nothing, while `handle()` acts on `array( 1, 2 )`. Read `$this->ids` instead.
+- **A refused caller gets a 401 or 403 where a rule used to answer with a 400.** A value of the wrong type is still a 400, before the permission check. Update any test or client that expects a rule's message from a caller without permission.
+- **A `check()` on an `int`, `float` or `bool` property gets the value cast.** `"42"` from a query string reaches it as `42`, so a callback typed `int` works. One that tested for a string, such as `is_string()`, or one typed `string` on such a property, now fails: type it for the property.
+- **An AJAX action's `capability_check()` still reads its bound values.** They have been checked against their types, but not yet against their rules.
+
 ## 0.4.0
 
 ### Debug mode is on by default on a local site

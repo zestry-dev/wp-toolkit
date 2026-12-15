@@ -46,17 +46,19 @@ gets here.** `rest_cookie_check_errors()` has already rejected it with a 403, so
 
 What remains is the question this method exists to answer: what is this user allowed to do? `current_user_can()` is usually the whole answer, and returning its `false` gets you the right status without further work. `deny()` is for when you want to say why, and `is_application_password()` for a route that needs to turn a long-lived credential away.
 
-## Your arguments are not bound yet
+## Your arguments are already bound
 
-Every declared property is still uninitialized here. WordPress runs this before it validates arguments, so binding first would hand a permission check values nothing had checked. Read what you need from `$request` in this method, and `$this->id` from `handle()` onwards:
+Every declared property holds what the caller sent, checked against its type and cast: decide on `$this->id`, the same value `handle()` will act on.
 
 ```php
 public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
-    return current_user_can( 'edit_post', (int) $request['id'] );
+    return current_user_can( 'edit_post', $this->id );
 }
 ```
 
-Touching `$this->id` here is a fatal, not a wrong answer. An ability and an AJAX action are the other way round: their input is bound before their permission check runs.
+Don't decide on `$request['id']`. It is the value as sent, not as cast: a list sent as `?ids=1,2` is still the string `"1,2"` there, while `$this->ids` is `array( 1, 2 )`.
+
+A rule's `check()` has not run yet. It runs after this method allows the request, so a caller turned away here never learns what it would have said. An optional property the caller left out holds its default.
 
 ## A public route is public to the internet
 
@@ -80,7 +82,7 @@ abstract public function handle( WP_REST_Request $request ): WP_REST_Response|\W
 | **Return** | The response to send |
 | **Throws** | — |
 
-Runs only after permission_check() has allowed the request and, if this route declares any properties (see `Property`), after WordPress has validated and sanitized their values and RestApi has bound them onto those properties — so this method can read `$this->id` for a bound parameter instead of reaching into `$request` for it. Implementations return a WP_REST_Response (or a WP_Error, which WordPress converts to an error response using its `status` data).
+Runs only after permission_check() has allowed the request and, if this route declares any properties (see `Property`), after every rule on them has passed and their values are bound onto those properties — so this method can read `$this->id` for a bound parameter instead of reaching into `$request` for it. Implementations return a WP_REST_Response (or a WP_Error, which WordPress converts to an error response using its `status` data).
 
 <br>
 

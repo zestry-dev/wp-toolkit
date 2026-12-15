@@ -59,7 +59,7 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 
 ## In what order
 
-For each value: its type and the schema of its rules are checked, then each rule's own `check()`, then it is cast to its type, then each rule's `sanitize()` runs, in the order written. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
+For each value: its type and the schema of its rules are checked, then each rule's own `check()`, then it is cast to its type, then each rule's `sanitize()` runs, in the order written. A rule checks text as it was sent, and a number or a boolean already cast, so a `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
 
 Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`.
 
