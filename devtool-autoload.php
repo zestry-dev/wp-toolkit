@@ -175,4 +175,39 @@ if ( ! defined( 'ZESTRY_DEVTOOL' ) ) {
 	define( 'ZESTRY_DEVTOOL', true );
 }
 
+/*
+ * The classes come from the same copy as the commands. Composer cannot promise
+ * that: this file runs inside the first active plugin's autoloader that carries
+ * the package, whichever plugin `wp zt` was run from, and each plugin loaded
+ * after it puts its own autoloader in front. With two plugins on different
+ * releases, `update` ran one release's Copier over another's source and wrote
+ * the wrong release into the lock. A loader for the target's own `src/` goes in
+ * front now, and in front again once every plugin has registered its own.
+ */
+$zestry_devtool_src    = dirname( $zestry_devtool_target ) . '/src/';
+$zestry_devtool_loader = static function ( string $class_name ) use ( $zestry_devtool_src ): void {
+	$prefix = 'Zestry\\WPToolkit\\';
+
+	if ( ! str_starts_with( $class_name, $prefix ) ) {
+		return;
+	}
+
+	$file = $zestry_devtool_src . str_replace( '\\', '/', substr( $class_name, strlen( $prefix ) ) ) . '.php';
+
+	if ( is_file( $file ) ) {
+		require $file;
+	}
+};
+
+spl_autoload_register( $zestry_devtool_loader, true, true );
+
+add_action(
+	'plugins_loaded',
+	static function () use ( $zestry_devtool_loader ): void {
+		spl_autoload_unregister( $zestry_devtool_loader );
+		spl_autoload_register( $zestry_devtool_loader, true, true );
+	},
+	PHP_INT_MIN
+);
+
 require_once $zestry_devtool_target;

@@ -351,23 +351,34 @@ class Manifest extends Module {
 	 * in its own composer.json, since for a library the tag is the version and
 	 * restating it in the file is how the two drift apart.
 	 *
+	 * Read from the `installed.php` beside this copy of the package, never from
+	 * `Composer\InstalledVersions`: that answers from whichever plugin's
+	 * autoloader registered last, so with two plugins on different releases it
+	 * named the other one's, and the lock recorded the wrong `from`.
+	 *
 	 * Null when Composer cannot say -- a path repository, or a checkout being
-	 * developed against directly. Informational either way: the hashes are what
-	 * `compare()` reads, and they work whether or not anything can be named.
+	 * developed against directly.
 	 *
 	 * @return string|null
 	 */
 	public function get_toolkit_version(): ?string {
-		if ( ! \class_exists( \Composer\InstalledVersions::class ) ) {
-			return null;
+		$package = \dirname( __DIR__, 2 );
+
+		// Installed as a dependency, then as the project itself.
+		foreach ( array( \dirname( $package, 2 ) . '/composer/installed.php', $package . '/vendor/composer/installed.php' ) as $file ) {
+			if ( ! \is_file( $file ) ) {
+				continue;
+			}
+
+			$installed = require $file;
+			$version   = \is_array( $installed ) ? ( $installed['versions']['zestry-dev/wp-toolkit']['pretty_version'] ?? null ) : null;
+
+			if ( \is_string( $version ) ) {
+				return $version;
+			}
 		}
 
-		try {
-			return \Composer\InstalledVersions::getPrettyVersion( 'zestry-dev/wp-toolkit' );
-		} catch ( \OutOfBoundsException $exception ) {
-			// Not installed under that name, which is the path-repository case.
-			return null;
-		}
+		return null;
 	}
 
 	/**

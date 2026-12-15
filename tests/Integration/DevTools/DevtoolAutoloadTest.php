@@ -72,6 +72,39 @@ final class DevtoolAutoloadTest extends TestCase {
 		$this->assertSame( 'loaded from acme', $this->run_shim( $this->plugin_dir, array( 'acme/acme.php' ), array( 'help', 'zt' ) ) );
 	}
 
+	/**
+	 * Two plugins on different releases: the classes come from the plugin
+	 * `wp zt` runs in, whichever plugin's autoloader registered first, and
+	 * still once a plugin loaded later puts its own in front. Composer alone
+	 * handed out the first plugin's DevTools and the last one's commands.
+	 */
+	public function test_classes_come_from_the_plugin_it_runs_in(): void {
+		$this->install( 'acme' );
+		$this->install( 'beta' );
+
+		file_put_contents(
+			$this->plugins_dir . '/acme/vendor/zestry-dev/wp-toolkit/devtool.php',
+			'<?php echo \\Zestry\\WPToolkit\\Probe::FROM;'
+		);
+
+		$beta_loader = sprintf(
+			'$beta = static function ( $c ) { $f = %s . "/" . substr( $c, strlen( "Zestry\\\\WPToolkit\\\\" ) ) . ".php"; if ( is_file( $f ) ) { require $f; } };',
+			var_export( realpath( $this->plugins_dir ) . '/beta/vendor/zestry-dev/wp-toolkit/src', true )
+		);
+
+		$output = $this->run_shim(
+			$this->plugins_dir . '/acme',
+			array( 'acme/acme.php', 'beta/beta.php' ),
+			array( 'zt', 'update' ),
+			$beta_loader . ' spl_autoload_register( $beta, true, true );',
+			' spl_autoload_register( function ( $c ) use ( $beta ) { $beta( $c ); }, true, true );'
+				. ' foreach ( $GLOBALS["zt_actions"]["plugins_loaded"] ?? array() as $cb ) { $cb(); }'
+				. ' echo " ", \\Zestry\\WPToolkit\\Late::FROM;'
+		);
+
+		$this->assertSame( 'acme acme', $output );
+	}
+
 	public function test_names_every_candidate_when_several_could_be_meant(): void {
 		$this->install( 'acme' );
 		$this->install( 'beta' );
@@ -93,6 +126,13 @@ final class DevtoolAutoloadTest extends TestCase {
 		mkdir( $this->plugins_dir . '/' . $folder . '/lib' );
 
 		file_put_contents( $dir . '/devtool.php', '<?php echo "loaded from " . basename( getcwd() );' );
+
+		// Two classes that say which copy they came from: one loaded while the
+		// shim runs, one once every plugin has loaded.
+		mkdir( $dir . '/src' );
+		foreach ( array( 'Probe', 'Late' ) as $class ) {
+			file_put_contents( $dir . "/src/{$class}.php", "<?php namespace Zestry\\WPToolkit; class {$class} { const FROM = '{$folder}'; }" );
+		}
 	}
 
 	/**
@@ -101,9 +141,11 @@ final class DevtoolAutoloadTest extends TestCase {
 	 * @param string   $cwd       Where WP-CLI was started.
 	 * @param string[] $active    The `active_plugins` option.
 	 * @param string[] $arguments The command WP-CLI was asked to run.
+	 * @param string   $before    PHP to run before the shim.
+	 * @param string   $after     PHP to run after it.
 	 * @return string What the shim printed, debug lines included.
 	 */
-	private function run_shim( string $cwd, array $active, array $arguments = array( 'zt', 'describe' ) ): string {
+	private function run_shim( string $cwd, array $active, array $arguments = array( 'zt', 'describe' ), string $before = '', string $after = '' ): string {
 		$script = sprintf(
 			'define( "WP_CLI", true ); define( "WP_PLUGIN_DIR", %1$s );'
 				. ' class WP_CLI { public static function debug( $m ) { echo $m; }'
@@ -111,12 +153,15 @@ final class DevtoolAutoloadTest extends TestCase {
 				. ' function trailingslashit( $p ) { return rtrim( $p, "/" ) . "/"; }'
 				. ' function wp_normalize_path( $p ) { return $p; }'
 				. ' function get_option( $n, $d = false ) { return %2$s; }'
-				. ' chdir( %3$s ); require %4$s;',
+				. ' function add_action( $h, $cb ) { $GLOBALS["zt_actions"][ $h ][] = $cb; }'
+				. ' chdir( %3$s ); %6$s require %4$s; %7$s',
 			var_export( realpath( $this->plugins_dir ), true ),
 			var_export( $active, true ),
 			var_export( realpath( $cwd ), true ),
 			var_export( dirname( __DIR__, 3 ) . '/devtool-autoload.php', true ),
-			var_export( $arguments, true )
+			var_export( $arguments, true ),
+			$before,
+			$after
 		);
 
 		$output = array();
