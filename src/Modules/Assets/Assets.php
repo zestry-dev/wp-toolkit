@@ -594,21 +594,24 @@ class Assets extends Module implements Bootable {
 	 */
 	private function enqueue_built( string $source, string $name ): string {
 		$handle = $this->get_built_handle( $source, $name );
+		$fields = $this->get_build_manifest()[ $handle ] ?? array();
 
-		if ( 'module' === ( $this->get_built( $source )[ $name ]['kind'] ?? 'script' ) ) {
+		if ( 'module' === ( $fields['kind'] ?? 'script' ) ) {
 			\wp_enqueue_script_module( $handle );
-
-			return $handle;
-		}
-
-		// A style-only entry has no script to enqueue, and asking for one would
-		// be WordPress's "dependency is not registered" notice.
-		if ( \wp_script_is( $handle, 'registered' ) ) {
+		} elseif ( \wp_script_is( $handle, 'registered' ) ) {
+			// A style-only entry has no script to enqueue, and asking for one
+			// would be WordPress's "dependency is not registered" notice.
 			\wp_enqueue_script( $handle );
 		}
 
 		if ( \wp_style_is( $handle, 'registered' ) ) {
 			\wp_enqueue_style( $handle );
+		}
+
+		// An entry with no stylesheet of its own has nothing to hang the shared
+		// packages' stylesheets on, so they are enqueued here.
+		foreach ( $this->get_style_dependencies( $fields ) as $style ) {
+			\wp_enqueue_style( $style );
 		}
 
 		return $handle;
@@ -629,6 +632,8 @@ class Assets extends Module implements Bootable {
 		if ( 'module' === ( $fields['kind'] ?? 'script' ) ) {
 			\wp_register_script_module( $handle, $source, $dependencies, $version );
 
+			$this->set_module_translations( $handle, $dependencies );
+
 			return;
 		}
 
@@ -638,6 +643,84 @@ class Assets extends Module implements Bootable {
 		\wp_register_script( $handle, $source, $dependencies, $version, array( 'in_footer' => true ) );
 
 		$this->set_translations( $handle, $dependencies );
+	}
+
+	/**
+	 * Tell WordPress where a registered script module's translations are.
+	 *
+	 * The module counterpart of {@see set_translations()}: WordPress loads a
+	 * module's translations itself only from the `default` text domain, so a
+	 * plugin's own has to be named.
+	 *
+	 * @param string            $handle       The registered module id.
+	 * @param array<int, mixed> $dependencies What it imports.
+	 * @return void
+	 */
+	private function set_module_translations( string $handle, array $dependencies ): void {
+		// 7.0 and later only; the module loads, untranslated, on 6.9.
+		if ( ! \function_exists( 'wp_set_script_module_translations' ) || ! \in_array( '@wordpress/i18n', $this->get_dependency_ids( $dependencies ), true ) ) {
+			return;
+		}
+
+		$plugin = $this->get_plugin();
+
+		// An empty path is core's own "look where languages always are", which
+		// a plugin naming no `Domain Path` leaves as null.
+		\wp_set_script_module_translations( $handle, $plugin->get_text_domain(), $plugin->get_languages_path() ?? '' );
+	}
+
+	/**
+	 * The stylesheets of the shared packages a built row imports, however deep.
+	 *
+	 * A shared package that imports another needs that one's stylesheet too, so
+	 * the walk follows each package's own dependencies.
+	 *
+	 * @param array<string, mixed> $fields The row, as the build manifest has it.
+	 * @return string[] Style handles.
+	 */
+	private function get_style_dependencies( array $fields ): array {
+		$manifest = $this->get_build_manifest();
+		$queue    = $this->get_dependency_ids( $fields['dependencies'] ?? array() );
+		$seen     = array();
+		$styles   = array();
+
+		while ( array() !== $queue ) {
+			$dependency = (string) \array_shift( $queue );
+
+			if ( isset( $seen[ $dependency ] ) || ! isset( $manifest[ $dependency ] ) ) {
+				continue;
+			}
+
+			$seen[ $dependency ] = true;
+
+			if ( isset( $manifest[ $dependency ]['css'] ) ) {
+				$styles[] = $dependency;
+			}
+
+			\array_push( $queue, ...$this->get_dependency_ids( $manifest[ $dependency ]['dependencies'] ?? array() ) );
+		}
+
+		return $styles;
+	}
+
+	/**
+	 * Each dependency's handle, whether written as one or as a module import.
+	 *
+	 * @param array<int, mixed> $dependencies Handles, or `array( 'id' => … )` for a module.
+	 * @return string[]
+	 */
+	private function get_dependency_ids( array $dependencies ): array {
+		$ids = array();
+
+		foreach ( $dependencies as $dependency ) {
+			$id = \is_array( $dependency ) ? ( $dependency['id'] ?? null ) : $dependency;
+
+			if ( \is_string( $id ) ) {
+				$ids[] = $id;
+			}
+		}
+
+		return $ids;
 	}
 
 	/**
@@ -683,10 +766,13 @@ class Assets extends Module implements Bootable {
 			return;
 		}
 
+		// The stylesheets of the shared packages it imports go with it:
+		// WordPress prints a script's dependencies, never the stylesheets that
+		// share their handles.
 		\wp_register_style(
 			$handle,
 			$this->get_build_url( $fields['css'] ),
-			array(),
+			$this->get_style_dependencies( $fields ),
 			$fields['version'] ?? $this->get_plugin()->get_version()
 		);
 

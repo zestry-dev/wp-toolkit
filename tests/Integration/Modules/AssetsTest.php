@@ -271,6 +271,85 @@ final class AssetsTest extends TestCase {
 		$this->assertTrue( wp_style_is( 'zestry-test-settings', 'enqueued' ) );
 	}
 
+	/**
+	 * WordPress prints a script's dependencies, never the stylesheets sharing
+	 * their handles, so a shared package's styles used to stay behind: with an
+	 * entry that had no stylesheet of its own, and one level down too.
+	 */
+	public function test_enqueue_entry_takes_the_stylesheets_of_the_shared_packages_it_imports(): void {
+		$this->write_manifest(
+			array(
+				'zestry-test-shared-styled'     => array(
+					'source' => 'shared',
+					'css'    => 'shared/style-styled.css',
+				),
+				'zestry-test-shared-formatting' => array(
+					'source'       => 'shared',
+					'dependencies' => array( 'zestry-test-shared-styled' ),
+				),
+				'zestry-test-settings'          => array( 'dependencies' => array( 'zestry-test-shared-formatting', 'wp-element' ) ),
+				'zestry-test-widgets'           => array(
+					'css'          => 'entries/style-widgets.css',
+					'dependencies' => array( 'zestry-test-shared-styled' ),
+				),
+			)
+		);
+
+		$this->boot_assets()->enqueue_entry( 'settings' );
+
+		$this->assertTrue( wp_style_is( 'zestry-test-shared-styled', 'enqueued' ) );
+		$this->assertSame( array( 'zestry-test-shared-styled' ), wp_styles()->registered['zestry-test-widgets']->deps, 'Registered with it, for an importer enqueued by hand.' );
+	}
+
+	/**
+	 * A module entry's own stylesheet used to be skipped: enqueueing returned as
+	 * soon as the module was.
+	 */
+	public function test_enqueue_entry_takes_the_stylesheet_with_a_module_entry(): void {
+		$this->write_manifest(
+			array(
+				'zestry-test-cart' => array(
+					'kind' => 'module',
+					'css'  => 'entries/style-cart.css',
+				),
+			)
+		);
+
+		$this->boot_assets()->enqueue_entry( 'cart' );
+
+		$this->assertTrue( wp_style_is( 'zestry-test-cart', 'enqueued' ) );
+	}
+
+	/**
+	 * WordPress loads a module's translations itself only from the `default`
+	 * text domain, so a module importing `@wordpress/i18n` is told the plugin's.
+	 */
+	public function test_a_module_entry_gets_the_plugins_translations(): void {
+		if ( ! function_exists( 'wp_set_script_module_translations' ) ) {
+			$this->markTestSkipped( 'Script module translations arrived in WordPress 7.0.' );
+		}
+
+		$this->write_manifest(
+			array(
+				'zestry-test-cart' => array(
+					'kind'         => 'module',
+					'dependencies' => array(
+						array(
+							'id'     => '@wordpress/i18n',
+							'import' => 'static',
+						),
+					),
+				),
+			)
+		);
+
+		$this->boot_assets();
+
+		$registered = ( new \ReflectionProperty( \WP_Script_Modules::class, 'registered' ) )->getValue( wp_script_modules() );
+
+		$this->assertSame( $this->plugin->get_text_domain(), $registered['zestry-test-cart']['textdomain'] ?? null );
+	}
+
 	public function test_enqueue_entry_names_what_was_built_when_asked_for_something_that_was_not(): void {
 		$this->write_manifest( array( 'zestry-test-settings' => array() ) );
 
