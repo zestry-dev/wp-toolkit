@@ -76,7 +76,7 @@ final class Uuid extends Rule {
 	/**
 	 * Lower-case the value, so one UUID has one spelling.
 	 *
-	 * @param mixed $value The value, already checked.
+	 * @param mixed $value The value, as its schema accepted it.
 	 * @return mixed
 	 */
 	public function sanitize( mixed $value ): mixed {

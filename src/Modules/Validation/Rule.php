@@ -30,9 +30,26 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * - **{@see check()}** -- what a schema cannot say: that a post exists, that an
  *   email is not yet registered. Return `null` when the value is fine, or the
  *   message saying what is wrong.
- * - **{@see sanitize()}** -- clean the value once it has passed. It never
- *   refuses anything: refusing is the job of `check()`. Nothing checks the
- *   cleaned value again, so leave a valid value valid.
+ * - **{@see sanitize()}** -- clean the value. It never refuses anything:
+ *   refusing is the job of `check()`. Nothing checks the cleaned value again,
+ *   so leave a valid value valid.
+ *
+ * **`sanitize()` runs before the permission check, and `check()` after it.**
+ * On a route, an ability or an AJAX action, the values are cleaned and bound
+ * before the caller is authorized, so the permission check can decide on
+ * them; each `check()` waits until the caller is allowed in. So a
+ * `sanitize()` must be a pure clean of any value its schema accepts: no
+ * lookup, no request, nothing that assumes its `check()` passed, and no
+ * throwing. A lookup belongs in `check()`. While the plugin is in debug mode,
+ * one that queries the database or makes a request throws, naming the query
+ * or the address -- which may come from a filter another plugin hooks into a
+ * WordPress sanitizer you call.
+ *
+ * A `check()` or `sanitize()` typed for less than its schema accepts refuses
+ * the values it cannot take, as any bad value is refused, and reports itself
+ * in debug mode: the caller chose the value, so it must not end the request.
+ * A callback that cannot be called, or needs more than the value, is refused
+ * as the declaration is first read, whatever anyone sends.
  *
  * Write your own by extending this class and overriding the parts you need.
  * `wp zt make rule Slug` writes one into `lib/Rules/`:
@@ -128,7 +145,7 @@ class Rule {
 	 * @param array<string, mixed> $schema   Schema keywords the value must meet.
 	 * @param callable|null        $check    Called with the value. Returns `null` when it is fine, or the message.
 	 *                                       A function name or `array( self::class, 'method' )`.
-	 * @param callable|null        $sanitize Called with the value once it passed. Returns the cleaned value.
+	 * @param callable|null        $sanitize Called with the value once it passed its schema, before the permission check. Returns the cleaned value.
 	 */
 	public function __construct( array $schema = array(), mixed $check = null, mixed $sanitize = null ) {
 		$this->schema   = $schema;
@@ -175,13 +192,36 @@ class Rule {
 	}
 
 	/**
-	 * Clean the value once it has passed.
+	 * Clean a value that passed its schema.
+	 *
+	 * Runs before the permission check and before {@see check()}, so keep it a
+	 * pure clean that takes any value the schema accepts: no lookup, and
+	 * nothing that assumes the check passed.
 	 *
 	 * @param mixed $value The value to clean.
 	 * @return mixed The cleaned value.
 	 */
 	public function sanitize( mixed $value ): mixed {
 		return null === $this->sanitize ? $value : \call_user_func( $this->sanitize, $value );
+	}
+
+	/**
+	 * The callbacks this rule was given, by the method that calls them.
+	 *
+	 * @return array<string, mixed> `check` and `sanitize`, for those that were given.
+	 *
+	 * @internal
+	 */
+	public function get_callbacks(): array {
+		return \array_filter(
+			array(
+				'check'    => $this->check,
+				'sanitize' => $this->sanitize,
+			),
+			static function ( $callback ): bool {
+				return null !== $callback;
+			}
+		);
 	}
 
 	/**

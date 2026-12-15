@@ -18,7 +18,11 @@ namespace Zestry\WPToolkit\Modules\Validation\Rules;
 use Zestry\WPToolkit\Modules\Validation\Rule;
 
 /**
- * Clean a value with a function, once it has passed every check.
+ * Clean a value with a function, once it has passed its schema.
+ *
+ * It runs before the permission check and before any rule's `check()`, so
+ * give it a pure clean such as `sanitize_title`: nothing that looks a value
+ * up, or that assumes a check has passed.
  *
  * ```
  * #[Sanitize( 'sanitize_title' )]

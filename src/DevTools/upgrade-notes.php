@@ -43,11 +43,13 @@ return array(
 		array(
 			'title'   => 'Rules run after the permission check',
 			'summary' => 'A rule\'s `check()` now runs only once the caller is allowed in, and a route\'s `permission_check()` can read `$this`: move any decision made on `$request` there.',
-			'body'    => 'Routes, abilities and AJAX actions now check a call in this order: each value\'s type, then your permission check, then each rule\'s `check()`, then `handle()`. A rule used to run before the permission check, so it answered callers who weren\'t allowed in. What to check:' . "\n\n"
+			'body'    => 'Routes, abilities and AJAX actions now check a call in this order: each value\'s schema and each rule\'s `sanitize()`, then your permission check, then each rule\'s `check()`, then `handle()`. A rule used to run before the permission check, so it answered callers who weren\'t allowed in. What to check:' . "\n\n"
 				. '- **Decide on `$this` in a route\'s `permission_check()`.** Declared properties are now bound when it runs, cast exactly as `handle()` will see them. `$request[\'ids\']` is the value as sent: a list sent as `?ids=1,2` is still the string `"1,2"` there, so a check that loops over it checks nothing, while `handle()` acts on `array( 1, 2 )`. Read `$this->ids` instead.' . "\n"
 				. '- **A refused caller gets a 401 or 403 where a rule used to answer with a 400.** A value of the wrong type is still a 400, before the permission check. Update any test or client that expects a rule\'s message from a caller without permission.' . "\n"
 				. '- **A `check()` on an `int`, `float` or `bool` property gets the value cast.** `"42"` from a query string reaches it as `42`, so a callback typed `int` works. One that tested for a string, such as `is_string()`, or one typed `string` on such a property, now fails: type it for the property.' . "\n"
-				. '- **An AJAX action\'s `capability_check()` still reads its bound values.** They have been checked against their types, but not yet against their rules.',
+				. '- **A rule\'s `sanitize()` must be a pure clean.** It runs before the permission check and before its own `check()`, on any value the schema accepts. Move a lookup or anything that assumes the check passed into `check()`. While your plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address.' . "\n"
+				. '- **A rule typed for less than its schema accepts refuses the value.** A `check()` or `sanitize()` whose parameter cannot take what it was given used to end the request with an exception; now the value is refused with a 400 and, in debug mode, the rule is reported. A callback that cannot be called, or that needs more than the value, now throws as the route, ability or action is first loaded, naming the property, rather than when a caller first sends that property.' . "\n"
+				. '- **An AJAX action\'s `capability_check()` still reads its bound values.** They have been checked against their schema and cleaned, but not yet checked by their rules.',
 			'modules' => array( 'rest-api', 'ajax', 'abilities' ),
 		),
 		array(

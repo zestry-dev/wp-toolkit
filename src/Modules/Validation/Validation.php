@@ -96,6 +96,12 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * Every problem is reported, one per place, keyed by a path such as
  * `guests[2].email` or `styles['main.css']`.
  *
+ * On a route, an ability or an AJAX action, the permission check comes in
+ * between: the schema and each rule's `sanitize()` run before it, so it can
+ * decide on the values `handle()` gets, and each rule's `check()` runs once
+ * the caller is allowed in. That is why a `sanitize()` has to be a pure clean
+ * -- see {@see Rule}.
+ *
  * ## Translating
  *
  * An attribute takes only constant expressions, so `__()` cannot go in one.
@@ -204,11 +210,12 @@ class Validation extends Module {
 	private const CHECK_NOTHING = 0;
 
 	/**
-	 * Check each value against its schema, and run no rule.
+	 * Check each value against its schema, and run none of a rule's code:
+	 * neither its `check()` nor its `sanitize()`.
 	 *
-	 * What runs before the caller is authorized: WordPress's own checks have
-	 * no side effects, while a rule's `check()` is the plugin's code and may
-	 * look something up.
+	 * For a walk whose values reach no handler -- one checking a single value
+	 * for the platform, or deciding whether a method is allowed. WordPress's
+	 * own checks have no side effects, while a rule is the plugin's code.
 	 */
 	private const CHECK_SCHEMA = 1;
 
@@ -216,6 +223,16 @@ class Validation extends Module {
 	 * Check each value against its schema, then run every rule.
 	 */
 	private const CHECK_ALL = 2;
+
+	/**
+	 * Check what was sent against its schema, run none of a rule's code, and
+	 * let a required value be missing at the top level.
+	 *
+	 * For a route asked whether a request it was not matched to would be
+	 * allowed: a GET never carries the fields a POST requires, and that says
+	 * nothing about whether the caller may POST.
+	 */
+	private const CHECK_SENT = 3;
 
 	/**
 	 * What each class declares, worked out once.
@@ -381,7 +398,7 @@ class Validation extends Module {
 	 * @internal
 	 */
 	public function resolve( object $target, array $values, string $error_code = 'validation_failed', array $overrides = array(), bool $check = true ) {
-		return $this->resolve_holding( null, $target, $values, $error_code, $overrides, $check )[0];
+		return $this->resolve_holding( null, $target, $values, $error_code, $overrides, $check ? self::CHECK_ALL : self::CHECK_NOTHING )[0];
 	}
 
 	/**
@@ -405,7 +422,7 @@ class Validation extends Module {
 	 * @internal
 	 */
 	public function resolve_holding_rules( object $target, array $values, string $error_code = 'validation_failed', array $overrides = array(), bool $check = true ): array {
-		[ $built, $held ] = $this->resolve_holding( array(), $target, $values, $error_code, $overrides, $check );
+		[ $built, $held ] = $this->resolve_holding( array(), $target, $values, $error_code, $overrides, $check ? self::CHECK_ALL : self::CHECK_NOTHING );
 
 		return array(
 			$built,
@@ -413,6 +430,29 @@ class Validation extends Module {
 				return $this->run_held( $held, $error_code );
 			},
 		);
+	}
+
+	/**
+	 * Check the values for an object's own declared properties against their
+	 * schema, and build them without running any rule.
+	 *
+	 * For values that only decide something and are never handled: a route
+	 * asked whether a request it was not matched to would be allowed. Neither
+	 * a rule's `check()` nor its `sanitize()` runs, since the plugin's code has
+	 * no reason to see a request it will not answer, and a required property
+	 * that was not sent is left unset rather than refused.
+	 *
+	 * @param object               $target     The object declaring the properties.
+	 * @param array<string, mixed> $values     The values, as they arrived.
+	 * @param string               $error_code The code a refusal carries.
+	 * @param array<string, mixed> $overrides  A partial schema stated over the derived one.
+	 * @return array<string, mixed>|\WP_Error The values, ready to bind, or the refusal.
+	 * @throws \InvalidArgumentException When a declaration cannot be described, or the object carries a rule of its own.
+	 *
+	 * @internal
+	 */
+	public function resolve_without_rules( object $target, array $values, string $error_code = 'validation_failed', array $overrides = array() ) {
+		return $this->resolve_holding( null, $target, $values, $error_code, $overrides, self::CHECK_SENT )[0];
 	}
 
 	/**
@@ -889,14 +929,48 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Refuse a rule whose schema says something WordPress never checks.
+	 * Refuse a rule whose schema says something WordPress never checks, or
+	 * whose callback could not take the value alone.
+	 *
+	 * A callback is checked here, as the declaration is read, rather than when
+	 * it first runs: a sanitizer on an optional property runs only once a
+	 * caller sends it, so a mistake no test reached would ship.
 	 *
 	 * @param Rule   $rule  The rule.
 	 * @param string $label Where it was declared, for a message.
 	 * @return Rule The same rule.
-	 * @throws \InvalidArgumentException When the schema has a keyword or format that would not be checked.
+	 * @throws \InvalidArgumentException When the schema has a keyword or format that would not be checked, or a callback cannot be called with the value alone.
 	 */
 	private function get_checked_rule( Rule $rule, string $label ): Rule {
+		foreach ( $rule->get_callbacks() as $method => $callback ) {
+			if ( ! \is_callable( $callback, false, $name ) ) {
+				throw new \InvalidArgumentException(
+					\sprintf(
+						'The rule %1$s on %2$s is given %3$s as its %4$s callback, which cannot be called. Give a function name or array( self::class, \'method\' ).',
+						$rule::class,
+						\esc_html( $label ),
+						\esc_html( \is_string( $name ) ? $name : \gettype( $callback ) ),
+						\esc_html( $method )
+					)
+				);
+			}
+
+			$required = ( new \ReflectionFunction( \Closure::fromCallable( $callback ) ) )->getNumberOfRequiredParameters();
+
+			if ( $required > 1 ) {
+				throw new \InvalidArgumentException(
+					\sprintf(
+						'The rule %1$s on %2$s calls %3$s to %4$s, which needs %5$d arguments. A rule\'s callback is given the value alone.',
+						$rule::class,
+						\esc_html( $label ),
+						\esc_html( $name ),
+						\esc_html( $method ),
+						\esc_html( (string) $required )
+					)
+				);
+			}
+		}
+
 		$schema  = $rule->get_schema();
 		$unknown = \array_diff( \array_keys( $schema ), self::RULE_KEYWORDS );
 
@@ -1362,11 +1436,9 @@ class Validation extends Module {
 					}
 				}
 
-				foreach ( $node['rules'] as $rule ) {
-					$cast = $this->get_sanitized_value( $rule, $cast, $path );
-				}
+				[ $cleaned, $cast ] = $this->get_cleaned_value( $node['rules'], $cast, $path, $check, $errors );
 
-				return array( true, $this->get_converted_value( $node, $cast ) );
+				return $cleaned ? array( true, $this->get_converted_value( $node, $cast ) ) : array( false, null );
 		}
 
 		if ( ! $passed ) {
@@ -1391,11 +1463,7 @@ class Validation extends Module {
 			}
 		}
 
-		foreach ( $node['rules'] as $rule ) {
-			$built = $this->get_sanitized_value( $rule, $built, $path );
-		}
-
-		return array( true, $built );
+		return $this->get_cleaned_value( $node['rules'], $built, $path, $check, $errors );
 	}
 
 	/**
@@ -1466,9 +1534,15 @@ class Validation extends Module {
 				continue;
 			}
 
-			foreach ( $node['keys'] as $rule ) {
-				$key = (string) $this->get_sanitized_value( $rule, $key, $entry_path );
+			[ $cleaned, $key ] = $this->get_cleaned_value( $node['keys'], $key, $entry_path, $check, $errors );
+
+			if ( ! $cleaned ) {
+				$passed = false;
+
+				continue;
 			}
+
+			$key = (string) $key;
 
 			if ( \array_key_exists( $key, $built ) ) {
 				// Two keys that clean to one would keep only the last entry.
@@ -1530,7 +1604,11 @@ class Validation extends Module {
 				return $this->fail( $errors, $path, $message );
 			}
 
-			$instance = $this->get_sanitized_value( $rule, $instance, $path );
+			[ $cleaned, $instance ] = $this->get_cleaned_value( array( $rule ), $instance, $path, $check, $errors );
+
+			if ( ! $cleaned ) {
+				return array( false, null );
+			}
 		}
 
 		return array( true, $instance );
@@ -1569,7 +1647,7 @@ class Validation extends Module {
 			if ( ! \array_key_exists( $name, $values ) ) {
 				$is_file = \in_array( $slot['kind'], array( 'file', 'files' ), true );
 
-				if ( $check && ( \in_array( $name, $required, true ) || ( $is_file && ! $slot['has_default'] ) ) ) {
+				if ( $this->is_presence_checked( $check, $path ) && ( \in_array( $name, $required, true ) || ( $is_file && ! $slot['has_default'] ) ) ) {
 					/* translators: %s: where the value is, such as guests[0].name. */
 					$this->fail( $errors, $child, \sprintf( \__( '%s is required.', 'zestry-toolkit' ), $child ) );
 					$passed = false;
@@ -1611,7 +1689,7 @@ class Validation extends Module {
 			$child = $prefix . $name;
 
 			if ( ! \array_key_exists( $name, $values ) ) {
-				if ( \in_array( $name, $required, true ) ) {
+				if ( $this->is_presence_checked( $check, $path ) && \in_array( $name, $required, true ) ) {
 					/* translators: %s: where the value is, such as guests[0].name. */
 					$this->fail( $errors, $child, \sprintf( \__( '%s is required.', 'zestry-toolkit' ), $child ) );
 					$passed = false;
@@ -1767,11 +1845,11 @@ class Validation extends Module {
 	 * @param array<string, mixed>   $values     The values, as they arrived.
 	 * @param string                 $error_code The code a refusal carries.
 	 * @param array<string, mixed>   $overrides  A partial schema stated over the derived one.
-	 * @param bool                   $check      Whether to check the values, or only build them.
+	 * @param int                    $check      How much to check, one of the CHECK_* constants.
 	 * @return array{0: array<string, mixed>|\WP_Error, 1: array<int, array{0: Rule, 1: mixed, 2: string}>}
 	 * @throws \InvalidArgumentException When a declaration cannot be described, or the object carries a rule of its own.
 	 */
-	private function resolve_holding( ?array $held, object $target, array $values, string $error_code, array $overrides, bool $check ): array {
+	private function resolve_holding( ?array $held, object $target, array $values, string $error_code, array $overrides, int $check ): array {
 		$class_name = $target::class;
 
 		$this->get_slots( $class_name );
@@ -1792,7 +1870,7 @@ class Validation extends Module {
 		[ [ $passed, $built ], $held ] = $this->walk_holding(
 			$held,
 			function () use ( $class_name, $values, $overrides, $check, &$errors ) {
-				return $this->walk_properties( $class_name, $values, $this->get_schema( $class_name, $overrides ), '', $check ? self::CHECK_ALL : self::CHECK_NOTHING, $errors );
+				return $this->walk_properties( $class_name, $values, $this->get_schema( $class_name, $overrides ), '', $check, $errors );
 			}
 		);
 
@@ -1829,7 +1907,6 @@ class Validation extends Module {
 	 * @param array<int, array{0: Rule, 1: mixed, 2: string}> $held       What was held: each rule, the value it would have seen, and where.
 	 * @param string                                          $error_code The code a refusal carries.
 	 * @return true|\WP_Error
-	 * @throws \InvalidArgumentException When a rule cannot take its value.
 	 */
 	private function run_held( array $held, string $error_code ) {
 		$errors = array();
@@ -1876,7 +1953,6 @@ class Validation extends Module {
 	 * @param string $path    Where the value is.
 	 * @param int    $check   How much to check, one of the CHECK_* constants.
 	 * @return string|null The problem, or null when there is none yet.
-	 * @throws \InvalidArgumentException When the rule cannot take the value.
 	 */
 	private function get_rule_verdict( Rule $rule, mixed $subject, string $path, int $check ): ?string {
 		if ( null !== $this->held ) {
@@ -1889,48 +1965,163 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Run a rule's check, saying which property if it cannot take the value.
+	 * Run a rule's check, refusing a value it cannot take.
 	 *
-	 * PHP's own message names the callback's parameter and a line of library
-	 * code -- true, and no help in finding the declaration that paired them.
+	 * Which values reach a rule is the caller's choice, so one its callback is
+	 * not typed for is refused like any other bad value rather than ending the
+	 * request. The plugin's mistake is reported to its developer instead, when
+	 * the plugin is in debug mode. That includes a callback expecting more
+	 * than the value, which the declaration is checked for but a callback can
+	 * still pass on to one.
 	 *
 	 * @param Rule   $rule  The rule.
 	 * @param mixed  $value The value.
 	 * @param string $path  Where the value is.
 	 * @return string|null
-	 * @throws \InvalidArgumentException When the rule cannot take the value.
 	 */
 	private function get_rule_message( Rule $rule, mixed $value, string $path ): ?string {
 		try {
 			return $rule->check( $value );
-		} catch ( \TypeError $e ) {
-			throw new \InvalidArgumentException(
-				\sprintf( 'The rule %1$s on "%2$s" cannot check the value it was given: %3$s', \esc_html( $rule::class ), \esc_html( $path ), \esc_html( $e->getMessage() ) ),
-				0,
-				$e // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, chained for its trace, is never printed.
+		} catch ( \TypeError | \ValueError $e ) {
+			$this->report_rule_mistake(
+				$rule,
+				'check',
+				\sprintf(
+					/* translators: 1: where the value is, such as guests[0].email; 2: PHP's own message. */
+					\__( 'The rule on "%1$s" cannot check a value its schema accepts, so the value was refused: %2$s', 'zestry-toolkit' ),
+					$path,
+					$e->getMessage()
+				)
 			);
+
+			return \__( 'This value cannot be accepted.', 'zestry-toolkit' );
 		}
 	}
 
 	/**
-	 * Run a rule's sanitize, saying which property if it cannot take the value.
+	 * Whether a required value that was not sent is refused here.
+	 *
+	 * @param int    $check How much to check, one of the CHECK_* constants.
+	 * @param string $path  Where the values are; empty at the top level.
+	 * @return bool
+	 */
+	private function is_presence_checked( int $check, string $path ): bool {
+		return self::CHECK_NOTHING !== $check && ! ( self::CHECK_SENT === $check && '' === $path );
+	}
+
+	/**
+	 * Run each rule's `sanitize()` on a value, in the order written.
+	 *
+	 * None runs in a walk that checks only the schema. One that cannot take a
+	 * value its schema accepted refuses it rather than ending the request:
+	 * this may run before the caller is authorized, and an exception there is
+	 * a 500 anyone could cause. The plugin's mistake is reported to its
+	 * developer instead, when the plugin is in debug mode.
+	 *
+	 * @param Rule[]                $rules  The rules.
+	 * @param mixed                 $value  The value.
+	 * @param string                $path   Where the value is.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
+	 * @param array<string, string> $errors Collects every problem.
+	 * @return array{0: bool, 1: mixed} Whether it could be cleaned, and the cleaned value.
+	 * @throws \LogicException When a sanitizer queried the database or made a request, in debug mode.
+	 */
+	private function get_cleaned_value( array $rules, mixed $value, string $path, int $check, array &$errors ): array {
+		if ( self::CHECK_SCHEMA === $check || self::CHECK_SENT === $check ) {
+			return array( true, $value );
+		}
+
+		foreach ( $rules as $rule ) {
+			try {
+				$value = $this->get_watched_value( $rule, $value, $path );
+			} catch ( \TypeError | \ValueError $e ) {
+				$this->report_rule_mistake(
+					$rule,
+					'sanitize',
+					\sprintf(
+						/* translators: 1: where the value is, such as guests[0].email; 2: PHP's own message. */
+						\__( 'The rule on "%1$s" cannot clean a value its schema accepts, so the value was refused: %2$s', 'zestry-toolkit' ),
+						$path,
+						$e->getMessage()
+					)
+				);
+
+				return $this->fail( $errors, $path, \__( 'This value cannot be accepted.', 'zestry-toolkit' ) );
+			}
+		}
+
+		return array( true, $value );
+	}
+
+	/**
+	 * Run one rule's `sanitize()`, and stop when it did more than clean.
+	 *
+	 * A sanitizer may run before the caller is authorized, so a query or a
+	 * request it makes answers callers with no permission. Watched only in
+	 * debug mode, where it throws naming the query or the address: a filter
+	 * another plugin hooks into `sanitize_title()` may be the one querying,
+	 * and the message has to make that visible.
 	 *
 	 * @param Rule   $rule  The rule.
 	 * @param mixed  $value The value.
 	 * @param string $path  Where the value is.
-	 * @return mixed
-	 * @throws \InvalidArgumentException When the rule cannot take the value.
+	 * @return mixed The cleaned value.
+	 * @throws \TypeError When the rule cannot take the value.
+	 * @throws \LogicException When the sanitizer queried the database or made a request, in debug mode.
 	 */
-	private function get_sanitized_value( Rule $rule, mixed $value, string $path ): mixed {
-		try {
+	private function get_watched_value( Rule $rule, mixed $value, string $path ): mixed {
+		if ( ! $this->get_plugin()->is_plugin_debug() ) {
 			return $rule->sanitize( $value );
-		} catch ( \TypeError $e ) {
-			throw new \InvalidArgumentException(
-				\sprintf( 'The rule %1$s on "%2$s" cannot clean the value it was given: %3$s', \esc_html( $rule::class ), \esc_html( $path ), \esc_html( $e->getMessage() ) ),
-				0,
-				$e // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, chained for its trace, is never printed.
+		}
+
+		global $wpdb;
+
+		$queries = $wpdb->num_queries;
+		$fetched = null;
+		$watch   = static function ( $response, $args, $url ) use ( &$fetched ) {
+			$fetched ??= (string) $url;
+
+			return $response;
+		};
+
+		\add_filter( 'pre_http_request', $watch, \PHP_INT_MAX, 3 );
+
+		try {
+			$value = $rule->sanitize( $value );
+		} finally {
+			\remove_filter( 'pre_http_request', $watch, \PHP_INT_MAX );
+		}
+
+		if ( $wpdb->num_queries > $queries || null !== $fetched ) {
+			throw new \LogicException(
+				\sprintf(
+					'The rule %1$s on "%2$s" %3$s while cleaning a value. A sanitizer can run before the permission check, so it has to be a pure clean: look things up in check(), which runs after it. If the rule does not do this itself, a filter on a WordPress sanitizer it calls does.',
+					\esc_html( $rule::class ),
+					\esc_html( $path ),
+					null !== $fetched
+						? 'requested ' . \esc_html( $fetched )
+						: 'ran the query ' . \esc_html( (string) $wpdb->last_query )
+				)
 			);
 		}
+
+		return $value;
+	}
+
+	/**
+	 * Tell the plugin's developer one of a rule's methods is at fault.
+	 *
+	 * @param Rule   $rule    The rule.
+	 * @param string $method  Which method: check or sanitize.
+	 * @param string $message What went wrong.
+	 * @return void
+	 */
+	private function report_rule_mistake( Rule $rule, string $method, string $message ): void {
+		if ( ! $this->get_plugin()->is_plugin_debug() ) {
+			return;
+		}
+
+		\_doing_it_wrong( \esc_html( $rule::class . '::' . $method ), \esc_html( $message ), '0.5.0' );
 	}
 
 	/**

@@ -38,7 +38,7 @@ final class Email extends Rule {
 	}
 
 	/**
-	 * Clean the value once it has passed.
+	 * Strip what an email address cannot hold, from any text.
 	 *
 	 * @param mixed $value The value to clean.
 	 * @return mixed The cleaned value.

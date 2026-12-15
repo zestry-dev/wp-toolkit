@@ -705,6 +705,25 @@ final class AbilitiesTest extends TestCase {
 	}
 
 	/**
+	 * A check that cannot take the value it was given refuses the call rather
+	 * than ending it, and the developer hears which rule.
+	 */
+	public function test_a_check_that_cannot_take_the_value_refuses_it(): void {
+		$this->write_ability(
+			'listed',
+			"return array( 'ok' => true );",
+			"public static function listed( array \$value ): ?string { return null; }\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'listed' ) )]\n"
+				. 'public int $id;'
+		);
+
+		$abilities = $this->register();
+		$this->setExpectedIncorrectUsage( \Zestry\WPToolkit\Modules\Validation\Rule::class . '::check' );
+
+		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'listed', array( 'id' => 42 ) ) );
+	}
+
+	/**
 	 * Core accepts an object as readily as an array and turns it into one before
 	 * execute, so the rules must run on it too -- they used to be skipped.
 	 */

@@ -418,21 +418,164 @@ final class ValidationEdgeCasesTest extends TestCase {
 	}
 
 	/**
-	 * A callback is handed the value as its declared type, so one that cannot
-	 * take that type fails — and PHP's own message names the callback's
-	 * parameter and a line of library code, neither of which is the declaration
-	 * that paired them.
+	 * A sanitizer can run before the caller is authorized, so one that cannot
+	 * take a value its schema accepted refuses the value rather than ending the
+	 * request: an exception there was a 500 anyone could cause. The developer
+	 * hears about it, naming the rule, while the plugin is in debug mode.
 	 */
-	public function test_a_callback_that_cannot_take_its_value_names_the_argument(): void {
+	public function test_a_sanitizer_that_cannot_take_its_value_refuses_it(): void {
 		$target = new class() {
 			#[Property( 'Which one.' ), Sanitize( 'str_split' )]
 			public int $id = 0;
 		};
 
-		$this->expectException( \InvalidArgumentException::class );
-		$this->expectExceptionMessage( 'on "id" cannot clean the value' );
+		$this->setExpectedIncorrectUsage( Sanitize::class . '::sanitize' );
 
-		$this->validation()->resolve( $target, array( 'id' => 7 ), 'invalid_input' );
+		$built = $this->validation()->resolve( $target, array( 'id' => 7 ), 'invalid_input' );
+
+		$this->assertInstanceOf( \WP_Error::class, $built );
+		$this->assertSame( array( 'id' ), array_keys( $built->get_error_data()['errors'] ) );
+		$this->assertStringContainsString( 'cannot clean a value its schema accepts', $this->caught_doing_it_wrong[ Sanitize::class . '::sanitize' ] ?? '' );
+	}
+
+	/**
+	 * A callback the declaration check passes can still hand the value on to
+	 * one needing more; that is refused like any other value it cannot take,
+	 * so no request can end on it.
+	 */
+	public function test_a_callback_passing_on_too_few_arguments_refuses_the_value(): void {
+		$target = new class() {
+			#[Property( 'Which one.' ), Sanitize( array( self::class, 'relay' ) )]
+			public string $note = '';
+
+			public static function relay( string $value ): string {
+				return self::needs_two( $value );
+			}
+
+			public static function needs_two( string $value, string $context ): string {
+				return $value . $context;
+			}
+		};
+
+		$this->setExpectedIncorrectUsage( Sanitize::class . '::sanitize' );
+
+		$built = $this->validation()->resolve( $target, array( 'note' => 'x' ), 'invalid_input' );
+
+		$this->assertInstanceOf( \WP_Error::class, $built );
+		$this->assertSame( array( 'note' ), array_keys( $built->get_error_data()['errors'] ) );
+	}
+
+	/**
+	 * A callback that is not callable at all is refused as the declaration is
+	 * read, naming it.
+	 */
+	public function test_a_callback_that_cannot_be_called_is_refused_as_it_is_read(): void {
+		$target = new class() {
+			#[Property( 'Which one.' ), Sanitize( 'zestry_no_such_function' )]
+			public string $note = '';
+		};
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'zestry_no_such_function as its sanitize callback, which cannot be called' );
+
+		$this->validation()->resolve( $target, array() );
+	}
+
+	/**
+	 * Out of debug mode the value is still refused, and nothing is reported.
+	 */
+	public function test_a_sanitizer_that_cannot_take_its_value_refuses_it_quietly_out_of_debug(): void {
+		( new \ReflectionProperty( $this->plugin, 'is_development_site' ) )->setValue( $this->plugin, false );
+
+		$target = new class() {
+			#[Property( 'Which one.' ), Sanitize( 'str_split' )]
+			public int $id = 0;
+		};
+
+		$built = $this->validation()->resolve( $target, array( 'id' => 7 ), 'invalid_input' );
+
+		$this->assertInstanceOf( \WP_Error::class, $built );
+		$this->assertSame( array(), $this->caught_doing_it_wrong );
+	}
+
+	/**
+	 * A sanitizer may run before the permission check, so a query or a request
+	 * it makes answers callers with no permission. Stopped in debug mode,
+	 * naming what it did, since a filter another plugin hooks into a core
+	 * sanitizer may be what queried.
+	 *
+	 * @dataProvider provide_side_effects
+	 *
+	 * @param string $sanitizer The static method on the target doing more than clean.
+	 * @param string $named     What the message names.
+	 */
+	public function test_a_sanitizer_that_does_more_than_clean_throws_in_debug( string $sanitizer, string $named ): void {
+		$target = new class() {
+			#[Property( 'Which one.' ), Sanitize( array( self::class, 'queried' ) )]
+			public int $queried = 0;
+
+			#[Property( 'Which one.' ), Sanitize( array( self::class, 'fetched' ) )]
+			public int $fetched = 0;
+
+			public static function queried( int $value ): int {
+				$GLOBALS['wpdb']->query( 'SELECT 1' );
+
+				return $value;
+			}
+
+			public static function fetched( int $value ): int {
+				wp_remote_get( 'https://example.test/' );
+
+				return $value;
+			}
+		};
+
+		$fake = static function () {
+			return array( 'response' => array( 'code' => 200 ) );
+		};
+		add_filter( 'pre_http_request', $fake );
+
+		$this->expectException( \LogicException::class );
+		$this->expectExceptionMessage( $named );
+
+		try {
+			$this->validation()->resolve( $target, array( $sanitizer => 7 ) );
+		} finally {
+			remove_filter( 'pre_http_request', $fake );
+		}
+	}
+
+	/**
+	 * Out of debug mode nothing is watched, so a sanitizer that queries
+	 * cleans as it always did.
+	 */
+	public function test_a_sanitizer_that_queries_is_not_watched_out_of_debug(): void {
+		( new \ReflectionProperty( $this->plugin, 'is_development_site' ) )->setValue( $this->plugin, false );
+
+		$target = new class() {
+			#[Property( 'Which one.' ), Sanitize( array( self::class, 'queried' ) )]
+			public int $queried = 0;
+
+			public static function queried( int $value ): int {
+				$GLOBALS['wpdb']->query( 'SELECT 1' );
+
+				return $value;
+			}
+		};
+
+		$this->fill( $target, array( 'queried' => 7 ) );
+
+		$this->assertSame( 7, $target->queried );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function provide_side_effects(): array {
+		return array(
+			'a query'   => array( 'queried', 'ran the query SELECT 1' ),
+			'a request' => array( 'fetched', 'requested https://example.test/' ),
+		);
 	}
 
 	/**
