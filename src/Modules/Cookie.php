@@ -36,7 +36,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * | Write | Read | Holds |
  * |---|---|---|
- * | {@see set()} | {@see get()} | any value, which comes back as itself |
+ * | {@see set()} | {@see get()} | an array or an object as itself, anything else as text |
  * | {@see set_flash()} | {@see get_flash()} | the same, for exactly one more request |
  *
  * None of them is readable from JavaScript: they are `HttpOnly`, and a script
@@ -99,6 +99,14 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage::set_flash()} and `get_flash()`
  * are the two-line version of this for a page, and need no wiring at all.
  *
+ * > [!WARNING]
+ * > A sealed value proves this plugin wrote it and nobody changed it -- not
+ * > whose it is. It is tied to no user, to no one site of a multisite network,
+ * > and, except for a flash, to no expiry: a copy opens for whoever sends it,
+ * > until the salts rotate. So never decide what someone may do from a cookie.
+ * > Their role and their id come from `current_user_can()` and
+ * > `get_current_user_id()`, which WordPress checks on every request.
+ *
  * > [!IMPORTANT]
  * > Encryption stops the browser reading or forging the contents, and does
  * > nothing about size: browsers cap a cookie near 4 KB and drop a longer one
@@ -125,8 +133,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * can read is one that will eventually carry something private.
  *
  * Every cookie, not only the ones a caller asks to protect: a plain one is
- * a value the browser can forge, and the reader of `get( 'role' )` is not the
- * person who decided whether it needed protecting. It costs a third more bytes
+ * a value the browser can forge, and the reader of `get( 'last_tab' )` is not
+ * the person who decided whether it needed protecting. It costs a third more bytes
  * and nothing else, since a cookie this module writes was never readable from
  * JavaScript anyway.
  *
@@ -230,8 +238,9 @@ class Cookie extends Module {
 	/**
 	 * Read one of this plugin's cookies.
 	 *
-	 * Only a value {@see set()} wrote comes back, as itself: a string as a
-	 * string, an array as an array. A cookie edited in the browser, written by
+	 * Only a value {@see set()} wrote comes back. An array or an object comes
+	 * back as itself; anything else as the text it was written as: `5` as
+	 * `"5"`, `true` as `"1"`, and `false` or `null` as `""`. A cookie edited in the browser, written by
 	 * hand or left from before the salts were rotated does not authenticate, and
 	 * reads exactly as an absent one -- silently, since a truncated cookie, an
 	 * old one and an edited one are one event from here, and none of them is a
@@ -274,7 +283,7 @@ class Cookie extends Module {
 	 * debugging for anyone who has not met it before.
 	 *
 	 * Any value `maybe_serialize()` can represent: an array or an object comes
-	 * back from {@see get()} as itself.
+	 * back from {@see get()} as itself, and a number or a boolean as text.
 	 *
 	 * @param string $name     The local name, without the plugin prefix.
 	 * @param mixed  $value    What to store.

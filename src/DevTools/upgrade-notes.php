@@ -66,7 +66,7 @@ return array(
 		array(
 			'title'   => '`set_encrypted()` and `get_encrypted()` are gone, and older cookies read as absent',
 			'summary' => '`Cookie::set()` and `get()` now take and return any value, so rename `set_encrypted()`/`get_encrypted()` calls to them; a cookie set with 0.4 reads as absent until it is set again.',
-			'body'    => 'In [`Cookie`](modules/cookie/), `set()` stores any value and `get()` returns it as itself, which is what `set_encrypted()` and `get_encrypted()` did. What to change:' . "\n\n"
+			'body'    => 'In [`Cookie`](modules/cookie/), `set()` stores any value and `get()` returns an array or an object as itself and anything else as text, which is what `set_encrypted()` and `get_encrypted()` did. What to change:' . "\n\n"
 				. '- **Rename the calls.** `set_encrypted( $name, $value, $lifetime )` becomes `set( $name, $value, $lifetime )`, and `get_encrypted( $name, $fallback )` becomes `get( $name, $fallback )`. A string you stored with `set()` still comes back as the same string.' . "\n"
 				. '- **Older cookies reset once.** Each cookie is now encrypted with a key of its own, so a value opens only in the cookie it was written to. As with 0.3, a dismissed notice or a saved preference comes back once for every visitor, and a flash set just before the update is lost.',
 			'modules' => array( 'cookie' ),
