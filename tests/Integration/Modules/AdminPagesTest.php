@@ -848,6 +848,27 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 	}
 
+	/**
+	 * A folder with no page of its own would leave its pages registered under a
+	 * slug no menu has.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_in_a_folder_with_no_page_of_its_own_throws(): void {
+		$this->write_page(
+			'reports/monthly',
+			"public function title(): string { return 'Monthly'; }\n"
+				. "public function capability(): string { return 'manage_options'; }\n"
+				. "public function render(): void {}"
+		);
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'nested by its folder under "zestry-test-reports", but no page has that slug' );
+
+		$this->admin_pages();
+		do_action( 'admin_menu' );
+	}
+
 	public function test_render_processes_a_valid_post_submission(): void {
 		$this->write_page(
 			'form',

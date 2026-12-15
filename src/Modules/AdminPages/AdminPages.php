@@ -680,6 +680,20 @@ class AdminPages extends Module implements Bootable {
 			// An explicit parent() wins; otherwise the folder structure decides.
 			$placement = $page->parent() ?? $this->folder_parent[ $slug ] ?? null;
 
+			// A folder with no page of its own leaves nothing to nest under, and
+			// WordPress would register this page as a submenu of a slug no menu
+			// has: reachable by URL, listed nowhere. A parent() naming a slug that
+			// is not ours is left alone, since it may be another plugin's menu.
+			if ( null === $page->parent() && \is_string( $placement ) && ! isset( $this->pages[ $placement ] ) ) {
+				throw new DiscoveryException(
+					\sprintf(
+						'The page "%1$s" is nested by its folder under "%2$s", but no page has that slug. Add the folder\'s own page as index.php inside it, or return a parent() from "%1$s".',
+						\esc_html( $slug ),
+						\esc_html( $placement )
+					)
+				);
+			}
+
 			if ( \is_string( $placement ) && isset( $this->pages[ $placement ] ) ) {
 				// A hidden parent is on no menu, so WordPress would register this
 				// page as a submenu of nothing -- reachable by URL, listed nowhere,
