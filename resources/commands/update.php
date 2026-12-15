@@ -24,6 +24,20 @@ use Zestry\WPToolkit\Modules\Path;
 return new class() extends Command {
 
 	/**
+	 * A copied file the installed toolkit no longer writes, left as it was copied.
+	 *
+	 * @var string
+	 */
+	private const RETIRED = 'retired';
+
+	/**
+	 * A copied file the installed toolkit no longer writes, that you have edited.
+	 *
+	 * @var string
+	 */
+	private const RETIRED_EDITED = 'retired-edited';
+
+	/**
 	 * Re-copy the toolkit source this plugin already has.
 	 *
 	 * Copying is one-way: a later release of the toolkit does not reach a
@@ -51,6 +65,11 @@ return new class() extends Command {
 	 * - **edited** -- you changed it and upstream has not. Replacing it would
 	 *   discard your work for no gain, so it is **kept as it is**.
 	 * - **conflict** -- both. Only these need a decision.
+	 *
+	 * A file a later release no longer ships -- removed or renamed upstream,
+	 * inside a module you still have -- is deleted, and dropped from
+	 * `zestry.lock.json`, as long as you have not edited it. One you have edited
+	 * is kept and named on every run, until you delete it or `--force` does.
 	 *
 	 * Only conflicted files are named individually: they are the ones where a
 	 * fix from upstream is waiting behind something of yours. Upstream and
@@ -87,9 +106,10 @@ return new class() extends Command {
 	 * : Report and stop. Writes nothing, and exits zero whatever it finds.
 	 *
 	 * [--force]
-	 * : Replace edited and conflicted files too, discarding those changes.
-	 * Without this they are kept. With it, edited files are named too, since
-	 * this is the run that would discard them.
+	 * : Replace edited and conflicted files too, discarding those changes, and
+	 * delete an edited file the toolkit no longer ships. Without this they are
+	 * kept. With it, edited files are named too, since this is the run that
+	 * would discard them.
 	 *
 	 * [--diff]
 	 * : Show what replacing each named file would change, as a unified diff: an
@@ -123,6 +143,13 @@ return new class() extends Command {
 	 *     $ wp zt update
 	 *     2 files removed with the "ajax" module. `wp zt add ajax` puts it back.
 	 *     Success: Already up to date.
+	 *
+	 *     # A file a later release no longer ships. Left as it was copied, it goes.
+	 *     $ wp zt update
+	 *     1 file to update, 1 no longer in the toolkit.
+	 *       delete    lib/Core/Modules/Ajax/Retired.php
+	 *     Replace 1 file and delete 1 the toolkit no longer ships? [y/N] y
+	 *     Success: Updated 1 file, deleted 1.
 	 *
 	 *     # Take it. Your edited files are kept.
 	 *     $ wp zt update
@@ -174,6 +201,7 @@ return new class() extends Command {
 		$removed                      = $this->get_removed_modules( $plugin_root, $config, $grouped[ Manifest::MISSING ] ?? array() );
 		$gone                         = array_merge( array(), ...array_values( $removed ) );
 		$grouped[ Manifest::MISSING ] = array_values( array_diff( $grouped[ Manifest::MISSING ] ?? array(), $gone ) );
+		$grouped                      = $this->group_retired( $plugin_root, $sources, $rendered, $grouped );
 
 		$this->report_behind( $plugin_root, $grouped );
 		$this->report_counts( $grouped );
@@ -227,9 +255,25 @@ return new class() extends Command {
 		// included, since its entry describes the copy, not the edit.
 		$current = array_merge( $grouped[ Manifest::UNCHANGED ] ?? array(), $force ? array() : $grouped[ Manifest::EDITED ] ?? array() );
 
-		if ( array() === $change ) {
+		// Files the toolkit no longer writes. One left as it was copied is the
+		// toolkit's to take back; an edited one is yours, unless --force.
+		$delete = array_merge( $grouped[ self::RETIRED ] ?? array(), $force ? $grouped[ self::RETIRED_EDITED ] ?? array() : array() );
+
+		if ( array() === $change && array() === $delete ) {
 			$this->with( Manifest::class )->stamp( $plugin_root, $current );
 			$this->success( 'Already up to date.' );
+			return;
+		}
+
+		if ( array() === $change ) {
+			if ( ! $this->confirm( sprintf( 'Delete %d file%s the toolkit no longer ships?', count( $delete ), 1 === count( $delete ) ? '' : 's' ), false ) ) {
+				$this->log( 'Cancelled.' );
+				return;
+			}
+
+			$this->delete_retired( $plugin_root, $delete );
+			$this->with( Manifest::class )->stamp( $plugin_root, $current );
+			$this->success( sprintf( 'Deleted %d file%s.', count( $delete ), 1 === count( $delete ) ? '' : 's' ) );
 			return;
 		}
 
@@ -240,7 +284,10 @@ return new class() extends Command {
 		 * every tree it walked -- the right input for the manifest a few lines
 		 * down, and never a count of what changed.
 		 */
-		if ( ! $this->confirm( sprintf( 'Replace %d file%s?', count( $change ), 1 === count( $change ) ? '' : 's' ), false ) ) {
+		$question = sprintf( 'Replace %d file%s', count( $change ), 1 === count( $change ) ? '' : 's' )
+			. ( array() === $delete ? '?' : sprintf( ' and delete %d the toolkit no longer ships?', count( $delete ) ) );
+
+		if ( ! $this->confirm( $question, false ) ) {
 			$this->log( 'Cancelled.' );
 			return;
 		}
@@ -290,12 +337,14 @@ return new class() extends Command {
 		// upstream change and replaced the file without asking.
 		$this->with( Manifest::class )->record( $plugin_root, $this->without_kept( $plugin_root, $written, $kept ) );
 		$this->with( Manifest::class )->stamp( $plugin_root, $current );
+		$this->delete_retired( $plugin_root, $delete );
 
 		$this->success(
 			sprintf(
-				'Updated %d file%s.%s',
+				'Updated %d file%s%s.%s',
 				count( $change ),
 				1 === count( $change ) ? '' : 's',
+				array() === $delete ? '' : sprintf( ', deleted %d', count( $delete ) ),
 				array() === $keep ? '' : sprintf( ' %d kept as %s.', count( $keep ), 1 === count( $keep ) ? 'it is' : 'they are' )
 			)
 		);
@@ -571,10 +620,12 @@ return new class() extends Command {
 		$parts = array();
 
 		foreach ( array(
-			Manifest::UPSTREAM => '%d file%s to update',
-			Manifest::MISSING  => '%d missing',
-			Manifest::EDITED   => '%d you have edited',
-			Manifest::CONFLICT => '%d conflicted',
+			Manifest::UPSTREAM   => '%d file%s to update',
+			Manifest::MISSING    => '%d missing',
+			Manifest::EDITED     => '%d you have edited',
+			Manifest::CONFLICT   => '%d conflicted',
+			self::RETIRED        => '%d no longer in the toolkit',
+			self::RETIRED_EDITED => '%d no longer in the toolkit that you have edited',
 		) as $status => $format ) {
 			$count = count( $grouped[ $status ] ?? array() );
 
@@ -606,6 +657,14 @@ return new class() extends Command {
 			foreach ( $grouped[ $status ] ?? array() as $relative ) {
 				$this->log( sprintf( '  %-9s %s', $status, $relative ) );
 			}
+		}
+
+		foreach ( $grouped[ self::RETIRED ] ?? array() as $relative ) {
+			$this->log( sprintf( '  %-9s %s', 'delete', $relative ) );
+		}
+
+		foreach ( $grouped[ self::RETIRED_EDITED ] ?? array() as $relative ) {
+			$this->log( sprintf( '  %-9s %s', $force ? 'delete' : 'keep', $relative . ( $force ? '' : ' (edited; delete it by hand, or pass --force)' ) ) );
 		}
 	}
 
@@ -703,6 +762,87 @@ return new class() extends Command {
 		}
 
 		return $kept;
+	}
+
+	/**
+	 * Move the recorded files the installed toolkit no longer writes into
+	 * groups of their own.
+	 *
+	 * A file the lock recorded, inside a tree this plugin still has, that no
+	 * render produces: removed or renamed upstream. Judged on the disk alone it
+	 * read as unchanged, and stayed -- shipping a class nothing loads any more.
+	 *
+	 * @param string                  $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string>   $sources     Source path => destination path.
+	 * @param array<string, string>   $rendered    Plugin-relative path => hash of what the toolkit writes now.
+	 * @param array<string, string[]> $grouped     Status => plugin-relative paths.
+	 * @return array<string, string[]>
+	 */
+	private function group_retired( string $plugin_root, array $sources, array $rendered, array $grouped ): array {
+		$root  = rtrim( wp_normalize_path( $plugin_root ), '/' ) . '/';
+		$trees = array();
+
+		foreach ( $sources as $source => $destination ) {
+			$relative = substr( wp_normalize_path( $destination ), strlen( $root ) );
+			$trees[]  = is_dir( $source ) ? rtrim( $relative, '/' ) . '/' : $relative;
+		}
+
+		foreach ( array(
+			Manifest::UNCHANGED => self::RETIRED,
+			Manifest::MISSING   => self::RETIRED,
+			Manifest::EDITED    => self::RETIRED_EDITED,
+		) as $status => $retired ) {
+			foreach ( $grouped[ $status ] ?? array() as $index => $relative ) {
+				if ( array_key_exists( $relative, $rendered ) || ! $this->is_in_trees( $relative, $trees ) ) {
+					continue;
+				}
+
+				unset( $grouped[ $status ][ $index ] );
+
+				// A missing one is already gone, and only its lock entry goes.
+				$grouped[ $retired ][] = $relative;
+			}
+
+			$grouped[ $status ] = array_values( $grouped[ $status ] ?? array() );
+		}
+
+		return $grouped;
+	}
+
+	/**
+	 * Whether a plugin-relative path lies in one of the copied trees.
+	 *
+	 * @param string   $relative A plugin-relative path.
+	 * @param string[] $trees    Plugin-relative directories, with a trailing slash, or files.
+	 * @return bool
+	 */
+	private function is_in_trees( string $relative, array $trees ): bool {
+		foreach ( $trees as $tree ) {
+			if ( $relative === $tree || ( str_ends_with( $tree, '/' ) && str_starts_with( $relative, $tree ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Delete the files the toolkit no longer ships, and drop them from the lock.
+	 *
+	 * @param string   $plugin_root Absolute path to the plugin root.
+	 * @param string[] $relatives   Plugin-relative paths.
+	 * @return void
+	 */
+	private function delete_retired( string $plugin_root, array $relatives ): void {
+		$root = rtrim( $plugin_root, '/\\' ) . '/';
+
+		foreach ( $relatives as $relative ) {
+			if ( is_file( $root . $relative ) ) {
+				wp_delete_file( $root . $relative );
+			}
+		}
+
+		$this->with( Manifest::class )->forget( $plugin_root, $relatives );
 	}
 
 	/**

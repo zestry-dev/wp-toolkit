@@ -159,6 +159,47 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * A file an earlier release copied into a module that is still installed,
+	 * which the toolkit no longer ships: removed or renamed upstream. Left as
+	 * it was copied, it is deleted and dropped from the lock -- it used to
+	 * read as unchanged and stay, shipping a class nothing loads.
+	 */
+	public function test_a_file_the_toolkit_no_longer_ships_is_deleted(): void {
+		$this->run_command( 'add.php', array( 'ajax' ), array() );
+		$this->pretend_copied( 'lib/Core/Modules/Ajax/Retired.php', '<?php // shipped once' );
+
+		$this->run_command( 'update.php', array(), array( 'dry-run' => true ) );
+		$this->assertFileExists( $this->target_plugin_dir . '/lib/Core/Modules/Ajax/Retired.php', 'A dry run deletes nothing.' );
+
+		\WP_CLI::reset();
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/lib/Core/Modules/Ajax/Retired.php' );
+		$this->assertArrayNotHasKey( 'lib/Core/Modules/Ajax/Retired.php', $this->read_manifest()['files'] );
+	}
+
+	/**
+	 * Edited, it is yours: kept and named on every run until you delete it,
+	 * or --force does.
+	 */
+	public function test_an_edited_file_the_toolkit_no_longer_ships_is_kept_until_forced(): void {
+		$this->run_command( 'add.php', array( 'ajax' ), array() );
+		$this->pretend_copied( 'lib/Core/Modules/Ajax/Retired.php', '<?php // shipped once' );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Ajax/Retired.php', '<?php // shipped once, then edited' );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertFileExists( $this->target_plugin_dir . '/lib/Core/Modules/Ajax/Retired.php' );
+		$this->assertStringContainsString( 'lib/Core/Modules/Ajax/Retired.php (edited', $this->stdout() );
+
+		\WP_CLI::reset();
+		$this->run_command( 'update.php', array(), array( 'yes' => true, 'force' => true ) );
+
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/lib/Core/Modules/Ajax/Retired.php' );
+		$this->assertArrayNotHasKey( 'lib/Core/Modules/Ajax/Retired.php', $this->read_manifest()['files'] );
+	}
+
+	/**
 	 * A copy that fails halfway has already run over the edited files it was
 	 * keeping. They are put back before the failure is reported, rather than
 	 * left as the toolkit's copy.
@@ -575,6 +616,28 @@ final class UpdateCommandTest extends TestCase {
 
 		$this->assertNotNull( $success );
 		$this->assertStringNotContainsString( 'Updated 2 files', (string) $success[0] );
+	}
+
+	/**
+	 * Put a file on disk and in the lock, as if an earlier release had copied it.
+	 *
+	 * @param string $relative Plugin-relative path.
+	 * @param string $contents What was copied.
+	 */
+	private function pretend_copied( string $relative, string $contents ): void {
+		file_put_contents( $this->target_plugin_dir . '/' . $relative, $contents );
+
+		$manifest = $this->read_manifest();
+
+		$manifest['files'][ $relative ] = array(
+			'hash' => hash( 'sha256', $contents ),
+			'from' => '0.0.1',
+		);
+
+		file_put_contents(
+			$this->target_plugin_dir . '/zestry.lock.json',
+			(string) json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES )
+		);
 	}
 
 	/**
