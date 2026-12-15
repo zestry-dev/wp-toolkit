@@ -36,7 +36,8 @@ class RetryQueueCommand extends Command {
 	 *
 	 * Retrying everything asks first, since a queue of failures is usually one
 	 * cause, and putting them all back before fixing it just fails them all
-	 * again.
+	 * again. With nobody at the terminal to answer, as from a crontab, it stops
+	 * with an error unless `--yes` is given.
 	 *
 	 * ## OPTIONS
 	 *
@@ -68,6 +69,14 @@ class RetryQueueCommand extends Command {
 		$id    = isset( $args[0] ) ? (int) $args[0] : null;
 		$queue = \WP_CLI\Utils\get_flag_value( $assoc_args, 'queue', null );
 		$queue = null === $queue ? null : (string) $queue;
+
+		if ( null === $id && empty( $assoc_args['yes'] ) && ! $this->is_interactive() ) {
+			// Read as a no, the prompt would retry nothing and still exit 0, so a
+			// crontab line missing --yes would look like it worked.
+			$this->error( 'Retrying every failed job asks first, and nobody is at the terminal to answer. Pass --yes to retry them without asking.' );
+
+			return;
+		}
 
 		$declined = null === $id && ! $this->confirm(
 			null === $queue
@@ -103,6 +112,15 @@ class RetryQueueCommand extends Command {
 				1 === $retried ? 'its' : 'their'
 			)
 		);
+	}
+
+	/**
+	 * Whether someone can answer a prompt: standard input is a terminal.
+	 *
+	 * @return bool
+	 */
+	protected function is_interactive(): bool {
+		return \stream_isatty( STDIN ); // @codeCoverageIgnore
 	}
 
 	/**

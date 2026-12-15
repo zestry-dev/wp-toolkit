@@ -299,8 +299,8 @@ final class QueueTest extends TestCase {
 
 	/**
 	 * Retrying every failure asks first, and answering no retries nothing. The
-	 * answer used to be read and thrown away. Under PHPUnit the prompt reads
-	 * the end of input, which is a no; --yes answers for it.
+	 * answer used to be read and thrown away. The prompt here reads the end of
+	 * input, which is a no; --yes answers for it.
 	 *
 	 * @dataProvider provide_retry_answers
 	 *
@@ -317,7 +317,11 @@ final class QueueTest extends TestCase {
 		$this->queue()->dispatch( 'boom' );
 		$this->queue()->process();
 
-		$command = new RetryQueueCommand();
+		$command = new class() extends RetryQueueCommand {
+			protected function is_interactive(): bool {
+				return true;
+			}
+		};
 		$this->plugin->wire( $command );
 		$command->set_arguments( array(), $assoc_args );
 
@@ -326,6 +330,36 @@ final class QueueTest extends TestCase {
 		ob_end_clean();
 
 		$this->assertCount( $failed, $this->queue()->get_rows( Queue::STATUS_FAILED ) );
+	}
+
+	/**
+	 * Run from a crontab, the prompt would read as no and the command would
+	 * retry nothing yet exit 0. With no terminal and no --yes it stops instead.
+	 */
+	public function test_retrying_every_failure_with_nobody_to_ask_is_an_error(): void {
+		$this->define_wp_cli();
+		$this->write_job(
+			'boom',
+			'public function get_max_attempts(): int { return 1; }'
+			. ' public function handle( array $payload ): bool|\WP_Error { return false; }'
+		);
+		$this->queue()->dispatch( 'boom' );
+		$this->queue()->process();
+
+		$command = new class() extends RetryQueueCommand {
+			protected function is_interactive(): bool {
+				return false;
+			}
+		};
+		$this->plugin->wire( $command );
+
+		ob_start();
+		$command->handle( array(), array() );
+		$prompt = ob_get_clean();
+
+		$this->assertSame( '', $prompt, 'Nothing is asked.' );
+		$this->assertStringContainsString( 'Pass --yes', (string) \WP_CLI::last( 'error' )[0] );
+		$this->assertCount( 1, $this->queue()->get_rows( Queue::STATUS_FAILED ) );
 	}
 
 	/**
