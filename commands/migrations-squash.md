@@ -5,7 +5,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/migrations-squash.md
 
 Write a baseline: one migration that creates the schema all the others build up to.
 
-A fresh install currently runs every migration you have ever written, in order, each one diffing tables through `dbDelta()` to reach a schema the last one could have created outright. This dumps that schema and writes it as a single [`Baseline`](../modules/migrations/baseline.md), which a fresh install runs *instead of* everything before it. An existing install is untouched: it has a history, so it keeps migrating one step at a time.
+A fresh install currently runs every migration you have ever written, in order, each one diffing tables through `dbDelta()` to reach a schema the last one could have created outright. This dumps that schema and writes it as a single [`Baseline`](../modules/migrations/baseline.md), which a fresh install runs *instead of* the migrations the baseline lists. The command lists every migration on disk when it writes the file. An existing install is untouched: it has a history, so it keeps migrating one step at a time.
 
 Run it from inside your plugin's directory, on a development site where the plugin is active and every migration has run. It reads the database that site uses and writes `resources/migrations/baseline.php`, for you to review and commit like any other source file.
 

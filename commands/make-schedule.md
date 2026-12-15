@@ -5,7 +5,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-schedule.md
 
 Generate a new cron schedule.
 
-The Cron module discovers it. At boot it walks your `resources/schedules/` directory, requires every file in it, binds the `Schedule` each one returns to its own hook, and calls `wp_schedule_event()` for it when the event is not already on the calendar. Writing the file is the whole registration; nothing has to be declared anywhere.
+The Cron module discovers it. It walks your `resources/schedules/` directory, requires every file in it and binds the `Schedule` each one returns to its own hook. In wp-admin, during a cron run and under WP-CLI (not on an ordinary front-end request) it also calls `wp_schedule_event()` for each one that is not already on the calendar. Writing the file is the whole registration; nothing has to be declared anywhere.
 
 Needs the `cron` module, so run `wp zt add cron` first if you have not already.
 

@@ -8,7 +8,7 @@ what the discovery modules share. You rarely name these directly — but when
 something fails, this is what it fails with.
 
 * [`ModuleException`](module-exception.md) — Every module failure, and the one class that catches them all
-* [`DiscoveryException`](discovery-exception.md) — A discovered file returned the wrong thing, or a named directory is missing
+* [`DiscoveryException`](discovery-exception.md) — A discovered file returned the wrong thing, or two files claim one name
 * [`ModuleNotFoundException`](module-not-found-exception.md) — A class was asked for that cannot be built
 * [`CircularDependencyException`](circular-dependency-exception.md) — Two classes depend on each other
 * [`PluginAware`](plugin-aware.md) — The contract that makes an object wireable

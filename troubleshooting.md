@@ -46,10 +46,10 @@ wp zt init
 To find out which one failed, ask:
 
 ```bash
-wp --debug cli version
+wp --debug zt
 ```
 
-Each condition explains itself through a `zt:`-prefixed debug line — the wrong directory, the missing `vendor/zestry-dev/wp-toolkit/devtool.php`, the unreadable package name.
+The hook only loads for `wp zt …`, so the flag has to ride on a `zt` command. Each condition explains itself through a `zt:`-prefixed debug line — the wrong directory, the missing `vendor/zestry-dev/wp-toolkit/devtool.php`, the unreadable package name.
 
 > \[!NOTE]
 > One case cannot report itself. If the plugin is **inactive**, or the package is installed through a Composer path repository whose symlink does not resolve — inside a container whose mounts do not include the target, say — none of this toolkit's code runs at all, so there is nothing to log with and `--debug` stays silent. Both are fixed by making the plugin's `vendor/` genuinely reachable from where WordPress is running.
@@ -85,6 +85,7 @@ Both act on their own, so both go under a heading — and the heading is what de
 ```bash
 $ wp zt doctor
 zestry.json    Acme\Plugin -> lib/
+debug mode     on (ACME_PLUGIN_DEBUG is not set, and the environment type is "local")
 bootstrap.php  6 classes declared
 
 ! The "cron" module is copied in but never declared.
@@ -94,6 +95,8 @@ bootstrap.php  6 classes declared
 
 Error: 1 problem found.
 ```
+
+When another declared module reaches the missing one with `with()`, the problem names it instead (`The "cookie" module is used by "admin-pages", and never declared`), because that one throws the first time the code runs.
 
 Two limits on that check, so you know when to look yourself:
 
@@ -274,27 +277,28 @@ The rule reads the same in both directions. In `$deps`, use:
 
 ## `wp zt update` and your edits
 
-Nothing is replaced without being reported first, and your edits are kept by default. Every recorded file lands in one of five states:
+Nothing is replaced without being reported first, and your edits are kept by default — as long as `zestry.lock.json` is there (see below). Every recorded file lands in one of five states, and a file the toolkit no longer ships is a sixth:
 
 | State | What it means | What `update` does |
 |---|---|---|
 | `unchanged` | Matches what was copied; upstream has not moved. | Nothing. |
 | `upstream` | Upstream changed it; you did not. | Replaced. This is the update. |
 | `missing` | Recorded as copied, no longer on disk. | Written back. |
-| `edited` | You changed it; upstream did not. | **Kept**, and named in the summary. |
+| `edited` | You changed it; upstream did not. | **Kept**, and counted in the summary. |
 | `conflict` | Both. | **Kept**, and named in the summary. |
+| no longer shipped | A later release dropped or renamed the file, inside a module you still have, and you did not edit it. | **Deleted**, and removed from `zestry.lock.json`. An edited one is kept and named on every run. |
 
 ```bash
 wp zt update --dry-run
 ```
 
-`--dry-run` reports and stops, writing nothing and exiting zero whatever it finds. Run it before every update. `edited` and `conflict` files are named individually, since those are the ones something of yours is at stake in; `upstream` and `missing` are only counted.
+`--dry-run` reports and stops, writing nothing and exiting zero whatever it finds. Run it before every update. Only `conflict` files are named individually, since those are the ones where a fix from upstream is waiting behind something of yours; `upstream`, `missing` and `edited` are only counted. `--force` also names the edited ones, being the run that would discard them.
 
 `--force` replaces the `edited` and `conflict` files too, discarding those changes. Reach for it only after you have looked at the named files and decided you do not want them.
 
 Nothing outside `lib/Core/` is ever touched — your own `lib/Modules/` and anything else you wrote are invisible to this command. If you want a copied module to stop being upstream's altogether, move it out of `lib/Core/` and rename its namespace to match; `update` then has nothing to say about it.
 
-**If every file reports as `upstream`,** you have no `zestry.lock.json` — most often because it was not committed. The command warns and degrades to a plain difference report, which cannot tell your edit from upstream's change. Commit `zestry.lock.json` the way you commit `composer.lock`.
+**If every file reports as `upstream`,** you have no `zestry.lock.json` — most often because it was not committed. The command warns, and with nothing to tell your edit from upstream's change, it treats every difference as upstream's: **an update without the lock replaces your edits.** Run `--dry-run`, keep what you changed somewhere first, and commit `zestry.lock.json` the way you commit `composer.lock`.
 
 ***
 

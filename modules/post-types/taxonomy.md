@@ -48,12 +48,12 @@ return new class() extends Taxonomy {
 
 	// e.g. 'Genre'. Used to build every label WordPress needs.
 	public function singular_name(): string {
-		return 'Genre';
+		return \__( 'Genre', 'acme-plugin' );
 	}
 
 	// e.g. 'Genres'.
 	public function plural_name(): string {
-		return 'Genres';
+		return \__( 'Genres', 'acme-plugin' );
 	}
 
 	// Post type name(s) this taxonomy attaches to -- a name discovered from
@@ -84,8 +84,9 @@ return new class() extends Taxonomy {
 		return true;
 	}
 
-	// A bundle: WordPress derives publicly_queryable, show_ui, show_in_menu,
-	// show_in_nav_menus, show_tagcloud and show_in_quick_edit from it.
+	// A bundle: WordPress derives publicly_queryable, show_ui and
+	// show_in_nav_menus from it, and show_in_menu, show_tagcloud and
+	// show_in_quick_edit from show_ui.
 	public function is_public(): bool {
 		return true;
 	}
@@ -94,7 +95,7 @@ return new class() extends Taxonomy {
 	// is_shown_in_ui(), is_shown_in_menu(), is_shown_in_nav_menus(),
 	// is_publicly_queryable(), is_shown_in_tagcloud() and
 	// is_shown_in_quick_edit(). They are left out here because null (their
-	// default) means "derive from is_public()", which is usually right. Add
+	// default) means "derive it", which is usually right. Add
 	// the ones you need for a mix is_public() alone can't express -- most
 	// often a taxonomy kept off the front end but still editable in the
 	// admin: is_public() false, is_shown_in_ui() true.
@@ -221,7 +222,7 @@ public function is_public(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-This is a bundle: WordPress derives `publicly_queryable`, `show_ui`, `show_in_menu`, `show_in_nav_menus`, `show_tagcloud` and `show_in_quick_edit` from it. Each of those has its own method below to break out of the bundle one argument at a time.
+This is a bundle: WordPress derives `publicly_queryable`, `show_ui` and `show_in_nav_menus` from it, and `show_in_menu`, `show_tagcloud` and `show_in_quick_edit` from `show_ui`. Each of those has its own method below to break out of the bundle one argument at a time.
 
 ### `is_shown_in_ui()`
 
@@ -237,7 +238,7 @@ public function is_shown_in_ui(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Null (the default) lets WordPress derive it from `is_public()`, as it does for the four methods below. Return a bool for a combination `public` alone cannot express — the common one being a taxonomy kept off the front end but still editable in the admin: `is_public()` false and this true.
+Null (the default) lets WordPress derive it from `is_public()`; each method below says what its own null derives from. Return a bool for a combination `public` alone cannot express — the common one being a taxonomy kept off the front end but still editable in the admin: `is_public()` false and this true.
 
 ### `is_shown_in_menu()`
 

@@ -5,7 +5,7 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/migrations/baseline.md
 
 [Constants](#constants)  ·  [You must implement](#you-must-implement)  ·  [Methods you can use](#methods-you-can-use)
 
-A migration that stands in for every migration before it, on a site that has never run any of them.
+A migration that stands in for the migrations it lists, on a site that has never run any of them.
 
 A plugin two years old has forty migrations, and a fresh install runs all forty in a row — each one introspecting and diffing the same tables through `dbDelta()` to arrive at a schema the last one could have created outright. On an activation hook that is slow enough to hit a timeout, and none of the work was ever needed: there was no old schema to migrate.
 
@@ -15,8 +15,8 @@ A baseline is that last step, written down. `wp zt migrations squash` generates 
 
 **Only on a site where no migration has ever run.** That is the whole rule, and it is what makes a baseline safe: a site with a history has some of these migrations behind it and the rest genuinely pending, and only running them one by one gets it to the same place.
 
-* **Fresh install.** The baseline runs. Every migration sorting before it is
-  recorded as run without being executed, and anything after it runs as normal.
+* **Fresh install.** The baseline runs. Every migration `subsumes()`
+  names is recorded as run without being executed, and anything else runs as normal.
 * **Existing install.** The baseline is recorded as run *without* being
   executed — the schema it describes is already here — and the migrations it would have subsumed run individually, exactly as they did before it existed.
 
@@ -29,7 +29,7 @@ Nothing changes at the call site either way: `Migrations::run_pending()` is stil
 
 `subsumes()` names them, one identifier per migration, and nothing else decides. Every other file here takes its place in the run order from its filename; a baseline is not a step in that order but a replacement for a stretch of it, so what it covers is a list. Which is why the file is simply `baseline.php`, with no timestamp to carry: one file, rewritten in place each time you squash, so a squash reads as a diff.
 
-The list being explicit is what makes it exact. A migration added later with a backdated filename is not in it, so it still runs; a subsumed migration that has since been deleted is simply skipped. Positional subsumption — everything sorting before this file — got both of those wrong, quietly.
+The list being explicit is what makes it exact. A migration added later with a backdated filename is not in it, so it still runs; a subsumed migration that has since been deleted is simply skipped.
 
 There is at most one baseline. Squashing again rewrites it; two on disk is a `ManyBaselinesException`, since nothing could say which of them a fresh install should believe.
 

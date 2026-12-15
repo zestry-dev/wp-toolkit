@@ -11,7 +11,7 @@ The toolkit is not in your zip. `wp zt init` copied its kernel into `lib/Core/Ke
 composer require zestry-dev/wp-toolkit --dev
 ```
 
-After `init`, nothing in your plugin's runtime references `Zestry\WPToolkit\`: the copy was rewritten to your namespace on the way in. What stays in `vendor/zestry-dev/wp-toolkit` is the `wp zt` commands themselves — `init`, `add`, `make`, `describe`, `doctor`, `update` — and those are development tools, in the same category as phpcs.
+After `init`, nothing in your plugin's runtime references `Zestry\WPToolkit\`: the copy was rewritten to your namespace on the way in. What stays in `vendor/zestry-dev/wp-toolkit` is the `wp zt` commands themselves — `init`, `add`, `make`, `describe`, `doctor`, `debug`, `update`, `migrations squash` — and those are development tools, in the same category as phpcs.
 
 The practical consequence: **`wp zt` disappears from a `--no-dev` install.** Run it while you are working, not while you are packaging.
 
@@ -117,7 +117,7 @@ composer update zestry-dev/wp-toolkit
 wp zt update --dry-run
 ```
 
-Every file comes back as `unchanged`, `upstream`, `missing`, `edited` or `conflict`; the first three are replaced or written back, and the last two are kept unless you pass `--force`. [Troubleshooting](troubleshooting.md#wp-zt-update-and-your-edits) has the full table.
+Every file comes back as `unchanged`, `upstream`, `missing`, `edited` or `conflict`; `upstream` and `missing` are replaced or written back, and `edited` and `conflict` are kept unless you pass `--force`. A file a later release no longer ships is deleted unless you edited it. [Troubleshooting](troubleshooting.md#wp-zt-update-and-your-edits) has the full table.
 
 Run `--dry-run` first, always — it reports and writes nothing. Then do the real run on a branch, with your [test suite](testing.md) as the check, exactly as you would any other code change. It is your code that just changed.
 

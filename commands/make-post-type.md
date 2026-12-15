@@ -12,7 +12,7 @@ Needs the `post-types` module, so run `wp zt add post-types` first if you have n
 ## Options
 
 * **`<name>`**\
-  The local name, e.g. 'book'. Becomes both the filename (`{name}.php`) under `resources/post-types/` and the registered post type itself — unlike every other `make` type, this name is NOT namespaced to the plugin slug (WordPress caps a post type name at 20 characters), so pick something short and globally unique.
+  The local name, e.g. 'book'. Becomes both the filename (`{name}.php`) under `resources/post-types/` and the registered post type itself — this name is NOT namespaced to the plugin slug (WordPress caps a post type name at 20 characters), so pick something short and globally unique.
 
 * **`[--singular=<singular>]`**\
   The singular display name, e.g. 'Book'.\

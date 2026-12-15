@@ -5,7 +5,9 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-action.md
 
 Generate a new AJAX action.
 
-The Ajax module discovers it. At boot it walks your `resources/actions/` directory, requires every file in it, and maps the `AjaxAction` each one returns onto `wp_ajax_{plugin}-{action}` — plus the matching `wp_ajax_nopriv_` hook if the action opts logged-out visitors in. Writing the file is the whole registration; nothing has to be declared anywhere.
+The Ajax module discovers it. On an AJAX request for one of your actions it requires only the matching file in `resources/actions/` and maps the `AjaxAction` it returns onto `wp_ajax_{plugin}-{action}` — plus the matching `wp_ajax_nopriv_` hook if the action opts logged-out visitors in. Writing the file is the whole registration; nothing has to be declared anywhere.
+
+The action's `handle()` throws "handle() is not written yet" until you write it; the message names the action.
 
 Needs the `ajax` module, so run `wp zt add ajax` first if you have not already.
 

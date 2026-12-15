@@ -5,13 +5,13 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/fields/field.md
 
 [A field](#a-field)  ·  [Generated starting point](#generated-starting-point)  ·  [Methods](#methods)
 
-One piece of post meta, registered with a type and a schema.
+One piece of meta — post, term, user or comment — registered with a type and a schema.
 
 A file in `resources/fields/` returns one of these. It names what it attaches to, so it works the same for a post type you registered and for one you did not — and the same again for term, user and comment meta.
 
-Registering meta rather than just calling `update_post_meta()` is what gives it a type, a sanitiser, a permission check and a place in the REST API. The block editor reads and writes meta over REST, so a registered field is one your editor JavaScript can bind to; an unregistered one is invisible to it.
+Registering meta rather than just calling `update_post_meta()` is what gives it a type, a sanitiser, a permission check and a place in the REST API. The permission check is WordPress's capability check, which REST and meta boxes go through; `Fields::set()` called directly checks nothing. The block editor reads and writes meta over REST, so a registered field is one your editor JavaScript can bind to; an unregistered one is invisible to it.
 
-**A field holds one value per post.** For several, return `array` from `type()` and store them in one row — the shape REST and the block editor expect. To *find* posts by one of those values, use a taxonomy: meta stored as an array cannot be searched by its individual entries.
+**A field holds one value per object.** For several, return `array` from `type()` and store them in one row — the shape REST and the block editor expect. To *find* posts by one of those values, use a taxonomy: meta stored as an array cannot be searched by its individual entries.
 
 ## A field
 
@@ -47,7 +47,7 @@ return new class extends Field {
 ```php
 <?php
 /**
- * example post meta field.
+ * example meta field.
  */
 
 declare( strict_types=1 );
@@ -102,22 +102,29 @@ return new class() extends Field {
 		return \sanitize_text_field( (string) $value );
 	}
 
-	// A field holds one value per post. For several, return 'array' from
+	// A field holds one value per object. For several, return 'array' from
 	// type() and store them in one row -- and if you need to FIND posts by
 	// one of the values, use a taxonomy instead, which is indexed.
 
 	// On by default, because the block editor reads and writes meta over
 	// REST -- a field kept out of it cannot be edited there. Turn it off for
-	// anything a reader of the post should not see.
+	// anything that should not be public: it is readable by anyone who can
+	// read the object, and that is anyone for a term, or for a user who has
+	// published a post.
 	//
 	// public function is_shown_in_rest(): bool|array {
 	//     return false;
 	// }
 
-	// Checked on top of the post's own edit permission, never instead of it.
+	// Who may change the value. Add a condition to the parent's, which asks
+	// whether the user can edit the object -- the post, term, user or comment.
+	// WordPress asks that too before saving, but keeping it here means the
+	// answer is still right when your own code calls can_edit(). Narrow it on a
+	// user field: every user may edit their own profile, so the default lets
+	// anyone set their own value.
 	//
-	// public function can_edit( int $post_id ): bool {
-	//     return \current_user_can( 'manage_options' );
+	// public function can_edit( int $object_id ): bool {
+	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );
 	// }
 
 	// Save the value with each revision, so it reverts with the post. The post
@@ -182,7 +189,7 @@ public function subtypes(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Post type names for post meta, taxonomy names for term meta, comment types for comment meta. Users have no subtypes.
+Post type names for post meta, taxonomy names for term meta. User and comment meta have no subtypes: leave this empty there, since naming one throws a `DiscoveryException`.
 
 **This is what decides the field owns its key**, not the filename and not the folder it sits in. A meta key belongs to a subtype, the way WordPress registers it: `rating` on `book` and `rating` on `movie` can be two fields with a type and a schema each. So naming your subtypes is also what stops `Fields::set()` writing this field's key to a post type it was never registered for — a write nothing here would sanitise or validate, because to WordPress it is someone else's key.
 
@@ -209,7 +216,7 @@ This describes the REST schema; it does not cast anything on the PHP side. `get_
 > \[!IMPORTANT]
 > **It does decide what a write may look like**, since `validate()` holds every write to this schema. The default is `string`, and WordPress is strict about that one: `set( $id, 'acme-count', 5 )` on a field that never declared a type is refused, because 5 is not a string. Declare the type you actually store. `integer` and `number` are the lenient ones — they take a numeric string, which is what a value read back out of the database always is.
 
-Use `array` to hold several values. A field is always one value per post here, so many values means one array in one row rather than many rows — which is also what REST wants, given a schema.
+Use `array` to hold several values. A field is always one value per object here, so many values means one array in one row rather than many rows — which is also what REST wants, given a schema.
 
 ### `description()`
 
@@ -255,7 +262,14 @@ public function is_shown_in_rest(): bool|array
 | **Return** | True, false, or an array carrying `schema` |
 | **Throws** | — |
 
-**On by default, where WordPress defaults it off.** The block editor reads and writes meta over REST, so a field kept out of it cannot be edited there at all. Turn it off for anything a reader of the post should not see: a field in REST is readable by anyone who can read the post.
+**On by default, where WordPress defaults it off.** The block editor reads and writes meta over REST, so a field kept out of it cannot be edited there at all. Turn it off for anything that should not be public, because a field in REST is readable by anyone who can read the object it is on:
+
+* **post meta**: anyone who can read the post, so a published post's
+  fields are public;
+* **term meta**: anyone, since terms are public in REST;
+* **user meta**: anyone who can see the user there, which includes an
+  anonymous visitor for any user who has published a post;
+* **comment meta**: anyone who can read the comment.
 
 Two things that make a field silently invisible rather than erroring:
 
@@ -288,7 +302,7 @@ public function is_protected(): ?bool
 
 WordPress answers this by looking for a leading underscore and nothing else, which makes a property of a filename. This says it out loud instead, so `submission-payload` and `_submission_payload` can be the same decision spelled the way you prefer.
 
-**It does not decide who may write the field.** That is `can_edit()`, and every field registers with an `auth_callback` of its own that calls it — so the underscore's most dangerous effect, where an unprotected key defaults to writable by anyone who can edit the object, never applies to a field written this way. What protection still decides:
+**It does not decide who may write the field.** That is `can_edit()`, and every field registers with an `auth_callback` of its own that calls it — so the underscore's usual effect, where WordPress refuses a protected key to everyone, does not apply to a field written this way, and the default `can_edit()` is the same as what an unprotected key gets. What protection still decides:
 
 * **The Custom Fields panel**, which lists unprotected keys only. A
   field you render yourself does not want a second, raw editor for the same value sitting under it.
@@ -368,23 +382,33 @@ public function sanitize( mixed $value ): mixed
 
 Runs for every write, including through REST, and before `validate()` — WordPress calls it itself, from inside the write. The default returns the value untouched.
 
-### `can_edit( $post_id )`
+### `can_edit( $object_id )`
 
-Whether the current user may write this field on a given post.
+Whether the current user may write this field on one object.
 
 ```php
-public function can_edit( int $post_id ): bool
+public function can_edit( int $object_id ): bool
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$post_id` — The post being edited |
+| **Parameters** | `$object_id` — The post, term, user or comment being edited |
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked on top of the post's own edit permission, never instead of it.
+Checked on top of WordPress's own edit permission for that object, never instead of it. To narrow it, keep the default and add your condition — `parent::can_edit( $object_id ) && ...` — so the answer stays right when your own code calls this directly, with nothing checked before it.
 
-The default asks whether they can edit that post, which is almost always the right answer — and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
+The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
+
+**Narrow it on a user field.** WordPress lets every logged-in user edit their own profile, so the default lets any subscriber set their own value — over REST too, since a field is in REST by default. For anything a user must not set for themselves, such as a plan or a credit balance:
+
+```php
+public function can_edit( int $object_id ): bool {
+    return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
+}
+```
+
+It asks about the current user. WordPress also passes the user it is checking, and that one is ignored here.
 
 ### `get_schema()`
 

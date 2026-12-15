@@ -24,7 +24,7 @@ The difference is a CSS reset, inlined before first paint so the page never rend
 Write no wrapper markup of your own: `AdminPages` already wraps whatever `render()` echoes in a `.{plugin-slug}-admin-page-content` div, which is the one element the reset spares.
 
 > \[!IMPORTANT]
-> **Admin notices do not appear on these pages.** Everything `#wpbody-content` holds except your content and `#screen-meta` is hidden, yours included — so `add_settings_error()` and anything hooked to `admin_notices` goes unseen. A page that reports success or failure has to render that itself, in `render()`.
+> **Admin notices are hidden where WordPress prints them.** Everything `#wpbody-content` holds except your content and `#screen-meta` is hidden, and that is where `add_settings_error()` and anything hooked to `admin_notices` print. WordPress's own script moves a notice into the page, after `<hr class="wp-header-end">` or the first `h1` or `h2` in a `.wrap`, so one shows only if your markup has such an element. A page that reports success or failure should render that itself, in `render()`.
 
 ## Taking the full canvas
 
@@ -63,7 +63,7 @@ These 3 methods are abstract: a subclass that does not declare all of them will 
 
 ### `title()`
 
-The page title shown in the browser and at the top of the page.
+The page title, used for the browser tab and as the default menu label.
 
 ```php
 abstract public function title(): string
@@ -74,6 +74,8 @@ abstract public function title(): string
 | **Parameters** | — |
 | **Return** | `string` |
 | **Throws** | — |
+
+The module prints no heading of its own: show it in your markup, as the generated template does.
 
 ### `capability()`
 
@@ -152,6 +154,8 @@ public function parent(): ParentMenu|string|null
 | **Throws** | — |
 
 Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified page slug — build a sibling's with `$this->get_page_slug( 'dashboard' )` rather than writing the prefix — or an existing WordPress menu slug such as `edit.php`, to nest under that; or null to use the folder-based placement (a nested file nests under its top-level folder's page — WordPress admin menus are only two levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a top-level menu at the root.
+
+A page nested by its folder needs the folder's own page to exist: an `index.php` inside the folder, or `<folder>.php` beside it. Without one, discovery throws, unless the page returns a `parent()` of its own.
 
 An explicit non-null return here always overrides the folder-based placement.
 
@@ -321,7 +325,7 @@ public function render(): void {
 }
 ```
 
-Anything serializable, so an array carries a notice and a count together. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
+An array or object comes back as itself, so one carries a notice and a count together. Anything else comes back as text: `5` as `'5'`, `true` as `'1'`, and `null` or `false` as `''`. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
 
 ### `get_flash( $fallback )`
 
@@ -337,7 +341,7 @@ final public function get_flash( mixed $fallback = null ): mixed
 | **Return** | `mixed` |
 | **Throws** | — |
 
-The second call gives the fallback, so a refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong.
+A refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong. The value is gone from the next request on; within this one it can be read again.
 
 Safe to call from `render()`, which is where a page wants it: the module took the value on `load-{$hook}`, while a cookie could still be sent to clear it.
 
@@ -443,7 +447,7 @@ final protected function cookies(): Cookie
 
 ### `get_page_css_classname( $page )`
 
-A BEM modifier class scoping a rule to one page, delegated to the module.
+A BEM modifier class scoping a rule to one page: the class the module adds to `<body>` on that page.
 
 ```php
 final protected function get_page_css_classname( ?string $page = null ): string
@@ -451,8 +455,8 @@ final protected function get_page_css_classname( ?string $page = null ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$page` — A page's own short slug, or null for this page |
-| **Return** | The `{base}--{slug}` class name |
+| **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
+| **Return** | The `{base}--{plugin-slug}-{page-slug}` class name |
 | **Throws** | — |
 
 ### `get_base_css_classname()`

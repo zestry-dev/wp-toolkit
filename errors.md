@@ -3,19 +3,20 @@ url: https://zestry-dev.github.io/wp-toolkit/errors.md
 ---
 # Errors
 
-Four exception classes cover every way a module can fail to come up. They form one chain, so a single `catch` handles all of them:
+Every way a module can fail to come up is a `ModuleException`, so a single `catch` handles all of them. The kernel has four classes, and two modules add their own three below the same base:
 
 ```
 \RuntimeException
 └── ModuleException                    declaring, resolving or booting failed
     ├── ModuleNotFoundException        the class cannot be built
     ├── CircularDependencyException    two classes need each other
-    └── DiscoveryException             a directory or a discovered file is wrong
+    ├── DiscoveryException             a discovered file is wrong
+    ├── RenamedMigrationException      migrations module
+    ├── ManyBaselinesException         migrations module
+    └── MissingQueueTableException     queue module
 ```
 
-All four live under `Acme\Plugin\Core\Kernel\Exceptions\` once `wp zt init` has copied the kernel into your plugin.
-
-One more sits outside that chain: [`RenamedMigrationException`](modules/migrations/), raised when a pending migration shares a timestamp with one that already ran and no longer has a file. Nothing runs when it is thrown.
+The first four live under `Acme\Plugin\Core\Kernel\Exceptions\` once `wp zt init` has copied the kernel into your plugin. The other three come with their module: [`RenamedMigrationException`](modules/migrations/) is raised when a pending migration shares a timestamp with one that already ran and no longer has a file (nothing runs when it is thrown), `ManyBaselinesException` when two baseline files are on disk, and `MissingQueueTableException` when the queue is used before `migrations run` has created its table.
 
 ## Catching them
 
@@ -68,9 +69,10 @@ The base class, and thrown directly for four things: a `bootstrap.php` the plugi
 Bootstrap file must return an array: /…/acme-plugin/bootstrap.php
 Bootstrap entries must name a class.
 The `bootstrap.php` entry for Acme\Plugin\Core\Modules\Cron\Cron is array. A class
-entry's value is the callback that configures it: `Cron::class => static function
-( $module ) { ... }`. A module needing no configuration is written bare, and when
-it boots is a group heading above it: `'init' => array( Cron::class )`.
+entry's value is the callback that configures it:
+`Acme\Plugin\Core\Modules\Cron\Cron::class => static function ( $module ) { ... }`. A
+module needing no configuration is written bare, and when it boots is a group
+heading above it: `'init' => array( Acme\Plugin\Core\Modules\Cron\Cron::class )`.
 ```
 
 **What causes it.** A `bootstrap.php` with no `return`, or one returning something other than an array. A class entry whose value is an array rather than the callback that configures it.
@@ -80,10 +82,15 @@ it boots is a group heading above it: `'init' => array( Cron::class )`.
 ```php
 // bootstrap.php
 use Acme\Plugin\Core\Modules\AdminPages\AdminPages;
+use Acme\Plugin\Core\Modules\Cookie;
 use Acme\Plugin\Core\Modules\Cron\Cron;
+use Acme\Plugin\Core\Modules\Path;
+use Acme\Plugin\Core\Modules\Views;
 
 return array(
-    Path::class,
+    Path::class,        // AdminPages and Cron both read it
+    Cookie::class,      // AdminPages' flash
+    Views::class,       // AdminPages renders through it
 
     'init' => array(
         AdminPages::class,
@@ -101,9 +108,9 @@ Add `:priority` to order a heading against everything else on that hook — `'in
 ```
 Acme\Plugin\Modules\Shortcodes acts when it is built, so it has to be listed under
 the hook it acts on. In /…/acme-plugin/bootstrap.php move it into a group:
-`'acme_plugin_loaded' => array( Shortcodes::class )` boots it once the whole plugin
-is up, and `'init' => array( Shortcodes::class )` waits for WordPress. The top level
-is for modules that do nothing until something asks.
+`'acme_plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` boots it once
+the whole plugin is up, and `'init' => array( Acme\Plugin\Modules\Shortcodes::class )`
+waits for WordPress. The top level is for modules that do nothing until something asks.
 ```
 
 **What causes it.** The class implements `Bootable`, so it acts the moment it is built — and the top level says nothing about when that is. The two headings the message names cover almost every module.
@@ -198,7 +205,7 @@ class Exporter extends Module implements Bootable {
 
 [Reference](kernel/discovery-exception.md)
 
-The one you will meet most, because it is the one your own feature files trigger. It arrives in five shapes — the first two from any module, the last three only from a particular destination.
+The one you will meet most, because it is the one your own feature files trigger. It arrives in several shapes — the first two from any module, the rest only from a particular destination.
 
 **A discovered file returned the wrong thing.**
 
@@ -222,7 +229,7 @@ return new class extends Command {
 ```
 
 > \[!NOTE]
-> **A missing directory is not one of the five.** The directory each module reads is fixed, so one that does not exist means you have none of those files yet — the module discovers nothing and says nothing. Adding `cron` before writing your first schedule is fine. [Modules](modules/) lists the directory each one reads.
+> **A missing directory is not one of them.** The directory each module reads is fixed, so one that does not exist means you have none of those files yet — the module discovers nothing and says nothing. Adding `cron` before writing your first schedule is fine. [Modules](modules/) lists the directory each one reads.
 
 **Two files claim one name.**
 
@@ -232,6 +239,28 @@ and resources/admin-pages/reports/index.php. Only one of them can be it, so rena
 ```
 
 Your filenames register as written, so this only happens where a name is built from more than the filename — `reports.php` and `reports/index.php` are two paths meaning one admin page. Rename one of them.
+
+A command file and a module's own command can collide the same way. A module such as `queue` registers `wp acme-plugin queue work` itself, so a file named `resources/commands/queue/work.php` claims the same name, and the message is the same one, naming the file and the command's class. It is thrown in every mode, not only in plugin debug mode. Rename the file.
+
+**An admin page nested under a page that cannot hold it.** Three refusals, each raised when WordPress builds the admin menu:
+
+```
+The page "acme-plugin-summary" is nested by its folder under "acme-plugin-reports", but no
+page has that slug. Add the folder's own page as index.php inside it, or return a parent()
+from "acme-plugin-summary".
+```
+
+```
+The page "acme-plugin-summary" is nested under "acme-plugin-reports", which is hidden and
+therefore on no menu for it to appear in.
+```
+
+```
+The page "acme-plugin-summary" is nested under "acme-plugin-reports", which is in the
+network admin menu instead of the site one.
+```
+
+A page in `resources/admin-pages/reports/` nests under the page for `reports`, so that page has to exist: add `reports/index.php`, or `reports.php` beside the folder, or return a `parent()` from the nested page. A hidden page is on no menu, and a page in the site menu cannot sit under one in the network menu. Without the check, each of these pages would load by its URL and be listed nowhere.
 
 **A name the destination cannot carry.**
 
@@ -258,7 +287,7 @@ survive, plus rect and circle from WordPress 7.2, with a few attributes each: re
 the icon with filled paths.
 ```
 
-WordPress runs every icon through `wp_kses()` and keeps whatever survives, so an icon drawn as outlines loses `stroke`, keeps `fill="none"`, and registers as invisible. Raised only while your plugin's own debug constant is on — `wp zt debug on` — which is where a picture that renders blank is still cheap to fix. Redraw it with filled paths; most vector editors offer that as "outline stroke" or "expand".
+WordPress runs every icon through `wp_kses()` and keeps whatever survives. On WordPress 7.1 an icon drawn as outlines loses `stroke`, keeps `fill="none"`, and registers as invisible; 7.2 keeps the stroke attributes and adds `rect` and `circle`, but still removes a `<g>`, a `<use>` or an `<ellipse>`. Raised only while your plugin's own debug constant is on — `wp zt debug on` — which is where a picture that renders blank is still cheap to fix. Redraw it with filled paths; most vector editors offer that as "outline stroke" or "expand".
 
 **WordPress refused the registration.**
 
@@ -268,6 +297,20 @@ no reason, which usually means the name is not one it accepts.
 ```
 
 Raised where WordPress reports a refusal by returning something falsy rather than by saying anything — `register_post_type()`, `register_taxonomy()` and `register_block_type()`. Check the name against what that function accepts: a post type is capped at 20 characters, a taxonomy at 32.
+
+***
+
+## `\LogicException`: a generated file not yet written
+
+A file from `wp zt make` whose method runs only when something calls it throws until you write it:
+
+```
+greet: handle() is not written yet.
+GET /reports/{id}: handle() is not written yet.
+Acme\Plugin\Rules\Slug::check() is not written yet.
+```
+
+The message is the stub, so write the method. Seven types do it: a command, a job, a route, an AJAX action and an ability (`handle()`), a page (`handle_submit()`) and a rule (`check()`). A file that runs by itself keeps an empty default instead, so it never throws: an activation handler, a migration, a schedule, a health check.
 
 ***
 
@@ -283,8 +326,8 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Views`](modules/views/) | `View file does not exist: dashboard (in views root: views)`, `Invalid view name.` |
 | [`Assets`](modules/assets/) | `Asset manifest does not exist: /…/build/panel.asset.php` |
 | [`DB`](modules/db/) | `Table name "acme-reports" must contain only letters, digits and underscores.` |
-| [`CLI`](modules/cli/) | `Command name collision: "report" (report.php) is also used as a subdirectory by "report list" (report/list.php).` |
-| [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily).` |
+| [`CLI`](modules/cli/) | `Command name collision: "acme-plugin report" (report.php) is also used as a subdirectory by "acme-plugin report list" (report/list.php). A command file cannot share its name with a folder of commands beneath it.` (only in plugin debug mode; otherwise WP-CLI's own `can't have subcommands` error, without the file names). A command file against a module's own command gets `Command name collision: "acme-plugin queue" (/…/resources/commands/queue.php) is also the start of "acme-plugin queue work" (Acme\Plugin\Core\Modules\Queue\WorkQueueCommand). A command cannot have subcommands, so one name cannot be both.`, also only in plugin debug mode. |
+| [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily, weekly).` |
 | [`RestApi`](modules/rest-api/) | `The file "/…/routes/report.php" has a pattern placeholder with no matching declared property: id. Give the route a property of that name with #[Property] or a rule.` |
 | [`Validation`](modules/validation/) | `Acme\Plugin\Routes\Report::$id needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.` |
 | [`Validation`](modules/validation/) | `…::$rows is an array that does not say what it holds. Add #[ListOf( Thing::class )] for a list, or #[MapOf( Thing::class )] for keys of the caller's choosing. For fixed keys, write a Structure.` |
@@ -294,10 +337,10 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Validation`](modules/validation/) | `"id" is readonly on an object that answers more than one call, so it can only ever be set once. Drop readonly, or move it into a Structure of its own.` |
 | [`Validation`](modules/validation/) | `class@anonymous carries a rule of its own, and it answers calls rather than being built from one. Move the properties into a Structure, and the rule onto that.` |
 | [`Validation`](modules/validation/) | `The rule Acme\Plugin\Rules\Slug on …::$slug states "type", which a rule cannot say. …` |
-| [`Abilities`](modules/abilities/) | `The ability acme-plugin/import declares an upload, file. An ability's input is JSON, so only a REST route can take a file.` |
+| [`Abilities`](modules/abilities/) | `The ability acme-plugin/import declares an upload, file. An ability's input is JSON, which cannot carry a file: take it in a REST route or an AJAX action.` |
 | [`Log`](modules/log/) | `Unknown log level "verbose". Expected one of: emergency, alert, critical, error, warning, notice, info, debug.` |
 
-A route or an ability raises these while it registers — except a rule on the route or ability itself, which surfaces on its first call. An AJAX action has no registration pass that reads its declarations, so the same mistake surfaces on the first call that reaches it — the message is identical and still names the property. [`validation`](modules/validation/) lists what you can declare and what you cannot.
+A route or an ability raises these while it registers — except a rule on the route or ability itself, which surfaces on its first call, and the `readonly` one, which only fires on the second call, once the first has already set the property. An AJAX action has no registration pass that reads its declarations, so the same mistake surfaces on the first call that reaches it — the message is identical and still names the property. [`validation`](modules/validation/) lists what you can declare and what you cannot.
 
 **`\RuntimeException` — the environment refused.** WordPress or MySQL would not do what was asked: `Could not create upload directory: …`, `Options::save() failed to persist option "acme-plugin__options_"`, `dbDelta() reported creating "wp_acme_reports", but the table does not exist.` These mean a filesystem permission, a full disk, or a database privilege — not a wiring mistake.
 

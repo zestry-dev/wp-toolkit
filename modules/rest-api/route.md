@@ -33,7 +33,7 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 } );
 ```
 
-`{id}` in the pattern is a plain string literal here, not a filename — so, unlike a folder or file name, it is never subject to WordPress.org's Plugin Check restrictions on special characters. RestApi turns each `{name}` token in the pattern into a named regex capture group matching any run of non-slash characters (`(?P<name>[^/]+)`); a declared property on the route named `name` binds to it, and its type and rules narrow the match — `int` accepts digits only.
+`{id}` in the pattern is a plain string literal here, not a filename — so, unlike a folder or file name, it is never subject to WordPress.org's Plugin Check restrictions on special characters. RestApi turns each `{name}` token in the pattern into a named regex capture group, and the property named `name` binds to it. Its type narrows the match: an `int` matches digits, a backed enum one of its cases, and anything else any run of non-slash characters. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and a URL reaches the one whose type fits. Routes are registered with the fewest open tokens (those that match any run of non-slash characters) first, and equal counts in filename order, so `/widgets/special` wins over `/widgets/{slug}` whatever the files are called. A rule does not narrow the match; it refuses a value that reached the route.
 
 `$version` is combined with the plugin's own slug to form WordPress's actual REST namespace (`{plugin-slug}/{version}`) — the same `{plugin-slug}/v1` shape `Ajax` and `AdminPages` use for their own namespacing.
 
@@ -109,10 +109,10 @@ return Route::get(
 		//
 		// A route that acts on one thing asks about that thing, not only the
 		// kind: 'edit_posts' lets any author through to every post, including
-		// another author's, by changing the id. Properties are not bound yet
-		// here -- $this->id is a fatal -- so read it from $request:
+		// another author's, by changing the id. Properties are already bound
+		// here, checked and cast, so decide on the same value handle() gets:
 		//
-		// return \current_user_can( 'edit_post', (int) $request['id'] );
+		// return \current_user_can( 'edit_post', $this->id );
 		//
 		// If it is not a post, check that the row belongs to the current user.
 		public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -123,14 +123,13 @@ return Route::get(
 		// properties above have been validated/bound (read them as $this->id,
 		// not $request->get_param( 'id' )).
 		public function handle( WP_REST_Request $request ): WP_REST_Response {
-			return new WP_REST_Response( array() );
+			throw new \LogicException( 'GET /books: handle() is not written yet.' );
 		}
 
-		// Describes the shape of the response handle() returns, as a JSON
+		// Optional: the shape of the response handle() returns, as a JSON
 		// Schema array -- unrelated to the request-side validation of the
-		// properties above. null means "publish no schema" -- return it explicitly, the
-		// same way permission_check() has to; a non-null array becomes
-		// discoverable via an OPTIONS request, same as core's own REST routes.
+		// properties above. null, or leaving this out, publishes none; an array
+		// becomes discoverable via an OPTIONS request, same as core's own routes.
 		public function schema(): ?array {
 			return null;
 		}

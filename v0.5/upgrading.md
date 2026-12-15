@@ -1,0 +1,181 @@
+---
+url: https://zestry-dev.github.io/wp-toolkit/v0.5/upgrading.md
+---
+# Upgrading
+
+A new release of the toolkit never reaches your plugin on its own. [Updating the toolkit](shipping.md#updating-the-toolkit-in-a-shipped-plugin) covers how you take one:
+
+```bash
+composer update zestry-dev/wp-toolkit
+wp zt update --dry-run
+wp zt update
+```
+
+This page lists what that doesn't do for you: the changes you have to make yourself. [`wp zt update`](commands/update.md) prints one line for each change your plugin needs, with a link here.
+
+`wp zt update` keeps every copied file you have edited. If it reports one as `edited` or `conflict`, a change below doesn't reach that file until you merge it by hand or pass `--force`.
+
+Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
+
+## 0.5.0
+
+### Rules run after the permission check
+
+A rule's `check()` now runs only once the caller is allowed in, and a route's `permission_check()` can read `$this`: move any decision made on `$request` there.
+
+Routes, abilities and AJAX actions now check a call in this order: each value's schema and each rule's `sanitize()`, then your permission check (an AJAX action's nonce check follows it), then each rule's `check()`, then `handle()`. A rule used to run before the permission check, so it answered callers who weren't allowed in. What to check:
+
+* **Decide on `$this` in a route's `permission_check()`.** Declared properties are now bound when it runs, cast exactly as `handle()` will see them. `$request['ids']` is the value as sent: a list sent as `?ids=1,2` is still the string `"1,2"` there, so a check that loops over it checks nothing, while `handle()` acts on `array( 1, 2 )`. Read `$this->ids` instead.
+* **A refused caller gets a 401 or 403 where a rule used to answer with a 400.** A value of the wrong type is still a 400, before the permission check. Update any test or client that expects a rule's message from a caller without permission.
+* **A `check()` on an `int`, `float` or `bool` property gets the value cast.** `"42"` from a query string reaches it as `42`, so a callback typed `int` works. One that tested for a string, such as `is_string()`, or one typed `string` on such a property, now fails: type it for the property.
+* **A rule's `sanitize()` must be a pure clean.** It runs before the permission check and before its own `check()`, on any value the schema accepts. Move a lookup or anything that assumes the check passed into `check()`. While your plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address.
+* **A rule typed for less than its schema accepts refuses the value.** A `check()` or `sanitize()` whose parameter cannot take what it was given used to end the request with an exception; now the value is refused with a 400 and, in debug mode, the rule is reported. A callback that cannot be called, or that needs more than the value, now throws naming the property, rather than when a caller first sends that property: as a route or an ability is registered, and for an AJAX action on the first request that reaches it, since only the requested action is loaded.
+* **A `validate_callback` in a route's `args()` no longer replaces its rules.** Declaring one for a property used to swap out everything the declarations said about it, so its `#[Rule]` attributes were silently skipped. Now yours replaces only the schema check of that argument, and its rules still run, after your permission check. A callback that repeated a rule's work by hand can go.
+* **An AJAX action's `permission_check()` still reads its bound values.** They have been checked against their schema and cleaned, but not yet checked by their rules.
+
+### An AJAX action has the same methods as a route and an ability
+
+In an AJAX action, rename `capability_check()` to `permission_check()` and `allow_not_privileged()` to `is_public()`, and have `handle()` return its result instead of calling `wp_send_json_success()`.
+
+A [route](modules/rest-api/rest-route.md), an [AJAX action](modules/ajax/ajax-action.md) and an [ability](modules/abilities/ability.md) now read alike: `permission_check()` decides, then `handle()` returns what the caller gets. What to change in each action:
+
+* **Rename `capability_check()` to `permission_check()`.** It may now return a `WP_Error` as well as `false`, to tell the caller why: its message is sent, with the `status` in its data, or 403.
+* **Rename `allow_not_privileged()` to `is_public()`**, the word an ability uses.
+* **Make `handle()` return its result.** Declare it `handle(): mixed` and return the data: it is sent as `{"success":true,"data":…}`. Return a `WP_Error` for a failure, sent with its `status`, or 500. A `handle()` that still calls `wp_send_json_success()` itself keeps working, but `: void` no longer fits.
+* **`get_slug()` is now `get_name()`**, as on an ability, and `Ajax::get_slug_of()` is `get_name_of()`.
+* **A route's `schema()` is optional.** Leave it out to publish no response schema, as an ability leaves out `output_schema()`.
+
+### A URL token matches only what its property can hold
+
+A route token bound to an `int` now matches digits only, and one bound to a backed enum only its cases: anything else is a 404 rather than a 400.
+
+In a [route](modules/rest-api/route.md) pattern, `{id}` bound to `public int $id` used to match any text and then refuse a non-number with a 400. It now matches `-?\d+`, and a token bound to a backed enum matches only its cases, as core's own routes narrow theirs. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and each URL reaches the one whose type fits. Routes also register fewest open tokens first, so of two patterns that both fit a URL, the narrower one wins whatever the files are called; patterns with equally many keep filename order. What to check:
+
+* **A client or a test expecting a 400 for `/widgets/abc`** now gets WordPress's `rest_no_route` 404, unless another route on that path takes it.
+* **A plugin that relied on file order between overlapping patterns**, such as `/widgets/{slug}` and `/widgets/special`, may reach a different handler now: `/widgets/special` takes its own URL. Check that the narrower pattern is the one you meant to win.
+
+### A term, user or comment field asks about its own object
+
+A field's `can_edit()` now asks `edit_term`, `edit_user` or `edit_comment` for a field on one of those, not `edit_post`; rename the parameter to `$object_id` in an override.
+
+`Field::can_edit()` asked `edit_post` with the object's id whatever the field was stored against, so a term's, user's or comment's field was checked against whichever post had the same number, and an administrator could be refused. It now asks `edit_post`, `edit_term`, `edit_user` or `edit_comment` by the field's object type. What to check:
+
+* **An override of `can_edit()`** takes `int $object_id` where it took `$post_id`. The type is unchanged, so only a call by name, or a body using the old name, needs the rename.
+* **A user, term or comment field a role could not save before** may now be saved by a role that can edit that object. Check a field you restricted by relying on the old answer.
+
+### `set_encrypted()` and `get_encrypted()` are gone, and older cookies read as absent
+
+`Cookie::set()` and `get()` now take and return any value, so rename `set_encrypted()`/`get_encrypted()` calls to them; a cookie set with 0.4 reads as absent until it is set again.
+
+In [`Cookie`](modules/cookie/), `set()` stores any value and `get()` returns an array or an object as itself and anything else as text, which is what `set_encrypted()` and `get_encrypted()` did. What to change:
+
+* **Rename the calls.** `set_encrypted( $name, $value, $lifetime )` becomes `set( $name, $value, $lifetime )`, and `get_encrypted( $name, $fallback )` becomes `get( $name, $fallback )`. A string you stored with `set()` still comes back as the same string.
+* **Older cookies reset once.** Each cookie is now encrypted with a key of its own, so a value opens only in the cookie it was written to. As with 0.3, a dismissed notice or a saved preference comes back once for every visitor, and a flash set just before the update is lost.
+
+### Blocks generated with your slug as their text domain
+
+If your text domain is not your plugin slug, a block `wp zt make block` wrote before 0.5.0 translates under the slug; change it to your text domain in its `block.json` and editor script.
+
+`wp zt make block` wrote the plugin slug where the text domain belongs, so in a plugin whose text domain differs from its slug, the block's strings are looked up in a catalogue that does not exist and are never translated. Nothing changes where the two are the same. In each block under `src/blocks/`, change:
+
+* **`block.json`:** `"textdomain"` to your text domain.
+* **`edit.js` or `edit.tsx`:** the second argument of each `__()` to your text domain.
+
+### The generated test case names a hook nothing fires
+
+In `tests/php/Support/TestCase.php`, rename the heading `'{slug}-test_loaded'` to the underscored `'{slug_with_underscores}_test_loaded'`, or the modules under it never boot in a test that calls `run()`.
+
+`wp zt init` headed the modules that act on their own with `'acme-plugin-test_loaded'`, but a plugin's loaded hook is underscored throughout, so the test plugin fires `acme_plugin_test_loaded`. A test that only declares modules and `get()`s them never noticed; one that calls `run()` boots none of them. In [`tests/php/Support/TestCase.php`](testing.md), change the heading to your slug with every dash an underscore, followed by `_test_loaded`.
+
+### A drain of every queue reads the whole table
+
+Add the queue table's new `available` index with a migration, or `process()` without a queue name reads every row to find the next job.
+
+The queue table's only index for claiming work started with the queue name, so a drain of every queue at once (`process()`, or `wp {slug} queue work` without `--queue`) could not use it. Nothing breaks, but a long backlog makes each claim slower. A new table gets a second index, `available`. For a table already there, run `wp zt make migration add-queue-index` and give its `up()` the `CREATE TABLE` from your `*-create-queue-table.php` migration, with this line added under `KEY claim`:
+
+```
+KEY available (status,available_at),
+```
+
+Pass it to `$this->db_delta()` as that migration does: it adds the missing index and leaves the rest of the table alone. Then run your migrations.
+
+### A nested admin page needs its folder's page
+
+An admin page nested by its folder now throws a `DiscoveryException` when the folder has no page of its own: add `index.php` in it, or `<folder>.php` beside it, or return `parent()`.
+
+A page in `resources/admin-pages/reports/` nests under the page for `reports`. If no `reports/index.php` or `reports.php` exists, the page would load by its URL and be listed nowhere; the exception is now thrown when the admin menu is built, naming the page and the missing parent. Either:
+
+* **Add the folder's own page**, as `index.php` inside the folder or `<folder>.php` beside it.
+* **Or return a `parent()`** from the page, naming the menu it belongs in.
+
+### A page's CSS class for another page matches its body class
+
+`get_page_css_classname( 'settings' )` now returns `{base}--{plugin-slug}-settings`, the class on that page's `<body>`, so a stylesheet written for the old `{base}--settings` stops matching.
+
+The class given for another page left out the plugin slug, so it never matched anything on that page. It now names the class the page really has. A call with no argument is unchanged. Update any selector that used the short form to the one with the plugin slug.
+
+### A meta box skips fields its user may not write
+
+A meta box now saves only the declared fields the current user may write (the field's `can_edit()`), and skips the others without a message.
+
+A box used to save every field in its `fields()` list once the box's own `can_edit()` passed, so a field restricted to administrators could be written by an editor through the box. It now asks WordPress's `edit_{type}_meta` question for each field first. If a field stopped saving for some users, that is why: widen its `can_edit()`, or move it into a box only the right users see.
+
+### `queue retry` without `--yes` fails when nothing can answer
+
+Add `--yes` to any `wp {slug} queue retry` line run from cron or CI: with no id, no `--yes` and no answer to read, it now exits with an error instead of retrying nothing and exiting 0.
+
+Retrying every failed job asks first. When standard input is at its end, as in a crontab or a CI step, nothing can answer, so the command stops with an error and a non-zero exit rather than retrying nothing and reporting success. A `y` piped in still answers. Retrying one job by id is unchanged.
+
+### Switched-off schedules and oversized options
+
+A cron schedule whose `is_enabled()` is false is no longer armed or run by name, and an Options row over core's autoload size limit now stays off autoload.
+
+Two small changes a plugin may notice:
+
+* **A switched-off schedule** is skipped by `schedule()` and `run_now()`, and `unschedule_all()` clears it too. Code that armed or ran one by name now does nothing.
+* **An option row over WordPress's autoload size limit** is saved with autoload off, whatever you asked for. If you read it expecting it in the autoloaded set, it now costs a query on first use.
+
+## 0.4.0
+
+### Debug mode is on by default on a local site
+
+Without its `{SLUG}_DEBUG` constant, your plugin's debug mode is now on for a local site (wp-env, Local, `localhost`, `*.test`); `wp zt debug off` turns it off.
+
+A constant you define in `wp-config.php` still decides, either way. Without one, `$plugin->is_plugin_debug()` follows the site: on where WordPress's environment type is `local` or `development`, or the address is `localhost`, `127.0.0.1`, `::1` or a name under `.localhost` or `.test`. A real domain never counts, so `.local` and `.dev` sites stay off.
+
+* **What changes on your development site:** anything gated on `is_plugin_debug()` now runs there, yours and the toolkit's: the [`icons-library`](modules/icons-library/) module checks every SVG against WordPress's sanitizer, and every module that loads files from a folder refuses a folder whose name ends like one of those files (`reports.php/`), naming it.
+* **To keep it off locally,** run [`wp zt debug off`](commands/debug.md), which now writes the constant as `false` on such a site rather than removing it.
+* **To see what decided it,** run [`wp zt doctor`](commands/doctor.md): its summary names the constant, the environment type or the address.
+
+## 0.3.0
+
+### Cookies set before the update read as absent
+
+Every cookie is now encrypted, so one your plugin set with 0.2 reads as absent until the next `set()` replaces it.
+
+In [`Cookie`](modules/cookie/), `set()`, `get()` and `has()` now work the way `set_encrypted()` and `get_encrypted()` always did. What to check:
+
+* **Long-lived cookies reset once.** A `seen_tour` flag, a dismissed notice or a saved preference comes back for every visitor after the update. If that matters, rewrite them while people still have the old value, or accept the one reset.
+* **JavaScript can't read them.** It couldn't before either, since every cookie was already `HttpOnly`. If a script needs a value, put it in the page with `wp_add_inline_script()`.
+* **`set()` refuses a value over `Cookie::MAX_COOKIE_BYTES`.** Encryption makes a value about a third longer, so a string close to the old limit may no longer fit.
+
+### Renamed and removed commands
+
+`wp zt overwrite` is now `add --force`, `make update` is `make update-handler`, `make entry` and `make shared` are `make script`, and `wp zt tests` is part of `init`.
+
+| 0.2 | 0.3 |
+| --- | --- |
+| `wp zt overwrite <module>` | [`wp zt add <module> --force`](commands/add.md) |
+| `wp zt make update <name>` | [`wp zt make update-handler <name>`](commands/make-update-handler.md) |
+| `wp zt make entry <name>` | [`wp zt make script <name>`](commands/make-script.md) |
+| `wp zt make shared <name>` | [`wp zt make script <name> --shared`](commands/make-script.md) |
+| `wp zt tests` | Part of [`wp zt init`](commands/init.md) |
+
+Update any script, CI step or notes that call the old names. Generated files land where they did before, and `enqueue_entry()` and `enqueue_shared()` are unchanged.
+
+### Files 0.2 generated that need a fix
+
+A `tests/phpunit.xml.dist` written by `wp zt tests`, and blocks written by `make block --js`, need fixing by hand.
+
+* **`tests/phpunit.xml.dist`, if `wp zt tests` wrote it.** PHPUnit refuses to load it, because an XML comment can't contain `--`. In the comment near the top, change `tests/php/bootstrap.php -- the` to `tests/php/bootstrap.php: the`.
+* **Blocks written by `wp zt make block --js`.** Their `.js` files contain TypeScript (`import type`, `interface`, type annotations), so the build fails on them. Remove the types by hand, or delete the block and generate it again.

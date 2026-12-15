@@ -48,10 +48,23 @@ Every entry is a module, and listing one is what makes it exist. The top level i
 // bootstrap.php
 use Acme\Plugin\Core\Modules\AdminPages\AdminPages;
 use Acme\Plugin\Core\Modules\Ajax\Ajax;
+use Acme\Plugin\Core\Modules\Cookie;
 use Acme\Plugin\Core\Modules\Cron\Cron;
+use Acme\Plugin\Core\Modules\Path;
+use Acme\Plugin\Core\Modules\Request\Request;
+use Acme\Plugin\Core\Modules\Transients;
+use Acme\Plugin\Core\Modules\Validation\Validation;
+use Acme\Plugin\Core\Modules\Views;
 
 return array(
+    // What the modules below ask for with `with()`: a module that is not
+    // listed cannot be reached, so `wp zt add` lists these for you.
     Path::class,
+    Views::class,
+    Transients::class,
+    Cookie::class,
+    Validation::class,
+    Request::class,
 
     'acme_plugin_loaded' => array(
         AdminPages::class,
@@ -552,7 +565,7 @@ Worked out once per request: reading the address runs the URL filters, which a p
 
 ### `run()`
 
-Build every declared module, and run an optional ready callback.
+Build every declared module, then announce the plugin on its loaded hook.
 
 ```php
 public function run(): self
@@ -622,3 +635,19 @@ public static function get_debug_constant( string $slug ): string
 `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores, so a plugin slugged `acme-crm` reads `ACME_CRM_DEBUG`. `is_plugin_debug()` is what asks whether it is set.
 
 Static, and taking the slug rather than reading its own, so tooling can name the constant for a plugin that is not running — `wp zt debug` writes this name into `wp-config.php`, and a second spelling of the rule would be a command that turns on a constant nothing reads.
+
+### `get_loaded_hook_of( $slug )`
+
+The name of the action a plugin fires once it has run.
+
+```php
+public static function get_loaded_hook_of( string $slug ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$slug` — The plugin slug |
+| **Return** | `string` |
+| **Throws** | — |
+
+What `get_loaded_hook()` answers for a running plugin. Static, and taking the slug, so tooling can name the hook for a plugin that is not running — the generated test case heads its acting modules with it, and a second spelling of the rule would be a heading nothing fires.

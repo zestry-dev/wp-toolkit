@@ -36,7 +36,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
 
@@ -47,20 +47,22 @@ A rule class of your own does not need to call this: every part defaults to doin
 Whether the value is fine.
 
 ```php
-public function check( mixed $value ): ?string
+public function check( mixed $value ): string|\WP_Error|null
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$value` — The value to check |
-| **Return** | Null when the value is fine, or the message saying what is wrong |
+| **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is what was sent, once it has passed the schema. For an object, a list or a map, it is what was built from it.
+For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+
+Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
 ### `sanitize( $value )`
 
-Clean the value once it has passed.
+Clean a value that passed its schema.
 
 ```php
 public function sanitize( mixed $value ): mixed
@@ -71,3 +73,5 @@ public function sanitize( mixed $value ): mixed
 | **Parameters** | `$value` — The value to clean |
 | **Return** | The cleaned value |
 | **Throws** | — |
+
+On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.

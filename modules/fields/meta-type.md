@@ -7,6 +7,15 @@ What kind of thing a field is stored against.
 
 WordPress keeps a separate meta table per type, and every meta function takes this as its first argument. A field declares one of these rather than a string, because a typo would register meta against a table that does not exist and fail without saying so.
 
+## Cases
+
+| Case | Value | Description |
+| --- | --- | --- |
+| `MetaType::Post` | `'post'` | Post meta — the common case, and the default. |
+| `MetaType::Term` | `'term'` | Term meta. Subtypes are taxonomy names. |
+| `MetaType::User` | `'user'` | User meta, which has no subtypes. |
+| `MetaType::Comment` | `'comment'` | Comment meta, which has no subtypes. |
+
 ## Methods
 
 ### `has_subtypes()`

@@ -17,7 +17,7 @@ public UploadedFile $image;
 public array $pages;
 ```
 
-**Only a route can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema — so WordPress keeps uploads out of a request's parameters entirely, and an `Ability` declaring one is refused at registration rather than left waiting for input that can never come.
+**Only a route or an AJAX action can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema — so WordPress keeps uploads out of a request's parameters entirely, and an `Ability` declaring one is refused at registration rather than left waiting for input that can never come.
 
 A file is therefore not validated against a schema the way every other argument is: it is absent from the route's published `args`, and all the checking there is to do is yours.
 
@@ -54,8 +54,6 @@ $stored = $this->image->store( array( 'mimes' => array( 'png' => 'image/png' ) )
 ## Methods
 
 ### `__construct( $name, $type, $tmp_name, $error, $size )`
-
-@param string $name     The name the file had on the sender's machine. @param string $type     The media type the sender claimed, which is not evidence of anything. @param string $tmp_name Where PHP put it, valid only until this request ends. @param int    $error    One of PHP's `UPLOAD_ERR_*` constants. @param int    $size     Its size in bytes.
 
 ```php
 public function __construct( public readonly string $name, public readonly string $type, public readonly string $tmp_name, public readonly int $error, public readonly int $size )

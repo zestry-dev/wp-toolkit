@@ -9,7 +9,7 @@ Keeps big, read-often values in PHP files that OPcache holds in memory.
 
 The same four verbs as `Transients` — `get`, `set`, `has`, `delete` — for a value too large to unserialize on every request, such as an index of a remote catalog. Each value is a PHP file returning an array; with OPcache that array already sits in shared memory, so reading it takes a fraction of a millisecond and no memory of the request's own, where a transient of the same size is read from the database and unserialized every time.
 
-**Files or nothing.** Without OPcache, each file is compiled again on every request, which is slower than the transient it replaces. So the files are used only when OPcache is on and the folder is writable, and otherwise nothing is stored at all: `set()` does nothing, `get()` returns your fallback, and `has()` is false. Rebuild the value, as for any cache miss. `is_available()` says which case you are in, and `get_unavailable_reason()` says why, in a sentence you can show an administrator. The `{slug}_file_transients_enabled` filter (with the slug's dashes as underscores) can turn the files off; it is asked once per request.
+**Files or nothing.** Without OPcache, each file is compiled again on every request, which is slower than the transient it replaces. So the files are used only when OPcache is on and the folder is writable, and otherwise nothing is stored at all: `set()` does nothing, `get()` returns your fallback, and `has()` is false. Rebuild the value, as for any cache miss. `is_available()` says which case you are in, and `get_unavailable_reason()` says why, in a sentence you can show an administrator. The `{slug}_file_transients_enabled` filter (with the slug's dashes as underscores) gets that answer and can change it: `false` turns the files off, and `true` uses them even without OPcache, which is slower than a transient. It is asked once per request.
 
 **Values:** arrays, strings, numbers, booleans and null, nested. They come back exactly as stored, `false` and `null` included, and `has()` tells a stored `null` from a missing key. An object, a closure or a resource is refused with a `_doing_it_wrong()` notice and not stored, since a file can only hold what `var_export()` writes. An empty key throws, as it does for `Transients`.
 
@@ -192,7 +192,7 @@ public function is_available(): bool
 | **Return** | True when values can be stored |
 | **Throws** | — |
 
-True when OPcache is on and the folder is writable, unless the `{slug}_file_transients_enabled` filter turned them off. Decided once, on the first call.
+True when OPcache is on and the folder is writable, unless the `{slug}_file_transients_enabled` filter changed the answer — turned them off, or forced them on. Decided once, on the first call.
 
 ### `get_unavailable_reason()`
 

@@ -6,8 +6,8 @@ url: https://zestry-dev.github.io/wp-toolkit/commands.md
 `zt` is short for *zestry toolkit*.
 
 Run these from inside your own plugin's directory, with the plugin active.
-Every command except [`wp zt init`](init.md) also needs that plugin to have
-been initialized — see [Getting started](../getting-started.md).
+Every command except [`wp zt init`](init.md) and [`wp zt debug`](debug.md) also
+needs that plugin to have been initialized — see [Getting started](../getting-started.md).
 
 ## Set the plugin up
 
@@ -26,10 +26,10 @@ been initialized — see [Getting started](../getting-started.md).
 * [`wp zt make block`](make-block.md) — Generate a new editor block.
 * [`wp zt make command`](make-command.md) — Generate a new WP-CLI command.
 * [`wp zt make debug-section`](make-debug-section.md) — Generate a Site Health debug section.
-* [`wp zt make field`](make-field.md) — Generate a post meta field.
+* [`wp zt make field`](make-field.md) — Generate a meta field: post, term, user or comment meta.
 * [`wp zt make health-check`](make-health-check.md) — Generate a Site Health check.
 * [`wp zt make job`](make-job.md) — Generate a new background job.
-* [`wp zt make meta-box`](make-meta-box.md) — Generate a post edit screen meta box.
+* [`wp zt make meta-box`](make-meta-box.md) — Generate a meta box for the post or comment edit screen.
 * [`wp zt make migration`](make-migration.md) — Generate a new database migration.
 * [`wp zt make module`](make-module.md) — Generate a new plain Module subclass.
 * [`wp zt make page`](make-page.md) — Generate a new admin page.

@@ -1,0 +1,78 @@
+---
+url: https://zestry-dev.github.io/wp-toolkit/v0.5/modules/validation/uuid.md
+---
+# Uuid
+
+A UUID, in its usual hyphenated form.
+
+```php
+#[Uuid]
+public string $token;
+
+#[Uuid( version: 7 )]
+public string $event_id;
+```
+
+Any version by default; name one to accept only that version. Upper and lower case are both accepted, and the value reaches your code in lower case, so two spellings of one UUID compare equal.
+
+## Methods
+
+### `__construct( $version )`
+
+Set the version.
+
+```php
+public function __construct( private readonly ?int $version = null )
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$version` — The only version accepted, 1 to 8. Leave it out for any |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the version is not one a UUID can have |
+
+### `get_schema()`
+
+The schema keywords the value must meet.
+
+```php
+public function get_schema(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+### `sanitize( $value )`
+
+Lower-case the value, so one UUID has one spelling.
+
+```php
+public function sanitize( mixed $value ): mixed
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$value` — The value, as its schema accepted it |
+| **Return** | `mixed` |
+| **Throws** | — |
+
+### `check( $value )`
+
+Whether the value is fine.
+
+```php
+public function check( mixed $value ): string|\WP_Error|null
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$value` — The value to check |
+| **Return** | Null when the value is fine, or what is wrong |
+| **Throws** | — |
+
+For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+
+Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.

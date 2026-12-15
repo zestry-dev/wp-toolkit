@@ -173,7 +173,7 @@ public function get_plugin_private_dir(): string
 `uploads/<slug>/<private folder>`, without a trailing slash: logs, exports, caches, anything a visitor must not be able to download. Creates the directory if it does not exist, and guards it four ways, since no single guard works on every server:
 
 * an `.htaccess` refusing every request, which Apache obeys;
-* an empty `index.php`, so a server listing directories lists nothing;
+* an `index.php` holding only a comment, so a server listing directories lists nothing;
 * a folder name nobody can guess, made once per site and kept in the
   `<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this is the protection;
 * permissions for its owner only (`0700`), set when a web request creates
@@ -200,7 +200,7 @@ public function put_private_file( string $name, string $contents ): void
 The one protection that holds on any server: even where the folder's guards fail and somebody downloads the file, what they get is ciphertext. `get_private_file()` reads it back. The key comes from the site's salts and this plugin's slug, so nothing is stored to protect, and another plugin cannot read your files.
 
 > \[!WARNING]
-> **Changing the site's salts makes every file written before unreadable.** Good for caches, exports and anything you can make again; for a record you must keep, such as an audit log, use the database.
+> **Changing the site's secure-auth key (`SECURE_AUTH_KEY`) makes every file written before unreadable.** Good for caches, exports and anything you can make again; for a record you must keep, such as an audit log, use the database.
 
 The file is written to a temporary name and renamed into place, so a reader never sees half of it. A name with a slash nests, creating the folders it needs.
 

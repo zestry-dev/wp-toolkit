@@ -5,7 +5,7 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/meta-boxes/meta-box.md
 
 [A box](#a-box)  ·  [Generated starting point](#generated-starting-point)  ·  [You must implement](#you-must-implement)  ·  [Methods you can use](#methods-you-can-use)
 
-One panel on the post edit screen.
+One panel on the post or comment edit screen.
 
 A file in `resources/meta-boxes/` returns one of these. You write the markup and decide what to store; everything between the two is handled — the nonce, and the guards that decide whether a `save_post` is even a save worth acting on.
 
@@ -78,7 +78,7 @@ return new class() extends MetaBox {
 	// Reach any declared module with `$this->with( Fields::class )`.
 
 	public function title(): string {
-		return 'Example';
+		return \__( 'Example', 'acme-plugin' );
 	}
 
 	// The post types this panel appears on. Defaults to the built-in 'post',
@@ -229,7 +229,7 @@ public function fields(): array
 | **Return** | Meta keys declared by your `resources/fields/` files |
 | **Throws** | — |
 
-Name them and the module does the reading: for each key present in the request it unslashes the value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply. A key the form did not submit is left alone rather than written empty.
+Name them and the module does the reading: for each key present in the request it unslashes the value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply. A key the form did not submit is left alone rather than written empty. A field the current user may not write is skipped too, silently: the field's own `can_edit()` applies, so listing a field here is not a way around it.
 
 ```php
 public function fields(): array {
@@ -281,7 +281,7 @@ public function can_edit( int $object_id ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box.
+Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. To narrow it, keep the default and add your condition: `parent::can_edit( $object_id ) && ...`. Each field listed in `fields()` is checked again on its own, and skipped when the user may not write it.
 
 ### `get_id()`
 

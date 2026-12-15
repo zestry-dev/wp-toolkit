@@ -18,7 +18,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 ## Building and wiring
 
 6. **One `Plugin` per plugin**, built in the entry file from `__FILE__`. — [`Plugin`](plugin.md)
-7. **Your slug is a lowercase letter, then lowercase letters and digits, single dashes between them.** It defaults to the directory name; pass a second argument when that name is spelled otherwise. Anything else throws, because every registered name is built from it. — [`Plugin`](plugin.md)
+7. **Your slug is a lowercase letter, then lowercase letters and digits, single dashes between them.** It defaults to the directory name; pass a second argument when that name is spelled otherwise. It is at most 32 characters long. Anything else throws, because every registered name is built from it. — [`Plugin`](plugin.md)
 8. **A module may not declare a constructor.** `Module::__construct()` is `final` and takes nothing. A class you construct yourself inside a discovered file may have one. — [`Module`](modules/module.md)
 9. **`$this->with( X::class )` is how anything reaches anything.** The same instance every time, in a module and in every discovered file. — [`WithPlugin`](kernel/with-plugin.md)
 10. **A module listed under a heading cannot be reached before that hook fires.** Asking early throws, naming the hook. — [Errors](errors.md)
@@ -36,7 +36,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 ## Names
 
 18. **Your plugin slug is prefixed onto names that land somewhere every plugin shares** — admin pages, cron hooks, AJAX actions, Site Health checks, abilities, REST namespaces, WP-CLI commands. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
-19. **It is not prefixed onto names that are your own public API** — post types, taxonomies, meta keys, blocks. Put your prefix in the filename yourself. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+19. **It is not prefixed onto names that are your own public API** — post types, taxonomies, meta keys. Put your prefix in the filename yourself. A block is the exception that goes the other way: the folder is only the second half of its name, and the namespace in `block.json` must be exactly your plugin slug, or the module does not treat it as yours and its PHP render never runs. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
 
 ## What is yours
 

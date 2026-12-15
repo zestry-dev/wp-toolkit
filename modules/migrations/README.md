@@ -74,7 +74,7 @@ A file in `resources/migrations/` returns a [`Migration`](migration.md) instance
 
 The toolkit also ships a specialised base to extend in place of `Migration`, satisfying the same guard:
 
-* [`Baseline`](baseline.md) — a migration that stands in for every migration before it, on a site that has never run any of them
+* [`Baseline`](baseline.md) — a migration that stands in for the migrations it lists, on a site that has never run any of them
 
 ## Constants
 
@@ -92,7 +92,7 @@ The Options group the list of migrations that have run is stored under.
 const MIGRATIONS_ROOT = 'resources/migrations';
 ```
 
-Default plugin-relative directory of migration files.
+The plugin-relative directory of migration files.
 
 ## Methods
 
@@ -241,7 +241,7 @@ Public because nothing calls it automatically. Call it from wherever the plugin 
 
 A probable rename (`get_probable_renames()`) stops the batch before anything runs at all, since running a renamed migration a second time is the damage rather than a symptom of it. Pass `$force` to go ahead: that runs the rename as the new migration it now looks like, and leaves the old identifier recorded.
 
-A `Baseline` among the pending migrations changes what happens here, and only on a site where nothing has ever run: it runs first, and every migration sorting before it is recorded without being executed. On a site with a history the baseline is recorded without being executed instead, and everything else runs one by one as it always did. Nothing about the call changes either way.
+A `Baseline` among the pending migrations changes what happens here, and only on a site where nothing has ever run: it runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history the baseline is recorded without being executed instead, and everything else runs one by one as it always did. Nothing about the call changes either way.
 
 ### `maybe_resume_interrupted_run()`
 
@@ -257,7 +257,7 @@ public function maybe_resume_interrupted_run(): void
 | **Return** | — |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
-`run_pending()` records a `running_since` timestamp before it starts and clears it only once every pending migration has run (or thrown). If PHP is killed mid-run — `max_execution_time`, an OOM kill — neither of which a `try`/`finally` can trap, that timestamp is left behind: proof migrations 1-3 of 5 ran but 4 and 5 did not.
+`run_pending()` records a `running_since` timestamp before it starts and clears it only once every pending migration has run. A migration that throws leaves it set, so the run is resumed later. If PHP is killed mid-run — `max_execution_time`, an OOM kill — neither of which a `try`/`finally` can trap, that timestamp is left behind: proof migrations 1-3 of 5 ran but 4 and 5 did not.
 
 This module never calls it for you, the same way it never calls `run_pending()` for you. For automatic recovery, hook something periodic of your own — `admin_init`, a cron schedule, whatever fits — and call this from there. Without that, an interrupted run stays incomplete until your own trigger calls `run_pending()` again.
 

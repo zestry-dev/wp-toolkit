@@ -40,7 +40,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
 
@@ -62,7 +62,7 @@ public function get_schema(): array
 
 ### `sanitize( $value )`
 
-Clean the value once it has passed.
+Clean a value that passed its schema.
 
 ```php
 public function sanitize( mixed $value ): mixed
@@ -73,3 +73,5 @@ public function sanitize( mixed $value ): mixed
 | **Parameters** | `$value` — The value to clean |
 | **Return** | The cleaned value |
 | **Throws** | — |
+
+On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.

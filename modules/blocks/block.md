@@ -11,6 +11,8 @@ A block's `block.php` returns a subclass instance. The Blocks module wires it (a
 
 Only a *dynamic* block needs one of these. A static block — markup saved into the post content by the editor — is discovered and registered by the module exactly the same way, it simply has no `block.php` and no class.
 
+**The block's namespace, the first half of its name in `block.json`, must be exactly your plugin slug.** The module only runs the PHP of a block it owns, so a block named under any other namespace still registers and works in the editor, but this class's `render()` is never called.
+
 The block's metadata stays in `block.json`, which is also what the editor build reads, so a name, title, category or attribute is declared once rather than in two places that can disagree. This class covers only what `block.json` cannot express: the PHP that runs at render time.
 
 **One instance per occurrence.** The block file is required once and the class it returned kept, but every occurrence of the block on the page gets its own instance — so anything stored on `$this` during a render belongs to that occurrence alone. Anything genuinely shared across occurrences belongs on a module, and a `static` *property* here would defeat the guarantee (a `static` method or constant is fine).
@@ -79,7 +81,8 @@ return new class() extends Block {
 
 	// Reach any declared module with `$this->with( Views::class )`, and render
 	// through it, e.g. `return $this->with( Views::class )->get( 'blocks/example',
-	// array( 'title' => $attributes['title'] ?? '' ) );`
+	// array( 'title' => $attributes['title'] ?? '' ) );` -- after a
+	// `use Acme\Plugin\Core\Modules\Views;` above, as for any class.
 
 	/**
 	 * Return this block's front-end markup.
@@ -117,9 +120,10 @@ return new class() extends Block {
 	 * Optional. Runs once, the first time this block renders on the page, so a
 	 * library (a slider, a charting script) loads only where the block is used.
 	 *
-	 * Register the handle at boot, from the plugin's own Assets initializer,
-	 * and enqueue it by name here: this runs mid-render, which is too late to
-	 * be declaring dependencies and versions.
+	 * The handle must already be registered: a built entry is registered
+	 * for you on `init`, anything else with Assets::register_script() on `init`.
+	 * Enqueue it by name here: this runs mid-render, which is too late to be
+	 * declaring dependencies and versions.
 	 *
 	 * This block's own scripts and styles belong in block.json instead, which
 	 * WordPress both registers and enqueues wherever the block appears.
@@ -128,7 +132,7 @@ return new class() extends Block {
 	 * @return void
 	 */
 	public static function enqueue_assets( \Acme\Plugin\Core\Kernel\Plugin $plugin ): void {
-		// $plugin->get( Assets::class )->enqueue_entry( 'slider' );
+		// $plugin->get( \Acme\Plugin\Core\Modules\Assets\Assets::class )->enqueue_entry( 'slider' );
 	}
 };
 ```
@@ -254,7 +258,7 @@ Called once per request, the first time this block renders on the page, so a lib
 `static`, because it is a decision about the block, not about any one occurrence of it. It runs once however many times the block appears, so there is no occurrence whose attributes it could read. Reach a module through the plugin instead, as the example shows.
 
 > \[!NOTE]
-> **For enqueueing only, and not for the block's own assets.** Register the handle at boot from the plugin's `Assets` initializer, then enqueue it by name here — this runs mid-render, too late to declare dependencies and versions. A block's own scripts and styles go in `block.json`, which WordPress registers *and* enqueues wherever the block appears.
+> **For enqueueing only, and not for the block's own assets.** The handle must exist before the block renders: a built entry is registered for you on `init`, and anything else you register with `Assets::register_script()` on `init`. Enqueue it by name here — this runs mid-render, too late to declare dependencies and versions. A block's own scripts and styles go in `block.json`, which WordPress registers *and* enqueues wherever the block appears.
 
 ## Getting data to your `viewScript`
 

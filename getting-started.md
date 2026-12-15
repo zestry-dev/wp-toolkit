@@ -41,7 +41,7 @@ wp plugin activate acme-plugin
 **Declare both version headers now.** WordPress checks them before it will activate the plugin anywhere, and `wp zt add` reads `Requires at least:` to decide whether a module is safe to give you — see step 4.
 
 > \[!IMPORTANT]
-> **`wp zt` — short for *zestry toolkit* — only exists inside a plugin that requires this package, and only while that plugin is active.** Run it from inside the plugin's own directory, or from anywhere on the site when it is the only active plugin with the toolkit, which is how `studio wp zt` works in WordPress Studio. Anything else reports `'zt' is not a registered wp command`; add `--debug` to any `wp` command to see which condition failed.
+> **`wp zt` — short for *zestry toolkit* — only exists inside a plugin that requires this package, and only while that plugin is active.** Run it from inside the plugin's own directory, or from anywhere on the site when it is the only active plugin with the toolkit, which is how `studio wp zt` works in WordPress Studio. Anything else reports `'zt' is not a registered wp command`; add `--debug` to a `zt` command (`wp --debug zt`) to see which condition failed.
 
 ## 3. Initialize
 
@@ -201,14 +201,20 @@ Every module that discovers files has a `make` command:
 wp zt make command greet
 ```
 
-That writes `resources/commands/greet.php` with your namespace already filled in, and it is live immediately:
+That writes `resources/commands/greet.php` with your namespace already filled in, and it is live immediately. Its `handle()` throws `greet: handle() is not written yet.` until you replace that line — a generated method that runs only when something calls it does, so an unfinished file says so instead of quietly doing nothing:
+
+```php
+public function handle( array $args, array $assoc_args ): void {
+    $this->success( sprintf( __( 'Hello, %s.', 'acme-plugin' ), $args[0] ) );
+}
+```
 
 ```bash
 $ wp acme-plugin greet Alice
-Success: Done.
+Success: Hello, Alice.
 ```
 
-Fill in the `handle()` method it generated, and keep its docblock up to date — WP-CLI reads the `## OPTIONS` and `## EXAMPLES` sections for `wp acme-plugin greet --help`, so it is not just a comment.
+Keep the docblock above `handle()` up to date — WP-CLI reads the `## OPTIONS` and `## EXAMPLES` sections for `wp acme-plugin greet --help`, and the argument lines in `## OPTIONS` (`<name>`, `[--flag]`) are the synopsis it enforces, so it is not just a comment. A command that lists none accepts none.
 
 There is no `WP_CLI::add_command()` to write: the module walks `resources/commands/`, wires the returned object, and registers it under your plugin slug. The same holds for every other module — see [`wp zt make`](commands/) for each type, and each module's page for what its files look like.
 
@@ -266,7 +272,7 @@ acme-plugin/
 
 It is all your code, under one namespace and one PSR-4 entry — which is why the last line needs no command: that entry maps the whole of `lib/`, so a plain class autoloads from wherever you put it. `Modules/` is where `make module` writes, not a list of what may exist. The `Core` segment appears in the namespace too — `Acme\Plugin\Core\Modules\Ajax\Ajax` against your own `Acme\Plugin\Modules\Shortcode` — so which is which shows in every `use` statement.
 
-Edit anything under `lib/Core/` freely. `wp zt update` names the files you changed before it would replace them, and keeps them unless you pass `--force`. If you want a module to stop being upstream's altogether, move it out of `lib/Core/` and rename its namespace; `update` then has nothing to say about it.
+Edit anything under `lib/Core/` freely. `wp zt update` keeps the files you changed unless you pass `--force`, and counts them in its summary — it names only a *conflict*, a file you edited that upstream has changed too. `--dry-run` shows what it would do first. If you want a module to stop being upstream's altogether, move it out of `lib/Core/` and rename its namespace; `update` then has nothing to say about it.
 
 ## Next
 

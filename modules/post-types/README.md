@@ -55,7 +55,7 @@ A file in `resources/taxonomies/` returns a [`Taxonomy`](taxonomy.md) instance, 
 const POST_TYPES_ROOT = 'resources/post-types';
 ```
 
-Default plugin-relative directory of post type files.
+The plugin-relative directory of post type files.
 
 ### `TAXONOMIES_ROOT`
 
@@ -63,7 +63,7 @@ Default plugin-relative directory of post type files.
 const TAXONOMIES_ROOT = 'resources/taxonomies';
 ```
 
-Default plugin-relative directory of taxonomy files.
+The plugin-relative directory of taxonomy files.
 
 ## Methods
 
@@ -125,7 +125,7 @@ public function get_discovered_taxonomies(): array
 |---|---|
 | **Parameters** | — |
 | **Return** | Wired instances keyed by registered name |
-| **Throws** | `DiscoveryException` — When a named taxonomies directory does not exist, or a file returns the wrong value |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
 Everything the directory holds, on the same terms as `get_discovered_post_types()`: a file whose `is_enabled()` returns false is listed here and registered nowhere.
 

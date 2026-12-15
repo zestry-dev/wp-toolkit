@@ -54,11 +54,11 @@ The template is plain PHP, with the passed data as local variables. Inside one, 
 <!-- resources/views/emails/receipt.php -->
 <h1><?php echo esc_html( $order->title ); ?></h1>
 <?php $this->render( 'emails/-lines', array( 'lines' => $order->lines ) ); ?>
+```
 
-A template is included rather than called, so nothing tells your editor what
-is in scope. Say so at the top and you get completion for all of it,
-`$this` included -- which is what the generated templates do:
+A template is included rather than called, so nothing tells your editor what is in scope. Say so at the top and you get completion for all of it, `$this` included — which is what the generated templates do:
 
+```php
 @var \Acme\Plugin\Core\Modules\Views $this
 @var string                             $title
 ```
@@ -86,7 +86,7 @@ public function render(): void {
 const VIEWS_ROOT = 'resources/views';
 ```
 
-Default plugin-relative directory of view files.
+The plugin-relative directory of view files.
 
 ## Methods
 

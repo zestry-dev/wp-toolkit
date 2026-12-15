@@ -31,7 +31,8 @@ What a module was configured to do. A module whose entry names a configurator is
 ```bash
 # What this plugin has.
 $ wp zt describe --installed
-Acme\Plugin -> lib/   text domain: acme-plugin
+Acme\Plugin -> lib/   text domain: acme-plugin   slug: acme-plugin
+Upstream under lib/Core/, yours under lib/
 
 MODULES
   ajax           resources/actions/         AjaxAction    wp zt make action
@@ -41,6 +42,8 @@ MODULES
       resources/fields/ 40 files via Acme\Plugin\Abstracts\EntityField
   path           —
   views          resources/views/
+
+· = installable, not added. `wp zt add <name>` to add one.
 
 # For a script, or an agent.
 $ wp zt describe --format=json --installed

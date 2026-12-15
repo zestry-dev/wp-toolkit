@@ -5,15 +5,15 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/fields/README.md
 
 Discovers `resources/fields/`  ·  Each file returns [`Field`](field.md)  ·  Dependencies [`path`](../path/)
 
-Registers post meta from files, with types, sanitisers and permissions.
+Registers meta from files, with types, sanitisers and permissions.
 
-A file in `resources/fields/` returns a `Field` naming the post types it attaches to — so a field on your own post type and a field on core's `post` are written the same way, in the same place.
+A file in `resources/fields/` returns a `Field`: post meta by default, or term, user or comment meta when it says so, naming the subtypes (post types or taxonomies) it attaches to. A field on your own post type and a field on core's `post` are written the same way, in the same place. Fields register and protect meta; they render nothing.
 
 `wp zt make field` files each one under `{object-type}/{subtype}/`, so the directory reads as an index of what is stored where. **Nothing reads those folders** — the filename is the key and `Field::subtypes()` is what the field attaches to — so rearrange them whenever the grouping stops helping. Two folders may hold the same filename, which is how one key holds an integer on `book` and a string on `movie`.
 
-Registering meta is what turns a bare `update_post_meta()` key into something typed, sanitised, permission-checked and visible to the block editor, which reads and writes meta over REST.
+Registering meta is what turns a bare `update_post_meta()` key into something typed, sanitised, permission-checked and visible to the block editor, which reads and writes meta over REST. The permission check is WordPress's own capability check, which REST and the meta boxes go through. `Fields::set()` called directly checks nothing, so check the user yourself first.
 
-**A field holds one value per post.** For several, store an array: one row, which is the shape REST and the block editor expect. You never have to ask whether a key holds one value or many, because it always holds one.
+**A field holds one value per object.** For several, store an array: one row, which is the shape REST and the block editor expect. You never have to ask whether a key holds one value or many, because it always holds one.
 
 That costs you one thing — querying. `meta_query` matches a single row's value, so a key spread over many rows can be searched by any one of them, while an array in one row can only be matched with `LIKE`, which is neither indexed nor reliable against serialised data. To find posts by one of several values, use a taxonomy: see `Taxonomy`, which is indexed, cached and built for exactly that.
 
@@ -186,6 +186,8 @@ The field's `sanitize()` shapes the value and its `validate()` may then refuse i
 **Returns a `WP_Error` when the field refuses the value**, which is the one place this differs from `Options`, `Globals` and `Transients`: those take anything, and a field is held to its own schema. Check the return with `is_wp_error()` when the value came from a request — the message names the key and what was wrong with it, so a form has something to show.
 
 A plain `false` means the write did not happen for a reason that is not a refusal: storing the value it already had is the usual one.
+
+**This checks no permission.** Check the current user before calling it, as WordPress does before a REST write.
 
 ### `delete( $object_id, $key, $type )`
 

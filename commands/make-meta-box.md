@@ -3,7 +3,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-meta-box.md
 ---
 # wp zt make meta-box
 
-Generate a post edit screen meta box.
+Generate a meta box for the post or comment edit screen.
 
 Writes a file into the plugin's `resources/meta-boxes/` directory, where the MetaBoxes module discovers it. The filename becomes the box's identifier, prefixed with your plugin slug.
 

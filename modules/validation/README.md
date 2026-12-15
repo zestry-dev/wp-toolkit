@@ -47,7 +47,7 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 | `array` with `ListOf` | a list, or a comma-separated string | a list |
 | `array` with `MapOf` | an object with keys of the caller's choosing | an array keyed by them |
 | `object`, `\stdClass` | any object | a `\stdClass` |
-| `UploadedFile` | an upload, on a REST route only | the file |
+| `UploadedFile` | an upload, on a REST route or an AJAX action | the file |
 
 **No default makes it required.** A default makes it optional, and is what a caller is told leaving it out gets them; `?Type $x = null` is the way to say "optional, with no value".
 
@@ -57,9 +57,11 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 
 ## In what order
 
-For each value: its type and the schema of its rules are checked, then each rule's own `check()`, then it is cast to its type, then each rule's `sanitize()` runs, in the order written. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
+For each value: its type and the schema of its rules are checked, then it is cast, then each rule's own `check()` runs, then each rule's `sanitize()`, in the order written, and last an enum, a date or an object is built from it. A rule on a whole class is the exception: each rule checks, then cleans, before the next rule is looked at. A rule checks text as it was sent, and a number or a boolean already cast, so a `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
 
-Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`.
+Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error` whose data holds them under `errors`, keyed by path, with the names of the top-level properties involved under `params`. Its code is that of the surface: `rest_invalid_param` from a route and from an AJAX action, `ability_invalid_input` from an ability, and `validation_failed` from `parse()`.
+
+On a route, an ability or an AJAX action, the permission check comes in between: the schema, the cast and each rule's `sanitize()` run before it, so it can decide on the values `handle()` gets, and each rule's `check()` runs once the caller is allowed in, just before `handle()`. `parse()` and `validate()` authorize nobody, so there `check()` runs before `sanitize()`. That is why a `sanitize()` has to be a pure clean — see `Rule`.
 
 ## Translating
 
@@ -117,7 +119,7 @@ Shipped with this module, and written against directly:
 * [`Property`](property.md) — attribute, declares a property as part of its class's shape, and describes it
 * [`Range`](range.md) — attribute, the values a number may take
 * [`Rule`](rule.md) — attribute, a limit on a value, written once and used on any property
-* [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed every check
+* [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed its schema
 * [`Structure`](structure.md) — abstract class, a value with properties of its own — a booking, an address, a guest — built from an array by `Validation`
 * [`Url`](url.md) — attribute, an absolute `http` or `https` address
 * [`Uuid`](uuid.md) — attribute, a UUID, in its usual hyphenated form
@@ -194,7 +196,7 @@ if ( is_wp_error( $booking ) ) {
 }
 ```
 
-The refusal's message reads every problem as one sentence each, and its data carries them under `errors`, keyed by path, and the top-level names involved under `params`.
+The refusal's message reads every problem as one sentence each, its code is `validation_failed`, and its data carries the problems under `errors`, keyed by path, and the top-level names involved under `params`.
 
 ### `to_array( $value )`
 

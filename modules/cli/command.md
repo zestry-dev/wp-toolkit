@@ -13,7 +13,9 @@ A command file returns an instance of a Command subclass. When that file is disc
 
 A file at `resources/commands/greet.php` registers as `wp {plugin-slug} greet <name>` (see `CLI` for how subdirectories become nested command namespaces). `wp zt make command <name>` generates a starting point.
 
-Give `handle()` its own docblock: WP-CLI parses the `## OPTIONS` and `## EXAMPLES` sections for `wp {plugin-slug} greet --help`, so it is not just a comment.
+Give `handle()` its own docblock: WP-CLI parses the `## OPTIONS` and `## EXAMPLES` sections for `wp {plugin-slug} greet --help`, so it is not just a comment. The same `## OPTIONS` is the command's synopsis, which decides what WP-CLI accepts: a positional or a `--flag` you do not list there is refused, `--yes` included.
+
+A flag that turns something off is listed as `[--no-cache]` or `[--[no-]cache]`. Either way WP-CLI hands `--no-cache` to `handle()` as `'cache' => false`, never as a `no-cache` key, so read it as `$assoc_args['cache'] ?? true`.
 
 ## Generated starting point
 
@@ -42,8 +44,9 @@ return new class() extends Command {
 	 * Example.
 	 *
 	 * Keep this docblock's ## OPTIONS/## EXAMPLES sections filled in --
-	 * WP-CLI parses them for this command's own `--help` output, so this is
-	 * not just a comment:
+	 * WP-CLI prints them for this command's own `--help`, and enforces the
+	 * arguments listed under ## OPTIONS: <name> below is required, and a
+	 * command that lists none accepts none. So this is not just a comment:
 	 *
 	 * ## OPTIONS
 	 *
@@ -59,7 +62,9 @@ return new class() extends Command {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		$this->success( 'Done.' );
+		// Finish with $this->success( \__( 'Done.', 'acme-plugin' ) ), or
+		// $this->error() to exit non-zero.
+		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 };
 ```
@@ -244,6 +249,8 @@ Writes the prompt to STDOUT with a `[Y/n]`/`[y/N]` hint reflecting `$default_yes
 
 `--yes` on the invocation answers the prompt affirmatively without reading STDIN — WP-CLI's own convention for running a confirming command unattended (`WP_CLI::confirm()`). Note the difference from core's version, which exits the process on any other answer: this returns the answer, so the caller decides what a "no" means.
 
+WP-CLI rejects a flag the command does not declare, so `--yes` reaches here only when `handle()`'s docblock lists `[--yes]` under `## OPTIONS`. Without it an unattended run, a crontab line say, finds no terminal, reads the end of input as "no" and carries on without the confirmed work.
+
 ### `ask( $message, $fallback )`
 
 Prompt the user for input.
@@ -260,7 +267,7 @@ final public function ask( string $message, string $fallback = '' ): string
 
 Writes the prompt to STDOUT, appending `$fallback` to the displayed message when one is given, then reads one line from STDIN. Empty or whitespace-only input returns `$fallback` rather than an empty string.
 
-`--yes` on the invocation takes `$fallback` without reading STDIN. WP-CLI has no free-text counterpart to `WP_CLI::confirm()`, so this reads `--yes` as "do not ask me anything" — the flag a caller running unattended already passes. A prompt whose fallback is an empty string has no answer to assume, so it is the caller's job to reject that rather than re-ask, which under `--yes` would never return a different value.
+`--yes` on the invocation takes `$fallback` without reading STDIN, provided `handle()`'s docblock lists `[--yes]` under `## OPTIONS`, as for `confirm()`. WP-CLI has no free-text counterpart to `WP_CLI::confirm()`, so this reads `--yes` as "do not ask me anything" — the flag a caller running unattended already passes. A prompt whose fallback is an empty string has no answer to assume, so it is the caller's job to reject that rather than re-ask, which under `--yes` would never return a different value.
 
 ### `halt( $return_code )`
 

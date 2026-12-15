@@ -39,8 +39,6 @@ return new class() extends Job {
 $this->with( Queue::class )->dispatch( 'send-receipt', array( 'order_id' => $order->ID ) );
 ```
 
-@stub job.php.stub
-
 ## Generated starting point
 
 [`wp zt make job <name>`](../../commands/make-job.md) writes this file:
@@ -112,7 +110,7 @@ return new class() extends Job {
 	// Expect to run more than once: a retry re-runs the whole method, so make
 	// it safe to repeat, or check before acting.
 	public function handle( array $payload ): bool|\WP_Error {
-		return true;
+		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 
 	// Called once, after the last attempt has failed and the row has been

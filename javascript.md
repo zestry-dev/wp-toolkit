@@ -19,7 +19,7 @@ One command sets all of it up:
 wp zt add assets
 ```
 
-which copies the [`assets`](modules/assets/) module and writes the `webpack.config.js`, the npm workspace declaration and the `build`/`start` scripts. `wp zt add blocks` writes those same two scripts from the same definition, so whichever you add first writes them and the second leaves them alone. An existing `webpack.config.js` is never replaced, so the generated one is yours to edit.
+which copies the [`assets`](modules/assets/) module and writes the `webpack.config.js`, the npm workspace declaration and the `build`/`start` scripts. `wp zt add blocks` writes those same two scripts from the same definition, so whichever you add first writes them and the second leaves them alone. An existing `webpack.config.js` is left alone by `wp zt add` and `wp zt update`, so the generated one is yours to edit; only `wp zt add assets --force` replaces it.
 
 > \[!IMPORTANT]
 > **Blocks alone need no config.** `wp-scripts` finds every block by globbing for a `block.json`, so a plugin that only builds blocks can stop reading here.
@@ -46,6 +46,10 @@ public function enqueue_assets(): void {
 There is no registration call. The module registers every built entry on `init`, under the handle `{plugin-slug}-settings`, so the local name is all you ever pass.
 
 The stylesheet comes along under that same handle — scripts and styles are separate WordPress registries, so one name serves both, and there is no second thing to remember. It is built because `index.ts` imports it; delete the import and it stops being built.
+
+A shared package's stylesheet comes along when you enqueue an entry or a shared package through `enqueue_entry()` or `enqueue_shared()`, so you do not enqueue it yourself there. It does not come along anywhere else — a block's script (WordPress registers that from `block.json`), a handle registered with `register_script_from_manifest()`, or a script enqueued with plain `wp_enqueue_script()` — enqueue the package's stylesheet there yourself, under the package's handle.
+
+Translations need no call either. A script that imports `@wordpress/i18n` is registered with your plugin's text domain and languages folder. A script module cannot import it yet — WordPress ships no `@wordpress/i18n` module, and the build refuses one that imports the script — so translate its strings in PHP and hand them over, with `wp_interactivity_state()` or the data the module is given.
 
 An entry can also be **only** a stylesheet: leave out `index.ts` and put `style.scss` in the directory on its own. The build drops the JavaScript webpack would otherwise generate for it — a file of pure runtime — and registers just the style.
 
@@ -174,6 +178,14 @@ An asset that compiles to nothing is deleted by the build and left out of the ma
 That last one matters most, because it is not yours to fix by hand: `blocks-manifest.php` is generated from those files after the build, so removing the field is what stops WordPress registering the empty stylesheet.
 
 This is why a freshly generated entry costs nothing until you write something. `wp zt make script` scaffolds a `style.scss` with no rules in it, and an empty scaffold should not be a request on every page load.
+
+## Using another plugin's shared packages
+
+Your build only knows the packages under your own `src/shared/`, so a package another plugin built is bundled into your script unless you say otherwise, and nothing else does it for you. Three things are by hand:
+
+* **Map it in `webpack.config.js`.** In the `DependencyExtractionWebpackPlugin` options, make `requestToExternal` return the package's global and `requestToHandle` its handle for that import, the way they do for yours. The owner's handle is `{their-slug}-shared-{name}` and its global is whatever its `package.json` and slug derive (`window.theirSlug.name`).
+* **The owner has to register it.** Your script lists the handle as a dependency, but only the other plugin registers it, so it must be active and have registered the package before yours is enqueued.
+* **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest, so a stylesheet that belongs to the other plugin's package is left alone: `wp_enqueue_style( 'their-slug-shared-name' )`.
 
 ## Tips
 

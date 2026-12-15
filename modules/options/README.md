@@ -5,7 +5,7 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/options/README.md
 
 Persists plugin configuration in the WordPress options table.
 
-The whole plugin shares one `wp_options` row, so adding a setting costs no extra database row and no extra query. The row is read the first time you touch the group and not before, so a request that never asks for a setting never queries for one.
+The whole plugin shares one `wp_options` row, so adding a setting costs no extra database row and no extra query. On multisite each site has its own row, and a change made while switched to another site stays unsaved until you switch back to that site and call `save()`. The row is read the first time you touch the group and not before, so a request that never asks for a setting never queries for one.
 
 **Nothing is written until you call `save()`.** `set()` and `delete()` change the copy in memory; `save()` is the only thing that reaches the database. Call it once, at the point the work is finished and correct — after a form has validated, at the end of a migration step — so a request that dies halfway leaves the stored settings exactly as they were.
 
@@ -152,6 +152,8 @@ public function delete( string $key ): void
 
 Removing something that was never there is not an error, and leaves the group clean rather than queueing a write that would change nothing. Like `set()`, this only reaches the database through `save()`.
 
+Also like `set()`, a dotted path is always split, so a key literally named `a.b` (written outside Options) cannot be deleted through it.
+
 ### `set_group_name( $group_name )`
 
 Set the group namespace before the group is first read.
@@ -230,6 +232,8 @@ public function save(): void
 **The only thing that writes.**
 
 Each group saves on its own; saving the default instance does not save a `group()` reached from it.
+
+On multisite it writes the row of the site that is current. A change made while switched to another site stays in memory until you switch back to that site and save.
 
 Does nothing when there is nothing to write, so calling it on every path out of a handler costs at most one `get_option()` against the object cache.
 

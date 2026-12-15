@@ -9,6 +9,8 @@ Writes a file into the plugin's `resources/abilities/` directory, where the Abil
 
 WordPress matches both halves of that name against `^[a-z0-9-]+$` and refuses anything else, so a name outside it is written as the one it accepts and the command says what it wrote: `create_order` lands as `resources/abilities/create-order.php`.
 
+`handle()` throws a `LogicException` ("handle() is not written yet", naming the ability) until you write it, so calling the ability before then fails loudly.
+
 **Two of the generated methods are placeholders, not defaults to keep.** `effect()` returns `Effect::Read` and `is_public()` returns `false`, because those are the two answers that cannot do any harm if you never revisit them — a read-only ability nothing outside your PHP can call. An ability that writes has to say so, or WordPress answers the wrong HTTP method with a 405; and one nothing can reach is one no agent will find. Both are commented in the file with what to weigh.
 
 ## Options

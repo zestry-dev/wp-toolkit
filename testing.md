@@ -28,6 +28,7 @@ Skipped one at `init`? There is no command that adds it later: copy the files be
 | `phpunit.xml.dist` | Collects `tests/php/`. Support code sits in `tests/php/Support/` and is excluded from the suite. |
 | `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader. |
 | `tests/php/Support/TestCase.php` | The base every test extends. Declares the modules you have installed. |
+| `tests/php/Support/PluginTestCase.php` | For tests about what you ship: extends the base and adds a second `Plugin` pointed at your real entry file, so every module walks `resources/` itself, under the test slug. |
 | `tests/php/Support/wp-cli-stubs.php` | Recording doubles for `WP_CLI` and `WP_CLI_Command`. |
 | `tests/php/ExampleTest.php` | One passing test. Delete it once you have your own. |
 | `tests/js/…/index.test.ts` | One unit test for your first package under `src/shared/` or `src/entries/`, if you have one. |
@@ -98,7 +99,7 @@ $this->plugin = ( new Plugin( $this->entry_file, 'acme-plugin-test' ) )->declare
         Path::class,
         Views::class,
 
-        'acme-plugin-test_loaded' => array(
+        'acme_plugin_test_loaded' => array(
             PostTypes::class,
         ),
     )
@@ -111,6 +112,7 @@ To exercise the files you actually ship instead, point a second `Plugin` at your
 
 ```php
 $plugin = new Plugin( self::get_shipped_path( 'acme-plugin.php' ), 'acme-test' );
+$plugin->declare( Path::class );
 $plugin->declare( CLI::class, 'init' );
 $plugin->get( CLI::class );   // discovers your real resources/commands/ directory
 ```
@@ -199,7 +201,18 @@ public function test_greet_says_hello(): void {
 
 `set_arguments()` is only needed if the command reads `get_args()`/`get_assoc_args()`, or calls `confirm()`/`ask()` — those consult `--yes` from the recorded arguments.
 
-An `AjaxAction` needs one more thing, because `wp_send_json_*` calls `wp_die()`. Replace the die handler with one that throws, and read the buffered JSON:
+An `AjaxAction`'s `handle()` returns what the caller gets, the way a route's and an ability's do, so a test reads it straight back:
+
+```php
+public function test_the_action_returns_the_report(): void {
+    $action = require self::get_shipped_path( 'resources/actions/report.php' );
+    $this->plugin->wire( $action );
+
+    $this->assertSame( array( 'rows' => 3 ), $action->handle() );
+}
+```
+
+Calling `handle()` directly bypasses what the module does around it: binding the declared arguments, `permission_check()`, the nonce, the rules, and sending the JSON. To assert *those*, let the module register the action and fire the hook. Sending ends in `wp_die()`, so replace the die handler with one that throws, and read the buffered JSON:
 
 ```php
 private function dispatch( callable $run ): array {
@@ -225,24 +238,14 @@ private function dispatch( callable $run ): array {
 
     return json_decode( (string) $json, true );
 }
-
-public function test_the_action_returns_the_report(): void {
-    $action = require self::get_shipped_path( 'resources/actions/report.php' );
-    $this->plugin->wire( $action );
-
-    $response = $this->dispatch( static function () use ( $action ): void { $action->handle(); } );
-
-    $this->assertTrue( $response['success'] );
-}
 ```
 
-Calling `handle()` directly bypasses the capability and nonce checks the module performs before it. To assert *those*, let the module register the action and fire the hook instead:
-
 ```php
-// All three before resolving: Ajax discovers nothing outside an AJAX request,
-// discovery happens inside get(), and authenticating first makes the nonce it
-// creates verifiable.
+// All of these before resolving: Ajax discovers nothing outside an AJAX request,
+// and loads only the file the request's `action` names. Discovery happens inside
+// get(), and authenticating first makes the nonce it creates verifiable.
 add_filter( 'wp_doing_ajax', '__return_true' );
+$_REQUEST['action'] = $this->plugin->get_namespaced_name( 'report' );
 wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 $this->write_plugin_file( 'resources/actions/report.php', $this->action_fixture() );
 

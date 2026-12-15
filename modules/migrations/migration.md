@@ -53,8 +53,8 @@ return new class() extends Migration {
 	// $this->get_table( 'books' ) -> the plugin-namespaced table name
 	// ({$wpdb->prefix}{plugin_slug}_books), with the slug normalised for SQL.
 	// Always name a table this way rather than composing it: a hyphen is legal
-	// in a plugin slug and illegal in an unquoted SQL identifier, and db_delta()
-	// reports success either way.
+	// in a plugin slug and illegal in an unquoted SQL identifier, so MySQL
+	// refuses the table and db_delta() throws.
 	//
 	// db_delta() has its own strict formatting rules this does not relax (two
 	// spaces before PRIMARY KEY, each KEY on its own line). It does verify that

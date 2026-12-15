@@ -5,10 +5,10 @@ url: https://zestry-dev.github.io/wp-toolkit/kernel/with-plugin.md
 
 Gives a class the plugin, and `with()` to reach every module through it.
 
-Satisfies the PluginAware contract. `Module` already uses it, so a module has this for free; a class the plugin did not build — a `Command`, an `AjaxAction`, an `AdminPage`, anything a discovered file returns — uses it directly and is passed through `$plugin->wire( $object )`.
+Satisfies the PluginAware contract. `Module` already uses it, so a module has this for free; a class the plugin did not build — a `Command`, an `AjaxAction`, an `AdminPage`, anything a discovered file returns — uses it directly and is passed through `$plugin->wire( $object )`. It must also `implements PluginAware`: `wire()` refuses an object that does not.
 
 ```php
-class MyAction {
+class MyAction implements PluginAware {
     use WithPlugin;
 
     public function handle(): void {

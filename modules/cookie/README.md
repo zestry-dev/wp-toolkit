@@ -7,16 +7,15 @@ Dependencies [`transients`](../transients/)
 
 Reads and writes this plugin's cookies, every one of them encrypted.
 
-Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )` writes `acme_plugin_seen_tour` and cannot collide with WordPress's own cookies or another plugin's. `get_cookie_name()` hands back the full name for the places you need it verbatim — JavaScript, or a caching plugin's exclusion list.
+Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )` writes `acme-plugin_seen_tour` — the slug as it is, a dash and all, then `_` and the name — and cannot collide with WordPress's own cookies or another plugin's. `get_cookie_name()` hands back the full name for the place you need it verbatim, a caching plugin's exclusion list.
 
-The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on HTTPS, and `SameSite=Lax`, which is what lets a cookie survive the redirect that follows a form post.
+The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on HTTPS, and `SameSite=Lax`, which still sends the cookie when someone arrives from another site, such as back from a payment page, where `Strict` would not.
 
-Every value is sealed before it is sent: the browser holds ciphertext, so it can neither read a value nor change it unnoticed, and a cookie that was edited, written by hand or sealed under old salts reads as absent. Three pairs, differing only in what they hold:
+Every value is sealed before it is sent: the browser holds ciphertext, so it can neither read a value nor change it unnoticed, and a cookie that was edited, written by hand or sealed under old salts reads as absent. Two pairs:
 
 | Write | Read | Holds |
 |---|---|---|
-| `set()` | `get()` | a string |
-| `set_encrypted()` | `get_encrypted()` | any value, which comes back as itself |
+| `set()` | `get()` | an array or an object as itself, anything else as text |
 | `set_flash()` | `get_flash()` | the same, for exactly one more request |
 
 None of them is readable from JavaScript: they are `HttpOnly`, and a script could not open the seal anyway. A value your script needs goes into the page with `wp_add_inline_script()`.
@@ -60,9 +59,9 @@ $cookies->forget( 'seen_tour' );
 Serialized and encrypted on the way out, decrypted and restored on the way back, so an array survives the round trip and the browser sees ciphertext.
 
 ```php
-$cookies->set_encrypted( 'cart', array( 'items' => array( 12, 40 ) ), DAY_IN_SECONDS );
+$cookies->set( 'cart', array( 'items' => array( 12, 40 ) ), DAY_IN_SECONDS );
 
-$cart = $cookies->get_encrypted( 'cart', array( 'items' => array() ) );
+$cart = $cookies->get( 'cart', array( 'items' => array() ) );
 ```
 
 ## Carrying a notice across a redirect
@@ -90,8 +89,11 @@ public function render(): void {
 
 `AdminPage::set_flash()` and `get_flash()` are the two-line version of this for a page, and need no wiring at all.
 
+> \[!WARNING]
+> A sealed value proves this plugin wrote it and nobody changed it — not whose it is. It is tied to no user, to no one site of a multisite network, and, except for a flash, to no expiry: a copy opens for whoever sends it, until the salts rotate. So never decide what someone may do from a cookie. Their role and their id come from `current_user_can()` and `get_current_user_id()`, which WordPress checks on every request.
+
 > \[!IMPORTANT]
-> Encryption stops the browser reading or forging the contents, and does nothing about size: browsers cap a cookie near 4 KB and drop a longer one without saying so, and sealing adds about a third. `set_flash()` handles that for you by moving a large payload into a transient. `set()` and `set_encrypted()` cannot — a cookie's lifetime is yours to choose and a transient could not honour it — so they refuse and say so, past `MAX_COOKIE_BYTES`.
+> Encryption stops the browser reading or forging the contents, and does nothing about size: browsers cap a cookie near 4 KB and drop a longer one without saying so, and sealing adds about a third. `set_flash()` handles that for you by moving a large payload into a transient. `set()` cannot — a cookie's lifetime is yours to choose and a transient could not honour it — so it refuses and says so, past `MAX_COOKIE_BYTES`.
 
 ## Changing the defaults
 
@@ -130,7 +132,7 @@ The largest value this will ask a browser to hold, in bytes.
 Read one of this plugin's cookies.
 
 ```php
-public function get( string $name, ?string $fallback = null ): ?string
+public function get( string $name, mixed $fallback = null ): mixed
 ```
 
 |  | Details |
@@ -139,7 +141,7 @@ public function get( string $name, ?string $fallback = null ): ?string
 | **Return** | The value, or the fallback |
 | **Throws** | — |
 
-Only a value `set()` wrote comes back. A cookie edited in the browser, written by hand or left from before the salts were rotated does not authenticate, and reads exactly as an absent one.
+Only a value `set()` wrote comes back. An array or an object comes back as itself; anything else as the text it was written as: `5` as `"5"`, `true` as `"1"`, and `false` or `null` as `""`. A cookie edited in the browser, written by hand or left from before the salts were rotated does not authenticate, and reads exactly as an absent one — silently, since a truncated cookie, an old one and an edited one are one event from here, and none of them is a developer's mistake to warn about.
 
 ### `has( $name )`
 
@@ -162,7 +164,7 @@ The way to tell an empty string apart from an absent cookie, which `get()` repor
 Write one of this plugin's cookies, encrypted.
 
 ```php
-public function set( string $name, string $value, int $lifetime = 0 ): bool
+public function set( string $name, mixed $value, int $lifetime = 0 ): bool
 ```
 
 |  | Details |
@@ -174,6 +176,8 @@ public function set( string $name, string $value, int $lifetime = 0 ): bool
 The browser holds ciphertext, so it can neither read the value nor change it unnoticed. To hand a value to your JavaScript, print it into the page with `wp_add_inline_script()` instead: the cookie itself is `HttpOnly`, so no script could read it anyway.
 
 The value is also put into `$_COOKIE`, so the rest of *this* request reads it back — PHP's own `setcookie()` does not, which is a reliable half hour of debugging for anyone who has not met it before.
+
+Any value `maybe_serialize()` can represent: an array or an object comes back from `get()` as itself, and a number or a boolean as text.
 
 ### `forget( $name )`
 
@@ -189,38 +193,6 @@ public function forget( string $name ): bool
 | **Return** | Whether the header was sent |
 | **Throws** | — |
 
-### `set_encrypted( $name, $value, $lifetime )`
-
-Store any value, serialized and encrypted.
-
-```php
-public function set_encrypted( string $name, mixed $value, int $lifetime = 0 ): bool
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$value` — Anything `maybe_serialize()` can represent`$name` — The local name, without the plugin prefix`$lifetime` — Seconds from now; 0 for a session cookie |
-| **Return** | Whether the header was sent |
-| **Throws** | — |
-
-`set()` for a value that is not a string: an array or an object arrives back as itself rather than as a string.
-
-### `get_encrypted( $name, $fallback )`
-
-Read a value written by `set_encrypted()`.
-
-```php
-public function get_encrypted( string $name, mixed $fallback = null ): mixed
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$name` — The local name, without the plugin prefix`$fallback` — Returned when there is nothing to read |
-| **Return** | The stored value, or the fallback |
-| **Throws** | — |
-
-A value that does not authenticate is discarded exactly as an absent one is, and silently: a cookie the browser truncated, a cookie left over from before the salts were rotated, and a cookie somebody edited are one event from here, and none of them is a developer's mistake to warn about.
-
 ### `set_flash( $value, $name )`
 
 Store a value for the next request only.
@@ -235,7 +207,7 @@ public function set_flash( mixed $value, string $name = self::FLASH_COOKIE ): bo
 | **Return** | Whether the header was sent |
 | **Throws** | — |
 
-Survives exactly one redirect, encrypted like `set_encrypted()`, and nothing of it reaches the URL. Its expiry is sealed in with it, so a copied cookie replayed after `FLASH_TTL` is refused here, not only dropped by a browser that honours the cookie's own expiry.
+Survives exactly one redirect, encrypted like `set()`, and nothing of it reaches the URL. Its expiry is sealed in with it, so a copied cookie replayed after `FLASH_TTL` is refused here, not only dropped by a browser that honours the cookie's own expiry.
 
 ### `get_flash( $fallback, $name )`
 
@@ -269,7 +241,7 @@ public function get_cookie_name( string $name ): string
 | **Return** | The full cookie name |
 | **Throws** | — |
 
-Your slug joined to the local name with `_`, the separator WordPress uses for its own cookies. Reach for this wherever the name is needed outside PHP — reading it in JavaScript, or naming it in a caching plugin's exclusion list.
+Your slug joined to the local name with `_`, the separator WordPress uses for its own cookies, and the slug is not rewritten: `acme-plugin` and `seen_tour` give `acme-plugin_seen_tour`. Reach for this wherever the name is needed outside PHP, such as a caching plugin's exclusion list. A script cannot read the cookie itself, which is `HttpOnly`.
 
 ### `on_wp_init( $callback, $priority )`
 

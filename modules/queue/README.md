@@ -43,7 +43,7 @@ $this->with( Queue::class )->process( 'reports' );
   work is short and the request can carry it.
 
 > \[!NOTE]
-> **Two workers running at once is fine, and needs no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win, so overlapping runs divide the queue rather than duplicating it. That is the whole reason the claim is a row update rather than a read followed by a write.
+> **Two workers running at once is fine, and needs no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win, so overlapping runs divide the queue rather than duplicating it. That is the whole reason the claim is decided by that conditional update, not by the read before it.
 
 ## Failure
 
@@ -55,7 +55,7 @@ The attempt is counted **as the job is claimed**, not after it returns, which is
 
 ## The table
 
-One table, `{$wpdb->prefix}{plugin_prefix}_queue`, created by the migration `wp zt add queue` writes into your `resources/migrations/` directory. Nothing creates it behind your back, so **run your migrations before dispatching anything** — until then every call here throws `MissingQueueTableException`, which names the command to run.
+One table, `{$wpdb->prefix}{plugin_prefix}_queue`, created by the migration `wp zt add queue` writes into your `resources/migrations/` directory. Nothing creates it behind your back, so **run your migrations before dispatching anything** — until then every call that touches the table (dispatching, processing, counting, listing rows, retrying, cancelling) throws `MissingQueueTableException`, which names the command to run. Asking which jobs and queues exist reads only your job files, so it works before the table does.
 
 A payload is stored as JSON, so it holds what JSON holds: scalars, arrays and nested arrays. Objects are deliberately not serialized into it — a queue row can outlive the code that wrote it, and a `serialize()`d object whose class has since changed comes back as something that fails far away from here. Put an id in the payload and load the thing in `handle()`.
 
@@ -109,7 +109,7 @@ A file in `resources/jobs/` returns a [`Job`](job.md) instance, which [`wp zt ma
 const JOBS_ROOT = 'resources/jobs';
 ```
 
-Default plugin-relative directory of job files.
+The plugin-relative directory of job files.
 
 ### `TABLE_NAME`
 
@@ -257,7 +257,7 @@ public function dispatch( string $job, array $payload = array(), int $delay = 0 
 |---|---|
 | **Parameters** | `$job` — The job's local name`$payload` — What `handle()` is given. Must be JSON-encodable`$delay` — Seconds to wait before it may run |
 | **Return** | The queued row's id |
-| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode`MissingQueueTableException` — When the queue table does not exist`DiscoveryException` — When the job file returns something other than a Job |
+| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode`MissingQueueTableException` — When the queue table does not exist`DiscoveryException` — When the job file returns something other than a Job`RuntimeException` — When the row could not be inserted |
 
 The name is the job file's own, without `.php` — `resources/jobs/send-receipt.php` is `send-receipt`. It is resolved here rather than when the row is claimed, so a name with a typo in it fails at the call that made the mistake instead of sitting in the table unclaimed.
 
@@ -275,7 +275,7 @@ public function dispatch_at( string $job, array $payload, int $timestamp ): int
 |---|---|
 | **Parameters** | `$job` — The job's local name`$payload` — What `handle()` is given. Must be JSON-encodable`$timestamp` — Unix timestamp before which it will not run |
 | **Return** | The queued row's id |
-| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode`MissingQueueTableException` — When the queue table does not exist`DiscoveryException` — When the job file returns something other than a Job |
+| **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode`MissingQueueTableException` — When the queue table does not exist`DiscoveryException` — When the job file returns something other than a Job`RuntimeException` — When the row could not be inserted |
 
 The same as `dispatch()` with a delay, for when you have the time rather than the interval. A timestamp already past means "as soon as the queue is next drained", not "now" — nothing here runs a job itself.
 
@@ -396,7 +396,7 @@ public function get_rows( ?string $status = null, ?string $queue = null, int $li
 |  | Details |
 |---|---|
 | **Parameters** | `$status` — Restrict to one status, or null for every status`$queue` — Restrict to one queue, or null for every queue`$limit` — How many rows at most |
-| **Return** | Status: string, attempts: int, available_at: string, reserved_at: string|null, created_at: string, last_error: string|null}> |
+| **Return** | `array` |
 | **Throws** | `InvalidArgumentException` — When the status is not one this module uses`MissingQueueTableException` — When the queue table does not exist |
 
 The payload comes back decoded, so a row reads the way it was dispatched. For inspection — an admin screen, `wp {slug} queue list`, a Site Health check counting failures — rather than for running anything.

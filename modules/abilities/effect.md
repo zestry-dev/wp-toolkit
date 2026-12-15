@@ -14,9 +14,18 @@ This is the one piece of metadata a caller acts on rather than reads. WordPress 
 | `Update` | Sets something; twice is once        | `POST`         |
 | `Delete` | Removes something                    | `DELETE`       |
 
-`Create` and `Update` differ only in whether calling twice does the job twice. "Publish a post" is a `Create`; "set the site title" is an `Update`.
+`Create` and `Update` differ only in whether calling twice does the job twice. "Add a comment" is a `Create`; "publish a post" and "set the site title" are an `Update`.
 
 The method also decides where the input travels, and it is a single `input` parameter either way — never top-level arguments. A `GET` or `DELETE` carries it in the query string as `?input[order_id]=42&input[notify]=1`; a `POST` carries it in the JSON body as `{ "input": { "order_id": 42 } }`. A JSON string in the query string arrives as a string and is refused for not being an object.
+
+## Cases
+
+| Case | Value |
+| --- | --- |
+| `Effect::Read` | `'read'` |
+| `Effect::Create` | `'create'` |
+| `Effect::Update` | `'update'` |
+| `Effect::Delete` | `'delete'` |
 
 ## Methods
 

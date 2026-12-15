@@ -10,7 +10,7 @@ Rules for every item of a `ListOf`, or every value of a `MapOf`.
 public array $weights;
 ```
 
-`Count` applies to the list; `Range` to each number in it. A problem is reported at the item, `$.weights[2]`.
+`Count` applies to the list; `Range` to each number in it. A problem is reported at the item, `weights[2]`.
 
 ## Methods
 

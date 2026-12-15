@@ -140,7 +140,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 
 * **The queue table comes from a migration [`wp zt add queue`](commands/add.md) writes**, and migrations never run themselves — until you run yours, every dispatch throws `MissingQueueTableException` naming the command.
 
-* **A fresh install runs every migration you ever wrote** — forty of them, each diffing the same tables through `dbDelta()` to reach a schema the last one could have created outright. [`wp zt migrations squash`](commands/migrations-squash.md) dumps that schema as a single `Baseline`, which a fresh install runs *instead of* everything before it. A site with a history ignores it and keeps migrating one step at a time.
+* **A fresh install runs every migration you ever wrote** — forty of them, each diffing the same tables through `dbDelta()` to reach a schema the last one could have created outright. [`wp zt migrations squash`](commands/migrations-squash.md) dumps that schema as a single `Baseline`, which a fresh install runs *instead of* the migrations it lists. A site with a history ignores it and keeps migrating one step at a time.
 
 * **Squash is an authoring command, not a deployment one,** so it is a devtools command and never ships in your plugin. Run it from inside your plugin on a development site where the plugin is active: it reads that database and writes a file you review and commit. Nothing regenerates it later, and no build ever needs MySQL for it. Forgetting to re-squash is safe — newer migrations still run one by one, so a stale baseline is slower, never wrong. `wp zt migrations squash --check` reads files only and exits non-zero when the baseline has fallen behind, which is the CI half.
 
@@ -152,7 +152,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 
 * **The directory each module reads is fixed**, and one that does not exist discovers nothing and says nothing — so adding a module before writing its first file is fine.
 
-* **Name a discovered file with hyphens** — `book-details.php`. It is a convention, not a rewrite: your filename registers exactly as written. Two destinations hold their filename to their own charset and **throw** rather than respell it — an admin page whose name a URL would have to encode, and an ability outside WordPress's `[a-z0-9-]`.
+* **Name a discovered file with hyphens** — `book-details.php`. It is a convention, not a rewrite: your filename registers exactly as written. Three destinations hold their filename to their own charset and **throw** rather than respell it — an admin page whose name a URL would have to encode, an ability outside WordPress's `[a-z0-9-]`, and an icon outside lowercase letters, digits, dashes and underscores.
 
 * **A name the toolkit builds carries your slug; a name it takes is yours.** A hook, a handle, a meta box id, an ability and a command are built — your slug is prefixed on with the separator that destination takes, and an accessor hands you the result. A post type, a taxonomy and a meta key are taken: those are columns in the database and appear in your REST responses, so they are left exactly as you named the file.
 
@@ -167,7 +167,7 @@ The filename is what a file registers as. Whether your slug is prefixed onto it 
 | `resources/actions/` → `{slug}-send` | `resources/post-types/` → `book` |
 | `resources/admin-pages/` → `{slug}-settings` | `resources/taxonomies/` → `genre` |
 | `resources/schedules/` → `{slug}-sync` | `resources/fields/` → `rating` |
-| `resources/health-checks/` → `{slug}-api-key` | `build/blocks/` → from `block.json` |
+| `resources/health-checks/` → `{slug}-api-key` | `src/blocks/` → the namespace in `block.json`, which must be your slug (see below) |
 | `resources/abilities/` → `{slug}/create-order` | |
 | `resources/debug-sections/` → `{slug}-status` | |
 | `resources/commands/` → `wp {slug} greet` | |
@@ -176,7 +176,9 @@ The filename is what a file registers as. Whether your slug is prefixed onto it 
 > \[!IMPORTANT]
 > **The right-hand column is shared with every other plugin on the site.** Two plugins registering a `book` post type, a `genre` taxonomy or a `rating` meta key are registering the same thing, and one of them loses.
 >
-> Those four are not prefixed for a reason — WordPress caps post type names at 20 characters and taxonomies at 32, a meta key is part of your own REST responses, and a block's namespace already lives in its `block.json`. So put your prefix in the filename: `resources/post-types/acme-book.php`, `resources/fields/acme_rating.php`.
+> The first three are not prefixed for a reason — WordPress caps post type names at 20 characters and taxonomies at 32, and a meta key is part of your own REST responses. So put your prefix in the filename: `resources/post-types/acme-book.php`, `resources/fields/acme_rating.php`.
+>
+> A block is different: its folder is only the second half of the name. The namespace is whatever `block.json` says, and it must be exactly your plugin slug (`{slug}/hero`). Any other namespace registers and works in the editor, but the module does not treat the block as yours, so its PHP render never runs. [`make block`](commands/make-block.md) writes it right.
 
 Nine modules do nothing on their own — no `Bootable`, no `on_boot()`. They are listed in `bootstrap.php` like the rest, and reached the same way:
 
@@ -224,7 +226,7 @@ An [`ActivationHandler`](modules/activation-handler.md) subclass only works if `
 
 `$this->with( X::class )` — from a module, or from any file a module discovers. The same instance every time.
 
-A module the plugin never declared throws rather than being built on the spot, and one listed under a heading throws until that hook fires. A class the plugin did not build gets `with()` by `use WithPlugin;` and `$plugin->wire( $object )`, which is how discovered commands, actions and pages are wired.
+A module the plugin never declared throws rather than being built on the spot, and one listed under a heading throws until that hook fires. A class the plugin did not build gets `with()` by `implements PluginAware` with `use WithPlugin;`, and a `$plugin->wire( $object )` call — the way discovered commands, actions and pages are wired. `use WithPlugin;` alone is a `TypeError` at `wire()`.
 
 See [`WithPlugin`](kernel/with-plugin.md), [`Bootable`](kernel/bootable.md), [`PluginAware`](kernel/plugin-aware.md).
 
@@ -236,7 +238,7 @@ Run from inside your plugin's directory, with the plugin active.
 |---|---|
 | [`wp zt init`](commands/init.md) | Copies the kernel; writes `zestry.json`, `zestry.lock.json`, `bootstrap.php`, the PSR-4 entry, `.gitignore`, the linter configs, `AGENTS.md`, the test suites and `.distignore`. `--no-phpcs`, `--no-eslint`, `--no-prettier`, `--no-agents`, `--no-php-tests`, `--no-js-tests`, `--no-e2e-tests`, `--no-wp-env-test`, `--yes` |
 | [`wp zt add <name>...`](commands/add.md) | Copies modules and their dependencies; declares each in `bootstrap.php`. Skips what is already there, unless `--force` replaces it after one confirmation. `--force`, `--yes` |
-| [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 24 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
+| [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 23 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
 | [`wp zt describe`](commands/describe.md) | Reports what this plugin has: each module installed, declared, the directory it reads and the base class a file there returns. `--format`, `--installed` |
 | [`wp zt doctor`](commands/doctor.md) | Reports the wiring mistakes that raise no error — chiefly a module on disk that nothing declares. `--format=report\|csv\|json\|yaml` |
 | [`wp zt debug`](commands/debug.md) | Reports whether this plugin's debug mode is on, and why, or writes its `{SLUG}_DEBUG` constant to `wp-config.php`. Without the constant it is on for a local site (environment `local`/`development`, `localhost`, `*.test`). Takes `on` or `off`; omit both to report. |
@@ -277,16 +279,16 @@ Each type writes one file into the directory its module discovers, so the genera
 
 **6 of the 23 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`script`](commands/make-script.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 17 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
 
-`make module` and `make activation` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.
+`make module`, `make activation` and `make update-handler` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.
 
 ## What throws what
 
 | Exception | Raised when |
 |---|---|
-| [`ModuleException`](kernel/module-exception.md) | Base class for every declaration, resolution and boot failure, so one `catch` covers all of them. Thrown directly for a `bootstrap.php` it cannot read, a module nothing declared, and a module asked for before the hook it is listed under |
+| [`ModuleException`](kernel/module-exception.md) | Base class for every declaration, resolution and boot failure, so one `catch` covers all of them. Thrown directly for a `bootstrap.php` it cannot read, a module that acts on its own left at the top level, a module nothing declared, and a module asked for before the hook it is listed under |
 | [`DiscoveryException`](kernel/discovery-exception.md) | A discovered file returned something other than the base class that module expects, two files claim one registered name, a filename a destination cannot carry, an SVG icon WordPress would strip, or WordPress refused the registration |
 | [`ModuleNotFoundException`](kernel/module-not-found-exception.md) | `with()`, `get()` or `make()` named a class that does not exist or does not extend `Module` |
 | [`CircularDependencyException`](kernel/circular-dependency-exception.md) | Two modules built with `make()` reached for each other while building. `get()` cannot cycle |
 | [`RenamedMigrationException`](modules/migrations/) | A pending migration shares a timestamp with one that ran and no longer has a file. Nothing ran when this is thrown |
 
-Bad arguments stay `\InvalidArgumentException`: a `Path` call escaping the plugin root, an unknown `Cron` schedule name, a REST placeholder with nothing bound to it, a CLI command name already taken.
+Bad arguments stay `\InvalidArgumentException`: a `Path` call escaping the plugin root, an unknown `Cron` schedule name, a REST placeholder with nothing bound to it, a CLI command name used as both a command and a namespace (named in debug mode).

@@ -47,7 +47,7 @@ return new class() extends AdminPage {
 
 	// Page title: shown in the browser tab and as the <h1> if render() uses it.
 	public function title(): string {
-		return 'Example';
+		return \__( 'Example', 'acme-plugin' );
 	}
 
 	// WP capability required to see and open this page -- enforced by the
@@ -66,7 +66,9 @@ return new class() extends AdminPage {
 	}
 
 	// null (default): placed by folder structure (a file inside a folder
-	// nests under that folder's own page; otherwise it's top-level). Return a
+	// nests under that folder's own page, which must exist as index.php in the
+	// folder or <folder>.php beside it, or discovery throws; otherwise it's
+	// top-level). Return a
 	// ParentMenu case (e.g. ParentMenu::Settings) to nest under a core
 	// WordPress menu instead, or a page slug (build a sibling's via
 	// $this->get_page_slug( 'other-file' )) to nest under that.
@@ -111,17 +113,19 @@ return new class() extends AdminPage {
 		// $upload = isset( $_FILES['import'] )
 		//     ? \wp_handle_upload( $_FILES['import'], array( 'test_form' => false ) )
 		//     : null;
-
-		$this->set_flash( \__( 'Saved.', 'acme-plugin' ) );
-
-		\wp_safe_redirect( $this->get_page_url() );
-		exit;
+		//
+		// Then redirect, with what the next request should say:
+		//
+		// $this->set_flash( \__( 'Saved.', 'acme-plugin' ) );
+		// \wp_safe_redirect( $this->get_page_url() );
+		// exit;
+		throw new \LogicException( 'example: handle_submit() is not written yet.' );
 	}
 
 	// Outputs the page's markup, wrapped in the admin container. Called on
 	// every GET view, and again after handle_submit() unless that redirected.
 	//
-	// The markup lives in views/admin-pages/settings.php, generated alongside
+	// The markup lives in resources/views/admin-pages/example.php, generated alongside
 	// this file. The template gets exactly what is named here and nothing else
 	// of this page, so its inputs are readable without opening it. Add your own
 	// alongside these.
@@ -131,7 +135,7 @@ return new class() extends AdminPage {
 	// second form.
 	public function render(): void {
 		$this->view(
-			'admin-pages/settings',
+			'admin-pages/example',
 			array(
 				'title'  => $this->title(),
 				'action' => $this->get_page_url(),
@@ -152,7 +156,7 @@ These 3 methods are abstract: a subclass that does not declare all of them will 
 
 ### `title()`
 
-The page title shown in the browser and at the top of the page.
+The page title, used for the browser tab and as the default menu label.
 
 ```php
 abstract public function title(): string
@@ -163,6 +167,8 @@ abstract public function title(): string
 | **Parameters** | — |
 | **Return** | `string` |
 | **Throws** | — |
+
+The module prints no heading of its own: show it in your markup, as the generated template does.
 
 ### `capability()`
 
@@ -241,6 +247,8 @@ public function parent(): ParentMenu|string|null
 | **Throws** | — |
 
 Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified page slug — build a sibling's with `$this->get_page_slug( 'dashboard' )` rather than writing the prefix — or an existing WordPress menu slug such as `edit.php`, to nest under that; or null to use the folder-based placement (a nested file nests under its top-level folder's page — WordPress admin menus are only two levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a top-level menu at the root.
+
+A page nested by its folder needs the folder's own page to exist: an `index.php` inside the folder, or `<folder>.php` beside it. Without one, discovery throws, unless the page returns a `parent()` of its own.
 
 An explicit non-null return here always overrides the folder-based placement.
 
@@ -410,7 +418,7 @@ public function render(): void {
 }
 ```
 
-Anything serializable, so an array carries a notice and a count together. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
+An array or object comes back as itself, so one carries a notice and a count together. Anything else comes back as text: `5` as `'5'`, `true` as `'1'`, and `null` or `false` as `''`. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
 
 ### `get_flash( $fallback )`
 
@@ -426,7 +434,7 @@ final public function get_flash( mixed $fallback = null ): mixed
 | **Return** | `mixed` |
 | **Throws** | — |
 
-The second call gives the fallback, so a refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong.
+A refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong. The value is gone from the next request on; within this one it can be read again.
 
 Safe to call from `render()`, which is where a page wants it: the module took the value on `load-{$hook}`, while a cookie could still be sent to clear it.
 
@@ -532,7 +540,7 @@ final protected function cookies(): Cookie
 
 ### `get_page_css_classname( $page )`
 
-A BEM modifier class scoping a rule to one page, delegated to the module.
+A BEM modifier class scoping a rule to one page: the class the module adds to `<body>` on that page.
 
 ```php
 final protected function get_page_css_classname( ?string $page = null ): string
@@ -540,8 +548,8 @@ final protected function get_page_css_classname( ?string $page = null ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$page` — A page's own short slug, or null for this page |
-| **Return** | The `{base}--{slug}` class name |
+| **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
+| **Return** | The `{base}--{plugin-slug}-{page-slug}` class name |
 | **Throws** | — |
 
 ### `get_base_css_classname()`

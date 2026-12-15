@@ -60,7 +60,7 @@ A file in `resources/actions/` returns an [`AjaxAction`](ajax-action.md) instanc
 const FORBIDDEN_ERROR_CODE = 'forbidden';
 ```
 
-WP_Error code used for every rejected AJAX request — a failed capability check, a failed nonce check, and an unprivileged request to an action that does not allow it all reject with this same code, only the message differs.
+WP_Error code the module's own refusals use — a `permission_check()` that returns `false`, a failed nonce check, and an unprivileged request to an action that does not allow it all reject with this same code, only the message differs. A `WP_Error` returned from `permission_check()` is sent with its own code and message instead.
 
 ### `ACTIONS_ROOT`
 
@@ -68,7 +68,7 @@ WP_Error code used for every rejected AJAX request — a failed capability check
 const ACTIONS_ROOT = 'resources/actions';
 ```
 
-Default plugin-relative directory of action files.
+The plugin-relative directory of action files.
 
 ## Methods
 
@@ -152,18 +152,18 @@ public function verify_action_nonce( string $name, string|int|null $context = nu
 
 `$context` must be the same value the nonce was minted with, and accepts the same `string|int|null` an action's `AjaxAction::get_nonce_context()` returns. As when minting, only `null` and `''` mean "no context" — see `create_action_nonce()`.
 
-### `get_slug_of( $action )`
+### `get_name_of( $action )`
 
-This action's slug, from the file it was discovered in.
+This action's name, from the file it was discovered in.
 
 ```php
-public function get_slug_of( AjaxAction $action ): string
+public function get_name_of( AjaxAction $action ): string
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$action` — The instance to look up |
-| **Return** | The `{plugin-slug}-{name}` slug it is registered under |
+| **Return** | The `{plugin-slug}-{name}` name it is registered under |
 | **Throws** | `InvalidArgumentException` — When the instance was not discovered by this module |
 
 ### `get_discovered_actions()`
@@ -180,7 +180,7 @@ public function get_discovered_actions(): array
 | **Return** | Wired instances keyed by local name |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
-Kept rather than rebuilt, so `get_slug_of()` compares against the same instances a caller is holding.
+Kept rather than rebuilt, so `get_name_of()` compares against the same instances a caller is holding.
 
 ### `on_wp_init( $callback, $priority )`
 
