@@ -67,9 +67,10 @@ return new class() extends Field {
 	//     return false;
 	// }
 
-	// Checked on top of the post's own edit permission, never instead of it.
+	// Checked on top of WordPress's own permission to edit the object -- the
+	// post, term, user or comment -- never instead of it.
 	//
-	// public function can_edit( int $post_id ): bool {
+	// public function can_edit( int $object_id ): bool {
 	//     return \current_user_can( 'manage_options' );
 	// }
 

@@ -356,21 +356,24 @@ abstract class Field implements PluginAware {
 	}
 
 	/**
-	 * Whether the current user may write this field on a given post.
+	 * Whether the current user may write this field on one object.
 	 *
-	 * Checked on top of the post's own edit permission, never instead of it.
+	 * Checked on top of WordPress's own edit permission for that object, never
+	 * instead of it.
 	 *
-	 * The default asks whether they can edit that post, which is almost always
-	 * the right answer — and is deliberately not what WordPress does. Core
-	 * decides from the key's name: a key starting with `_` is refused to
-	 * everyone, so prefixing a key to hide it from the classic custom-fields box
-	 * also stops the block editor saving it, with nothing to say why.
+	 * The default asks whether they can edit that object -- `edit_post`,
+	 * `edit_term`, `edit_user` or `edit_comment`, by {@see object_type()} --
+	 * which is almost always the right answer, and is deliberately not what
+	 * WordPress does. Core decides from the key's name: a key starting with `_`
+	 * is refused to everyone, so prefixing a key to hide it from the classic
+	 * custom-fields box also stops the block editor saving it, with nothing to
+	 * say why.
 	 *
-	 * @param int $post_id The post being edited.
+	 * @param int $object_id The post, term, user or comment being edited.
 	 * @return bool
 	 */
-	public function can_edit( int $post_id ): bool {
-		return \current_user_can( 'edit_post', $post_id );
+	public function can_edit( int $object_id ): bool {
+		return \current_user_can( 'edit_' . $this->object_type()->value, $object_id );
 	}
 
 	/**
@@ -427,8 +430,8 @@ abstract class Field implements PluginAware {
 			'sanitize_callback' => function ( $value ) {
 				return $this->sanitize( $value );
 			},
-			'auth_callback'     => function ( $allowed, $meta_key, $post_id ) {
-				return $this->can_edit( (int) $post_id );
+			'auth_callback'     => function ( $allowed, $meta_key, $object_id ) {
+				return $this->can_edit( (int) $object_id );
 			},
 		);
 

@@ -86,6 +86,58 @@ final class FieldsTest extends TestCase {
 		$this->assertFalse( current_user_can( 'edit_post_meta', $post_id, 'acme-rating' ) );
 	}
 
+	/**
+	 * A field on a term, a user or a comment asks about that object. It used
+	 * to ask whether the user could edit the *post* with the same number, so
+	 * an administrator could not save a term's field over REST.
+	 *
+	 * @dataProvider provide_meta_types
+	 *
+	 * @param string   $type     The MetaType case.
+	 * @param string[] $subtypes The field's subtypes.
+	 */
+	public function test_a_field_asks_about_the_object_it_is_stored_against( string $type, array $subtypes ): void {
+		$this->write_field( 'acme-mark', $subtypes, "public function object_type(): MetaType { return MetaType::{$type}; }\n" );
+
+		$this->boot()->register_fields();
+		$editor = self::factory()->user->create( array( 'role' => 'administrator' ) );
+
+		// On a network, editing another user takes a super admin.
+		if ( is_multisite() ) {
+			grant_super_admin( $editor );
+		}
+
+		wp_set_current_user( $editor );
+
+		$object_type = strtolower( $type );
+		$object_id   = match ( $object_type ) {
+			'term'    => self::factory()->term->create( array( 'taxonomy' => 'category' ) ),
+			'user'    => self::factory()->user->create(),
+			'comment' => self::factory()->comment->create( array( 'comment_post_ID' => self::factory()->post->create() ) ),
+		};
+
+		// No post shares the number, so asking about a post can only say no.
+		if ( null !== get_post( $object_id ) ) {
+			wp_delete_post( $object_id, true );
+		}
+
+		$allowed = current_user_can( "edit_{$object_type}_meta", $object_id, 'acme-mark' );
+		unregister_meta_key( $object_type, 'acme-mark', 'term' === $object_type ? 'category' : '' );
+
+		$this->assertTrue( $allowed );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string[]}>
+	 */
+	public static function provide_meta_types(): array {
+		return array(
+			'term'    => array( 'Term', array( 'category' ) ),
+			'user'    => array( 'User', array() ),
+			'comment' => array( 'Comment', array() ),
+		);
+	}
+
 	public function test_the_sanitiser_runs_on_write(): void {
 		$this->write_field(
 			'acme-rating',

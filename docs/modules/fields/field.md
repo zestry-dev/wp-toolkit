@@ -116,9 +116,10 @@ return new class() extends Field {
 	//     return false;
 	// }
 
-	// Checked on top of the post's own edit permission, never instead of it.
+	// Checked on top of WordPress's own permission to edit the object -- the
+	// post, term, user or comment -- never instead of it.
 	//
-	// public function can_edit( int $post_id ): bool {
+	// public function can_edit( int $object_id ): bool {
 	//     return \current_user_can( 'manage_options' );
 	// }
 
@@ -392,23 +393,23 @@ Runs for every write, including through REST, and before `validate()` — WordPr
 
 <br>
 
-### `can_edit( $post_id )`
+### `can_edit( $object_id )`
 
-Whether the current user may write this field on a given post.
+Whether the current user may write this field on one object.
 
 ```php
-public function can_edit( int $post_id ): bool
+public function can_edit( int $object_id ): bool
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$post_id` — The post being edited |
+| **Parameters** | `$object_id` — The post, term, user or comment being edited |
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked on top of the post's own edit permission, never instead of it.
+Checked on top of WordPress's own edit permission for that object, never instead of it.
 
-The default asks whether they can edit that post, which is almost always the right answer — and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
+The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — which is almost always the right answer, and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
 
 <br>
 
