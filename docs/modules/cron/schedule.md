@@ -13,7 +13,7 @@ A schedule file returns a subclass instance. The Cron module wires it (assigning
 
 A file at `resources/schedules/cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `Cron::get_schedule_slug()`). `wp zt make schedule <name>` generates a starting point.
 
-`recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`) or a key from `Cron::get_custom_interval_slug()`, for an interval the plugin registered itself with `Cron::add_custom_interval()`. Either way the Cron module checks the key resolves before scheduling anything, so a typo or a missing `add_custom_interval()` call fails at registration rather than silently later.
+`recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`, `'weekly'`) or a key from `Cron::get_custom_interval_slug()`, for an interval the plugin registered itself with `Cron::add_custom_interval()`. Either way the Cron module checks the key resolves before scheduling anything, so a typo or a missing `add_custom_interval()` call fails at registration rather than silently later.
 
 ## Generated starting point
 
@@ -39,7 +39,7 @@ return new class() extends Schedule {
 	// firing on time with nothing listening.
 
 	// How often this event repeats: a WordPress built-in ('hourly',
-	// 'twicedaily', 'daily') or a key from Cron::get_custom_interval_slug()
+	// 'twicedaily', 'daily', 'weekly') or a key from Cron::get_custom_interval_slug()
 	// for an interval registered via Cron::add_custom_interval() elsewhere.
 	public function recurrence(): string {
 		return 'daily';
@@ -88,7 +88,7 @@ abstract public function recurrence(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Either a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`) or a key obtained from `Cron::get_custom_interval_slug()` for an interval registered via `Cron::add_custom_interval()`.
+Either a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`, `'weekly'`) or a key obtained from `Cron::get_custom_interval_slug()` for an interval registered via `Cron::add_custom_interval()`.
 
 <br>
 

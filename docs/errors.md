@@ -281,7 +281,7 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Assets`](modules/assets/) | `Asset manifest does not exist: /…/build/panel.asset.php` |
 | [`DB`](modules/db/) | `Table name "acme-reports" must contain only letters, digits and underscores.` |
 | [`CLI`](modules/cli/) | `Command name collision: "report" (report.php) is also used as a subdirectory by "report list" (report/list.php).` |
-| [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily).` |
+| [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily, weekly).` |
 | [`RestApi`](modules/rest-api/) | `The file "/…/routes/report.php" has a pattern placeholder with no matching declared property: id. Give the route a property of that name with #[Property] or a rule.` |
 | [`Validation`](modules/validation/) | `Acme\Plugin\Routes\Report::$id needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.` |
 | [`Validation`](modules/validation/) | `…::$rows is an array that does not say what it holds. Add #[ListOf( Thing::class )] for a list, or #[MapOf( Thing::class )] for keys of the caller's choosing. For fixed keys, write a Structure.` |

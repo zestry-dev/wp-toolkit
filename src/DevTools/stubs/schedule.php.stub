@@ -17,7 +17,7 @@ return new class() extends Schedule {
 	// firing on time with nothing listening.
 
 	// How often this event repeats: a WordPress built-in ('hourly',
-	// 'twicedaily', 'daily') or a key from Cron::get_custom_interval_slug()
+	// 'twicedaily', 'daily', 'weekly') or a key from Cron::get_custom_interval_slug()
 	// for an interval registered via Cron::add_custom_interval() elsewhere.
 	public function recurrence(): string {
 		return '{{recurrence}}';

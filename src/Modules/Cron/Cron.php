@@ -80,7 +80,10 @@ class Cron extends Module implements Bootable {
 	 */
 	const SCHEDULES_ROOT = 'resources/schedules';
 
-	private const BUILTIN_INTERVALS = array( 'hourly', 'twicedaily', 'daily' );
+	/**
+	 * The intervals WordPress itself registers.
+	 */
+	private const BUILTIN_INTERVALS = array( 'hourly', 'twicedaily', 'daily', 'weekly' );
 
 	/**
 	 * Custom interval definitions registered via add_custom_interval(), keyed
@@ -103,8 +106,8 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Register a custom WP-Cron interval.
 	 *
-	 * WordPress has no built-in interval shorter than `'daily'` besides
-	 * `'hourly'`/`'twicedaily'` — anything else must be added to the
+	 * WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and
+	 * `'weekly'` — anything else must be added to the
 	 * `cron_schedules` filter before `wp_schedule_event()` will accept it.
 	 * Call this from the module initializer, then reference it from a
 	 * schedule's `recurrence()` via {@see get_custom_interval_slug()}, so the

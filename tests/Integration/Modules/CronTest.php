@@ -96,6 +96,41 @@ final class CronTest extends TestCase {
 	}
 
 	/**
+	 * Every interval WordPress itself registers is one a schedule can name.
+	 * `weekly`, core's since 5.4, used to be refused as unregistered.
+	 *
+	 * @dataProvider provide_builtin_intervals
+	 *
+	 * @param string $interval A core interval.
+	 */
+	public function test_every_core_interval_can_be_named( string $interval ): void {
+		$this->write_schedule(
+			'cleanup',
+			"public function recurrence(): string { return '{$interval}'; }\n"
+				. 'public function run(): void {}'
+		);
+
+		$cron = $this->boot_cron_with_root( 'schedules' );
+
+		$this->assertSame( $interval, wp_get_schedule( $cron->get_schedule_slug( 'cleanup' ) ) );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function provide_builtin_intervals(): array {
+		return array_combine(
+			array_keys( wp_get_schedules() ),
+			array_map(
+				static function ( string $interval ): array {
+					return array( $interval );
+				},
+				array_keys( wp_get_schedules() )
+			)
+		);
+	}
+
+	/**
 	 * A request that does not check binds the hook all the same, so a due event
 	 * has something to call, but never asks whether the event is scheduled: on
 	 * a host keeping cron in a table, that question is a query.

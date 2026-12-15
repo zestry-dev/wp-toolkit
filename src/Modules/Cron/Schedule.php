@@ -32,7 +32,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * `wp zt make schedule <name>` generates a starting point.
  *
  * `recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`,
- * `'daily'`) or a key from {@see Cron::get_custom_interval_slug()}, for an
+ * `'daily'`, `'weekly'`) or a key from {@see Cron::get_custom_interval_slug()}, for an
  * interval the plugin registered itself with
  * {@see Cron::add_custom_interval()}. Either way the Cron module checks the
  * key resolves before scheduling anything, so a typo or a missing
@@ -56,7 +56,8 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * The recurrence this event repeats on.
 	 *
-	 * Either a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`) or a
+	 * Either a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`,
+	 * `'weekly'`) or a
 	 * key obtained from {@see Cron::get_custom_interval_slug()} for an
 	 * interval registered via {@see Cron::add_custom_interval()}.
 	 *

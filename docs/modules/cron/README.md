@@ -83,7 +83,7 @@ public function add_custom_interval( string $name, int $seconds, string $display
 | **Return** | — |
 | **Throws** | — |
 
-WordPress has no built-in interval shorter than `'daily'` besides `'hourly'`/`'twicedaily'` — anything else must be added to the `cron_schedules` filter before `wp_schedule_event()` will accept it. Call this from the module initializer, then reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
+WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'` — anything else must be added to the `cron_schedules` filter before `wp_schedule_event()` will accept it. Call this from the module initializer, then reference it from a schedule's `recurrence()` via `get_custom_interval_slug()`, so the name a schedule refers to can never drift out of sync with what was actually registered here.
 
 <br>
 
