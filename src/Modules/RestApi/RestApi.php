@@ -172,7 +172,7 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * What each request in flight has built, by request, then by route.
 	 *
-	 * @var \WeakMap<\WP_REST_Request, array<int, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>|null
+	 * @var \WeakMap<\WP_REST_Request, array<string, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>|null
 	 */
 	private ?\WeakMap $held_rules = null;
 
@@ -425,7 +425,25 @@ class RestApi extends Module implements Bootable {
 			// Bound even when nothing is, so the last call's values are gone.
 			$this->with( Validation::class )->bind( $route, \is_wp_error( $built ) ? array() : $built );
 
-			return \is_wp_error( $built ) ? $built : $route->permission_check( $request );
+			if ( \is_wp_error( $built ) ) {
+				return $built;
+			}
+
+			if ( $validated ) {
+				return $route->permission_check( $request );
+			}
+
+			/*
+			 * Only deciding a method for the Allow header: a request for
+			 * another method rarely carries this one's required fields, so a
+			 * check reading one finds it unset. That method is then left out,
+			 * rather than the answer the caller already has becoming a 500.
+			 */
+			try {
+				return $route->permission_check( $request );
+			} catch ( \Error $e ) {
+				return false;
+			}
 		};
 
 		return $callback;
@@ -467,7 +485,10 @@ class RestApi extends Module implements Bootable {
 	 *
 	 * WordPress asks the permission callback, then the handler, and then the
 	 * permission callback again for the `Allow` header, all for one request;
-	 * kept per request and route, so the values are built the first time only.
+	 * kept per request, route and what the request carries, so the values are
+	 * built the first time only -- and again for a request whose parameters
+	 * changed before it was dispatched again. A build checked here is kept apart from one WordPress checked: it ran no
+	 * sanitizer and holds no rule, so it must never reach handle().
 	 *
 	 * @param RestRoute        $route   The wired route instance.
 	 * @param \WP_REST_Request $request The current request.
@@ -477,7 +498,7 @@ class RestApi extends Module implements Bootable {
 	private function get_prepared( RestRoute $route, \WP_REST_Request $request, bool $check ): array {
 		$prepared = $this->get_held_rules();
 		$for      = $prepared[ $request ] ?? array();
-		$id       = \spl_object_id( $route );
+		$id       = \spl_object_id( $route ) . ':' . self::get_params_key( $request ) . ( $check ? ':checked' : '' );
 
 		if ( ! isset( $for[ $id ] ) ) {
 			$for[ $id ]           = $this->get_values( $route, $request, $check );
@@ -492,7 +513,7 @@ class RestApi extends Module implements Bootable {
 	 *
 	 * Weak, so each entry goes with its request.
 	 *
-	 * @return \WeakMap<\WP_REST_Request, array<int, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>
+	 * @return \WeakMap<\WP_REST_Request, array<string, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>
 	 */
 	private function get_held_rules(): \WeakMap {
 		return $this->held_rules ??= new \WeakMap();
@@ -502,7 +523,9 @@ class RestApi extends Module implements Bootable {
 	 * Build the values a request sent for a route's declared properties.
 	 *
 	 * The rules' checks are held. Checked against the route's schema only when
-	 * asked: WordPress has already done that for the handler it matched.
+	 * asked: WordPress has already done that for the handler it matched. Such a
+	 * build only decides whether a method is allowed, so it runs none of the
+	 * rules' code, and what it holds refuses.
 	 *
 	 * @param RestRoute        $route   The wired route instance.
 	 * @param \WP_REST_Request $request The current request.
@@ -516,21 +539,25 @@ class RestApi extends Module implements Bootable {
 		$params = $request->get_params();
 
 		foreach ( $validation->get_properties( $route ) as $name => $property ) {
-			if ( ! \array_key_exists( $name, $params ) ) {
-				continue;
-			}
+			/*
+			 * The value WordPress checked: get_param() skips a null and takes
+			 * the next source down, where get_params() lets a null in the
+			 * body hide a value in the URL. Read the other way, a property
+			 * WordPress had checked was left unset, and reading it was a
+			 * fatal error anyone could cause.
+			 */
+			$value = $request->get_param( $name );
 
 			/*
-			 * WordPress decides whether a parameter was sent with isset(), so
-			 * for a sent null it checked the default instead. Taken only
-			 * where null is a value the property holds; anywhere else it
-			 * counts as not sent, which is what was checked.
+			 * A null the caller sent, where null is a value the property holds.
+			 * get_params() lays each source over the next in WordPress's order,
+			 * so a null there was sent -- or is the default, which binds the same.
 			 */
-			if ( null === $params[ $name ] && ! ( $property->getType()?->allowsNull() ?? false ) ) {
-				continue;
+			if ( ( $property->getType()?->allowsNull() ?? false ) && \array_key_exists( $name, $params ) && null === $params[ $name ] ) {
+				$values[ $name ] = null;
+			} elseif ( null !== $value ) {
+				$values[ $name ] = $value;
 			}
-
-			$values[ $name ] = $params[ $name ];
 		}
 
 		/*
@@ -571,6 +598,86 @@ class RestApi extends Module implements Bootable {
 			}
 		}
 
-		return $validation->resolve_holding_rules( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ), $check );
+		if ( $check ) {
+			return array(
+				$this->get_core_refusal( $validation->resolve_without_rules( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ) ) ),
+				static function () {
+					return new \WP_Error( 'rest_invalid_param', \__( 'These values were never checked for this route.', 'zestry-toolkit' ), array( 'status' => 500 ) );
+				},
+			);
+		}
+
+		[ $built, $rules ] = $validation->resolve_holding_rules( $route, $values, 'rest_invalid_param', array( 'properties' => $route->args() ), false );
+
+		return array(
+			$this->get_core_refusal( $built ),
+			function () use ( $rules ) {
+				return $this->get_core_refusal( $rules() );
+			},
+		);
+	}
+
+	/**
+	 * Give a refusal the shape WordPress gives one for a parameter it refused.
+	 *
+	 * A rule refuses after WordPress has checked the schema, and a client
+	 * should not need two ways to read which parameter was wrong: one message
+	 * naming the parameters, `params` mapping each to what is wrong with it,
+	 * and `details` holding each one's own error, as core's own refusal does.
+	 *
+	 * @param mixed $result What the build or the rules returned.
+	 * @return mixed The result, reshaped when it is a refusal naming paths.
+	 */
+	private function get_core_refusal( mixed $result ): mixed {
+		if ( ! \is_wp_error( $result ) || ! \is_array( $result->get_error_data()['errors'] ?? null ) ) {
+			return $result;
+		}
+
+		$validation = $this->with( Validation::class );
+		$by_param   = array();
+
+		foreach ( $result->get_error_data()['errors'] as $path => $message ) {
+			$by_param[ (string) \preg_replace( '/[.\[].*$/', '', (string) $path ) ][ $path ] = $message;
+		}
+
+		$params  = array();
+		$details = array();
+
+		foreach ( $by_param as $name => $errors ) {
+			$error            = $validation->get_refusal( $errors, $result->get_error_code(), array( 'status' => 400 ) );
+			$params[ $name ]  = $error->get_error_message();
+			$details[ $name ] = \rest_convert_error_to_response( $error )->get_data();
+		}
+
+		return new \WP_Error(
+			$result->get_error_code(),
+			/* translators: %s: the parameters refused, separated by commas. */
+			\sprintf( \__( 'Invalid parameter(s): %s', 'zestry-toolkit' ), \implode( ', ', \array_keys( $params ) ) ),
+			array(
+				'status'  => 400,
+				'params'  => $params,
+				'details' => $details,
+			)
+		);
+	}
+
+	/**
+	 * A key for what a request carries, so a request changed and dispatched
+	 * again is built again.
+	 *
+	 * A request built in PHP may carry what cannot be serialized, a closure
+	 * say; such a request gets a key of its own each time, and is simply built
+	 * again rather than ending on an exception.
+	 *
+	 * @param \WP_REST_Request $request The current request.
+	 * @return string
+	 */
+	private static function get_params_key( \WP_REST_Request $request ): string {
+		try {
+			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- hashed, never stored or read back.
+			return \md5( \serialize( array( $request->get_params(), $request->get_file_params() ) ) );
+		} catch ( \Throwable $e ) {
+			return \uniqid( 'unkeyed-', true );
+		}
 	}
 }

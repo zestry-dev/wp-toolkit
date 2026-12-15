@@ -65,10 +65,10 @@ return Route::{{method}}(
 		//
 		// A route that acts on one thing asks about that thing, not only the
 		// kind: 'edit_posts' lets any author through to every post, including
-		// another author's, by changing the id. Properties are not bound yet
-		// here -- $this->id is a fatal -- so read it from $request:
+		// another author's, by changing the id. Properties are already bound
+		// here, checked and cast, so decide on the same value handle() gets:
 		//
-		// return \current_user_can( 'edit_post', (int) $request['id'] );
+		// return \current_user_can( 'edit_post', $this->id );
 		//
 		// If it is not a post, check that the row belongs to the current user.
 		public function permission_check( WP_REST_Request $request ): bool|\WP_Error {

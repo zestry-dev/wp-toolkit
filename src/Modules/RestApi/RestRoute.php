@@ -85,8 +85,8 @@ abstract class RestRoute implements PluginAware {
 	 * ## Your arguments are already bound
 	 *
 	 * Every declared property holds what the caller sent, checked against its
-	 * type and cast: decide on `$this->id`, the same value `handle()` will act
-	 * on.
+	 * schema, cast, and cleaned by each rule's `sanitize()`: decide on
+	 * `$this->id`, the same value `handle()` will act on.
 	 *
 	 * ```
 	 * public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -101,6 +101,11 @@ abstract class RestRoute implements PluginAware {
 	 * A rule's `check()` has not run yet. It runs after this method allows the
 	 * request, so a caller turned away here never learns what it would have
 	 * said. An optional property the caller left out holds its default.
+	 *
+	 * WordPress also asks this method for the `Allow` header of a request to
+	 * another method on the same path, which rarely carries this route's
+	 * fields. A required property is unset then, and reading it only leaves
+	 * this method out of the header.
 	 *
 	 * ## A public route is public to the internet
 	 *
@@ -194,8 +199,12 @@ abstract class RestRoute implements PluginAware {
 	 *
 	 * A keyed map is merged into and a list — an `enum`, a nullable `type` — is
 	 * replaced whole. Everything you write wins, `validate_callback` and
-	 * `sanitize_callback` included: naming one of those replaces the check the
-	 * property's type and rules wired, which is worth doing on purpose rather than by accident.
+	 * `sanitize_callback` included, and both run before {@see permission_check()}.
+	 * A `validate_callback` replaces the schema check of that argument, but
+	 * not its rules: their `check()` still runs after `permission_check()`.
+	 * Since the property is built from what yours lets through, refuse
+	 * anything its type cannot hold. A `sanitize_callback` changes what
+	 * `$request` holds, and what the property is built from.
 	 * An argument with no declaration behind it is published and validated like
 	 * any other, but nothing binds it — read that one off `$request`.
 	 *

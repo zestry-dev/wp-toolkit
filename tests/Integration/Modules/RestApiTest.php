@@ -213,15 +213,36 @@ final class RestApiTest extends TestCase {
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
 		);
-		$this->boot_and_discover();
 
-		// Still loud, and now it says which argument declared the callback that
-		// promised an argument nothing passes it.
+		// Loud as the route is registered, before anyone has sent anything,
+		// and it says which argument declared the callback.
 		$this->expectException( \InvalidArgumentException::class );
-		$this->expectExceptionMessage( 'on "id" cannot check the value it was given' );
+		$this->expectExceptionMessageMatches( '/on .*::\\$id calls .*needs_two to check, which needs 2 arguments/' );
 
-		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/42' );
-		$GLOBALS['wp_rest_server']->dispatch( $request );
+		$this->boot_and_discover();
+	}
+
+	/**
+	 * A sanitizer on an optional property runs only once a caller sends that
+	 * property, and before anyone is authorized: had its signature been
+	 * checked only when it ran, the first stranger to send it would find the
+	 * mistake as a 500.
+	 */
+	public function test_a_sanitizer_needing_two_arguments_fails_as_the_route_loads(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"#[Property( 'A note.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: [ self::class, 'needs_two' ] )]\npublic string \$note = '';\n"
+				. "public static function needs_two( string \$value, string \$context ): string { return \$value; }\n"
+				. $this->open_get()
+		);
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessageMatches( '/on .*::\\$note calls .*needs_two to sanitize, which needs 2 arguments/' );
+
+		$this->boot_and_discover();
 	}
 
 	public function test_a_rest_argument_validate_callback_rejects_an_invalid_value_before_handle_runs(): void {
@@ -347,7 +368,7 @@ final class RestApiTest extends TestCase {
 		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
 
 		$this->assertSame( 400, $response->get_status() );
-		$this->assertArrayHasKey( 'ids[1]', $response->get_data()['data']['errors'] ?? array() );
+		$this->assertArrayHasKey( 'ids[1]', $response->get_data()['data']['details']['ids']['data']['errors'] ?? array() );
 		$this->assertFalse( $GLOBALS['zestry_whole_ran'] );
 		unset( $GLOBALS['zestry_whole_ran'] );
 	}
@@ -398,6 +419,226 @@ final class RestApiTest extends TestCase {
 
 		$this->assertSame( 'GET', $this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array( 'when' => 'nope' ) ) );
 		$this->assertSame( 'GET, POST', $this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array( 'when' => '2026-12-15T10:00:00' ) ) );
+	}
+
+	/**
+	 * Asking another handler for the `Allow` header runs none of its rules'
+	 * code: the request is not one it answers, so a sanitizer there could only
+	 * ever expose something -- or, as this one does, throw.
+	 */
+	public function test_the_allow_header_runs_no_sanitizer_of_another_handler(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_route( 'get', 'widgets-get', 'v1', '/widgets', $this->open_get() );
+		$this->write_route(
+			'post',
+			'widgets-post',
+			'v1',
+			'/widgets',
+			"#[Property( 'A name.' ), {$v}Rule( sanitize: [ self::class, 'explode' ] )]\npublic string \$name = '';\n"
+				. "public static function explode( string \$value ): string { throw new \\RuntimeException( 'Ran.' ); }\n"
+				. $this->open_get()
+		);
+		$this->boot_and_discover();
+
+		$this->assertSame( 'GET, POST', $this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array( 'name' => 'x' ) ) );
+	}
+
+	/**
+	 * The handler WordPress matched runs its sanitizer once: WordPress's own
+	 * check of each parameter is the schema alone, so nothing of the plugin's
+	 * runs there to be thrown away.
+	 */
+	public function test_a_sanitizer_runs_once_per_request(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"#[Property( 'A name.' ), {$v}Rule( sanitize: [ self::class, 'counted' ] )]\npublic string \$name = '';\n"
+				. "public static function counted( string \$value ): string { \$GLOBALS['zestry_sanitized']++; return \$value; }\n"
+				. $this->open_get()
+		);
+		$this->boot_and_discover();
+
+		$GLOBALS['zestry_sanitized'] = 0;
+		$this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array( 'name' => 'x' ) );
+		$sanitized = $GLOBALS['zestry_sanitized'];
+		unset( $GLOBALS['zestry_sanitized'] );
+
+		$this->assertSame( 1, $sanitized );
+	}
+
+	/**
+	 * A value a rule refuses is reported as WordPress reports one the schema
+	 * refuses, so a client reads one shape whichever refused it.
+	 */
+	public function test_a_rule_refuses_in_the_shape_wordpress_refuses_in(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets/{id}',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( schema: [ 'minimum' => 1 ], check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
+				. "public static function is_even( int \$value ): ?string { return 0 === \$value % 2 ? null : 'Must be even.'; }\n"
+				. $this->open_get_returning_id()
+		);
+		$this->boot_and_discover();
+
+		$by_schema = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/0' ) )->get_data();
+		$by_rule   = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/3' ) )->get_data();
+
+		$this->assertSame( 'rest_invalid_param', $by_rule['code'] );
+		$this->assertSame( $by_schema['message'], $by_rule['message'] );
+		$this->assertSame( array( 'id' => 'id: Must be even.' ), $by_rule['data']['params'] );
+		$this->assertSame( array( 'status', 'params', 'details' ), array_keys( $by_schema['data'] ) );
+		$this->assertSame( array_keys( $by_schema['data'] ), array_keys( $by_rule['data'] ) );
+		$this->assertSame( array_keys( $by_schema['data']['details']['id'] ), array_keys( $by_rule['data']['details']['id'] ) );
+	}
+
+	/**
+	 * Which value reaches a rule is the caller's choice, so a rule whose
+	 * callback cannot take it refuses the value, at its place, as a 400 --
+	 * never a 500 the caller can cause. The developer hears which rule.
+	 *
+	 * @dataProvider provide_rule_methods
+	 *
+	 * @param string $method Which part of the rule cannot take the value: check or sanitize.
+	 */
+	public function test_a_rule_that_cannot_take_the_value_refuses_it( string $method ): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets/{id}',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( {$method}: [ self::class, 'listed' ] )]\npublic int \$id;\n"
+				. "public static function listed( array \$value ): mixed { return \$value; }\n"
+				. $this->open_get_returning_id()
+		);
+		$this->boot_and_discover();
+
+		$this->setExpectedIncorrectUsage( \Zestry\WPToolkit\Modules\Validation\Rule::class . '::' . $method );
+
+		$response = $GLOBALS['wp_rest_server']->dispatch( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/42' ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( array( 'id' ), array_keys( $response->get_data()['data']['params'] ) );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function provide_rule_methods(): array {
+		return array(
+			'check'    => array( 'check' ),
+			'sanitize' => array( 'sanitize' ),
+		);
+	}
+
+	/**
+	 * WordPress checks the value get_param() finds, which skips a null and
+	 * takes the next source down. A null in a JSON body used to hide the
+	 * checked value from the build, leaving a required property unset, and
+	 * reading it was a fatal error anyone could cause before authorization.
+	 */
+	public function test_a_null_in_the_body_does_not_hide_the_checked_value(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets/{id}',
+			"#[Property( 'A widget id.' )]\npublic int \$id;\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return 5 === \$this->id; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets/5' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( '{"id":null}' );
+
+		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'id' => 5 ), $response->get_data() );
+	}
+
+	/**
+	 * A request is built once while it stays the same. One whose parameters
+	 * change before it is dispatched again is built again, so the permission
+	 * check and handle() both see what it now carries.
+	 */
+	public function test_a_request_dispatched_again_after_a_change_is_built_again(): void {
+		$this->write_route(
+			'post',
+			'items',
+			'v1',
+			'/items',
+			"#[Property( 'An id.' )]\npublic int \$id;\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { \$GLOBALS['zestry_seen'][] = \$this->id; return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$GLOBALS['zestry_seen'] = array();
+		$request                = new WP_REST_Request( 'POST', '/zestry-test/v1/items' );
+		$request->set_param( 'id', 1 );
+		$GLOBALS['wp_rest_server']->dispatch( $request );
+		$request->set_param( 'id', 2 );
+		$second = $GLOBALS['wp_rest_server']->dispatch( $request )->get_data();
+		$seen   = $GLOBALS['zestry_seen'];
+		unset( $GLOBALS['zestry_seen'] );
+
+		$this->assertSame( array( 'id' => 2 ), $second );
+		$this->assertSame( array( 1, 2 ), $seen );
+	}
+
+	/**
+	 * A GET or an OPTIONS request never carries what a POST on the same path
+	 * requires, and that says nothing about whether the caller may POST: the
+	 * block editor reads `Allow` to decide whether a user can create. A check
+	 * that reads such a field leaves its method out rather than failing.
+	 */
+	public function test_the_allow_header_lists_a_method_whose_required_fields_were_not_sent(): void {
+		$this->write_route( 'get', 'widgets-get', 'v1', '/widgets', $this->open_get() );
+		$this->write_route( 'post', 'widgets-post', 'v1', '/widgets', "#[Property( 'A name.' )]\npublic string \$name;\n" . $this->open_get() );
+		$this->write_route(
+			'delete',
+			'widgets-delete',
+			'v1',
+			'/widgets',
+			"#[Property( 'A reason.' )]\npublic string \$reason;\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return '' !== \$this->reason; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( null, 204 ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$this->assertSame( 'GET, POST', $this->get_allow_header( 'GET', '/zestry-test/v1/widgets', array() ) );
+
+		$options  = new WP_REST_Request( 'OPTIONS', '/zestry-test/v1/widgets' );
+		$response = apply_filters( 'rest_post_dispatch', rest_ensure_response( $GLOBALS['wp_rest_server']->dispatch( $options ) ), $GLOBALS['wp_rest_server'], $options );
+
+		$this->assertSame( 'GET, POST', $response->get_headers()['Allow'] ?? null );
+	}
+
+	/**
+	 * A request built in PHP may carry a parameter that cannot be serialized.
+	 * It is still answered, rather than ending on the key the toolkit keeps
+	 * its values under.
+	 */
+	public function test_a_request_carrying_a_closure_is_answered(): void {
+		$this->write_route( 'get', 'widgets', 'v1', '/widgets', $this->open_get() );
+		$this->boot_and_discover();
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' );
+		$request->set_param( 'callback', static function () {} );
+
+		$this->assertSame( 200, $GLOBALS['wp_rest_server']->dispatch( $request )->get_status() );
 	}
 
 	/**
