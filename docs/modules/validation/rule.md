@@ -16,9 +16,9 @@ A rule has three parts, and each is optional:
 - **`check()`** — what a schema cannot say: that a post exists, that an
 email is not yet registered. Return `null` when the value is fine, or the message saying what is wrong.
 - **`sanitize()`** — clean the value. It never refuses anything:
-refusing is the job of `check()`. Nothing checks the cleaned value again, so leave a valid value valid.
+refusing is the job of `check()`. The schema is not checked again on the cleaned value, so leave a valid value valid.
 
-**`sanitize()` runs before the permission check, and `check()` after it.** On a route, an ability or an AJAX action, the values are cleaned and bound before the caller is authorized, so the permission check can decide on them; each `check()` waits until the caller is allowed in. When nobody is being authorized — `Validation::parse()` and `validate()` — `check()` runs first and `sanitize()` after it. So a `sanitize()` must be a pure clean of any value its schema accepts: no lookup, no request, nothing that assumes its `check()` passed, and no throwing. A lookup belongs in `check()`. While the plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address — which may come from a filter another plugin hooks into a WordPress sanitizer you call.
+**`sanitize()` runs first, and `check()` sees what it cleaned** — the value `handle()` gets, so a lookup in `check()` is about the value then used. On a route, an ability or an AJAX action, the values are cleaned and bound before the caller is authorized, so the permission check can decide on them; each `check()` waits until the caller is allowed in. So a `sanitize()` must be a pure clean of any value its schema accepts: no lookup, no request, nothing that assumes a `check()` passed, and no throwing. A lookup belongs in `check()`. The schema is the exception: it is published for callers to check against before sending, so it judges what was sent. While the plugin is in debug mode, a `sanitize()` that queries the database or makes a request throws, naming the query or the address — which may come from a filter another plugin hooks into a WordPress sanitizer you call.
 
 A `check()` or `sanitize()` typed for less than its schema accepts refuses the values it cannot take, as any bad value is refused, and reports itself in debug mode: the caller chose the value, so it must not end the request. A callback that cannot be called, or needs more than the value, is refused as the declaration is first read, whatever anyone sends.
 
@@ -98,9 +98,9 @@ final class Slug extends Rule {
 	// is free or a post exists. Return null when it is, or the message the
 	// caller reads -- or a WP_Error a WordPress function gave you. It runs only
 	// once the caller is allowed in, so it may query the database. It gets the
-	// text as it was sent, before sanitize():
+	// value sanitize() returned, the one handle() gets:
 	//
-	// if ( \username_exists( \trim( $value ) ) ) {
+	// if ( \username_exists( $value ) ) {
 	//     return \__( 'That name is taken.', 'acme-plugin' );
 	// }
 	//
@@ -119,7 +119,7 @@ final class Slug extends Rule {
 
 	// Tidy the value your code receives -- trim it, lowercase it -- or return it
 	// as it is. A pure clean, never a refusal: no lookups, and nothing that
-	// assumes check() passed, since it can run first.
+	// assumes check() passed, since it runs first.
 	public function sanitize( mixed $value ): mixed {
 		return $value;
 	}
@@ -138,7 +138,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
 
@@ -176,7 +176,7 @@ public function check( mixed $value ): string|\WP_Error|null
 | **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+`$value` is what `handle()` gets: it has passed the schema, an `int`, `float` or `bool` has been cast, and every rule's `sanitize()` has cleaned it. For an object, a list or a map, it is what was built from it.
 
 Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
@@ -196,4 +196,4 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+It runs before `check()`, which sees what it returns, and on a route, an ability or an AJAX action before the permission check too. Keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes a check passed.

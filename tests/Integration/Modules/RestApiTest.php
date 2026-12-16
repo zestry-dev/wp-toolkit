@@ -297,6 +297,32 @@ final class RestApiTest extends TestCase {
 	}
 
 	/**
+	 * A check that looks a value up has to look up the one handle() gets, or
+	 * `Victim-Key` finds nothing, passes, and `victim-key` is then written.
+	 */
+	public function test_a_rule_checks_the_value_its_sanitizer_cleaned(): void {
+		$this->write_route(
+			'get',
+			'keys',
+			'v1',
+			'/keys',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A key.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_free' ] )]\npublic string \$key;\n"
+				. "public static function is_free( string \$value ): ?string { return 'victim-key' === \$value ? 'That key is taken.' : null; }\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'key' => \$this->key ] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/keys' );
+		$request->set_query_params( array( 'key' => 'Victim-Key' ) );
+		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertStringContainsString( 'That key is taken.', (string) wp_json_encode( $response->get_data() ) );
+	}
+
+	/**
 	 * WordPress validates arguments before it asks permission_check(), and a
 	 * rule's check() is the plugin's own code: run there, it would answer a
 	 * caller who may not ask -- "that account is not yours" says it exists.

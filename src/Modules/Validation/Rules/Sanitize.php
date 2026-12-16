@@ -20,11 +20,10 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
 /**
  * Clean a value with a function, once it has passed its schema.
  *
- * On a route, an ability or an AJAX action it runs before the permission
- * check and before any rule's `check()`; for `Validation::parse()` and
- * `validate()` it runs after `check()`. So give it a pure clean such as
- * `sanitize_title`: nothing that looks a value up, or that assumes a check has
- * passed.
+ * It runs before any rule's `check()`, which sees what it returns, and on a
+ * route, an ability or an AJAX action before the permission check too. So give
+ * it a pure clean such as `sanitize_title`: nothing that looks a value up, or
+ * that assumes a check has passed.
  *
  * ```
  * #[Sanitize( 'sanitize_title' )]
@@ -36,12 +35,11 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  *
  * It refuses nothing. Several run in the order they are written.
  *
- * Every check on a property sees the value as it was sent, wherever cleaning
- * runs (a rule on a class sees the instance after its properties were
- * cleaned), so a sanitizer has to leave a valid value valid: with
- * `Length( min: 1 ), Sanitize( 'trim' )`, a name of three spaces passes and
- * then becomes empty. Say what you mean about what was sent instead:
- * {@see NotBlank} refuses a value that is only spaces.
+ * A schema keyword such as `Length` judges the value as it was sent, since a
+ * caller checks against the published schema before sending; a `check()` sees
+ * it cleaned. So with `Length( min: 1 ), Sanitize( 'trim' )`, a name of three
+ * spaces passes and then becomes empty. Add a check instead: {@see NotBlank}
+ * refuses the empty name that three spaces trim to.
  *
  * ```php
  * #[NotBlank, Sanitize( 'trim' )]
@@ -49,12 +47,14 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * ```
  *
  * @rationale
- * Laravel, Symfony's forms, Zod and Pydantic all clean before checking. That
- * order is not available here: WordPress checks an ability's input against
- * its published schema before any of this runs, and the published schema is
- * what a caller checks before sending. Checking the cleaned value again was
- * also ruled out, since one value could then pass or fail depending on which
- * of two checks you were looking at.
+ * Laravel, Symfony's forms, Zod and Pydantic all clean before checking, and a
+ * rule's `check()` does too (Dec 2026, audit 4): a check looking up the value
+ * as sent passed `Victim-Key` while `handle()` wrote `victim-key`. The schema
+ * cannot follow: WordPress checks an ability's input against its published
+ * schema before any of this runs, and the published schema is what a caller
+ * checks before sending. Checking the cleaned value against the schema again
+ * was ruled out, since one value could then pass or fail depending on which of
+ * two checks you were looking at.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY | \Attribute::IS_REPEATABLE )]
 final class Sanitize extends Rule {

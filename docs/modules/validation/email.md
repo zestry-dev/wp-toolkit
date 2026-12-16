@@ -56,7 +56,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
 
@@ -78,6 +78,6 @@ public function check( mixed $value ): string|\WP_Error|null
 | **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+`$value` is what `handle()` gets: it has passed the schema, an `int`, `float` or `bool` has been cast, and every rule's `sanitize()` has cleaned it. For an object, a list or a map, it is what was built from it.
 
 Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.

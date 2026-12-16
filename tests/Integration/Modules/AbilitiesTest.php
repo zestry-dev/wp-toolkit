@@ -650,6 +650,24 @@ final class AbilitiesTest extends TestCase {
 		$this->assertStringContainsString( 'id', $refused->get_error_message() );
 	}
 
+	/**
+	 * A check that looks a value up has to look up the one execute gets.
+	 */
+	public function test_a_rule_checks_the_value_its_sanitizer_cleaned(): void {
+		$this->write_ability(
+			'keyed',
+			"return array( 'key' => \$this->key );",
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A key.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'is_free' ) )]\n"
+				. "public string \$key;\n"
+				. "public static function is_free( string \$value ): ?string { return 'victim-key' === \$value ? 'That key is taken.' : null; }"
+		);
+
+		$refused = $this->register()->run( 'keyed', array( 'key' => 'Victim-Key' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $refused );
+		$this->assertStringContainsString( 'That key is taken.', $refused->get_error_message() );
+	}
+
 	public function test_an_argument_sanitize_callback_reaches_both_the_property_and_handle(): void {
 		$this->write_ability(
 			'trimmed',

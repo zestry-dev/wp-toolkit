@@ -12,7 +12,7 @@ A string with at least one character that is not a space.
 public string $name;
 ```
 
-It judges the value as it was sent, like every other rule, so it is what keeps `Sanitize( 'trim' )` from turning three spaces into an empty name. Any kind of space counts as blank, the non-breaking one pasted from a document included.
+Like every rule's check, it judges the value once cleaned, so with `Sanitize( 'trim' )` three spaces reach it as an empty name and are refused. `Length( min: 1 )` cannot do that: a schema keyword judges what was sent. Any kind of space counts as blank, the non-breaking one pasted from a document included.
 
 It states no schema keyword, so it combines with `Length` and `Pattern` freely, and a caller learns of it from the refusal rather than the schema. `null` passes where the property's type allows it, and a value that is not a string is left to its type.
 
@@ -28,7 +28,7 @@ public function check( mixed $value ): ?string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$value` — The value, as it was sent |
+| **Parameters** | `$value` — The value, once cleaned |
 | **Return** | Null when the value is fine, or the message saying what is wrong |
 | **Throws** | — |
 
@@ -44,7 +44,7 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
 
@@ -82,4 +82,4 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+It runs before `check()`, which sees what it returns, and on a route, an ability or an AJAX action before the permission check too. Keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes a check passed.

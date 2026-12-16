@@ -438,6 +438,28 @@ final class AjaxDispatchTest extends TestCase {
 	}
 
 	/**
+	 * A check that looks a value up has to look up the one handle() gets.
+	 */
+	public function test_a_rule_checks_the_value_its_sanitizer_cleaned(): void {
+		$slug = $this->register_action(
+			'keyed',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A key.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_free' ] )]\n"
+				. "public string \$key;\n"
+				. "public static function is_free( string \$value ): ?string { return 'victim-key' === \$value ? 'That key is taken.' : null; }\n"
+				. 'public function permission_check(): bool { return true; }
+			 public function handle(): mixed { return array( "key" => $this->key ); }'
+		);
+
+		$this->set_request_nonce( $this->ajax()->create_action_nonce( 'keyed' ) );
+		$_POST['key'] = 'Victim-Key';
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertFalse( $response['success'] );
+		$this->assertStringContainsString( 'That key is taken.', (string) wp_json_encode( $response['data'] ) );
+	}
+
+	/**
 	 * An action returns what the caller gets, as a route and an ability do,
 	 * and the module sends it: no action has to remember to end the request.
 	 */

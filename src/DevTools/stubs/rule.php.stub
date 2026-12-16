@@ -28,9 +28,9 @@ final class {{class_name}} extends Rule {
 	// is free or a post exists. Return null when it is, or the message the
 	// caller reads -- or a WP_Error a WordPress function gave you. It runs only
 	// once the caller is allowed in, so it may query the database. It gets the
-	// text as it was sent, before sanitize():
+	// value sanitize() returned, the one handle() gets:
 	//
-	// if ( \username_exists( \trim( $value ) ) ) {
+	// if ( \username_exists( $value ) ) {
 	//     return \__( 'That name is taken.', '{{text_domain}}' );
 	// }
 	//
@@ -49,7 +49,7 @@ final class {{class_name}} extends Rule {
 
 	// Tidy the value your code receives -- trim it, lowercase it -- or return it
 	// as it is. A pure clean, never a refusal: no lookups, and nothing that
-	// assumes check() passed, since it can run first.
+	// assumes check() passed, since it runs first.
 	public function sanitize( mixed $value ): mixed {
 		return $value;
 	}

@@ -88,6 +88,16 @@ The orphan check took every event whose hook started with your slug and a dash f
 - **An event whose file was already gone is not recorded, so it is no longer reported.** List your plugin's events with `wp cron event list` and delete one with nothing listening with `wp cron event delete <hook>`.
 - **`unschedule_all()` also clears every recorded event**, including one whose file is gone.
 
+### A rule's check sees the cleaned value
+
+A rule's `check()` now runs after every `sanitize()` and gets the value `handle()` gets, text included; a check that cleaned the text itself, or relied on seeing it as sent, needs a look.
+
+A `check()` used to get text exactly as it was sent, while `handle()` got it after each rule's `sanitize()`. A check that looked something up was then deciding about a different value: `Victim-Key` found nothing and passed, and `handle()` wrote `victim-key`. Now every rule's `sanitize()` runs first and each `check()` gets the result, on routes, AJAX actions, abilities and `parse()`/`validate()` alike, and a `Keys` check gets the cleaned key. The schema keywords (`Length`, `Pattern`, `Range` ...) still judge what was sent. What to check:
+
+- **A `check()` that cleaned its value before a lookup**, such as `username_exists( trim( $value ) )`, can drop that step when a `sanitize()` on the same property already does it.
+- **A `check()` that relied on seeing the text as sent** now sees it cleaned. Three spaces after `Sanitize( 'trim' )` arrive as an empty string, which `NotBlank` still refuses.
+- **`Url` now accepts an address written without a scheme**, such as `example.com`, because WordPress cleans it to `http://example.com` before the check. `handle()` already got that form.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

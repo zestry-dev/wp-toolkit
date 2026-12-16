@@ -525,7 +525,8 @@ final class ValidationStatedSchemaTest extends TestCase {
 
 	/**
 	 * A rule on a value declared as anything runs like any other: its
-	 * `check()` refuses, and its `sanitize()` cleans what it is given.
+	 * `sanitize()` cleans what it is given, and its `check()` refuses the
+	 * cleaned value.
 	 */
 	public function test_a_rule_on_a_value_of_anything_runs(): void {
 		$this->assertSame(
@@ -549,7 +550,7 @@ final class ValidationStatedSchemaTest extends TestCase {
 	 * @return string|null
 	 */
 	public static function refuse_blocked( mixed $value ): ?string {
-		return 'blocked' === $value ? 'Blocked.' : null;
+		return 'BLOCKED' === $value ? 'Blocked.' : null;
 	}
 
 	/**

@@ -85,16 +85,14 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * ## In what order
  *
- * For each value: its type and the schema of its rules are checked, then it is
- * cast, then each rule's own `check()` runs, then each rule's `sanitize()`, in
- * the order written, and last an enum, a date or an object is built from it.
- * A rule on a whole class is the exception: each rule checks, then cleans,
- * before the next rule is looked at. A
- * rule checks text as it was sent, and a number or a boolean already cast, so a
- * `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list
- * or a map is checked from the inside out -- every property, item and entry
- * first, then the rules on the whole -- and a level whose contents failed is
- * not checked as a whole.
+ * For each value: its type and the schema of its rules are checked against
+ * what was sent, then it is cast, then each rule's `sanitize()` runs, then each
+ * rule's `check()`, in the order written, and last an enum, a date or an
+ * object is built from it. So a `check()` sees the value `handle()` gets: a
+ * `check()` typed `int` gets 5 where a query string sent `"5"`, and one that
+ * looks a slug up gets it already cleaned. A class, a list or a map is checked
+ * from the inside out -- every property, item and entry first, then the rules
+ * on the whole -- and a level whose contents failed is not checked as a whole.
  *
  * Every problem is reported, one per place, keyed by a path such as
  * `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error` whose
@@ -107,10 +105,8 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * On a route, an ability or an AJAX action, the permission check comes in
  * between: the schema, the cast and each rule's `sanitize()` run before it, so
  * it can decide on the values `handle()` gets, and each rule's `check()` runs
- * once the caller is allowed in, just before `handle()`. {@see parse()} and
- * {@see validate()} authorize nobody, so there `check()` runs before
- * `sanitize()`. That is why a `sanitize()` has to be a pure clean
- * -- see {@see Rule}.
+ * once the caller is allowed in, just before `handle()`. That is why a
+ * `sanitize()` has to be a pure clean -- see {@see Rule}.
  *
  * ## Translating
  *
@@ -1611,24 +1607,23 @@ class Validation extends Module {
 
 				/*
 				 * A value with no contents: checking it as a whole is all there
-				 * is. A number or a boolean reaches the rules cast, since a query
-				 * string sends `"5"` for 5 and the schema has already said it is
-				 * one. Anything else is seen as it was sent, before any cleaning
-				 * -- a rule refusing blank text has to see the blank.
+				 * is. The rules check what the handler will get -- cast, since a
+				 * query string sends `"5"` for 5, and cleaned -- so a lookup in
+				 * a check is about the value that is then used.
 				 */
-				$subject = 'scalar' === $node['kind'] && 'string' !== $node['type'] ? $cast : $value;
-
-				foreach ( $node['rules'] as $rule ) {
-					$message = $this->get_rule_verdict( $rule, $subject, $path, $check );
-
-					if ( null !== $message ) {
-						return $this->fail( $errors, $path, $message );
-					}
-				}
-
 				[ $cleaned, $cast ] = $this->get_cleaned_value( $node['rules'], $cast, $path, $check, $errors );
 
-				return $cleaned ? array( true, $this->get_converted_value( $node, $cast ) ) : array( false, null );
+				if ( ! $cleaned ) {
+					return array( false, null );
+				}
+
+				$message = $this->get_rules_verdict( $node['rules'], $cast, $path, $check );
+
+				if ( null !== $message ) {
+					return $this->fail( $errors, $path, $message );
+				}
+
+				return array( true, $this->get_converted_value( $node, $cast ) );
 		}
 
 		if ( ! $passed ) {
@@ -1645,15 +1640,15 @@ class Validation extends Module {
 			}
 		}
 
-		foreach ( $node['rules'] as $rule ) {
-			$message = $this->get_rule_verdict( $rule, $built, $path, $check );
+		[ $cleaned, $built ] = $this->get_cleaned_value( $node['rules'], $built, $path, $check, $errors );
 
-			if ( null !== $message ) {
-				return $this->fail( $errors, $path, $message );
-			}
+		if ( ! $cleaned ) {
+			return array( false, null );
 		}
 
-		return $this->get_cleaned_value( $node['rules'], $built, $path, $check, $errors );
+		$message = $this->get_rules_verdict( $node['rules'], $built, $path, $check );
+
+		return null === $message ? array( true, $built ) : $this->fail( $errors, $path, $message );
 	}
 
 	/**
@@ -1752,7 +1747,16 @@ class Validation extends Module {
 				continue;
 			}
 
-			$key             = (string) $key;
+			$key     = (string) $key;
+			$message = $this->get_rules_verdict( $node['keys'], $key, $entry_path, $check );
+
+			if ( null !== $message ) {
+				$this->fail( $errors, $entry_path, $message );
+				$passed = false;
+
+				continue;
+			}
+
 			$present[ $key ] = true;
 
 			if ( $cleaned_later ) {
@@ -1866,15 +1870,15 @@ class Validation extends Module {
 			return array( true, $value );
 		}
 
-		foreach ( $node['rules'] as $rule ) {
-			$message = $this->get_rule_verdict( $rule, $value, $path, $check );
+		[ $cleaned, $value ] = $this->get_cleaned_value( $node['rules'], $value, $path, $check, $errors );
 
-			if ( null !== $message ) {
-				return $this->fail( $errors, $path, $message );
-			}
+		if ( ! $cleaned ) {
+			return array( false, null );
 		}
 
-		return $this->get_cleaned_value( $node['rules'], $value, $path, $check, $errors );
+		$message = $this->get_rules_verdict( $node['rules'], $value, $path, $check );
+
+		return null === $message ? array( true, $value ) : $this->fail( $errors, $path, $message );
 	}
 
 	/**
@@ -2034,18 +2038,16 @@ class Validation extends Module {
 			}
 		}
 
-		foreach ( $this->class_rules[ $class_name ] as $rule ) {
-			$message = $this->get_rule_verdict( $rule, $instance, $path, $check );
+		[ $cleaned, $instance ] = $this->get_cleaned_value( $this->class_rules[ $class_name ], $instance, $path, $check, $errors );
 
-			if ( null !== $message ) {
-				return $this->fail( $errors, $path, $message );
-			}
+		if ( ! $cleaned ) {
+			return array( false, null );
+		}
 
-			[ $cleaned, $instance ] = $this->get_cleaned_value( array( $rule ), $instance, $path, $check, $errors );
+		$message = $this->get_rules_verdict( $this->class_rules[ $class_name ], $instance, $path, $check );
 
-			if ( ! $cleaned ) {
-				return array( false, null );
-			}
+		if ( null !== $message ) {
+			return $this->fail( $errors, $path, $message );
 		}
 
 		return array( true, $instance );
@@ -2155,7 +2157,9 @@ class Validation extends Module {
 	}
 
 	/**
-	 * What is wrong with one key of a map, if anything.
+	 * What the schema finds wrong with one key of a map, as sent, if anything.
+	 *
+	 * Its rules' checks run on the key once cleaned, as they do on a value.
 	 *
 	 * @param Rule[] $rules The rules in Keys.
 	 * @param string $key   The key.
@@ -2175,14 +2179,6 @@ class Validation extends Module {
 
 			if ( \is_wp_error( $valid ) ) {
 				return $valid->get_error_message();
-			}
-		}
-
-		foreach ( $rules as $rule ) {
-			$message = $this->get_rule_verdict( $rule, $key, $path, $check );
-
-			if ( null !== $message ) {
-				return $message;
 			}
 		}
 
@@ -2418,6 +2414,27 @@ class Validation extends Module {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Run each rule's check in the order written, hold them, or skip them.
+	 *
+	 * @param Rule[] $rules   The rules.
+	 * @param mixed  $subject The value they check, cleaned.
+	 * @param string $path    Where the value is.
+	 * @param int    $check   How much to check, one of the CHECK_* constants.
+	 * @return string|null The first problem, or null when there is none yet.
+	 */
+	private function get_rules_verdict( array $rules, mixed $subject, string $path, int $check ): ?string {
+		foreach ( $rules as $rule ) {
+			$message = $this->get_rule_verdict( $rule, $subject, $path, $check );
+
+			if ( null !== $message ) {
+				return $message;
+			}
+		}
+
+		return null;
 	}
 
 	/**

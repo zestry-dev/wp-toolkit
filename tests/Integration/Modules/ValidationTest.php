@@ -53,7 +53,7 @@ final class ValidationTestSlug extends Rule {
 	public function check( mixed $value ): ?string {
 		self::$checked[] = $value;
 
-		return 'taken' === $value ? 'That slug is taken.' : null;
+		return 'taken!' === $value ? 'That slug is taken.' : null;
 	}
 
 	public function sanitize( mixed $value ): mixed {
@@ -483,6 +483,32 @@ final class ValidationTest extends TestCase {
 	}
 
 	/**
+	 * A key's check sees the key as cleaned, as a value's does: it is the key
+	 * the map is then built with.
+	 */
+	public function test_a_key_rule_checks_the_cleaned_key(): void {
+		$target = new class() {
+			#[MapOf( 'int' ), Keys( new Sanitize( 'strtolower' ), new Rule( check: array( ValidationTest::class, 'refuse_reserved' ) ) )]
+			public array $counts = array();
+		};
+
+		$refused = $this->validation()->resolve( $target, array( 'counts' => array( 'Reserved' => 1 ) ) );
+
+		$this->assertWPError( $refused );
+		$this->assertSame( array( 'counts.Reserved' => 'That name is reserved.' ), $refused->get_error_data()['errors'] );
+	}
+
+	/**
+	 * A key check for {@see test_a_key_rule_checks_the_cleaned_key()}.
+	 *
+	 * @param string $key The key.
+	 * @return string|null
+	 */
+	public static function refuse_reserved( string $key ): ?string {
+		return 'reserved' === $key ? 'That name is reserved.' : null;
+	}
+
+	/**
 	 * A default is published as JSON, and an empty PHP array is `[]` there --
 	 * which the map's own `type: object` refuses.
 	 */
@@ -528,7 +554,7 @@ final class ValidationTest extends TestCase {
 		$this->validation()->parse( ValidationTestEmpty::class, array( 'name' => 'x' ) );
 	}
 
-	public function test_a_rule_of_your_own_checks_the_raw_value_and_sanitizes_in_order(): void {
+	public function test_a_rule_of_your_own_sanitizes_then_checks_the_cleaned_value(): void {
 		ValidationTestSlug::$checked = array();
 
 		$built = $this->validation()->parse(
@@ -540,7 +566,7 @@ final class ValidationTest extends TestCase {
 			)
 		);
 
-		$this->assertSame( array( 'acme' ), ValidationTestSlug::$checked );
+		$this->assertSame( array( 'acme!' ), ValidationTestSlug::$checked );
 		$this->assertSame( 'acme!', $built->slug );
 		$this->assertSame( 4, $built->even );
 		$this->assertSame( 'AB', $built->code );
@@ -989,5 +1015,11 @@ final class ValidationTest extends TestCase {
 
 		$this->assertSame( array( 'site', 'pick' ), array_keys( $errors ) );
 		$this->assertSame( array(), $this->validation()->validate( ValidationTestUrlAndPick::class, array( 'site' => 'https://example.com/x' ) ) );
+		$this->assertSame(
+			'http://example.com',
+			$this->validation()->parse( ValidationTestUrlAndPick::class, array( 'site' => 'example.com' ) )->site,
+			'It checks the address WordPress cleaned, which gained a scheme.'
+		);
+		$this->assertArrayHasKey( 'site', $this->validation()->validate( ValidationTestUrlAndPick::class, array( 'site' => '//evil.com/x' ) ) );
 	}
 }

@@ -25,8 +25,9 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public string $name;
  * ```
  *
- * It judges the value as it was sent, like every other rule, so it is what
- * keeps `Sanitize( 'trim' )` from turning three spaces into an empty name.
+ * Like every rule's check, it judges the value once cleaned, so with
+ * `Sanitize( 'trim' )` three spaces reach it as an empty name and are refused.
+ * `Length( min: 1 )` cannot do that: a schema keyword judges what was sent.
  * Any kind of space counts as blank, the non-breaking one pasted from a
  * document included.
  *
@@ -46,7 +47,7 @@ final class NotBlank extends Rule {
 	/**
 	 * Refuse an empty string, or one made only of spaces.
 	 *
-	 * @param mixed $value The value, as it was sent.
+	 * @param mixed $value The value, once cleaned.
 	 * @return string|null Null when the value is fine, or the message saying what is wrong.
 	 */
 	public function check( mixed $value ): ?string {

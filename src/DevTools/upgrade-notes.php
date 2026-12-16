@@ -102,6 +102,15 @@ return array(
 			'modules' => array( 'cron' ),
 		),
 		array(
+			'title'   => 'A rule\'s check sees the cleaned value',
+			'summary' => 'A rule\'s `check()` now runs after every `sanitize()` and gets the value `handle()` gets, text included; a check that cleaned the text itself, or relied on seeing it as sent, needs a look.',
+			'body'    => 'A `check()` used to get text exactly as it was sent, while `handle()` got it after each rule\'s `sanitize()`. A check that looked something up was then deciding about a different value: `Victim-Key` found nothing and passed, and `handle()` wrote `victim-key`. Now every rule\'s `sanitize()` runs first and each `check()` gets the result, on routes, AJAX actions, abilities and `parse()`/`validate()` alike, and a `Keys` check gets the cleaned key. The schema keywords (`Length`, `Pattern`, `Range` ...) still judge what was sent. What to check:' . "\n\n"
+				. '- **A `check()` that cleaned its value before a lookup**, such as `username_exists( trim( $value ) )`, can drop that step when a `sanitize()` on the same property already does it.' . "\n"
+				. '- **A `check()` that relied on seeing the text as sent** now sees it cleaned. Three spaces after `Sanitize( \'trim\' )` arrive as an empty string, which `NotBlank` still refuses.' . "\n"
+				. '- **`Url` now accepts an address written without a scheme**, such as `example.com`, because WordPress cleans it to `http://example.com` before the check. `handle()` already got that form.',
+			'modules' => array( 'validation' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"
