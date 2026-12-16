@@ -30,8 +30,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -73,33 +72,39 @@ jobs:
   # must still work and every module that needs more must step aside cleanly.
   # Not trunk: a release must not wait on a WordPress nobody runs yet.
   phpunit:
-    name: PHPUnit — WordPress ${{ matrix.wordpress.name }}
+    name: PHPUnit — WordPress ${{ matrix.name }}, PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     strategy:
-      # Both versions report, so one failing says which WordPress it is about.
+      # Each run reports, so one failing says which WordPress or PHP it is about.
       fail-fast: false
       matrix:
-        wordpress:
+        include:
           - name: current
             core: ''
+            php: '8.1'
           # The newest 6.9.x when this was written. wordpress.org serves no
-          # "latest of a branch" zip, so a later patch is an edit here -- rarely
-          # one that matters for a floor. Raise the whole line with the
-          # `Requires at least:` the docs recommend.
+          # "latest of a branch" zip, so a later patch is an edit here. Raise
+          # the whole line with the `Requires at least:` the docs recommend.
           - name: '6.9'
             core: 'https://wordpress.org/wordpress-6.9.12.zip'
+            php: '8.1'
+          # The newest PHP, where a plugin's sites are heading. Raise it when
+          # PHP releases a new version.
+          - name: current
+            core: ''
+            php: '8.5'
 
     env:
-      # wp-env reads this over `.wp-env.test.json`'s own `core`; empty leaves
-      # that one in charge, which is null: the latest release.
-      WP_ENV_CORE: ${{ matrix.wordpress.core }}
+      # wp-env reads these over `.wp-env.test.json`'s own `core` and
+      # `phpVersion`. An empty core leaves the file's, which is the latest release.
+      WP_ENV_CORE: ${{ matrix.core }}
+      WP_ENV_PHP_VERSION: ${{ matrix.php }}
 
     steps:
       - name: Check out
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -111,7 +116,7 @@ jobs:
         uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -134,6 +139,40 @@ jobs:
         if: always()
         run: npm run env:stop
 
+  # The only run of the generated `webpack.config.js`: a fixture plugin built
+  # with the consumer's own build command, its manifest read back, and each
+  # shared package executed. See `bin/check-build.php`.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.1'
+          coverage: none
+          tools: composer:v2
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build a fixture plugin
+        run: composer test:build
+
   # wordpress.org's own review, run on what a consumer ships: a plugin built by
   # `wp zt init`, every module `add` offers and one file of every `make` type.
   # Its own job and its own WordPress (`.wp-env.plugin-check.json`), so it runs
@@ -146,8 +185,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -161,7 +199,7 @@ jobs:
         uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm

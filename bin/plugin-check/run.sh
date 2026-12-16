@@ -49,6 +49,30 @@ if [[ "${1:-}" != "--keep" ]]; then
 declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/vendor/autoload.php';
+
+/**
+ * The plugin, built the way the docs show.
+ *
+ * @return \ZtCheck\Core\Kernel\Plugin
+ */
+function zt_check(): \ZtCheck\Core\Kernel\Plugin {
+	static $plugin = null;
+
+	if ( null === $plugin ) {
+		// Stored first, so a call during run() gets this same plugin.
+		$plugin = ( new \ZtCheck\Core\Kernel\Plugin( __FILE__ ) )->bootstrap();
+		$plugin->run();
+	}
+
+	return $plugin;
+}
+
+// Before init writes the copy, there is no Plugin class to build.
+if ( class_exists( \ZtCheck\Core\Kernel\Plugin::class ) ) {
+	zt_check();
+}
 PHP
 
 	cat > "$FIXTURE/composer.json" <<'JSON'
@@ -113,6 +137,34 @@ TXT
 else
 	$ENV start
 fi
+
+# Run the copy, not only read it: activate the plugin, so its entry file builds
+# every module, then load the front page and the REST index, which register
+# every route, block, post type and field. A fatal error in any copied or
+# generated file fails here, before Plugin Check runs.
+$ENV run cli -- bash -c 'rm -f wp-content/debug.log'
+$ENV run cli -- wp plugin activate zt-check
+$ENV run cli -- wp zt-check migrations run
+
+port=$(node -e "console.log(require('./.wp-env.plugin-check.json').port)")
+
+for url in "http://localhost:$port/" "http://localhost:$port/?rest_route=/"; do
+	status=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+
+	if [[ "$status" != "200" ]]; then
+		echo "Smoke test: $url answered $status."
+		$ENV run cli -- bash -c 'cat wp-content/debug.log 2>/dev/null || true'
+		exit 1
+	fi
+done
+
+if $ENV run cli -- bash -c 'grep -q "PHP Fatal" wp-content/debug.log 2>/dev/null'; then
+	echo "Smoke test: the copy raised a fatal error."
+	$ENV run cli -- bash -c 'cat wp-content/debug.log'
+	exit 1
+fi
+
+$ENV run cli -- wp plugin deactivate zt-check
 
 # Checked as a wordpress.org release would ship it: whatever the .distignore
 # `wp zt init` wrote leaves out, so a finding about a development file says
