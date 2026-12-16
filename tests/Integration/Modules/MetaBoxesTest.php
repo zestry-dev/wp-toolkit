@@ -160,6 +160,32 @@ final class MetaBoxesTest extends TestCase {
 	}
 
 	/**
+	 * A box's default can_edit() answers for the user it is given, not for
+	 * whoever happens to be logged in.
+	 */
+	public function test_a_box_answers_for_the_user_asked_about_not_the_one_logged_in(): void {
+		$this->write_box( 'details', array( 'post' ) );
+		$box = require $this->plugin_dir . '/resources/meta-boxes/details.php';
+
+		$admin      = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$post       = self::factory()->post->create( array( 'post_author' => $admin ) );
+
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+
+		wp_set_current_user( $admin );
+		$subscriber_can = $box->can_edit( $post, $subscriber );
+
+		wp_set_current_user( $subscriber );
+		$admin_can = $box->can_edit( $post, $admin );
+
+		$this->assertFalse( $subscriber_can, 'A subscriber cannot edit the post, whoever is logged in.' );
+		$this->assertTrue( $admin_can, 'An administrator can, while a subscriber is logged in.' );
+	}
+
+	/**
 	 * A screen showing three boxes and saving one is ordinary, so a box absent
 	 * from the submitted form is skipped rather than failing the request.
 	 */
@@ -233,7 +259,7 @@ final class MetaBoxesTest extends TestCase {
 			$this->plugin_dir . '/resources/fields/acme-note.php',
 			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Fields\\Field {\n"
 				. "public function subtypes(): array { return array( 'post' ); }\n"
-				. "public function can_edit( int \$object_id ): bool { return parent::can_edit( \$object_id ) && current_user_can( 'manage_options' ); }\n"
+				. "public function can_edit( int \$object_id, int \$user_id ): bool { return parent::can_edit( \$object_id, \$user_id ) && user_can( \$user_id, 'manage_options' ); }\n"
 				. "};\n"
 		);
 		$this->write_box( 'details', array( 'post' ), "public function fields(): array { return array( 'acme-note' ); }\n" );

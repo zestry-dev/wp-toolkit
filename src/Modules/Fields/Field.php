@@ -374,11 +374,11 @@ abstract class Field implements PluginAware {
 	}
 
 	/**
-	 * Whether the current user may write this field on one object.
+	 * Whether a user may write this field on one object.
 	 *
 	 * Checked on top of WordPress's own edit permission for that object, never
 	 * instead of it. To narrow it, keep the default and add your condition --
-	 * `parent::can_edit( $object_id ) && ...` -- so the answer stays right when
+	 * `parent::can_edit( $object_id, $user_id ) && ...` -- so the answer stays right when
 	 * your own code calls this directly, with nothing checked before it.
 	 *
 	 * The default asks whether they can edit that object -- `edit_post`,
@@ -396,25 +396,29 @@ abstract class Field implements PluginAware {
 	 * preference, allow it:
 	 *
 	 * ```
-	 * public function can_edit( int $object_id ): bool {
-	 *     return current_user_can( 'edit_user', $object_id );
+	 * public function can_edit( int $object_id, int $user_id ): bool {
+	 *     return user_can( $user_id, 'edit_user', $object_id );
 	 * }
 	 * ```
 	 *
-	 * It asks about the current user. WordPress also passes the user it is
-	 * checking, and that one is ignored here.
+	 * Ask about `$user_id` with `user_can()`, never `current_user_can()`: it is
+	 * the user WordPress is checking, which is not always the one logged in --
+	 * `user_can( $editor, 'edit_post_meta', $post_id, $key )` asks about
+	 * `$editor` whoever runs it. From your own code, pass
+	 * `get_current_user_id()` to ask about the visitor.
 	 *
 	 * @param int $object_id The post, term, user or comment being edited.
+	 * @param int $user_id   The user asking to write it.
 	 * @return bool
 	 */
-	public function can_edit( int $object_id ): bool {
+	public function can_edit( int $object_id, int $user_id ): bool {
 		$type = $this->object_type();
 
-		if ( ! \current_user_can( 'edit_' . $type->value, $object_id ) ) {
+		if ( ! \user_can( $user_id, 'edit_' . $type->value, $object_id ) ) {
 			return false;
 		}
 
-		return MetaType::User !== $type || \get_current_user_id() !== $object_id || \current_user_can( 'edit_users' );
+		return MetaType::User !== $type || $user_id !== $object_id || \user_can( $user_id, 'edit_users' );
 	}
 
 	/**
@@ -471,8 +475,8 @@ abstract class Field implements PluginAware {
 			'sanitize_callback' => function ( $value ) {
 				return $this->sanitize( $value );
 			},
-			'auth_callback'     => function ( $allowed, $meta_key, $object_id ) {
-				return $this->can_edit( (int) $object_id );
+			'auth_callback'     => function ( $allowed, $meta_key, $object_id, $user_id ) {
+				return $this->can_edit( (int) $object_id, (int) $user_id );
 			},
 		);
 

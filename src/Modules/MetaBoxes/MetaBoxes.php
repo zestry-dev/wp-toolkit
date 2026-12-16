@@ -327,7 +327,7 @@ class MetaBoxes extends Module implements Bootable {
 				continue;
 			}
 
-			if ( ! $this->has_valid_nonce( $id, $object_id ) || ! $box->can_edit( $object_id ) ) {
+			if ( ! $this->has_valid_nonce( $id, $object_id ) || ! $box->can_edit( $object_id, \get_current_user_id() ) ) {
 				continue;
 			}
 

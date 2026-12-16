@@ -897,7 +897,7 @@ final class FieldsTest extends TestCase {
 			'acme-bio',
 			array(),
 			"public function object_type(): MetaType { return MetaType::User; }\n"
-				. "public function can_edit( int \$object_id ): bool { return current_user_can( 'edit_user', \$object_id ); }\n"
+				. "public function can_edit( int \$object_id, int \$user_id ): bool { return user_can( \$user_id, 'edit_user', \$object_id ); }\n"
 		);
 
 		$this->boot()->register_fields();
@@ -924,6 +924,39 @@ final class FieldsTest extends TestCase {
 		$this->assertTrue( $own_bio, 'Unless the field allows it.' );
 		$this->assertTrue( $admin_own, 'Someone who may edit every user sets their own too.' );
 		$this->assertTrue( $admin_other );
+	}
+
+	/**
+	 * `user_can()` asks about one user while another is logged in, and the
+	 * field must answer for the one asked about.
+	 */
+	public function test_a_field_answers_for_the_user_asked_about_not_the_one_logged_in(): void {
+		$this->write_field( 'acme-note', array( 'post' ) );
+		$this->write_field( 'acme-tier', array(), "public function object_type(): MetaType { return MetaType::User; }\n" );
+
+		$this->boot()->register_fields();
+
+		$admin      = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$post       = self::factory()->post->create( array( 'post_author' => $admin ) );
+
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+
+		wp_set_current_user( $admin );
+		$subscriber_post = user_can( $subscriber, 'edit_post_meta', $post, 'acme-note' );
+		$subscriber_tier = user_can( $subscriber, 'edit_user_meta', $subscriber, 'acme-tier' );
+
+		wp_set_current_user( $subscriber );
+		$admin_post = user_can( $admin, 'edit_post_meta', $post, 'acme-note' );
+
+		unregister_meta_key( 'post', 'acme-note', 'post' );
+		unregister_meta_key( 'user', 'acme-tier' );
+
+		$this->assertFalse( $subscriber_post, 'A subscriber cannot write the field, whoever is logged in.' );
+		$this->assertFalse( $subscriber_tier, 'Nor set their own tier while an administrator is logged in.' );
+		$this->assertTrue( $admin_post, 'An administrator can, while a subscriber is logged in.' );
 	}
 
 	/**

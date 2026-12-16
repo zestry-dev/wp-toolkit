@@ -123,11 +123,12 @@ return new class() extends Field {
 	// WordPress asks that too before saving, but keeping it here means the
 	// answer is still right when your own code calls can_edit(). On a user
 	// field, the default lets only someone who may edit every user set their
-	// own value; return \current_user_can( 'edit_user', $object_id ) for a
-	// field users fill in themselves.
+	// own value; return \user_can( $user_id, 'edit_user', $object_id ) for a
+	// field users fill in themselves. Ask about $user_id, not the current user:
+	// WordPress may be checking someone else.
 	//
-	// public function can_edit( int $object_id ): bool {
-	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );
+	// public function can_edit( int $object_id, int $user_id ): bool {
+	//     return parent::can_edit( $object_id, $user_id ) && \user_can( $user_id, 'manage_options' );
 	// }
 
 	// Save the value with each revision, so it reverts with the post. The post
@@ -411,33 +412,33 @@ Runs for every write, including through REST, and before `validate()` — WordPr
 
 <br>
 
-### `can_edit( $object_id )`
+### `can_edit( $object_id, $user_id )`
 
-Whether the current user may write this field on one object.
+Whether a user may write this field on one object.
 
 ```php
-public function can_edit( int $object_id ): bool
+public function can_edit( int $object_id, int $user_id ): bool
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$object_id` — The post, term, user or comment being edited |
+| **Parameters** | `$object_id` — The post, term, user or comment being edited<br>`$user_id` — The user asking to write it |
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked on top of WordPress's own edit permission for that object, never instead of it. To narrow it, keep the default and add your condition — `parent::can_edit( $object_id ) && ...` — so the answer stays right when your own code calls this directly, with nothing checked before it.
+Checked on top of WordPress's own edit permission for that object, never instead of it. To narrow it, keep the default and add your condition — `parent::can_edit( $object_id, $user_id ) && ...` — so the answer stays right when your own code calls this directly, with nothing checked before it.
 
 The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
 
 **On a user field, nobody sets their own value by default** unless they may edit every user (`edit_users`). WordPress lets every logged-in user edit their own profile, so asking `edit_user` alone would let any subscriber set a plan or a credit balance for themselves, over REST too. For a field users should fill in themselves, such as a bio or a preference, allow it:
 
 ```php
-public function can_edit( int $object_id ): bool {
-    return current_user_can( 'edit_user', $object_id );
+public function can_edit( int $object_id, int $user_id ): bool {
+    return user_can( $user_id, 'edit_user', $object_id );
 }
 ```
 
-It asks about the current user. WordPress also passes the user it is checking, and that one is ignored here.
+Ask about `$user_id` with `user_can()`, never `current_user_can()`: it is the user WordPress is checking, which is not always the one logged in — `user_can( $editor, 'edit_post_meta', $post_id, $key )` asks about `$editor` whoever runs it. From your own code, pass `get_current_user_id()` to ask about the visitor.
 
 <br>
 

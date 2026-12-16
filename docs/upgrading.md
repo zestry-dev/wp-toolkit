@@ -197,11 +197,32 @@ The default `can_edit()` asked whether the current user could edit the user the 
 - **A field users should fill in themselves**, such as a bio or a preference, overrides `can_edit()`:
 
   ```php
-  public function can_edit( int $object_id ): bool {
-      return current_user_can( 'edit_user', $object_id );
+  public function can_edit( int $object_id, int $user_id ): bool {
+      return user_can( $user_id, 'edit_user', $object_id );
   }
   ```
 - **A `can_edit()` that already added `&& current_user_can( 'edit_users' )` to the parent's** keeps working, and the extra condition can go.
+
+### can_edit() on a field and a meta box takes the user
+
+`can_edit()` on a field and on a meta box now takes `int $user_id` as a second parameter; every override must add it, or PHP refuses the class.
+
+WordPress asks `user_can( $editor, 'edit_post_meta', $id, $key )` about users who are not the one logged in, and `can_edit()` used to answer for the logged-in user whoever was asked about. It now receives the user being asked about. What to change:
+
+- **Every override of `can_edit()`** adds the parameter, or PHP refuses the class as incompatible with its parent (a fatal error on load). Ask about `$user_id` with `user_can()` instead of `current_user_can()`:
+
+  ```php
+  // Before
+  public function can_edit( int $object_id ): bool {
+      return parent::can_edit( $object_id ) && current_user_can( 'manage_options' );
+  }
+
+  // After
+  public function can_edit( int $object_id, int $user_id ): bool {
+      return parent::can_edit( $object_id, $user_id ) && user_can( $user_id, 'manage_options' );
+  }
+  ```
+- **A call from your own code** passes the user: `$field->can_edit( $post_id, get_current_user_id() )`.
 
 ### An admin page's nonce has its own field
 

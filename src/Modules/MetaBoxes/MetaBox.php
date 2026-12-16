@@ -197,20 +197,21 @@ abstract class MetaBox implements PluginAware {
 	}
 
 	/**
-	 * Whether the current user may save this box on a given post.
+	 * Whether a user may save this box on a given post.
 	 *
 	 * Checked before {@see save()}, on top of the nonce. The default asks
 	 * whether they can edit the object, which is what the screen itself required
 	 * to show them the box. To narrow it, keep the default and add your
-	 * condition: `parent::can_edit( $object_id ) && ...`. Each field listed in
-	 * {@see fields()} is checked again on its own, and skipped when the user may
-	 * not write it.
+	 * condition: `parent::can_edit( $object_id, $user_id ) && ...`, asking
+	 * about `$user_id` with `user_can()`. Each field listed in {@see fields()}
+	 * is checked again on its own, and skipped when the user may not write it.
 	 *
 	 * @param int $object_id The post or comment being saved.
+	 * @param int $user_id   The user saving it.
 	 * @return bool
 	 */
-	public function can_edit( int $object_id ): bool {
-		return \current_user_can( 'edit_' . $this->object_type()->value, $object_id );
+	public function can_edit( int $object_id, int $user_id ): bool {
+		return \user_can( $user_id, 'edit_' . $this->object_type()->value, $object_id );
 	}
 
 	/**

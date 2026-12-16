@@ -283,21 +283,21 @@ public function priority(): Priority
 
 <br>
 
-### `can_edit( $object_id )`
+### `can_edit( $object_id, $user_id )`
 
-Whether the current user may save this box on a given post.
+Whether a user may save this box on a given post.
 
 ```php
-public function can_edit( int $object_id ): bool
+public function can_edit( int $object_id, int $user_id ): bool
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$object_id` — The post or comment being saved |
+| **Parameters** | `$object_id` — The post or comment being saved<br>`$user_id` — The user saving it |
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. To narrow it, keep the default and add your condition: `parent::can_edit( $object_id ) && ...`. Each field listed in `fields()` is checked again on its own, and skipped when the user may not write it.
+Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. To narrow it, keep the default and add your condition: `parent::can_edit( $object_id, $user_id ) && ...`, asking about `$user_id` with `user_can()`. Each field listed in `fields()` is checked again on its own, and skipped when the user may not write it.
 
 <br>
 

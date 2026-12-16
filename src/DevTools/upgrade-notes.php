@@ -195,12 +195,30 @@ return array(
 			'body'    => 'The default `can_edit()` asked whether the current user could edit the user the field is on. WordPress lets every logged-in user edit their own profile, so any subscriber could set their own value of every user field, over REST too: a plan, a credit balance. A user editing their own record now also needs `edit_users`, which administrators have (network administrators on multisite). What to check:' . "\n\n"
 				. '- **A field users should fill in themselves**, such as a bio or a preference, overrides `can_edit()`:' . "\n\n"
 				. '  ```php' . "\n"
-				. '  public function can_edit( int $object_id ): bool {' . "\n"
-				. '      return current_user_can( \'edit_user\', $object_id );' . "\n"
+				. '  public function can_edit( int $object_id, int $user_id ): bool {' . "\n"
+				. '      return user_can( $user_id, \'edit_user\', $object_id );' . "\n"
 				. '  }' . "\n"
 				. '  ```' . "\n"
 				. '- **A `can_edit()` that already added `&& current_user_can( \'edit_users\' )` to the parent\'s** keeps working, and the extra condition can go.',
 			'modules' => array( 'fields' ),
+		),
+		array(
+			'title'   => 'can_edit() on a field and a meta box takes the user',
+			'summary' => '`can_edit()` on a field and on a meta box now takes `int $user_id` as a second parameter; every override must add it, or PHP refuses the class.',
+			'body'    => 'WordPress asks `user_can( $editor, \'edit_post_meta\', $id, $key )` about users who are not the one logged in, and `can_edit()` used to answer for the logged-in user whoever was asked about. It now receives the user being asked about. What to change:' . "\n\n"
+				. '- **Every override of `can_edit()`** adds the parameter, or PHP refuses the class as incompatible with its parent (a fatal error on load). Ask about `$user_id` with `user_can()` instead of `current_user_can()`:' . "\n\n"
+				. '  ```php' . "\n"
+				. '  // Before' . "\n"
+				. '  public function can_edit( int $object_id ): bool {' . "\n"
+				. '      return parent::can_edit( $object_id ) && current_user_can( \'manage_options\' );' . "\n"
+				. '  }' . "\n\n"
+				. '  // After' . "\n"
+				. '  public function can_edit( int $object_id, int $user_id ): bool {' . "\n"
+				. '      return parent::can_edit( $object_id, $user_id ) && user_can( $user_id, \'manage_options\' );' . "\n"
+				. '  }' . "\n"
+				. '  ```' . "\n"
+				. '- **A call from your own code** passes the user: `$field->can_edit( $post_id, get_current_user_id() )`.',
+			'modules' => array( 'fields', 'meta-boxes' ),
 		),
 		array(
 			'title'   => 'An admin page\'s nonce has its own field',
