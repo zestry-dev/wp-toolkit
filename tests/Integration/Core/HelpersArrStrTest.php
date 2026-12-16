@@ -33,10 +33,49 @@ final class HelpersArrStrTest extends TestCase {
 	}
 
 	/**
-	 * A dot is a legal character in a key, and someone will have used one.
+	 * What `set()` writes at a path is what `get()` reads at it.
 	 */
-	public function test_a_literal_key_containing_a_dot_wins_over_splitting(): void {
-		$this->assertSame( '2.0', Arr::get( array( 'acme.version' => '2.0' ), 'acme.version' ) );
+	public function test_set_then_get_agree_with_a_dotted_path(): void {
+		$data = array( 'a.b' => 1 );
+
+		Arr::set( $data, 'a.b', 2 );
+
+		$this->assertSame( 2, Arr::get( $data, 'a.b' ) );
+		$this->assertTrue( Arr::has( $data, 'a.b' ) );
+		$this->assertSame( array( 'a.b' => 1, 'a' => array( 'b' => 2 ) ), $data );
+	}
+
+	/**
+	 * A dot in a string path is always a level, so a literal key is not preferred.
+	 */
+	public function test_a_string_path_ignores_a_literal_key_containing_a_dot(): void {
+		$data = array( 'acme.version' => '2.0' );
+
+		$this->assertNull( Arr::get( $data, 'acme.version' ) );
+		$this->assertSame( 'none', Arr::get( $data, 'acme.version', 'none' ) );
+		$this->assertFalse( Arr::has( $data, 'acme.version' ) );
+
+		Arr::forget( $data, 'acme.version' );
+
+		$this->assertSame( array( 'acme.version' => '2.0' ), $data, 'Nothing nested to remove.' );
+	}
+
+	/**
+	 * A dot is a legal character in a key, and an array path names it.
+	 */
+	public function test_an_array_path_reaches_a_key_containing_a_dot(): void {
+		$data = array( 'acme.version' => '2.0', 'files' => array( 'main.css' => 'a' ) );
+
+		$this->assertSame( '2.0', Arr::get( $data, array( 'acme.version' ) ) );
+		$this->assertSame( 'a', Arr::get( $data, array( 'files', 'main.css' ) ) );
+		$this->assertTrue( Arr::has( $data, array( 'acme.version' ) ) );
+
+		Arr::set( $data, array( 'acme.version' ), '3.0' );
+		$this->assertSame( array( 'acme.version' => '3.0', 'files' => array( 'main.css' => 'a' ) ), $data );
+
+		Arr::forget( $data, array( 'files', 'main.css' ) );
+		Arr::forget( $data, array( 'acme.version' ) );
+		$this->assertSame( array( 'files' => array() ), $data );
 	}
 
 	public function test_has_answers_for_a_key_holding_null(): void {

@@ -35,9 +35,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Arr;
  * leaves the stored settings exactly as they were.
  *
  * A key is a dotted path, so a group holds structure rather than a flat list:
- * `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A key
- * with a dot already in it still *reads* back, since `get()` and `has()` try the
- * whole string as a literal key before splitting it.
+ * `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot
+ * always means one level down in `set()`, `get()`, `has()` and `delete()`, so a
+ * top-level key with a dot in its name cannot be reached through a group.
  *
  * @example Reading and writing settings
  * `save()` writes; without it nothing leaves memory.
@@ -172,9 +172,8 @@ class Options extends Module {
 	 * database until {@see save()}.
 	 *
 	 * `$key` is a dotted path, so `set( 'mail.from.name', 'Acme' )` writes
-	 * `['mail']['from']['name']`. Unlike {@see get()}, a path is always split:
-	 * there is no existing key to prefer, so the nesting you wrote is the
-	 * nesting you get.
+	 * `['mail']['from']['name']`. A path is always split, here and in
+	 * {@see get()}, so `get( 'mail.from.name' )` reads back what this wrote.
 	 *
 	 * @param string $key   The configuration key, or a dotted path.
 	 * @param mixed  $value The value to store.
@@ -227,8 +226,9 @@ class Options extends Module {
 	 * group clean rather than queueing a write that would change nothing. Like
 	 * {@see set()}, this only reaches the database through {@see save()}.
 	 *
-	 * Also like {@see set()}, a dotted path is always split, so a key literally
-	 * named `a.b` (written outside Options) cannot be deleted through it.
+	 * Like {@see set()} and {@see get()}, a dotted path is always split, so a key
+	 * literally named `a.b` (written outside Options) cannot be deleted through
+	 * it.
 	 *
 	 * @param string $key The configuration key, or a dotted path.
 	 * @return void

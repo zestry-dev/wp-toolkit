@@ -130,6 +130,30 @@ final class HelpersLaravelParityTest extends TestCase {
 	}
 
 	/**
+	 * A dot in a string path always splits, where Laravel prefers a literal key.
+	 *
+	 * Laravel's `Arr::get( array( 'a.b' => 1 ), 'a.b' )` is `1` while its `set()`
+	 * writes `['a']['b']`, so a value it just wrote may not be the one it reads.
+	 * Here `get()`, `has()`, `set()` and `forget()` agree, and an array path
+	 * names a key with a dot in it. Laravel's `has()` and `forget()` take the
+	 * literal key first in the same way.
+	 */
+	public function test_a_dotted_string_path_always_splits_unlike_laravel(): void {
+		$data = array( 'products.desk' => 100 );
+
+		$this->assertNull( Arr::get( $data, 'products.desk' ) );
+		$this->assertFalse( Arr::has( $data, 'products.desk' ) );
+		$this->assertSame( 100, Arr::get( $data, array( 'products.desk' ) ) );
+		$this->assertTrue( Arr::has( $data, array( 'products.desk' ) ) );
+
+		Arr::forget( $data, 'products.desk' );
+		$this->assertSame( array( 'products.desk' => 100 ), $data );
+
+		Arr::forget( $data, array( 'products.desk' ) );
+		$this->assertSame( array(), $data );
+	}
+
+	/**
 	 * @dataProvider laravel_arr_get_cases
 	 */
 	public function test_arr_get_matches_laravel( array $data, string $path, mixed $expected ): void {

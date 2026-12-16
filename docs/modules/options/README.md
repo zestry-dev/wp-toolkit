@@ -11,7 +11,7 @@ The whole plugin shares one `wp_options` row, so adding a setting costs no extra
 
 **Nothing is written until you call `save()`.** `set()` and `delete()` change the copy in memory; `save()` is the only thing that reaches the database. Call it once, at the point the work is finished and correct — after a form has validated, at the end of a migration step — so a request that dies halfway leaves the stored settings exactly as they were.
 
-A key is a dotted path, so a group holds structure rather than a flat list: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A key with a dot already in it still *reads* back, since `get()` and `has()` try the whole string as a literal key before splitting it.
+A key is a dotted path, so a group holds structure rather than a flat list: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot always means one level down in `set()`, `get()`, `has()` and `delete()`, so a top-level key with a dot in its name cannot be reached through a group.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Reading and writing settings](#reading-and-writing-settings) &nbsp;·&nbsp; [Isolating settings in a group](#isolating-settings-in-a-group) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -104,7 +104,7 @@ public function set( string $key, $value ): void
 
 Changes the copy in memory and marks the group dirty. Nothing reaches the database until `save()`.
 
-`$key` is a dotted path, so `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. Unlike `get()`, a path is always split: there is no existing key to prefer, so the nesting you wrote is the nesting you get.
+`$key` is a dotted path, so `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A path is always split, here and in `get()`, so `get( 'mail.from.name' )` reads back what this wrote.
 
 <br>
 
@@ -160,7 +160,7 @@ public function delete( string $key ): void
 
 Removing something that was never there is not an error, and leaves the group clean rather than queueing a write that would change nothing. Like `set()`, this only reaches the database through `save()`.
 
-Also like `set()`, a dotted path is always split, so a key literally named `a.b` (written outside Options) cannot be deleted through it.
+Like `set()` and `get()`, a dotted path is always split, so a key literally named `a.b` (written outside Options) cannot be deleted through it.
 
 <br>
 

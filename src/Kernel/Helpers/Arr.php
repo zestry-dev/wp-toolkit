@@ -45,9 +45,9 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
  * Arr::set( $settings, 'mail.from.name', 'Acme' );
  * ```
  *
- * A key with a dot in it still works, because the whole path is tried as a
- * literal key before it is split: `get( $data, 'acme.version' )` finds a
- * top-level `'acme.version'` if that is what you have.
+ * A dot in a string path always means one level down, in `get()`, `has()`,
+ * `set()` and `forget()` alike. A key that itself contains a dot is reached by
+ * passing the path as an array: `get( $data, array( 'acme.version' ) )`.
  *
  * @example Shaping a list
  * ```
@@ -69,6 +69,17 @@ final class Arr {
 	/**
 	 * Read a value from a nested array by path.
 	 *
+	 * A string path is split on every dot. To read a key that has a dot in its
+	 * name, pass the path as an array: `get( $data, array( 'acme.version' ) )`.
+	 *
+	 * @rationale
+	 * `get()` and `has()` used to try the whole string as a literal key before
+	 * splitting it, which `set()` and `forget()` never did: `set( $d, 'a.b', 2 )`
+	 * wrote `$d['a']['b']` and a following `get( $d, 'a.b' )` could read a
+	 * different, literal `'a.b'`, while `forget()` removed nothing. One rule for
+	 * all four is worth the one place a literal key now needs an array path.
+	 * Laravel's `get()`/`has()`/`forget()` still prefer the literal key.
+	 *
 	 * @param array<array-key, mixed>       $data    The array to read from.
 	 * @param string|array<int, string|int> $path    A dotted path, or its segments.
 	 * @param mixed                         $fallback Returned when the path does not resolve.
@@ -77,7 +88,7 @@ final class Arr {
 	public static function get( array $data, string|array $path, mixed $fallback = null ): mixed {
 		$cursor = $data;
 
-		foreach ( self::get_path_segments( $data, $path ) as $segment ) {
+		foreach ( self::split_path( $path ) as $segment ) {
 			if ( ! \is_array( $cursor ) || ! \array_key_exists( $segment, $cursor ) ) {
 				return $fallback;
 			}
@@ -96,6 +107,9 @@ final class Arr {
 	 * this exists -- an unchecked box and an absent field are not the same
 	 * thing, and only one of them means the form never had that field.
 	 *
+	 * A string path is split on every dot; pass an array to name a key that has
+	 * a dot in it.
+	 *
 	 * @param array<array-key, mixed>       $data The array to look in.
 	 * @param string|array<int, string|int> $path A dotted path, or its segments.
 	 * @return bool
@@ -103,7 +117,7 @@ final class Arr {
 	public static function has( array $data, string|array $path ): bool {
 		$cursor = $data;
 
-		foreach ( self::get_path_segments( $data, $path ) as $segment ) {
+		foreach ( self::split_path( $path ) as $segment ) {
 			if ( ! \is_array( $cursor ) || ! \array_key_exists( $segment, $cursor ) ) {
 				return false;
 			}
@@ -120,7 +134,9 @@ final class Arr {
 	 * Takes the array by reference and returns nothing, so the call reads as the
 	 * statement it is. A step that does not exist is created; a step that exists
 	 * and is not an array is replaced, because the path you asked for is the one
-	 * you get.
+	 * you get. A string path is split on every dot, so what `set()` writes at
+	 * `'a.b'` is what `get()` reads at `'a.b'`; pass an array to write a key
+	 * that has a dot in its name.
 	 *
 	 * @param array<array-key, mixed>       $data  The array to write into, by reference.
 	 * @param string|array<int, string|int> $path  A dotted path, or its segments.
@@ -145,7 +161,8 @@ final class Arr {
 	 * Remove a value from a nested array by path.
 	 *
 	 * A path that does not resolve is not an error: the array is already in the
-	 * state you asked for.
+	 * state you asked for. A string path is split on every dot; pass an array to
+	 * remove a key that has a dot in its name.
 	 *
 	 * @param array<array-key, mixed>       $data The array to remove from, by reference.
 	 * @param string|array<int, string|int> $path A dotted path, or its segments.
@@ -327,8 +344,9 @@ final class Arr {
 	 * written.
 	 *
 	 * "Keyed map" is {@see is_assoc()}, so a map keyed by id is descended into as
-	 * readily as one keyed by name, and an empty array is a list — replacing with
-	 * one empties that key rather than merging into nothing.
+	 * readily as one keyed by name. An empty array is a list, so **stating an
+	 * empty array empties that key**: `array( 'default' => array() )` leaves
+	 * `default` as `array()` whatever was there, rather than merging into nothing.
 	 *
 	 * Both sides have to be maps for either to be descended into, which is what
 	 * keeps a real list safe from a replacement with holes in its keys:
@@ -393,25 +411,6 @@ final class Arr {
 		}
 
 		return $flat;
-	}
-
-	/**
-	 * The path split into segments, with the whole path tried as a key first.
-	 *
-	 * Checking the literal key up front is what lets an array hold a key with a
-	 * dot in it -- `'acme.version'` is a name someone will have used -- without
-	 * this reading it as two steps that do not exist.
-	 *
-	 * @param array<array-key, mixed>       $data The array being read.
-	 * @param string|array<int, string|int> $path A dotted path, or its segments.
-	 * @return array<int, string|int> The segments to walk.
-	 */
-	private static function get_path_segments( array $data, string|array $path ): array {
-		if ( ! \is_array( $path ) && \array_key_exists( $path, $data ) ) {
-			return array( $path );
-		}
-
-		return self::split_path( $path );
 	}
 
 	/**

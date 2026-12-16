@@ -30,7 +30,7 @@ if ( Arr::has( $request, 'meta.consent' ) ) {
 Arr::set( $settings, 'mail.from.name', 'Acme' );
 ```
 
-A key with a dot in it still works, because the whole path is tried as a literal key before it is split: `get( $data, 'acme.version' )` finds a top-level `'acme.version'` if that is what you have.
+A dot in a string path always means one level down, in `get()`, `has()`, `set()` and `forget()` alike. A key that itself contains a dot is reached by passing the path as an array: `get( $data, array( 'acme.version' ) )`.
 
 ## Shaping a list
 
@@ -63,6 +63,8 @@ public static function get( array $data, string|array $path, mixed $fallback = n
 | **Return** | The value found, or `$fallback` |
 | **Throws** | — |
 
+A string path is split on every dot. To read a key that has a dot in its name, pass the path as an array: `get( $data, array( 'acme.version' ) )`.
+
 <br>
 
 ### `has( $data, $path )`
@@ -81,6 +83,8 @@ public static function has( array $data, string|array $path ): bool
 
 Distinct from `null !== get( ... )`: a key that is present and holds `null` answers true here and false there. That difference is the reason this exists — an unchecked box and an absent field are not the same thing, and only one of them means the form never had that field.
 
+A string path is split on every dot; pass an array to name a key that has a dot in it.
+
 <br>
 
 ### `set( $data, $path, $value )`
@@ -97,7 +101,7 @@ public static function set( array &$data, string|array $path, mixed $value ): vo
 | **Return** | — |
 | **Throws** | — |
 
-Takes the array by reference and returns nothing, so the call reads as the statement it is. A step that does not exist is created; a step that exists and is not an array is replaced, because the path you asked for is the one you get.
+Takes the array by reference and returns nothing, so the call reads as the statement it is. A step that does not exist is created; a step that exists and is not an array is replaced, because the path you asked for is the one you get. A string path is split on every dot, so what `set()` writes at `'a.b'` is what `get()` reads at `'a.b'`; pass an array to write a key that has a dot in its name.
 
 <br>
 
@@ -115,7 +119,7 @@ public static function forget( array &$data, string|array $path ): void
 | **Return** | — |
 | **Throws** | — |
 
-A path that does not resolve is not an error: the array is already in the state you asked for.
+A path that does not resolve is not an error: the array is already in the state you asked for. A string path is split on every dot; pass an array to remove a key that has a dot in its name.
 
 <br>
 
@@ -270,7 +274,7 @@ $settings = Arr::replace_recursive(
 
 PHP's own `array_replace_recursive()` is the same idea with one difference: it descends into **lists** as well, and replaces them by position. `array( 'editor' )` over `array( 'editor', 'author' )` leaves both there, because nothing replaced index 1 — so a value you meant to drop is still in the array, with nothing said about it. Here a list is a value, taken as written.
 
-"Keyed map" is `is_assoc()`, so a map keyed by id is descended into as readily as one keyed by name, and an empty array is a list — replacing with one empties that key rather than merging into nothing.
+"Keyed map" is `is_assoc()`, so a map keyed by id is descended into as readily as one keyed by name. An empty array is a list, so **stating an empty array empties that key**: `array( 'default' => array() )` leaves `default` as `array()` whatever was there, rather than merging into nothing.
 
 Both sides have to be maps for either to be descended into, which is what keeps a real list safe from a replacement with holes in its keys: `array_filter()` leaves gaps, and its result stated over `array( 'a', 'b' )` is still taken whole.
 

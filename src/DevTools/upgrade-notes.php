@@ -236,6 +236,15 @@ return array(
 				. '- **A copied file you edited is kept**, and listed as conflicted. Move its three license lines into its docblock by hand, or take the new file with `wp zt update --force`.' . "\n"
 				. '- **A `phpcs.xml` written by 0.4.0 or 0.5.0 excludes `Squiz.Commenting.FileComment.WrongStyle`.** `init` never rewrites the file, so delete that `<exclude>` yourself once the update is in: nothing needs it now, and it hides a file comment in the wrong style.',
 		),
+		array(
+			'title'   => 'A dotted string path always splits, in `Arr` and `Options`',
+			'summary' => '`Arr::get()` and `has()` no longer try a string path as a literal key first; a key with a dot in its name is now reached with an array path, `Arr::get( $data, array( \'acme.version\' ) )`.',
+			'body'    => '`Arr::get()` and `Arr::has()` read `\'a.b\'` as the top-level key `a.b` when the array had one, while `set()` and `forget()` always split it, so a value you wrote at `\'a.b\'` could read back as something else and `forget()` removed nothing. A dot in a string path now always means one level down, in all four. What to change:' . "\n\n"
+				. '- **A read of a key that has a dot in its name** passes an array path. Before: `Arr::get( $data, \'acme.version\' )`. After: `Arr::get( $data, array( \'acme.version\' ) )`. The same goes for `has()`, `set()` and `forget()`.' . "\n"
+				. '- **`Options` takes only a string**, so `get( \'acme.version\' )` now reads `[\'acme\'][\'version\']`. Rename a stored top-level key that has a dot in it, or read it with `get_option()`.' . "\n"
+				. '- **`Arr::pluck()`** reads each row through `get()`, so a dotted key in a row needs an array path too.',
+			'modules' => array( 'options' ),
+		),
 	),
 	'0.5.0' => array(
 		array(
