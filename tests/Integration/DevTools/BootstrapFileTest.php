@@ -91,6 +91,32 @@ final class BootstrapFileTest extends TestCase {
 	}
 
 	/**
+	 * A class named only in a comment is not declared, and neither is a class
+	 * whose name merely ends the same way.
+	 */
+	public function test_a_comment_or_a_longer_name_is_not_a_declaration(): void {
+		file_put_contents(
+			$this->plugin_dir . '/bootstrap.php',
+			"<?php\nuse Acme\\Plugin\\Core\\Modules\\Path;\nuse Acme\\Plugin\\ImagePath;\n"
+				. "return array(\n\t// Path::class, turned off for now.\n\tImagePath::class,\n);\n"
+		);
+
+		$this->bootstrap_file->declare_module( $this->plugin_dir, 'Acme\Plugin\Core\Modules\Path' );
+
+		$contents = (string) file_get_contents( $this->plugin_dir . '/bootstrap.php' );
+		$this->assertMatchesRegularExpression( '/^\s*Path::class,$/m', $contents );
+	}
+
+	public function test_a_real_declaration_is_found_and_left_alone(): void {
+		$original = "<?php\nuse Acme\\Plugin\\Core\\Modules\\Path;\nreturn array(\n\tPath::class,\n);\n";
+		file_put_contents( $this->plugin_dir . '/bootstrap.php', $original );
+
+		$this->bootstrap_file->declare_module( $this->plugin_dir, 'Acme\Plugin\Core\Modules\Path' );
+
+		$this->assertSame( $original, (string) file_get_contents( $this->plugin_dir . '/bootstrap.php' ) );
+	}
+
+	/**
 	 * The default, and the right answer for a plugin that is not running or that
 	 * declares its modules in the entry file instead.
 	 */

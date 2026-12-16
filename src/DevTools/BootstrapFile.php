@@ -774,9 +774,10 @@ class BootstrapFile extends Module {
 	/**
 	 * Whether a class is already declared in the file's contents.
 	 *
-	 * Matched fully qualified with or without a leading separator, since either
-	 * is valid PHP and a consumer may have written one by hand, and also under
-	 * the short name whenever an import binds that name to this class.
+	 * Read from the file's tokens, so a `Foo::class` in a comment is not a
+	 * declaration and `ImagePath::class` is not `Path::class`. A name counts
+	 * fully qualified, with or without a leading separator, and as a short
+	 * name an import binds to this class.
 	 *
 	 * @param string                $contents   The file's contents.
 	 * @param array<string, string> $imports    Names bound by the file's `use` statements.
@@ -784,13 +785,26 @@ class BootstrapFile extends Module {
 	 * @return bool
 	 */
 	private function has_module( string $contents, array $imports, string $class_name ): bool {
-		if ( \str_contains( $contents, '\\' . $class_name . '::class' )
-			|| \str_contains( $contents, $class_name . '::class' ) ) {
-			return true;
-		}
+		$tokens = \token_get_all( $contents );
+		$count  = \count( $tokens );
 
-		foreach ( $imports as $bound => $imported ) {
-			if ( $imported === $class_name && \str_contains( $contents, $bound . '::class' ) ) {
+		for ( $index = 0; $index < $count; $index++ ) {
+			$token = $tokens[ $index ];
+
+			if ( ! \is_array( $token ) || ! \in_array( $token[0], array( T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED ), true ) ) {
+				continue;
+			}
+
+			$next  = $tokens[ $index + 1 ] ?? null;
+			$after = $tokens[ $index + 2 ] ?? null;
+
+			if ( ! \is_array( $next ) || T_DOUBLE_COLON !== $next[0] || ! \is_array( $after ) || T_CLASS !== $after[0] ) {
+				continue;
+			}
+
+			$name = \ltrim( $token[1], '\\' );
+
+			if ( $name === $class_name || ( ( $imports[ $name ] ?? null ) === $class_name ) ) {
 				return true;
 			}
 		}
