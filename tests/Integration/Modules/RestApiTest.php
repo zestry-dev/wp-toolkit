@@ -20,6 +20,13 @@ use WP_REST_Server;
  */
 final class RestApiTest extends TestCase {
 
+	/**
+	 * Each value a recording rule's `check()` was given.
+	 *
+	 * @var array<int, mixed>
+	 */
+	public static array $checked = array();
+
 	public function set_up(): void {
 		parent::set_up();
 		mkdir( $this->plugin_dir . '/resources/routes', 0777, true );
@@ -337,6 +344,122 @@ final class RestApiTest extends TestCase {
 		$request->set_query_params( array( 'count' => 'abc' ) );
 
 		$this->assertSame( 400, $GLOBALS['wp_rest_server']->dispatch( $request )->get_status() );
+	}
+
+	/**
+	 * A shape `args()` states below a map's top level is part of its schema, so
+	 * a wrong one is a 400 before the permission check, as a wrong type is. A
+	 * rule's `check()` still waits for the permission check.
+	 */
+	public function test_a_stated_map_shape_is_refused_before_permission_check_and_rules_run_after(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_route(
+			'post',
+			'skins',
+			'v1',
+			'/skins',
+			"#[{$v}MapOf( 'string' ), {$v}Each( new {$v}Rule( check: array( '" . self::class . "', 'record_check' ) ) )]\npublic array \$skin = array();\n"
+				. "public function args(): array { return array( 'skin' => array( 'properties' => array( 'name' => array( 'maxLength' => 10 ) ), 'required' => array( 'name' ), 'additionalProperties' => false ) ); }\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return \$GLOBALS['zestry_skin_allowed']; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( \$this->skin ); }"
+		);
+		$this->boot_and_discover();
+
+		$send = static function ( string $body ): \WP_REST_Response {
+			$request = new WP_REST_Request( 'POST', '/zestry-test/v1/skins' );
+			$request->set_header( 'Content-Type', 'application/json' );
+			$request->set_body( $body );
+
+			return rest_ensure_response( $GLOBALS['wp_rest_server']->dispatch( $request ) );
+		};
+
+		$GLOBALS['zestry_skin_allowed'] = false;
+		self::$checked                  = array();
+
+		foreach ( array( '{"skin":{"name":"Dark","foo":"x"}}', '{"skin":{"title":"x"}}', '{"skin":{"name":"far too long a name"}}', '{"skin":{"name":5}}' ) as $wrong ) {
+			$response = $send( $wrong );
+
+			$this->assertSame( 400, $response->get_status(), $wrong . ' is refused before the permission check.' );
+			$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+		}
+
+		$refused = $send( '{"skin":{"name":"Dark"}}' );
+
+		$this->assertSame( 401, $refused->get_status(), 'A right shape reaches the permission check.' );
+		$this->assertSame( 'rest_forbidden', $refused->get_data()['code'] );
+		$this->assertSame( array(), self::$checked, 'No rule ran for a caller who was not allowed in.' );
+
+		$GLOBALS['zestry_skin_allowed'] = true;
+
+		$response = $send( '{"skin":{"name":"Dark"}}' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'name' => 'Dark' ), $response->get_data() );
+		$this->assertSame( array( 'Dark' ), self::$checked, 'The rule ran once the caller was allowed in.' );
+
+		unset( $GLOBALS['zestry_skin_allowed'] );
+	}
+
+	/**
+	 * A key its Keys rule cleans is matched as cleaned on a route too, where
+	 * the schema is checked before anything is cleaned: `Speed` is held to
+	 * what `speed` states, is not an unknown key, and counts as present.
+	 */
+	public function test_a_route_matches_a_map_key_once_cleaned(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_contents_route(
+			"#[{$v}MapOf( 'int' ), {$v}Keys( new {$v}Rules\\Sanitize( 'strtolower' ) )]\npublic array \$scores = array();\n"
+				. "public function args(): array { return array( 'scores' => array( 'properties' => array( 'speed' => array( 'maximum' => 5 ) ), 'required' => array( 'speed' ), 'additionalProperties' => false ) ); }",
+			'',
+			'$this->scores'
+		);
+		$this->boot_and_discover();
+
+		$allowed = $this->post_contents( '{"scores":{"Speed":3}}' );
+
+		$this->assertSame( 200, $allowed->get_status() );
+		$this->assertSame( array( 'speed' => 3 ), $allowed->get_data() );
+
+		foreach ( array( '{"scores":{"Speed":7}}' => 'scores.Speed', '{"scores":{"Speed":3,"Other":1}}' => 'scores.Other', '{"scores":{"Pace":1}}' => 'scores.Pace' ) as $body => $where ) {
+			$refused = $this->post_contents( $body );
+
+			$this->assertSame( 400, $refused->get_status(), $body );
+			$this->assertSame( 'rest_invalid_param', $refused->get_data()['code'], $body );
+			$this->assertStringContainsString( $where, (string) wp_json_encode( $refused->get_data()['data'] ), $body );
+		}
+	}
+
+	/**
+	 * A key a map's `required` names but its `properties` do not describe is
+	 * published as required, holding what any other key may, as it is enforced.
+	 */
+	public function test_a_required_map_key_nothing_describes_is_published(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_contents_route(
+			"#[{$v}MapOf( 'string' )]\npublic array \$skin = array();\n"
+				. "public function args(): array { return array( 'skin' => array( 'properties' => array( 'title' => array( 'maxLength' => 20 ) ), 'required' => array( 'name' ) ) ); }",
+			'',
+			'$this->skin'
+		);
+		$this->boot_and_discover();
+
+		$published = $GLOBALS['wp_rest_server']->get_routes()['/zestry-test/v1/contents'][0]['args']['skin'];
+
+		$this->assertSame(
+			array(
+				'type'     => 'string',
+				'required' => true,
+			),
+			$published['properties']['name']
+		);
+		$this->assertArrayNotHasKey( 'required', $published['properties']['title'] );
+		$this->assertArrayNotHasKey( 'required', $published, 'The parameter itself stays optional.' );
+
+		$this->assertSame( 400, $this->post_contents( '{"skin":{"title":"x"}}' )->get_status(), 'And it is still enforced.' );
+		$this->assertSame( 200, $this->post_contents( '{"skin":{"name":"Dark"}}' )->get_status() );
 	}
 
 	/**
@@ -1544,4 +1667,15 @@ final class RestApiTest extends TestCase {
 		$this->assertFalse( $GLOBALS['zestry_app_password'] );
 	}
 
+	/**
+	 * A rule's `check()` that records the value it was given and passes it.
+	 *
+	 * @param mixed $value The value.
+	 * @return null
+	 */
+	public static function record_check( mixed $value ): ?string {
+		self::$checked[] = $value;
+
+		return null;
+	}
 }

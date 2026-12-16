@@ -21,6 +21,10 @@ An item is a class, an enum, a date, or one of `'string'`, `'int'`, `'float'`, `
 
 You always get a list back, indexed from 0, even when the caller sent gaps or `?tags=a,b` in a query string.
 
+A `'mixed'` item is taken as sent: nothing casts it, and only its own `Each` rules clean it. When a stated schema says what it must be — `items` from a route's `args()`, say — WordPress checks it against that whole, and reports the first problem it finds in its own words, such as `items[1][id] is not of type integer.` For every problem reported at its own path, declare the shape as a `Structure` instead. A `'mixed'` item with no stated schema accepts anything. The same holds for a `'mixed'` value in a `MapOf`.
+
+What the stated schema says about the list itself — `minItems`, `maxItems`, `uniqueItems` — is checked once each item has passed.
+
 ## Methods
 
 ### `__construct( $type )`

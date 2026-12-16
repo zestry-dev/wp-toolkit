@@ -41,6 +41,20 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'0.5.1' => array(
 		array(
+			'title'   => 'A schema stated below a map or a list is enforced',
+			'summary' => 'What `args()`, `input_schema()` or the overrides state inside a map or a list is now checked: a map that states `properties`, `required` or `additionalProperties: false` refuses any other shape.',
+			'body'    => 'A [`MapOf`](modules/validation/map-of.md) property used to check only its declared value type. The `properties`, `patternProperties`, `additionalProperties` and `required` you stated over it were published but not checked, and a `\'mixed\'` value ignored any schema stated for it. Both are now enforced the way `rest_validate_value_from_schema()` enforces them, and a wrong shape is a 400 before the permission check. What to check:' . "\n\n"
+				. '- **Read what each `args()`, `input_schema()` and `parse()` override states for a map or a list.** A value it was silently accepting is now refused: a key `additionalProperties: false` leaves out, a missing key `required` names, or an entry of the wrong type. Each is reported at its own path, such as `skin.foo`.' . "\n"
+				. '- **A `\'mixed\'` item or value with a stated schema is checked against it whole.** WordPress reports the first problem it finds in its own words, such as `skin.manifest[foo] is not of type string.`, keyed at the `\'mixed\'` value\'s path. It is still kept as sent: nothing casts it.' . "\n"
+				. '- **An `Each` rule on a `\'mixed\'` value now runs.** Up to 0.5.0 its `check()` and `sanitize()` never ran, and only its schema keywords applied. Check that a rule you put there does what it says.' . "\n"
+				. '- **A schema stated for one key narrows the declared value type.** On `#[MapOf( \'string\' )]`, `\'a\' => array( \'maxLength\' => 3 )` still refuses a number, and needs no `type` of its own.' . "\n"
+				. '- **A type stated for an entry or an item that its declaration does not allow now throws**, naming the property, as the route or ability is registered, or when `parse()` or `validate()` is called: `\'type\' => \'integer\'` for a key of `#[MapOf( \'string\' )]`. A stated type may narrow the declared one, such as `object` for `\'mixed\'`, never change it.' . "\n"
+				. '- **A key a `Keys` rule cleans is matched as cleaned.** Name it in `properties` the way `handle()` sees it: with a lowercasing rule, `speed` holds `Speed` too.' . "\n"
+				. '- **Of two `patternProperties` a key matches, the first decides**, as in WordPress.' . "\n"
+				. '- **A `validate_callback` in `args()` that only ran `rest_validate_value_from_schema()` on the stated schema can go.** The declarations now do the same check.',
+			'modules' => array( 'validation' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"

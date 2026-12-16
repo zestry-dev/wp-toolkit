@@ -266,6 +266,15 @@ class Request extends Module {
 			$schema['properties'][ $name ] = $property;
 		}
 
+		// A required key nothing describes still has to be published as one,
+		// holding what any other key may: the walk enforces it either way.
+		foreach ( \array_diff( $list, \array_keys( $schema['properties'] ) ) as $name ) {
+			$schema['properties'][ $name ] = \array_merge(
+				\is_array( $schema['additionalProperties'] ?? null ) ? $schema['additionalProperties'] : array(),
+				array( 'required' => true )
+			);
+		}
+
 		return $schema;
 	}
 }

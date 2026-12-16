@@ -79,6 +79,8 @@ array(
 
 A keyed map is merged into, so naming one description leaves the type, the rules and the required-ness alone. A list — `required`, an `enum` — is replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An empty schema — `properties` naming nothing, a property or `items` given as `array()` — changes nothing.
 
+What you state is enforced, not only published, at any depth: `properties`, `patternProperties`, `additionalProperties` and `required` on a `MapOf`, `items` on a `ListOf`, and any schema on a value declared as `'mixed'`, which WordPress checks whole and which is kept as sent. A wrong shape is refused with the schema, before the permission check.
+
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Methods](#methods)
 
 ## Adding it

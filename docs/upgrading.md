@@ -17,6 +17,21 @@ Releases are newest first. If you are skipping some, work through every section 
 <!-- zestry:include generator="upgrade-notes" -->
 ## 0.5.1
 
+### A schema stated below a map or a list is enforced
+
+What `args()`, `input_schema()` or the overrides state inside a map or a list is now checked: a map that states `properties`, `required` or `additionalProperties: false` refuses any other shape.
+
+A [`MapOf`](modules/validation/map-of.md) property used to check only its declared value type. The `properties`, `patternProperties`, `additionalProperties` and `required` you stated over it were published but not checked, and a `'mixed'` value ignored any schema stated for it. Both are now enforced the way `rest_validate_value_from_schema()` enforces them, and a wrong shape is a 400 before the permission check. What to check:
+
+- **Read what each `args()`, `input_schema()` and `parse()` override states for a map or a list.** A value it was silently accepting is now refused: a key `additionalProperties: false` leaves out, a missing key `required` names, or an entry of the wrong type. Each is reported at its own path, such as `skin.foo`.
+- **A `'mixed'` item or value with a stated schema is checked against it whole.** WordPress reports the first problem it finds in its own words, such as `skin.manifest[foo] is not of type string.`, keyed at the `'mixed'` value's path. It is still kept as sent: nothing casts it.
+- **An `Each` rule on a `'mixed'` value now runs.** Up to 0.5.0 its `check()` and `sanitize()` never ran, and only its schema keywords applied. Check that a rule you put there does what it says.
+- **A schema stated for one key narrows the declared value type.** On `#[MapOf( 'string' )]`, `'a' => array( 'maxLength' => 3 )` still refuses a number, and needs no `type` of its own.
+- **A type stated for an entry or an item that its declaration does not allow now throws**, naming the property, as the route or ability is registered, or when `parse()` or `validate()` is called: `'type' => 'integer'` for a key of `#[MapOf( 'string' )]`. A stated type may narrow the declared one, such as `object` for `'mixed'`, never change it.
+- **A key a `Keys` rule cleans is matched as cleaned.** Name it in `properties` the way `handle()` sees it: with a lowercasing rule, `speed` holds `Speed` too.
+- **Of two `patternProperties` a key matches, the first decides**, as in WordPress.
+- **A `validate_callback` in `args()` that only ran `rest_validate_value_from_schema()` on the stated schema can go.** The declarations now do the same check.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

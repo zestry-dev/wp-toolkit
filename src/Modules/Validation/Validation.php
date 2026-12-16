@@ -132,6 +132,12 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An
  * empty schema -- `properties` naming nothing, a property or `items` given as
  * `array()` -- changes nothing.
+ *
+ * What you state is enforced, not only published, at any depth: `properties`,
+ * `patternProperties`, `additionalProperties` and `required` on a
+ * {@see MapOf}, `items` on a {@see ListOf}, and any schema on a value declared
+ * as `'mixed'`, which WordPress checks whole and which is kept as sent. A
+ * wrong shape is refused with the schema, before the permission check.
  */
 class Validation extends Module {
 
@@ -215,6 +221,25 @@ class Validation extends Module {
 	private const CONTENT_KEYWORDS = array( 'items', 'properties', 'required', 'additionalProperties', 'patternProperties', 'default' );
 
 	/**
+	 * The keywords that describe a value without limiting it, keyed for a
+	 * lookup. A value declared as anything is checked only when its schema
+	 * says more than these.
+	 */
+	private const DESCRIBING_KEYWORDS = array(
+		'type'              => true,
+		'title'             => true,
+		'description'       => true,
+		'default'           => true,
+		'examples'          => true,
+		'readonly'          => true,
+		'context'           => true,
+		'required'          => true,
+		'arg_options'       => true,
+		'validate_callback' => true,
+		'sanitize_callback' => true,
+	);
+
+	/**
 	 * Check nothing: the values were checked already, so only build them.
 	 */
 	private const CHECK_NOTHING = 0;
@@ -264,6 +289,14 @@ class Validation extends Module {
 	 * @var array<int, array{0: Rule, 1: mixed, 2: string}>|null
 	 */
 	private ?array $held = null;
+
+	/**
+	 * Each `patternProperties` pattern, delimited as WordPress delimits it,
+	 * keyed by the pattern as written.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $patterns = array();
 
 	/**
 	 * The properties a class declares, keyed by name.
@@ -327,8 +360,15 @@ class Validation extends Module {
 	public function get_schema( object|string $target, array $overrides = array() ): array {
 		$class_name = \is_object( $target ) ? $target::class : $target;
 		$schema     = array() === $this->get_slots( $class_name ) ? array() : $this->get_object_schema( $class_name, 0 );
+		$overrides  = self::get_stated_overrides( $overrides );
 
-		return Arr::replace_recursive( $schema, self::get_stated_overrides( $overrides ) );
+		if ( array() === $overrides ) {
+			return $schema;
+		}
+
+		$this->assert_stated_types( $class_name, $overrides, 0 );
+
+		return Arr::replace_recursive( $schema, $overrides );
 	}
 
 	/**
@@ -802,11 +842,14 @@ class Validation extends Module {
 				throw new \InvalidArgumentException( \sprintf( '%s is a map of files. Uploads arrive as a list: use ListOf.', \esc_html( $label ) ) );
 			}
 
+			$key_rules = null !== $keys ? $this->get_checked_rules( $keys->rules, $label ) : array();
+
 			$node = array(
-				'kind' => null !== $list ? ( 'file' === $item['kind'] ? 'files' : 'list' ) : 'map',
-				'type' => 'array',
-				'item' => $item,
-				'keys' => null !== $keys ? $this->get_checked_rules( $keys->rules, $label ) : array(),
+				'kind'        => null !== $list ? ( 'file' === $item['kind'] ? 'files' : 'list' ) : 'map',
+				'type'        => 'array',
+				'item'        => $item,
+				'keys'        => $key_rules,
+				'cleans_keys' => $this->has_cleaning( $key_rules ),
 			);
 		} else {
 			$node = $this->get_type_node( $name, $label );
@@ -839,6 +882,89 @@ class Validation extends Module {
 				'default'     => $default,
 			)
 		);
+	}
+
+	/**
+	 * Refuse a type stated for a map's entries or a list's items that their
+	 * declaration does not allow.
+	 *
+	 * A stated schema may narrow what was declared -- `object` for a `mixed`
+	 * value, `integer` for a `float` -- never change it: the built array would
+	 * then hold what the property says it never does.
+	 *
+	 * @param string               $class_name The class the overrides are stated over.
+	 * @param array<string, mixed> $overrides  What is stated for it.
+	 * @param int                  $depth      How deep this call already is.
+	 * @return void
+	 * @throws \InvalidArgumentException When a stated type is outside the declared one.
+	 */
+	private function assert_stated_types( string $class_name, array $overrides, int $depth ): void {
+		if ( $depth > self::MAX_DEPTH || ! \is_array( $overrides['properties'] ?? null ) ) {
+			return;
+		}
+
+		$slots = $this->get_slots( $class_name );
+
+		foreach ( $overrides['properties'] as $name => $stated ) {
+			if ( isset( $slots[ $name ] ) && \is_array( $stated ) ) {
+				$this->assert_stated_contents( $slots[ $name ], $stated, $class_name . '::$' . $name, $depth );
+			}
+		}
+	}
+
+	/**
+	 * Refuse a type stated inside one node that its declaration does not allow.
+	 *
+	 * @param array<string, mixed> $node   The node.
+	 * @param array<string, mixed> $stated What is stated for it.
+	 * @param string               $label  The property, for a message.
+	 * @param int                  $depth  How deep this call already is.
+	 * @return void
+	 * @throws \InvalidArgumentException When a stated type is outside the declared one.
+	 */
+	private function assert_stated_contents( array $node, array $stated, string $label, int $depth ): void {
+		$inside = array();
+
+		if ( 'map' === $node['kind'] ) {
+			foreach ( array( 'properties', 'patternProperties' ) as $keyword ) {
+				foreach ( \is_array( $stated[ $keyword ] ?? null ) ? $stated[ $keyword ] : array() as $key => $entry ) {
+					$inside[ $label . '[' . $key . ']' ] = $entry;
+				}
+			}
+
+			$inside[ $label . '[*]' ] = $stated['additionalProperties'] ?? null;
+		} elseif ( 'list' === $node['kind'] ) {
+			$inside[ $label . '[]' ] = $stated['items'] ?? null;
+		} elseif ( 'class' === $node['kind'] ) {
+			$this->assert_stated_types( $node['type'], $stated, $depth + 1 );
+
+			return;
+		}
+
+		foreach ( $inside as $where => $entry ) {
+			if ( ! \is_array( $entry ) ) {
+				continue;
+			}
+
+			if ( isset( $entry['type'] ) ) {
+				$declared = (array) $this->get_slot_schema( $node['item'], 0 )['type'];
+
+				foreach ( (array) $entry['type'] as $type ) {
+					if ( ! \in_array( $type, $declared, true ) && ! ( 'integer' === $type && \in_array( 'number', $declared, true ) ) ) {
+						throw new \InvalidArgumentException(
+							\sprintf(
+								'%1$s is stated as %2$s, which its declaration (%3$s) does not allow. A stated schema can narrow the declared type, never change it.',
+								\esc_html( $where ),
+								\esc_html( \implode( '|', (array) $entry['type'] ) ),
+								\esc_html( \implode( '|', $declared ) )
+							)
+						);
+					}
+				}
+			}
+
+			$this->assert_stated_contents( $node['item'], $entry, $where, $depth + 1 );
+		}
 	}
 
 	/**
@@ -1330,11 +1456,7 @@ class Validation extends Module {
 	 */
 	private function get_map_schema( array $node, int $depth ): array {
 		$values  = $this->get_slot_schema( $node['item'], $depth );
-		$pattern = null;
-
-		foreach ( $node['keys'] as $rule ) {
-			$pattern = $rule->get_schema()['pattern'] ?? $pattern;
-		}
+		$pattern = $this->get_keys_pattern( $node['keys'] );
 
 		if ( null === $pattern ) {
 			return array(
@@ -1404,10 +1526,7 @@ class Validation extends Module {
 		}
 
 		if ( 'mixed' === $node['kind'] ) {
-			// Anything at all, so nothing to check -- and nothing to cast:
-			// WordPress picks the first of several types a value could be, and
-			// `1` could be a list.
-			return array( true, $value );
+			return $this->walk_mixed( $node, $value, $schema, $path, $label, $check, $errors );
 		}
 
 		switch ( $node['kind'] ) {
@@ -1507,6 +1626,14 @@ class Validation extends Module {
 	/**
 	 * Check, clean and build each entry of a map.
 	 *
+	 * Each entry is walked with its own schema, picked the way WordPress picks
+	 * it: `properties` by name, else the first `patternProperties` pattern its
+	 * key matches, else `additionalProperties`, where `false` refuses it. Then
+	 * every key `required` names must be present. Each key is first checked
+	 * and cleaned by the map's Keys rules, and its schema is picked by the key
+	 * they leave. The map as a whole is checked
+	 * by the caller, against what is left of its schema.
+	 *
 	 * @param array<string, mixed>  $node   The map's node.
 	 * @param mixed                 $value  The map, as it arrived.
 	 * @param array<string, mixed>  $schema The map's schema.
@@ -1522,19 +1649,31 @@ class Validation extends Module {
 		 * would refuse a map whose keys happen to be numbers.
 		 */
 		$entries = \rest_sanitize_object( $value );
+		$named   = \is_array( $schema['properties'] ?? null ) ? $schema['properties'] : array();
+		$matched = \is_array( $schema['patternProperties'] ?? null ) ? $schema['patternProperties'] : array();
+		$others  = $schema['additionalProperties'] ?? array();
 
-		$values = \is_array( $schema['additionalProperties'] ?? null ) ? $schema['additionalProperties'] : array();
+		// The pattern the Keys rules already held every key to, so a key that
+		// got this far needs no second match against it.
+		$keyed = array() === $matched ? null : $this->get_keys_pattern( $node['keys'] );
 
-		foreach ( $schema['patternProperties'] ?? array() as $matches ) {
-			$values = $matches;
-		}
+		/*
+		 * A key its Keys rules clean is matched as cleaned. A pass that checks
+		 * the schema alone runs no rule, so it cannot know that key: it holds
+		 * each entry to the declared values only, and the build, which cleans
+		 * it, checks it against the schema its cleaned key picks.
+		 */
+		$cleaned_later = ! empty( $node['cleans_keys'] ) && ( self::CHECK_SCHEMA === $check || self::CHECK_SENT === $check );
+		$checked_now   = ! empty( $node['cleans_keys'] ) && self::CHECK_NOTHING === $check;
 
-		$passed = true;
-		$built  = array();
+		$declared = null;
+		$present  = array();
+		$passed   = true;
+		$built    = array();
 
 		foreach ( $entries as $key => $entry ) {
 			$key        = (string) $key;
-			$entry_path = $path . ( \preg_match( '/^[A-Za-z_][A-Za-z0-9_-]*$/', $key ) ? '.' . $key : "['" . $key . "']" );
+			$entry_path = self::get_entry_path( $path, $key );
 
 			$message = $this->get_key_problem( $node['keys'], $key, $entry_path, $check );
 
@@ -1553,7 +1692,48 @@ class Validation extends Module {
 				continue;
 			}
 
-			$key = (string) $key;
+			$key             = (string) $key;
+			$present[ $key ] = true;
+
+			if ( $cleaned_later ) {
+				$entry_schema = $declared ??= $this->get_slot_schema( $node['item'], 0 );
+			} else {
+				$entry_schema = $this->get_entry_schema( $node, $key, $named, $matched, $others, $keyed, $declared );
+			}
+
+			if ( null === $entry_schema ) {
+				if ( $check || $checked_now ) {
+					/* translators: %s: where the value is, such as skin.manifest.foo. */
+					$this->fail( $errors, $entry_path, \sprintf( \__( '%s is not a valid property.', 'zestry-toolkit' ), $entry_path ) );
+					$passed = false;
+
+					continue;
+				}
+
+				$entry_schema = array();
+			}
+
+			// Only what the schema pass could not see: an entry the cleaned key
+			// gives no schema beyond the declared one was checked there.
+			if ( $checked_now ) {
+				$declared ??= $this->get_slot_schema( $node['item'], 0 );
+			}
+
+			if ( $checked_now && $entry_schema !== $declared ) {
+				$scratch = array();
+
+				[ $entry_valid ] = $this->walk( $node['item'], $entry, $entry_schema, $entry_path, self::CHECK_SCHEMA, $scratch );
+
+				if ( ! $entry_valid ) {
+					foreach ( $scratch as $where => $problem ) {
+						$this->fail( $errors, $where, $problem );
+					}
+
+					$passed = false;
+
+					continue;
+				}
+			}
 
 			if ( \array_key_exists( $key, $built ) ) {
 				// Two keys that clean to one would keep only the last entry.
@@ -1568,13 +1748,197 @@ class Validation extends Module {
 				continue;
 			}
 
-			[ $entry_passed, $entry_built ] = $this->walk( $node['item'], $entry, $values, $entry_path, $check, $errors );
+			[ $entry_passed, $entry_built ] = $this->walk( $node['item'], $entry, $entry_schema, $entry_path, $check, $errors );
 
 			$passed        = $passed && $entry_passed;
 			$built[ $key ] = $entry_built;
 		}
 
+		if ( $cleaned_later || ! ( $checked_now || $this->is_presence_checked( $check, $path ) ) || ( array() === $named && ! isset( $schema['required'] ) ) ) {
+			return array( $passed, $built );
+		}
+
+		foreach ( self::get_required_names( $schema, $named ) as $name ) {
+			// Present once cleaned, or sent and refused for something else.
+			if ( ! isset( $present[ (string) $name ] ) && ! \array_key_exists( $name, $entries ) ) {
+				$child = self::get_entry_path( $path, (string) $name );
+
+				/* translators: %s: where the value is, such as skin.name. */
+				$this->fail( $errors, $child, \sprintf( \__( '%s is required.', 'zestry-toolkit' ), $child ) );
+				$passed = false;
+			}
+		}
+
 		return array( $passed, $built );
+	}
+
+	/**
+	 * Check a value declared as anything, and keep it as sent.
+	 *
+	 * Free while its schema only describes it. A schema that limits it is
+	 * checked whole by WordPress, since nothing was declared to walk it by.
+	 * WordPress never cleans it: a `format` would rewrite text inside it, `"5"`
+	 * would become 5 and `additionalProperties: false` would drop keys, so what
+	 * reached `handle()` would no longer be what was sent. Its own rules still
+	 * run, as on any other value: they are the plugin's explicit choice.
+	 *
+	 * @param array<string, mixed>  $node   What the value was declared as.
+	 * @param mixed                 $value  The value, as it arrived.
+	 * @param array<string, mixed>  $schema The value's schema.
+	 * @param string                $path   Where the value is.
+	 * @param string                $label  How a message names it.
+	 * @param int                   $check  How much to check, one of the CHECK_* constants.
+	 * @param array<string, string> $errors Collects every problem.
+	 * @return array{0: bool, 1: mixed}
+	 */
+	private function walk_mixed( array $node, mixed $value, array $schema, string $path, string $label, int $check, array &$errors ): array {
+		if ( $check && $this->is_limiting( $schema ) ) {
+			$valid = \rest_validate_value_from_schema( $value, $schema, $label );
+
+			if ( \is_wp_error( $valid ) ) {
+				return $this->fail( $errors, $path, $valid->get_error_message() );
+			}
+		}
+
+		if ( array() === $node['rules'] ) {
+			return array( true, $value );
+		}
+
+		foreach ( $node['rules'] as $rule ) {
+			$message = $this->get_rule_verdict( $rule, $value, $path, $check );
+
+			if ( null !== $message ) {
+				return $this->fail( $errors, $path, $message );
+			}
+		}
+
+		return $this->get_cleaned_value( $node['rules'], $value, $path, $check, $errors );
+	}
+
+	/**
+	 * Whether a schema says more about a value than what it may be.
+	 *
+	 * @param array<string, mixed> $schema The schema.
+	 * @return bool
+	 */
+	private function is_limiting( array $schema ): bool {
+		if ( \is_array( $schema['required'] ?? null ) || array() !== \array_diff_key( $schema, self::DESCRIBING_KEYWORDS ) ) {
+			return true;
+		}
+
+		$type = $schema['type'] ?? null;
+
+		// Every type, with or without null, is no limit at all.
+		return null !== $type && array() !== \array_diff( self::ANY_TYPE, (array) $type );
+	}
+
+	/**
+	 * The schema for one entry of a map, or null when the map refuses its key.
+	 *
+	 * A schema stated for a key or a pattern is laid over the one the map's
+	 * values were declared with, so it narrows an entry without retyping it:
+	 * `properties` saying `maxLength` on a map of strings still wants a string.
+	 * A pattern the map's Keys rules state is tried after every other pattern:
+	 * those rules already held each key to it, so it would match them all.
+	 *
+	 * The key is the one its Keys rules cleaned, which is the key `handle()`
+	 * sees. WordPress has no such cleaning to follow.
+	 *
+	 * @param array<string, mixed>      $node    The map's node.
+	 * @param string                    $key     The key, as sent.
+	 * @param array<string, mixed>      $named   The map's `properties`.
+	 * @param array<string, mixed>      $matched The map's `patternProperties`.
+	 * @param mixed                     $others  The map's `additionalProperties`.
+	 * @param string|null               $keyed   The pattern every key already matched, if any.
+	 * @param array<string, mixed>|null $declared The values' declared schema, worked out on first use.
+	 * @return array<string, mixed>|null
+	 */
+	private function get_entry_schema( array $node, string $key, array $named, array $matched, mixed $others, ?string $keyed, ?array &$declared ): ?array {
+		$stated = null;
+
+		if ( isset( $named[ $key ] ) ) {
+			$stated = $named[ $key ];
+		} else {
+			foreach ( $matched as $pattern => $values ) {
+				$pattern = (string) $pattern;
+
+				// Skipped here and taken last: the declaration's own pattern
+				// comes first in the merged schema, and every key matches it.
+				if ( $pattern !== $keyed && 1 === \preg_match( $this->get_compiled_pattern( $pattern ), $key ) ) {
+					$stated = $values;
+					break;
+				}
+			}
+
+			if ( null === $stated && null !== $keyed && isset( $matched[ $keyed ] ) ) {
+				// Its values already are the declared schema, with anything
+				// stated for that same pattern laid over them.
+				return \is_array( $matched[ $keyed ] ) ? $matched[ $keyed ] : array();
+			}
+		}
+
+		if ( null === $stated ) {
+			if ( false === $others ) {
+				return null;
+			}
+
+			if ( \is_array( $others ) ) {
+				// Stated over the declared one already, when the overrides were.
+				return $others;
+			}
+
+			// `true`: any other key, holding what the map declares.
+			return $declared ??= $this->get_slot_schema( $node['item'], 0 );
+		}
+
+		$declared ??= $this->get_slot_schema( $node['item'], 0 );
+
+		return \is_array( $stated ) ? Arr::replace_recursive( $declared, $stated ) : $declared;
+	}
+
+	/**
+	 * The pattern a map's Keys rules hold each key to, if any: the last one
+	 * stated, as the published schema has it.
+	 *
+	 * @param Rule[] $rules The rules in Keys.
+	 * @return string|null
+	 */
+	private function get_keys_pattern( array $rules ): ?string {
+		$pattern = null;
+
+		foreach ( $rules as $rule ) {
+			$pattern = $rule->get_schema()['pattern'] ?? $pattern;
+		}
+
+		return null === $pattern ? null : (string) $pattern;
+	}
+
+	/**
+	 * Whether any of these rules changes the value it is given: an inline
+	 * `sanitize`, or a rule class of its own overriding `sanitize()`.
+	 *
+	 * @param Rule[] $rules The rules.
+	 * @return bool
+	 */
+	private function has_cleaning( array $rules ): bool {
+		foreach ( $rules as $rule ) {
+			if ( isset( $rule->get_callbacks()['sanitize'] ) || Rule::class !== ( new \ReflectionMethod( $rule, 'sanitize' ) )->getDeclaringClass()->getName() ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * A `patternProperties` pattern, delimited once for every key it is
+	 * matched against, exactly as `rest_validate_json_schema_pattern()` does.
+	 *
+	 * @param string $pattern The pattern, as written.
+	 * @return string
+	 */
+	private function get_compiled_pattern( string $pattern ): string {
+		return $this->patterns[ $pattern ] ??= '#' . \str_replace( '#', '\\#', $pattern ) . '#u';
 	}
 
 	/**
@@ -2280,5 +2644,37 @@ class Validation extends Module {
 		return '' === $outer
 			? '' !== $inner
 			: \str_starts_with( $inner, $outer . '.' ) || \str_starts_with( $inner, $outer . '[' );
+	}
+
+	/**
+	 * Where one entry of a map is: `skin.name`, or `styles['main.css']` for a
+	 * key that is not a plain name.
+	 *
+	 * @param string $path Where the map is.
+	 * @param string $key  The entry's key.
+	 * @return string
+	 */
+	private static function get_entry_path( string $path, string $key ): string {
+		return $path . ( \preg_match( '/^[A-Za-z_][A-Za-z0-9_-]*$/', $key ) ? '.' . $key : "['" . $key . "']" );
+	}
+
+	/**
+	 * The keys a map's schema requires, said either way WordPress reads it: a
+	 * `required` list, or `required: true` on a named key.
+	 *
+	 * @param array<string, mixed> $schema The map's schema.
+	 * @param array<string, mixed> $named  Its `properties`.
+	 * @return array<int, int|string>
+	 */
+	private static function get_required_names( array $schema, array $named ): array {
+		$required = \is_array( $schema['required'] ?? null ) ? $schema['required'] : array();
+
+		foreach ( $named as $name => $property ) {
+			if ( \is_array( $property ) && true === ( $property['required'] ?? null ) ) {
+				$required[] = $name;
+			}
+		}
+
+		return \array_unique( $required );
 	}
 }
