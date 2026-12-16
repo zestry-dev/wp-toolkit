@@ -640,9 +640,9 @@ public function is_development_site(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-True when WordPress says so — `wp_get_environment_type()` is `local` or `development`, which wp-env and Local set — or when the address can never be public: `localhost`, `127.0.0.1`, `::1`, or a name under `.localhost` or `.test`, the names RFC 6761 reserves. A real domain never counts, so neither does `.local`, which intranets use for live sites, nor `.dev`, which is public. A multisite network is one install, so the address read is the network's main site.
+True when WordPress says so: `wp_get_environment_type()` is `local` or `development`, which wp-env and Local set, and which `WP_ENVIRONMENT_TYPE` sets anywhere else. The site's address is not asked: where `WP_HOME` is built from the request, the visitor would choose the answer.
 
-Worked out once per request: reading the address runs the URL filters, which a production site would otherwise pay on every call.
+Worked out once per request.
 
 <br>
 

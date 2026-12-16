@@ -31,9 +31,8 @@ return new class() extends Command {
 	 *
 	 * **On a local site it is on unless you say otherwise.** Without the
 	 * constant, debug mode follows the site: on where WordPress's environment
-	 * type is `local` or `development` (wp-env and Local set it), or the address
-	 * is `localhost`, `127.0.0.1`, `::1` or a name under `.localhost` or `.test`; off
-	 * everywhere else. `off` on such a site writes the constant as `false`,
+	 * type is `local` or `development` (wp-env and Local set it); off everywhere
+	 * else, a site at `localhost` without that type included. `off` on such a site writes the constant as `false`,
 	 * since removing it would leave debug mode on.
 	 *
 	 * The constant is written to `wp-config.php` by WP-CLI's own `wp config`, so

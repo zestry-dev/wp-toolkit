@@ -894,22 +894,17 @@ class Plugin {
 	/**
 	 * Whether this install is only ever its developer's.
 	 *
-	 * True when WordPress says so -- `wp_get_environment_type()` is `local` or
-	 * `development`, which wp-env and Local set -- or when the address can
-	 * never be public: `localhost`, `127.0.0.1`, `::1`, or a name under
-	 * `.localhost` or `.test`, the names RFC 6761 reserves. A real domain never
-	 * counts, so neither does `.local`, which intranets use for live sites, nor
-	 * `.dev`, which is public. A multisite network is
-	 * one install, so the address read is the network's main site.
+	 * True when WordPress says so: `wp_get_environment_type()` is `local` or
+	 * `development`, which wp-env and Local set, and which `WP_ENVIRONMENT_TYPE`
+	 * sets anywhere else. The site's address is not asked: where `WP_HOME` is
+	 * built from the request, the visitor would choose the answer.
 	 *
-	 * Worked out once per request: reading the address runs the URL filters,
-	 * which a production site would otherwise pay on every call.
+	 * Worked out once per request.
 	 *
 	 * @return bool
 	 */
 	public function is_development_site(): bool {
-		$this->is_development_site ??= \in_array( \wp_get_environment_type(), array( 'local', 'development' ), true )
-			|| self::is_development_host( (string) \wp_parse_url( \network_home_url(), \PHP_URL_HOST ) );
+		$this->is_development_site ??= \in_array( \wp_get_environment_type(), array( 'local', 'development' ), true );
 
 		return $this->is_development_site;
 	}
@@ -1083,19 +1078,5 @@ class Plugin {
 		// dashes, so swapping the separator is the whole conversion --
 		// `Str::snake()` would read `acme-crm2` as `acme_crm_2`.
 		return \str_replace( '-', '_', $slug ) . '_loaded';
-	}
-
-	/**
-	 * Whether an address can never be a public site's.
-	 *
-	 * @param string $host A host name, with or without the brackets of an IPv6 address.
-	 * @return bool
-	 */
-	private static function is_development_host( string $host ): bool {
-		$host = \strtolower( \trim( $host, '[]' ) );
-
-		return \in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true )
-			|| \str_ends_with( $host, '.localhost' )
-			|| \str_ends_with( $host, '.test' );
 	}
 }

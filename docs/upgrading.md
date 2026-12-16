@@ -31,6 +31,14 @@ A slug may contain dashes, so joining it to a name with a dash let two plugins b
 - **The log action is `{slug}_log`.** A listener of your own on `{slug}-log` hears nothing.
 - **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `'-'` as the second argument to keep a name as it was.
 
+### Debug mode no longer follows the site's address
+
+Without its `{SLUG}_DEBUG` constant, plugin debug mode is now on only where the environment type is `local` or `development`; a site at `localhost` or `*.test` without that type has it off.
+
+Debug mode used to turn on for a site whose address was `localhost`, `127.0.0.1`, `::1` or under `.localhost` or `.test`. Where `WP_HOME` is built from the request's host, as some hosts configure it, a visitor sending one of those names got debug mode on a live site. Only the constant and WordPress's environment type decide now. wp-env and Local set the type, so nothing changes there. What to check:
+
+- **A local site you set up by hand** gets debug mode back with `define( 'WP_ENVIRONMENT_TYPE', 'local' );` in `wp-config.php`, or with `wp zt debug on`.
+
 ### An upload is read from the uploaded files alone
 
 A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.

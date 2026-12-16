@@ -614,41 +614,13 @@ final class PluginTest extends TestCase {
 	}
 
 	/**
-	 * The answer is worked out once per request: reading the address runs the
-	 * URL filters, which a production site would otherwise pay on every call.
+	 * The answer is worked out once per request.
 	 */
 	public function test_whether_this_is_a_development_site_is_kept_for_the_request(): void {
 		( new \ReflectionProperty( Plugin::class, 'is_development_site' ) )->setValue( $this->plugin, false );
 
 		$this->assertFalse( $this->plugin->is_development_site() );
 		$this->assertFalse( $this->plugin->is_plugin_debug() );
-	}
-
-	/**
-	 * Which addresses can never be a public site's, and which only look so.
-	 *
-	 * @dataProvider provide_hosts
-	 */
-	public function test_an_address_is_a_development_one_only_when_it_can_never_be_public( string $host, bool $expected ): void {
-		$this->assertSame( $expected, ( new \ReflectionMethod( Plugin::class, 'is_development_host' ) )->invoke( null, $host ) );
-	}
-
-	/**
-	 * @return array<string, array{string, bool}>
-	 */
-	public static function provide_hosts(): array {
-		return array(
-			'localhost'                   => array( 'localhost', true ),
-			'loopback IPv4'               => array( '127.0.0.1', true ),
-			'loopback IPv6, bracketed'    => array( '[::1]', true ),
-			'under .localhost'            => array( 'acme.localhost', true ),
-			'under .test, any case'       => array( 'Shop.TEST', true ),
-			'.local is used by intranets' => array( 'intranet.local', false ),
-			'.dev is a public domain'     => array( 'example.dev', false ),
-			'test only as a subdomain'    => array( 'test.example.com', false ),
-			'ending in test, not .test'   => array( 'mytest', false ),
-			'a real domain'               => array( 'example.com', false ),
-		);
 	}
 
 	public function test_is_plugin_debug_is_true_when_the_slug_constant_is_defined_true(): void {

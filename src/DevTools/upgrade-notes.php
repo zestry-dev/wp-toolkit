@@ -53,6 +53,12 @@ return array(
 				. '- **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `\'-\'` as the second argument to keep a name as it was.',
 		),
 		array(
+			'title'   => 'Debug mode no longer follows the site\'s address',
+			'summary' => 'Without its `{SLUG}_DEBUG` constant, plugin debug mode is now on only where the environment type is `local` or `development`; a site at `localhost` or `*.test` without that type has it off.',
+			'body'    => 'Debug mode used to turn on for a site whose address was `localhost`, `127.0.0.1`, `::1` or under `.localhost` or `.test`. Where `WP_HOME` is built from the request\'s host, as some hosts configure it, a visitor sending one of those names got debug mode on a live site. Only the constant and WordPress\'s environment type decide now. wp-env and Local set the type, so nothing changes there. What to check:' . "\n\n"
+				. '- **A local site you set up by hand** gets debug mode back with `define( \'WP_ENVIRONMENT_TYPE\', \'local\' );` in `wp-config.php`, or with `wp zt debug on`.',
+		),
+		array(
 			'title'   => 'An upload is read from the uploaded files alone',
 			'summary' => 'A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.',
 			'body'    => 'A file property on a route or an AJAX action used to take an ordinary parameter of the same name when no file was uploaded, and an array shaped like an upload became an `UploadedFile` whose `is_ok()` said yes, pointing at any path on the server. A handler reading `tmp_name`, or passing the file to `media_handle_sideload()`, read or moved a file the caller chose. Sent as plain text, the parameter was a fatal error before your permission check. What changes:' . "\n\n"
