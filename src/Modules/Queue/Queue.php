@@ -1073,11 +1073,22 @@ class Queue extends Module implements Bootable {
 		}
 
 		// Done means gone. A completed job leaves no row, so the table stays the
-		// size of the work outstanding rather than the work ever done.
+		// size of the work outstanding rather than the work ever done. Only
+		// while the row is still this worker's claim, as on the failure path: a
+		// row taken back as stale and failed meanwhile has already had its
+		// failed() called, and deleting it would hide that.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->delete( $this->get_table(), array( 'id' => (int) $row['id'] ), array( '%d' ) );
+		$deleted = $wpdb->delete(
+			$this->get_table(),
+			array(
+				'id'       => (int) $row['id'],
+				'status'   => self::STATUS_RESERVED,
+				'attempts' => (int) $row['attempts'],
+			),
+			array( '%d', '%s', '%d' )
+		);
 
-		return self::OUTCOME_DONE;
+		return 1 === (int) $deleted ? self::OUTCOME_DONE : self::OUTCOME_TAKEN;
 	}
 
 	/**

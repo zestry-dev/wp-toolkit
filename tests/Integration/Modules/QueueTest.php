@@ -460,6 +460,28 @@ final class QueueTest extends TestCase {
 	}
 
 	/**
+	 * A worker that ran past its reservation finds its row taken back and
+	 * failed by another drain, failed() already called. Its success must not
+	 * delete the row and hide that.
+	 */
+	public function test_a_success_after_the_row_was_taken_back_leaves_it(): void {
+		$GLOBALS['zestry_queue_table'] = $this->plugin->get( DB::class )->get_table( Queue::TABLE_NAME );
+
+		$this->write_job(
+			'record',
+			' public function handle( array $payload ): bool|\WP_Error {'
+				. ' global $wpdb; $wpdb->query( "UPDATE {$GLOBALS[\'zestry_queue_table\']} SET status = \'failed\', reserved_at = NULL" ); return true; }'
+		);
+		$this->insert_row( 'record', Queue::DEFAULT_QUEUE );
+
+		$result = $this->queue()->process();
+
+		$this->assertSame( 0, $result['processed'] );
+		$this->assertSame( 1, $this->queue()->get_counts()['failed'], 'The row another drain failed is still there to see.' );
+		unset( $GLOBALS['zestry_queue_table'] );
+	}
+
+	/**
 	 * Two drains can find the same stale row. The one whose write lands second
 	 * must leave it alone: deciding its fate again would call failed() twice.
 	 */
