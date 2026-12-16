@@ -454,7 +454,9 @@ class Cookie extends Module {
 	private function get_raw( string $name ): ?string {
 		$full = $this->get_cookie_name( $name );
 
-		if ( ! isset( $_COOKIE[ $full ] ) ) {
+		// PHP makes `name[x]=…` an array, which no sealed value is: it reads
+		// as absent, like any other value that does not authenticate.
+		if ( ! isset( $_COOKIE[ $full ] ) || ! \is_string( $_COOKIE[ $full ] ) ) {
 			return null;
 		}
 

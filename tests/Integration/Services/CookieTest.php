@@ -324,6 +324,25 @@ final class CookieTest extends TestCase {
 	}
 
 	/**
+	 * PHP makes a cookie sent as `name[x]=…` an array. It reads as absent,
+	 * through every reader, where it used to be a fatal error on every page
+	 * that read the cookie -- the flash, on every admin page.
+	 *
+	 * @return void
+	 */
+	public function test_a_bracketed_cookie_reads_as_absent(): void {
+		$cookies = $this->cookies();
+
+		foreach ( array( 'role', Cookie::FLASH_COOKIE ) as $name ) {
+			$_COOKIE[ $cookies->get_cookie_name( $name ) ] = array( 'x' => 'y' );
+		}
+
+		$this->assertSame( 'none', $cookies->get( 'role', 'none' ) );
+		$this->assertFalse( $cookies->has( 'role' ) );
+		$this->assertSame( 'none', $cookies->get_flash( 'none' ) );
+	}
+
+	/**
 	 * A browser is the only thing that enforces a cookie's own expiry, so a
 	 * flash seals its own: a copy replayed later is refused here.
 	 *
