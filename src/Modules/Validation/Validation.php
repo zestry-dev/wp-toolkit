@@ -556,7 +556,11 @@ class Validation extends Module {
 	 * a 400 for every caller. Out of debug mode WordPress still refuses each
 	 * such request, so nothing is let through.
 	 *
-	 * The schema only: no rule's code runs here.
+	 * The schema only: no rule's code runs here, since a route registers on
+	 * every REST request. A map whose key rules clean is held to its
+	 * `required` keys only once cleaned, in the build, except an empty one,
+	 * which has nothing to clean -- and `= array()` is the default this is
+	 * about.
 	 *
 	 * @param object|string        $target The object, or its class name.
 	 * @param array<string, mixed> $schema The schema it publishes, overrides and all.
@@ -1810,7 +1814,9 @@ class Validation extends Module {
 			$built[ $key ] = $entry_built;
 		}
 
-		if ( $cleaned_later || ! ( $checked_now || $this->is_presence_checked( $check, $path ) ) || ( array() === $named && ! isset( $schema['required'] ) ) ) {
+		// An empty map has no key to clean, so the pass that cannot clean one
+		// still knows what is missing from it.
+		if ( ( $cleaned_later && array() !== $entries ) || ! ( $checked_now || $this->is_presence_checked( $check, $path ) ) || ( array() === $named && ! isset( $schema['required'] ) ) ) {
 			return array( $passed, $built );
 		}
 

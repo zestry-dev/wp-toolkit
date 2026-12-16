@@ -410,7 +410,7 @@ final class RestApiTest extends TestCase {
 		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
 
 		$this->write_contents_route(
-			"#[{$v}MapOf( 'int' ), {$v}Keys( new {$v}Rules\\Sanitize( 'strtolower' ) )]\npublic array \$scores = array();\n"
+			"#[{$v}MapOf( 'int' ), {$v}Keys( new {$v}Rules\\Sanitize( 'strtolower' ) )]\npublic ?array \$scores = null;\n"
 				. "public function args(): array { return array( 'scores' => array( 'properties' => array( 'speed' => array( 'maximum' => 5 ) ), 'required' => array( 'speed' ), 'additionalProperties' => false ) ); }",
 			'',
 			'$this->scores'
@@ -506,6 +506,25 @@ final class RestApiTest extends TestCase {
 
 		$this->expectException( \InvalidArgumentException::class );
 		$this->expectExceptionMessage( '$meta defaults to a value what is stated for it refuses: meta.name is required.' );
+
+		$this->boot_and_discover();
+	}
+
+	/**
+	 * The default is held to both passes a route makes: a map whose key rule
+	 * cleans is checked against `required` only in the build, which would
+	 * refuse every request leaving it out.
+	 */
+	public function test_a_default_a_cleaned_map_requires_more_of_throws_as_the_route_registers(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_contents_route(
+			"#[{$v}MapOf( 'int' ), {$v}Keys( new {$v}Rules\\Sanitize( 'strtolower' ) )]\npublic array \$scores = array();\n"
+				. "public function args(): array { return array( 'scores' => array( 'required' => array( 'speed' ) ) ); }"
+		);
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( '$scores defaults to a value what is stated for it refuses: scores.speed is required.' );
 
 		$this->boot_and_discover();
 	}
