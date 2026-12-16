@@ -34,6 +34,11 @@ return new class() extends AddCommand {
 	 * it was copied -- which is how a copied module goes back to exactly what
 	 * the toolkit writes.
 	 *
+	 * After you update the package, run `wp zt update` before adding a module.
+	 * Until then the copied source is the older release's, and `add` refuses
+	 * rather than copy a module from the newer one beside it. `wp zt make`,
+	 * which adds a module it needs the same way, stops there too.
+	 *
 	 * Each copied module is also declared in the plugin's `bootstrap.php`, which
 	 * is what builds it -- so a module works the moment it arrives. With no
 	 * `bootstrap.php` to append to, the entry line is printed for you to paste

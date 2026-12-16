@@ -11,6 +11,8 @@ Requires `wp zt init` to have already run in this plugin (it reads zestry.json f
 
 A module already present at its destination is left untouched and logged as skipped. `wp zt update` is what brings it up to date, keeping your edits. `--force` replaces it with a fresh copy instead — after one confirmation for the whole batch, naming every file you have edited since it was copied — which is how a copied module goes back to exactly what the toolkit writes.
 
+After you update the package, run `wp zt update` before adding a module. Until then the copied source is the older release's, and `add` refuses rather than copy a module from the newer one beside it. `wp zt make`, which adds a module it needs the same way, stops there too.
+
 Each copied module is also declared in the plugin's `bootstrap.php`, which is what builds it — so a module works the moment it arrives. With no `bootstrap.php` to append to, the entry line is printed for you to paste wherever the plugin declares its modules instead.
 
 **Two modules need a newer WordPress than the rest**: `abilities` and `icons-library` both need 7.1. Both are measured against your entry file's own `Requires at least:` header — the version your users' sites are held to — rather than against the WordPress you are developing on, since a module that works here and not on the oldest site you support is a module you would ship broken. A header promising less, or missing entirely, refuses the whole batch and copies nothing, naming the version to set.

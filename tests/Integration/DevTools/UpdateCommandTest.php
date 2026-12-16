@@ -146,6 +146,25 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * After the package is updated and before the copy is, a module added would
+	 * come from the newer release and sit beside an older kernel.
+	 */
+	public function test_add_refuses_until_the_copy_is_updated(): void {
+		$this->set_every_from( '0.2.0' );
+
+		$this->run_command( 'add.php', array( 'globals' ), array() );
+
+		$this->assertStringContainsString( 'Run `wp zt update` first', (string) \WP_CLI::last( 'error' )[0] );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+		$this->run_command( 'add.php', array( 'globals' ), array() );
+
+		$this->assertNull( \WP_CLI::last( 'error' ) );
+		$this->assertFileExists( $this->target_plugin_dir . '/lib/Core/Modules/Globals.php' );
+	}
+
+	/**
 	 * A kept file has to survive the next run too.
 	 *
 	 * Recording a kept file under its edited hash made the second run read the

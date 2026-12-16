@@ -142,6 +142,19 @@ abstract class AddCommand extends Command {
 			$to_copy = \array_values( \array_diff( $to_copy, $existing ) );
 		}
 
+		// A module from this release beside a kernel and modules from an older
+		// one: written against a contract the rest of the copy does not have.
+		if ( array() !== $to_copy && ! $this->with( Manifest::class )->is_current( $plugin_root ) ) {
+			$this->error(
+				\sprintf(
+					'The copied source is from an older wp-toolkit than the one installed (%s), so %s would be copied beside it from a newer one. Run `wp zt update` first, then add it.',
+					\esc_html( (string) $this->with( Manifest::class )->get_toolkit_version() ),
+					\esc_html( \implode( ', ', $to_copy ) )
+				)
+			);
+			return;
+		}
+
 		if ( $force && ! $this->confirm_replacement( $existing, $destinations, $to_copy, $plugin_root ) ) {
 			$this->log( 'Cancelled.' );
 			return;

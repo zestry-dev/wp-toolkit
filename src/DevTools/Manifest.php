@@ -410,6 +410,42 @@ class Manifest extends Module {
 	}
 
 	/**
+	 * Whether the copied tree has been brought up to the installed toolkit.
+	 *
+	 * `add` and `update` record or stamp what they write with the installed
+	 * release, so after either, some entry carries it. None does when the
+	 * package was updated and `wp zt update` has not run yet: the copy is still
+	 * the older release's, and a module copied now would be the newer one's.
+	 *
+	 * True when there is nothing to compare: no lock, nothing recorded, or no
+	 * installed release known.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @return bool
+	 */
+	public function is_current( string $plugin_root ): bool {
+		$installed = $this->get_toolkit_version();
+
+		if ( null === $installed || ! $this->exists( $plugin_root ) ) {
+			return true;
+		}
+
+		$files = $this->read( $plugin_root )['files'];
+
+		if ( array() === $files ) {
+			return true;
+		}
+
+		foreach ( $files as $entry ) {
+			if ( $installed === $entry['from'] ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Which of the two drifts happened, given whether each did.
 	 *
 	 * @param bool $edited   Whether the file on disk differs from what was copied.
