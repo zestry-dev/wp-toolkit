@@ -42,12 +42,20 @@ class {{class_name}} extends UpdateHandler {
 	 * fataled on every admin request would lock you out of the screen you would
 	 * fix it from.
 	 *
+	 * Return null for "not now": nothing failed and nothing is shown, but the
+	 * version is not recorded, so this is tried again once the lock's time has
+	 * passed.
+	 *
 	 * @param string|null $previous The version recorded last time, or null when there is none.
 	 * @param string      $current  The version running now.
-	 * @return bool|\WP_Error True when the work is done; false or a WP_Error to be retried.
+	 * @return bool|\WP_Error|null True when the work is done; null to try again later; false or a WP_Error to be retried with a notice.
 	 */
-	public function update( ?string $previous, string $current ): bool|\WP_Error {
-		// $this->with( Migrations::class )->run_pending();
+	public function update( ?string $previous, string $current ): bool|\WP_Error|null {
+		// run_pending() returns false when another run holds the lock.
+		//
+		// if ( ! $this->with( Migrations::class )->run_pending() ) {
+		//     return null; // Another run is migrating; try again later.
+		// }
 
 		// Work for sites coming from before a particular release. $previous is
 		// null on a site that has never recorded one, so check for it first.

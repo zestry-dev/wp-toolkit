@@ -57,8 +57,11 @@ use Acme\Plugin\Core\Modules\Migrations\Migrations;
 
 class Update extends UpdateHandler {
 
-    public function update( ?string $previous, string $current ): bool|\WP_Error {
-        $this->with( Migrations::class )->run_pending();
+    public function update( ?string $previous, string $current ): bool|\WP_Error|null {
+        // False means another run holds the migration lock and nothing ran here.
+        if ( ! $this->with( Migrations::class )->run_pending() ) {
+            return null; // Another run is migrating; try again later.
+        }
 
         // Version-specific work, for sites coming from before a change.
         if ( null !== $previous && version_compare( $previous, '2.0.0', '<' ) ) {
@@ -112,18 +115,20 @@ This one method is abstract: a subclass that does not declare it will not load.
 Do the work this release needs doing once.
 
 ```php
-abstract public function update( ?string $previous, string $current ): bool|\WP_Error
+abstract public function update( ?string $previous, string $current ): bool|\WP_Error|null
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$previous` — The version recorded last time, or null when this site has none<br>`$current` — The version in the entry file that is running now |
-| **Return** | True when the work is done; false or a WP_Error to be retried |
+| **Return** | True when the work is done; null to try again later; false or a WP_Error to be retried with a notice |
 | **Throws** | — |
 
 Called on the first request that notices the version has changed, and not again until it changes once more.
 
 **`true` is the only thing that means done.** Return `false` or a `WP_Error`, or throw, and the version is not recorded — so the work is retried rather than skipped — and an administrator is told, on every admin screen, what went wrong. Much of WordPress already hands you a `WP_Error`, so returning it straight through is usually the whole of your error handling.
+
+**Return `null` for "not now".** Nothing failed and nothing is shown, but the version is not recorded either, so it is tried again once the lock's time has passed. Use it when something else is already doing the work, such as a migration run holding its lock. A failure recorded earlier stays on screen until an attempt returns `true`.
 
 Nothing propagates out of here. An update that throws on every request would take the admin down with it, and an administrator locked out of wp-admin cannot fix the plugin that locked them out.
 

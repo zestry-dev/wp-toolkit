@@ -114,8 +114,11 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  * class Update extends UpdateHandler {
  *
- *     public function update( ?string $previous, string $current ): bool|\WP_Error {
- *         $this->with( Migrations::class )->run_pending();
+ *     public function update( ?string $previous, string $current ): bool|\WP_Error|null {
+ *         // False means another run holds the migration lock and nothing ran here.
+ *         if ( ! $this->with( Migrations::class )->run_pending() ) {
+ *             return null; // Another run is migrating; try again later.
+ *         }
  *
  *         // Version-specific work, for sites coming from before a change.
  *         if ( null !== $previous && version_compare( $previous, '2.0.0', '<' ) ) {
@@ -188,6 +191,12 @@ abstract class UpdateHandler extends Module implements Bootable {
 	 * so returning it straight through is usually the whole of your error
 	 * handling.
 	 *
+	 * **Return `null` for "not now".** Nothing failed and nothing is shown, but
+	 * the version is not recorded either, so it is tried again once the lock's
+	 * time has passed. Use it when something else is already doing the work, such
+	 * as a migration run holding its lock. A failure recorded earlier stays on
+	 * screen until an attempt returns `true`.
+	 *
 	 * Nothing propagates out of here. An update that throws on every request
 	 * would take the admin down with it, and an administrator locked out of
 	 * wp-admin cannot fix the plugin that locked them out.
@@ -199,9 +208,15 @@ abstract class UpdateHandler extends Module implements Bootable {
 	 *
 	 * @param string|null $previous The version recorded last time, or null when this site has none.
 	 * @param string      $current  The version in the entry file that is running now.
-	 * @return bool|\WP_Error True when the work is done; false or a WP_Error to be retried.
+	 * @return bool|\WP_Error|null True when the work is done; null to try again later; false or a WP_Error to be retried with a notice.
+	 *
+	 * @rationale A `null` is not a failure, so it records no error. It still
+	 * holds the retry back for the lock's time: without that, a run that keeps
+	 * answering "not now" would call `update()` on every admin request. An
+	 * earlier failure is left alone because `null` says nothing about whether
+	 * what went wrong is fixed; only a `true` clears it.
 	 */
-	abstract public function update( ?string $previous, string $current ): bool|\WP_Error;
+	abstract public function update( ?string $previous, string $current ): bool|\WP_Error|null;
 
 	/**
 	 * Run {@see update()} if the running code is not the recorded version.
@@ -250,6 +265,14 @@ abstract class UpdateHandler extends Module implements Bootable {
 					$result = $this->update( $previous, $current );
 				} catch ( \Throwable $exception ) {
 					$this->record_failure( self::get_error_for( $exception ) );
+
+					return;
+				}
+
+				// Not now: no failure, no notice, no version. Held back like a
+				// failure, so it is not re-run on every admin request.
+				if ( null === $result ) {
+					\set_transient( $this->get_retry_name(), true, $this->get_lock_duration() );
 
 					return;
 				}

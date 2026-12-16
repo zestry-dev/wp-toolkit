@@ -151,6 +151,61 @@ final class UpdateHandlerTest extends TestCase {
 		$this->assertSame( 'The update handler returned false.', $this->handler()->get_last_error() );
 	}
 
+	public function test_a_null_is_not_now_so_nothing_is_recorded_and_nothing_is_shown(): void {
+		SpyUpdate::$result = null;
+
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array( array( null, '1.0.0' ) ), SpyUpdate::$calls );
+		$this->assertFalse( get_option( 'zestry-update_version' ), 'Not now is not done.' );
+		$this->assertNull( $this->handler()->get_last_error(), 'And it is not a failure.' );
+
+		ob_start();
+		$this->handler()->render_notice_now();
+		$this->assertSame( '', (string) ob_get_clean(), 'So no administrator is told.' );
+	}
+
+	public function test_a_null_leaves_an_earlier_failure_as_it_was(): void {
+		SpyUpdate::$result = false;
+		$this->boot_at( '1.0.0' );
+
+		delete_transient( 'zestry-update_version_retry' );
+		SpyUpdate::$result = null;
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( 'The update handler returned false.', $this->handler()->get_last_error() );
+	}
+
+	public function test_a_null_is_retried_once_the_lock_time_has_passed_and_not_before(): void {
+		SpyUpdate::$result = null;
+		$this->boot_at( '1.0.0' );
+
+		$this->assertNotFalse( get_transient( 'zestry-update_version_retry' ) );
+		$this->assertFalse( get_option( 'zestry-update_lock_update' ), 'And lets the lock go.' );
+
+		SpyUpdate::$calls = array();
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array(), SpyUpdate::$calls, 'Not on every admin request.' );
+
+		// The lock's time has passed.
+		delete_transient( 'zestry-update_version_retry' );
+		SpyUpdate::$result = true;
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array( array( null, '1.0.0' ) ), SpyUpdate::$calls );
+		$this->assertSame( '1.0.0', get_option( 'zestry-update_version' ) );
+	}
+
+	public function test_a_returned_true_records_the_version(): void {
+		SpyUpdate::$result = true;
+
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( '1.0.0', get_option( 'zestry-update_version' ) );
+		$this->assertNull( $this->handler()->get_last_error() );
+	}
+
 	public function test_a_returned_wp_error_is_what_the_administrator_is_shown(): void {
 		SpyUpdate::$result = new \WP_Error( 'db_unavailable', 'The database refused the connection.' );
 
@@ -410,9 +465,9 @@ class SpyUpdate extends UpdateHandler {
 	/**
 	 * What update() returns, when it is not throwing.
 	 *
-	 * @var bool|\WP_Error
+	 * @var bool|\WP_Error|null
 	 */
-	public static bool|\WP_Error $result = true;
+	public static bool|\WP_Error|null $result = true;
 
 	/**
 	 * What update() throws, when the test wants it to.
@@ -435,7 +490,7 @@ class SpyUpdate extends UpdateHandler {
 		self::$force  = false;
 	}
 
-	public function update( ?string $previous, string $current ): bool|\WP_Error {
+	public function update( ?string $previous, string $current ): bool|\WP_Error|null {
 		self::$calls[] = array( $previous, $current );
 
 		if ( null !== self::$throw ) {

@@ -255,6 +255,14 @@ return array(
 				. '- **A large network is set up too.** Nothing to do, but each site pays for `activate()` on its first request, so keep it quick.' . "\n"
 				. '- **Deactivation is unchanged:** it runs for every site, except on a network over `wp_is_large_network()`, where it runs for none.',
 		),
+		array(
+			'title'   => 'An update handler can return `null` for "not now"',
+			'summary' => '`UpdateHandler::update()` may return `null`: nothing failed and no notice is shown, but the version is not recorded and the update is tried again once the lock\'s time has passed; a handler that calls `run_pending()` should return it when that returns `false`.',
+			'body'    => '`Migrations::run_pending()` returns `false` when another run holds the migration lock and nothing ran here. A handler that ignored it returned `true`, so the version was recorded and version-specific work ran before the schema was ready; if the other run then failed, nothing retried it. Returning `false` retried, but showed every administrator an "update failed" notice. `null` is the third answer. What to change:' . "\n\n"
+				. '- **A handler that calls `run_pending()`** returns `null` when it returns `false`: `if ( ! $this->with( Migrations::class )->run_pending() ) { return null; }`. It is tried again once `get_lock_duration()` has passed, not on every request.' . "\n"
+				. '- **A failure recorded earlier stays** on screen until an attempt returns `true`; `null` does not clear it.' . "\n"
+				. '- **Widen the return type to `bool|\\WP_Error|null`** on an override only if it returns `null`. An override typed `bool|\\WP_Error` still compiles.',
+		),
 	),
 	'0.5.0' => array(
 		array(
