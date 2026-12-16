@@ -359,7 +359,7 @@ final class RestApiTest extends TestCase {
 			'skins',
 			'v1',
 			'/skins',
-			"#[{$v}MapOf( 'string' ), {$v}Each( new {$v}Rule( check: array( '" . self::class . "', 'record_check' ) ) )]\npublic array \$skin = array();\n"
+			"#[{$v}MapOf( 'string' ), {$v}Each( new {$v}Rule( check: array( '" . self::class . "', 'record_check' ) ) )]\npublic ?array \$skin = null;\n"
 				. "public function args(): array { return array( 'skin' => array( 'properties' => array( 'name' => array( 'maxLength' => 10 ) ), 'required' => array( 'name' ), 'additionalProperties' => false ) ); }\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return \$GLOBALS['zestry_skin_allowed']; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( \$this->skin ); }"
@@ -439,7 +439,7 @@ final class RestApiTest extends TestCase {
 		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
 
 		$this->write_contents_route(
-			"#[{$v}MapOf( 'string' )]\npublic array \$skin = array();\n"
+			"#[{$v}MapOf( 'string' )]\npublic ?array \$skin = null;\n"
 				. "public function args(): array { return array( 'skin' => array( 'properties' => array( 'title' => array( 'maxLength' => 20 ) ), 'required' => array( 'name' ) ) ); }",
 			'',
 			'$this->skin'
@@ -460,6 +460,67 @@ final class RestApiTest extends TestCase {
 
 		$this->assertSame( 400, $this->post_contents( '{"skin":{"title":"x"}}' )->get_status(), 'And it is still enforced.' );
 		$this->assertSame( 200, $this->post_contents( '{"skin":{"name":"Dark"}}' )->get_status() );
+	}
+
+	/**
+	 * A map stating only a `required` list publishes each name as a required
+	 * key, and the parameter itself stays optional: left as a list on the
+	 * parameter, WordPress's route index read it as a required one.
+	 */
+	public function test_a_map_stating_only_required_keys_stays_an_optional_parameter(): void {
+		$v = '\\Zestry\\WPToolkit\\Modules\\Validation\\';
+
+		$this->write_contents_route(
+			"#[{$v}MapOf( 'string' )]\npublic ?array \$meta = null;\n"
+				. "public function args(): array { return array( 'meta' => array( 'required' => array( 'name' ) ) ); }",
+			'',
+			'$this->meta'
+		);
+		$this->boot_and_discover();
+
+		$server    = $GLOBALS['wp_rest_server'];
+		$published = $server->get_routes()['/zestry-test/v1/contents'][0]['args']['meta'];
+
+		$this->assertArrayNotHasKey( 'required', $published );
+		$this->assertSame(
+			array(
+				'type'     => 'string',
+				'required' => true,
+			),
+			$published['properties']['name']
+		);
+		$this->assertFalse( $server->get_data_for_route( '/zestry-test/v1/contents', $server->get_routes()['/zestry-test/v1/contents'] )['endpoints'][0]['args']['meta']['required'] );
+
+		$this->assertSame( 200, $this->post_contents( '{}' )->get_status(), 'The parameter is optional.' );
+		$this->assertSame( 400, $this->post_contents( '{"meta":{}}' )->get_status(), 'A sent map still needs its key.' );
+		$this->assertSame( 200, $this->post_contents( '{"meta":{"name":"x"}}' )->get_status() );
+	}
+
+	/**
+	 * A default its own stated schema refuses would fail every request that
+	 * leaves the parameter out, since WordPress checks a default as if it were
+	 * sent. In debug mode that is said once, as the route registers.
+	 */
+	public function test_a_default_its_stated_schema_refuses_throws_as_the_route_registers(): void {
+		$this->write_meta_route_defaulting_to_an_empty_map();
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( '$meta defaults to a value what is stated for it refuses: meta.name is required.' );
+
+		$this->boot_and_discover();
+	}
+
+	/**
+	 * Out of debug mode nothing throws, and WordPress refuses each such
+	 * request itself: nothing is let through.
+	 */
+	public function test_a_default_its_stated_schema_refuses_is_still_refused_out_of_debug(): void {
+		$this->turn_off_plugin_debug();
+		$this->write_meta_route_defaulting_to_an_empty_map();
+		$this->boot_and_discover();
+
+		$this->assertSame( 400, $this->post_contents( '{}' )->get_status() );
+		$this->assertSame( 200, $this->post_contents( '{"meta":{"name":"x"}}' )->get_status() );
 	}
 
 	/**
@@ -1490,6 +1551,17 @@ final class RestApiTest extends TestCase {
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { \$GLOBALS['zestry_handle_ran'] = true; return new WP_REST_Response( {$returns} ); }\n"
 				. "public function schema(): ?array { return null; }\n} );\n"
+		);
+	}
+
+	/**
+	 * A POST route at /contents whose optional `meta` map defaults to empty
+	 * while what is stated for it requires a `name` key.
+	 */
+	private function write_meta_route_defaulting_to_an_empty_map(): void {
+		$this->write_contents_route(
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\MapOf( 'string' )]\npublic array \$meta = array();\n"
+				. "public function args(): array { return array( 'meta' => array( 'required' => array( 'name' ) ) ); }"
 		);
 	}
 

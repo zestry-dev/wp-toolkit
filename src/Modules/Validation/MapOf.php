@@ -47,6 +47,11 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * it in `properties` the way `handle()` will see it. On an ability, WordPress
  * also checks the published schema itself, against the keys as sent.
  *
+ * On a route, a default is checked as if it were sent. A map that is optional
+ * but must be complete when sent is `public ?array $meta = null;`: an empty
+ * map would fail its own `required`, and in debug mode that throws as the
+ * route registers.
+ *
  * ```
  * #[MapOf( 'mixed' )]
  * public array $skin = array();

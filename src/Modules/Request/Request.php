@@ -68,7 +68,9 @@ class Request extends Module {
 		 */
 		$schema   = $validation->get_schema( $target, array( 'properties' => $overrides ) );
 		$required = \array_merge( $schema['required'] ?? array(), $required );
-		$args     = array();
+
+		$validation->assert_defaults_fit( $target, $schema );
+		$args = array();
 
 		foreach ( $schema['properties'] ?? array() as $name => $property ) {
 			if ( ! isset( $declared[ $name ] ) ) {
@@ -246,7 +248,14 @@ class Request extends Module {
 		}
 
 		if ( ! \is_array( $schema['properties'] ?? null ) ) {
-			return $schema;
+			// A `required` list with nothing described still names keys that
+			// have to be published as required, below: left as a list on a
+			// parameter, WordPress's route index reads the parameter as required.
+			if ( ! \is_array( $schema['required'] ?? null ) || ! \in_array( 'object', (array) ( $schema['type'] ?? 'object' ), true ) ) {
+				return $schema;
+			}
+
+			$schema['properties'] = array();
 		}
 
 		$list = array();

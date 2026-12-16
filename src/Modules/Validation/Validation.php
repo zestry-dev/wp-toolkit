@@ -546,6 +546,62 @@ class Validation extends Module {
 	}
 
 	/**
+	 * Refuse a default that what is stated for its property would refuse, in
+	 * plugin debug mode.
+	 *
+	 * WordPress checks a REST parameter's default as if it were sent, so a
+	 * default its own schema refuses fails every request that leaves the
+	 * parameter out -- `public array $meta = array()` with a stated
+	 * `required` key, for one. Saying so once, as the route registers, beats
+	 * a 400 for every caller. Out of debug mode WordPress still refuses each
+	 * such request, so nothing is let through.
+	 *
+	 * The schema only: no rule's code runs here.
+	 *
+	 * @param object|string        $target The object, or its class name.
+	 * @param array<string, mixed> $schema The schema it publishes, overrides and all.
+	 * @return void
+	 * @throws \InvalidArgumentException When a default does not fit, in debug mode.
+	 *
+	 * @internal
+	 */
+	public function assert_defaults_fit( object|string $target, array $schema ): void {
+		if ( ! $this->get_plugin()->is_plugin_debug() ) {
+			return;
+		}
+
+		$class_name = \is_object( $target ) ? $target::class : $target;
+
+		foreach ( $this->get_slots( $class_name ) as $name => $slot ) {
+			if ( ! $slot['has_default'] || null === $slot['default'] || ! \is_array( $schema['properties'][ $name ] ?? null ) ) {
+				continue;
+			}
+
+			$errors   = array();
+			$property = $schema['properties'][ $name ];
+			$default  = $this->to_array( $slot['default'] );
+
+			$this->walk_holding(
+				null,
+				function () use ( $slot, $default, $property, $name, &$errors ) {
+					return $this->walk( $slot, $default, $property, (string) $name, self::CHECK_SCHEMA, $errors );
+				}
+			);
+
+			if ( array() !== $errors ) {
+				throw new \InvalidArgumentException(
+					\sprintf(
+						'%1$s defaults to a value what is stated for it refuses: %2$s WordPress checks a default as if it were sent, so every request leaving %3$s out would be refused. Give it a default that fits, or make it nullable with a null default to mean "optional, but complete when sent".',
+						\esc_html( $slot['property']->class . '::$' . $name ),
+						\esc_html( \implode( ' ', $errors ) ),
+						\esc_html( (string) $name )
+					)
+				);
+			}
+		}
+	}
+
+	/**
 	 * Return an object's declared properties to what a first call would see.
 	 *
 	 * A route, an ability and an action are each built once and answer many
