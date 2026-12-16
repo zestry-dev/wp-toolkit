@@ -188,6 +188,15 @@ return new class() extends Command {
 			return;
 		}
 
+		// Read once up front, so a lock that cannot be trusted stops the run
+		// before anything is compared, written or deleted.
+		try {
+			$this->with( Manifest::class )->read( $plugin_root );
+		} catch ( \RuntimeException $exception ) {
+			$this->error( $exception->getMessage() );
+			return;
+		}
+
 		if ( ! $this->with( Manifest::class )->exists( $plugin_root ) ) {
 			$this->warning( 'No zestry.lock.json, so an edited file cannot be told from an upstream change. Every difference is reported as "upstream".' );
 		}

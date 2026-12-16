@@ -165,6 +165,36 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * `update` deletes a recorded file the toolkit no longer ships. A lock
+	 * entry that climbs out of the copied folder would make that a file
+	 * outside the plugin.
+	 */
+	public function test_a_lock_path_outside_the_plugin_is_refused(): void {
+		$outside = dirname( $this->target_plugin_dir ) . '/zestry-outside-' . uniqid() . '.txt';
+		file_put_contents( $outside, 'keep me' );
+
+		$manifest = $this->read_manifest();
+		$relative = 'lib/Core/Modules/../../../../' . basename( $outside );
+
+		$manifest['files'][ $relative ] = array(
+			'hash' => hash( 'sha256', 'keep me' ),
+			'from' => '0.0.1',
+		);
+		file_put_contents( $this->target_plugin_dir . '/zestry.lock.json', (string) json_encode( $manifest ) );
+
+		try {
+			$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+			$this->assertFileExists( $outside );
+			$this->assertStringContainsString( 'records a path that is not inside the plugin', (string) \WP_CLI::last( 'error' )[0] );
+		} finally {
+			if ( is_file( $outside ) ) {
+				unlink( $outside );
+			}
+		}
+	}
+
+	/**
 	 * A kept file has to survive the next run too.
 	 *
 	 * Recording a kept file under its edited hash made the second run read the

@@ -128,7 +128,7 @@ class Manifest extends Module {
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return array{format: int, files: array<string, array{hash: string, from: string|null}>} Empty `files` when there is no manifest.
-	 * @throws \RuntimeException When the file exists but does not decode to an array, or was written in a newer format.
+	 * @throws \RuntimeException When the file exists but does not decode to an array, was written in a newer format, or records a path outside the plugin.
 	 */
 	public function read( string $plugin_root ): array {
 		$path = $this->get_path( $plugin_root );
@@ -163,6 +163,17 @@ class Manifest extends Module {
 		$files = array();
 
 		foreach ( self::migrate( $data )['files'] as $relative => $entry ) {
+			// `update` deletes a recorded file the toolkit no longer ships, so a
+			// path that leaves the plugin would delete a file outside it.
+			if ( ! self::is_plain_relative_path( (string) $relative ) ) {
+				throw new \RuntimeException(
+					\sprintf(
+						'zestry.lock.json records a path that is not inside the plugin: %s. Remove that entry, then run the command again.',
+						\esc_html( (string) $relative )
+					)
+				);
+			}
+
 			if ( \is_array( $entry ) && \is_string( $entry['hash'] ?? null ) ) {
 				$files[ (string) $relative ] = array(
 					'hash' => $entry['hash'],
@@ -549,5 +560,28 @@ class Manifest extends Module {
 	 */
 	private static function get_format( array $data ): int {
 		return \is_int( $data['version'] ?? null ) ? $data['version'] : 1;
+	}
+
+	/**
+	 * Whether a recorded path stays inside the plugin.
+	 *
+	 * Relative, with `/` between segments, and no segment that is empty, `.`
+	 * or `..`.
+	 *
+	 * @param string $path A recorded path.
+	 * @return bool
+	 */
+	private static function is_plain_relative_path( string $path ): bool {
+		if ( '' === $path || \str_contains( $path, '\\' ) || \str_contains( $path, "\0" ) || \str_contains( $path, ':' ) ) {
+			return false;
+		}
+
+		foreach ( \explode( '/', $path ) as $segment ) {
+			if ( '' === $segment || '.' === $segment || '..' === $segment ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 }
