@@ -22,8 +22,23 @@ final class TransientsTest extends TestCase {
 		$this->transients = $this->plugin->get( Transients::class );
 	}
 
+	/**
+	 * A transient kept with no expiry is loaded on every request, so how long
+	 * one lives is the caller's to say every time, not something a default
+	 * decides for them.
+	 */
+	public function test_how_long_a_value_lives_is_always_stated(): void {
+		foreach ( array( Transients::class, \Zestry\WPToolkit\Modules\FileTransients::class ) as $class ) {
+			foreach ( array( 'set', 'remember' ) as $method ) {
+				$ttl = ( new \ReflectionMethod( $class, $method ) )->getParameters()[2];
+
+				$this->assertFalse( $ttl->isOptional(), "{$class}::{$method}() takes no default \$ttl." );
+			}
+		}
+	}
+
 	public function test_a_value_round_trips(): void {
-		$this->transients->set( 'rates', array( 'usd' => 1.1 ) );
+		$this->transients->set( 'rates', array( 'usd' => 1.1 ), 0 );
 
 		$this->assertSame( array( 'usd' => 1.1 ), $this->transients->get( 'rates' ) );
 	}
@@ -33,7 +48,7 @@ final class TransientsTest extends TestCase {
 	 * two plugins' `config` from being the same entry.
 	 */
 	public function test_keys_are_stored_under_the_plugin_prefix(): void {
-		$this->transients->set( 'config', 'mine' );
+		$this->transients->set( 'config', 'mine', 0 );
 
 		$this->assertSame( array( 'v' => 'mine' ), get_transient( 'zestry-test_config' ) );
 		$this->assertFalse( get_transient( 'config' ), 'The unprefixed key is untouched.' );
@@ -45,7 +60,7 @@ final class TransientsTest extends TestCase {
 	}
 
 	public function test_delete_removes_a_value(): void {
-		$this->transients->set( 'rates', 'x' );
+		$this->transients->set( 'rates', 'x', 0 );
 
 		$this->transients->delete( 'rates' );
 
@@ -64,7 +79,7 @@ final class TransientsTest extends TestCase {
 	 * @return void
 	 */
 	public function test_a_value_wordpress_confuses_with_a_miss_round_trips( mixed $value ): void {
-		$this->transients->set( 'flag', $value );
+		$this->transients->set( 'flag', $value, 0 );
 
 		$this->assertSame( $value, $this->transients->get( 'flag', 'MISSING' ) );
 		$this->assertTrue( $this->transients->has( 'flag' ) );
@@ -92,7 +107,7 @@ final class TransientsTest extends TestCase {
 	 * @return void
 	 */
 	public function test_a_falsy_value_round_trips_as_itself( mixed $value ): void {
-		$this->transients->set( 'empty', $value );
+		$this->transients->set( 'empty', $value, 0 );
 
 		$this->assertSame( $value, $this->transients->get( 'empty', 'MISSING' ) );
 	}
@@ -116,7 +131,7 @@ final class TransientsTest extends TestCase {
 		$this->expectException( \InvalidArgumentException::class );
 		$this->expectExceptionMessage( 'characters once prefixed' );
 
-		$this->transients->set( str_repeat( 'a', Transients::MAX_KEY_LENGTH ), 'x' );
+		$this->transients->set( str_repeat( 'a', Transients::MAX_KEY_LENGTH ), 'x', 0 );
 	}
 
 	public function test_an_empty_key_throws(): void {
@@ -134,7 +149,7 @@ final class TransientsTest extends TestCase {
 
 		$key = str_repeat( 'a', Transients::MAX_KEY_LENGTH - $prefix_length );
 
-		$this->transients->set( $key, 'x' );
+		$this->transients->set( $key, 'x', 0 );
 
 		$this->assertSame( 'x', $this->transients->get( $key ) );
 	}
@@ -166,9 +181,9 @@ final class TransientsTest extends TestCase {
 			return $value;
 		};
 
-		$this->transients->remember( 'answer', $callback );
+		$this->transients->remember( 'answer', $callback, 0 );
 
-		$this->assertSame( $value, $this->transients->remember( 'answer', $callback ) );
+		$this->assertSame( $value, $this->transients->remember( 'answer', $callback, 0 ) );
 		$this->assertSame( 1, $calls );
 	}
 
@@ -178,7 +193,7 @@ final class TransientsTest extends TestCase {
 				'rates',
 				static function (): never {
 					throw new \RuntimeException( 'The remote is down.' );
-				}
+				}, 0
 			);
 			$this->fail( 'The exception was swallowed.' );
 		} catch ( \RuntimeException $e ) {
@@ -198,7 +213,7 @@ final class TransientsTest extends TestCase {
 					$called = true;
 
 					return 1;
-				}
+				}, 0
 			);
 			$this->fail( 'An empty key was accepted.' );
 		} catch ( \InvalidArgumentException $e ) {

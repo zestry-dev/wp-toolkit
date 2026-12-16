@@ -68,7 +68,7 @@ final class FileTransientsTest extends TestCase {
 	public function test_values_round_trip_exactly( mixed $value ): void {
 		$store = $this->store( true );
 
-		$store->set( 'k', $value );
+		$store->set( 'k', $value, 0 );
 
 		$this->assertSame( $value, $store->get( 'k', 'missing' ) );
 		$this->assertTrue( $store->has( 'k' ) );
@@ -80,7 +80,7 @@ final class FileTransientsTest extends TestCase {
 		$this->assertFalse( $store->has( 'nope' ) );
 		$this->assertSame( 'fb', $store->get( 'nope', 'fb' ) );
 
-		$store->set( 'nothing', null );
+		$store->set( 'nothing', null, 0 );
 
 		$this->assertTrue( $store->has( 'nothing' ) );
 		$this->assertNull( $store->get( 'nothing', 'fb' ) );
@@ -88,7 +88,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_delete_removes_a_value_and_ignores_a_missing_one(): void {
 		$store = $this->store( true );
-		$store->set( 'k', array( 1 ) );
+		$store->set( 'k', array( 1 ), 0 );
 		$store->delete( 'k' );
 		$store->delete( 'never-there' );
 
@@ -97,8 +97,8 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_flush_removes_every_value_but_keeps_the_guard(): void {
 		$store = $this->store( true );
-		$store->set( 'a', 1 );
-		$store->set( 'b', 2 );
+		$store->set( 'a', 1, 0 );
+		$store->set( 'b', 2, 0 );
 		$store->flush();
 
 		$this->assertFalse( $store->has( 'a' ) );
@@ -131,7 +131,7 @@ final class FileTransientsTest extends TestCase {
 		$store->set( 'a', 1, -5 );
 		$store->set( 'b', 2, -5 );
 		$store->set( 'keep', 3, 3600 );
-		$store->set( 'forever', 4 );
+		$store->set( 'forever', 4, 0 );
 
 		$this->assertSame( 2, $store->prune() );
 		$this->assertSame( 0, $store->prune() );
@@ -144,24 +144,24 @@ final class FileTransientsTest extends TestCase {
 	 */
 	public function test_a_new_key_past_the_cap_is_not_stored(): void {
 		$store = $this->store( true );
-		$store->set( 'existing', 1 );
+		$store->set( 'existing', 1, 0 );
 		$this->fill_to_the_cap( $store, 'Expires: 0' );
 
 		$this->setExpectedIncorrectUsage( FileTransients::class . '::set' );
-		$store->set( 'one-more', 1 );
+		$store->set( 'one-more', 1, 0 );
 
 		$this->assertFalse( $store->has( 'one-more' ) );
 
-		$store->set( 'existing', 2 );
+		$store->set( 'existing', 2, 0 );
 		$this->assertSame( 2, $store->get( 'existing' ), 'A key already stored is still replaced.' );
 	}
 
 	public function test_expired_values_make_room_past_the_cap(): void {
 		$store = $this->store( true );
-		$store->set( 'kept', 1 );
+		$store->set( 'kept', 1, 0 );
 		$this->fill_to_the_cap( $store, 'Expires: 1' );
 
-		$store->set( 'one-more', 1 );
+		$store->set( 'one-more', 1, 0 );
 
 		$this->assertSame( 1, $store->get( 'one-more' ) );
 	}
@@ -191,7 +191,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_prune_deletes_a_temp_file_only_once_it_is_stale(): void {
 		$store = $this->store( true );
-		$store->set( 'k', 1 );
+		$store->set( 'k', 1, 0 );
 
 		$stale = $store->get_folder() . '/.tmp-stale';
 		$fresh = $store->get_folder() . '/.tmp-fresh';
@@ -217,14 +217,14 @@ final class FileTransientsTest extends TestCase {
 		$this->setExpectedIncorrectUsage( FileTransients::class . '::set' );
 
 		$store = $this->store( true );
-		$store->set( 'obj', new \stdClass() );
+		$store->set( 'obj', new \stdClass(), 0 );
 		$store->set(
 			'nested',
 			array(
 				'a' => static function (): int {
 					return 1;
 				},
-			)
+			), 0
 		);
 
 		$this->assertFalse( $store->has( 'obj' ) );
@@ -235,7 +235,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_a_file_that_does_not_parse_counts_as_missing(): void {
 		$store = $this->store( true );
-		$store->set( 'bad', 'x' );
+		$store->set( 'bad', 'x', 0 );
 		file_put_contents( $store->get_file( 'bad' ), '<?php defined( "ABSPATH" ) || exit; return array( "expires" => ' );
 
 		$this->assertFalse( $store->has( 'bad' ) );
@@ -244,7 +244,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_a_file_of_the_wrong_shape_counts_as_missing_and_is_pruned(): void {
 		$store = $this->store( true );
-		$store->set( 'odd', 'x' );
+		$store->set( 'odd', 'x', 0 );
 		file_put_contents( $store->get_file( 'odd' ), '<?php return 5;' );
 
 		$this->assertFalse( $store->has( 'odd' ) );
@@ -260,8 +260,8 @@ final class FileTransientsTest extends TestCase {
 		$this->assertMatchesRegularExpression( '#/[0-9a-f]{16}\.php$#', $store->get_file( '日本語' ) );
 		$this->assertSame( dirname( $store->get_file( 'x' ) ), $store->get_folder() );
 
-		$store->set( 'a b', 1 );
-		$store->set( 'a-b', 2 );
+		$store->set( 'a b', 1, 0 );
+		$store->set( 'a-b', 2, 0 );
 
 		$this->assertSame( 1, $store->get( 'a b' ) );
 		$this->assertSame( 2, $store->get( 'a-b' ) );
@@ -269,7 +269,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_a_file_starts_with_the_abspath_guard_and_leaves_no_temp_file(): void {
 		$store = $this->store( true );
-		$store->set( 'g', array( 'x' => 1 ) );
+		$store->set( 'g', array( 'x' => 1 ), 0 );
 
 		$this->assertStringStartsWith(
 			"<?php // Expires: 0\ndefined( 'ABSPATH' ) || exit;\nreturn array( 'expires' => 0,",
@@ -280,7 +280,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_the_folder_is_inside_the_plugins_private_folder_in_uploads(): void {
 		$store = $this->store( true );
-		$store->set( 'x', 1 );
+		$store->set( 'x', 1, 0 );
 
 		$this->assertSame(
 			$this->plugin->get( Path::class )->get_plugin_private_dir() . '/cache',
@@ -312,7 +312,7 @@ final class FileTransientsTest extends TestCase {
 		$rows_before = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options}" );
 
 		$store = $this->store( true );
-		$store->set( 'p', 1 );
+		$store->set( 'p', 1, 0 );
 
 		$this->assertTrue( $store->has( 'p' ) );
 		$this->assertSame( $rows_before, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options}" ) );
@@ -327,7 +327,7 @@ final class FileTransientsTest extends TestCase {
 
 		$rows_before = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options}" );
 		$store       = $this->store( false );
-		$store->set( 'q', 2 );
+		$store->set( 'q', 2, 0 );
 
 		$this->assertFalse( $store->has( 'q' ) );
 		$this->assertNotSame( '', $store->get_unavailable_reason() );
@@ -336,7 +336,7 @@ final class FileTransientsTest extends TestCase {
 	}
 
 	public function test_files_off_get_returns_the_fallback_and_has_is_false(): void {
-		$this->store( true )->set( 'q', 2 );
+		$this->store( true )->set( 'q', 2, 0 );
 
 		$store = $this->store( false );
 
@@ -380,7 +380,7 @@ final class FileTransientsTest extends TestCase {
 		);
 
 		try {
-			$store->set( 'w', 1 );
+			$store->set( 'w', 1, 0 );
 		} finally {
 			restore_error_handler();
 		}
@@ -396,7 +396,7 @@ final class FileTransientsTest extends TestCase {
 
 	public function test_a_second_set_replaces_the_first(): void {
 		$store = $this->store( true );
-		$store->set( 'k', array( 'old' ) );
+		$store->set( 'k', array( 'old' ), 0 );
 		$store->set( 'k', array( 'new' ), 3600 );
 
 		$this->assertSame( array( 'new' ), $store->get( 'k' ) );
@@ -410,7 +410,7 @@ final class FileTransientsTest extends TestCase {
 
 		try {
 			$this->assertTrue( $store->is_available() );
-			$store->set( 'k', 1 );
+			$store->set( 'k', 1, 0 );
 			$this->assertSame( 1, $store->get( 'k' ) );
 		} finally {
 			remove_filter( self::FILTER, '__return_false' );
@@ -441,8 +441,8 @@ final class FileTransientsTest extends TestCase {
 		$store  = $this->store( true );
 		$prefix = str_repeat( 'catalog-', 10 );
 
-		$store->set( $prefix . 'en', 'en' );
-		$store->set( $prefix . 'fr', 'fr' );
+		$store->set( $prefix . 'en', 'en', 0 );
+		$store->set( $prefix . 'fr', 'fr', 0 );
 
 		$this->assertNotSame( $store->get_file( $prefix . 'en' ), $store->get_file( $prefix . 'fr' ) );
 		$this->assertSame( 'en', $store->get( $prefix . 'en' ) );
@@ -467,8 +467,8 @@ final class FileTransientsTest extends TestCase {
 		$resource = fopen( 'php://memory', 'rb' );
 
 		try {
-			$store->set( 'res', $resource );
-			$store->set( 'deep', array( 'a' => array( 'b' => array( 'c' => new \ArrayObject() ) ) ) );
+			$store->set( 'res', $resource, 0 );
+			$store->set( 'deep', array( 'a' => array( 'b' => array( 'c' => new \ArrayObject() ) ) ), 0 );
 		} finally {
 			fclose( $resource );
 		}
@@ -503,7 +503,7 @@ final class FileTransientsTest extends TestCase {
 
 		try {
 			$store = $this->store( true );
-			$store->set( 'k', 1 );
+			$store->set( 'k', 1, 0 );
 
 			$this->assertNull( $store->get( 'k' ) );
 			$this->assertFalse( $store->has( 'k' ) );
@@ -536,7 +536,7 @@ final class FileTransientsTest extends TestCase {
 		$store = $this->store( true );
 		$calls = array(
 			'get'      => static fn () => $store->get( $key ),
-			'set'      => static fn () => $store->set( $key, 1 ),
+			'set'      => static fn () => $store->set( $key, 1, 0 ),
 			'has'      => static fn () => $store->has( $key ),
 			'delete'   => static fn () => $store->delete( $key ),
 			'get_file' => static fn () => $store->get_file( $key ),
@@ -555,7 +555,7 @@ final class FileTransientsTest extends TestCase {
 	public function test_an_empty_key_throws_even_with_the_files_off(): void {
 		$this->expectException( \InvalidArgumentException::class );
 
-		$this->store( false )->set( '', 1 );
+		$this->store( false )->set( '', 1, 0 );
 	}
 
 	/**
@@ -577,11 +577,11 @@ final class FileTransientsTest extends TestCase {
 
 		$this->assertTrue( $store->is_available() );
 
-		$store->set( 'live', array( 'v' => 1 ) );
+		$store->set( 'live', array( 'v' => 1 ), 0 );
 		$this->assertSame( array( 'v' => 1 ), $store->get( 'live' ) );
 
 		// Same request, same second: only the invalidation can make OPcache drop the first copy.
-		$store->set( 'live', array( 'v' => 2 ) );
+		$store->set( 'live', array( 'v' => 2 ), 0 );
 		$this->assertSame( array( 'v' => 2 ), $store->get( 'live' ) );
 
 		$store->delete( 'live' );
@@ -613,9 +613,9 @@ final class FileTransientsTest extends TestCase {
 			return null;
 		};
 
-		$store->remember( 'nothing', $callback );
+		$store->remember( 'nothing', $callback, 0 );
 
-		$this->assertNull( $store->remember( 'nothing', $callback ) );
+		$this->assertNull( $store->remember( 'nothing', $callback, 0 ) );
 		$this->assertSame( 1, $calls );
 	}
 
@@ -634,8 +634,8 @@ final class FileTransientsTest extends TestCase {
 			return ++$calls;
 		};
 
-		$this->assertSame( 1, $store->remember( 'k', $callback ) );
-		$this->assertSame( 2, $store->remember( 'k', $callback ) );
+		$this->assertSame( 1, $store->remember( 'k', $callback, 0 ) );
+		$this->assertSame( 2, $store->remember( 'k', $callback, 0 ) );
 		$this->assertFileDoesNotExist( $store->get_file( 'k' ) );
 	}
 
@@ -645,7 +645,7 @@ final class FileTransientsTest extends TestCase {
 		$store = $this->store( true );
 		$error = new \WP_Error( 'down', 'The remote is down.' );
 
-		$this->assertSame( $error, $store->remember( 'k', static fn (): \WP_Error => $error ) );
+		$this->assertSame( $error, $store->remember( 'k', static fn (): \WP_Error => $error, 0 ) );
 		$this->assertFalse( $store->has( 'k' ) );
 	}
 
@@ -657,7 +657,7 @@ final class FileTransientsTest extends TestCase {
 				'k',
 				static function (): never {
 					throw new \RuntimeException( 'The remote is down.' );
-				}
+				}, 0
 			);
 			$this->fail( 'The exception was swallowed.' );
 		} catch ( \RuntimeException $e ) {
@@ -678,7 +678,7 @@ final class FileTransientsTest extends TestCase {
 					$called = true;
 
 					return 1;
-				}
+				}, 0
 			);
 			$this->fail( 'An empty key was accepted.' );
 		} catch ( \InvalidArgumentException $e ) {

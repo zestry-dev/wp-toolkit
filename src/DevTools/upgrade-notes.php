@@ -59,6 +59,13 @@ return array(
 				. '- **A local site you set up by hand** gets debug mode back with `define( \'WP_ENVIRONMENT_TYPE\', \'local\' );` in `wp-config.php`, or with `wp zt debug on`.',
 		),
 		array(
+			'title'   => 'A transient says how long it lives',
+			'summary' => '`Transients::set()` and `remember()`, and the same pair on `FileTransients`, now require their `$ttl`: a call without one fails until you add it, `0` included if no expiry is what you meant.',
+			'body'    => 'The `$ttl` defaulted to `0`, no expiry. WordPress keeps such a transient as an option loaded on every request, whatever its size, so a key built from what a request sent grew that load without limit, and nothing in the call said so. What to check:' . "\n\n"
+				. '- **Add a `$ttl` to every `set()` and `remember()` call** that left it out. Pick a lifetime; pass `0` only for a small value under a key from a fixed set.',
+			'modules' => array( 'transients', 'file-transients' ),
+		),
+		array(
 			'title'   => 'An upload is read from the uploaded files alone',
 			'summary' => 'A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.',
 			'body'    => 'A file property on a route or an AJAX action used to take an ordinary parameter of the same name when no file was uploaded, and an array shaped like an upload became an `UploadedFile` whose `is_ok()` said yes, pointing at any path on the server. A handler reading `tmp_name`, or passing the file to `media_handle_sideload()`, read or moved a file the caller chose. Sent as plain text, the parameter was a fatal error before your permission check. What changes:' . "\n\n"

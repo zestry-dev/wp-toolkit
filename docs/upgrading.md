@@ -39,6 +39,14 @@ Debug mode used to turn on for a site whose address was `localhost`, `127.0.0.1`
 
 - **A local site you set up by hand** gets debug mode back with `define( 'WP_ENVIRONMENT_TYPE', 'local' );` in `wp-config.php`, or with `wp zt debug on`.
 
+### A transient says how long it lives
+
+`Transients::set()` and `remember()`, and the same pair on `FileTransients`, now require their `$ttl`: a call without one fails until you add it, `0` included if no expiry is what you meant.
+
+The `$ttl` defaulted to `0`, no expiry. WordPress keeps such a transient as an option loaded on every request, whatever its size, so a key built from what a request sent grew that load without limit, and nothing in the call said so. What to check:
+
+- **Add a `$ttl` to every `set()` and `remember()` call** that left it out. Pick a lifetime; pass `0` only for a small value under a key from a fixed set.
+
 ### An upload is read from the uploaded files alone
 
 A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.

@@ -105,11 +105,11 @@ class Transients extends Module {
 	 *
 	 * @param string $key   Your own key, unprefixed.
 	 * @param mixed  $value Anything serializable.
-	 * @param int    $ttl   Seconds to keep it. 0 means no expiry, which still does not make it permanent.
+	 * @param int    $ttl   Seconds to keep it. 0 keeps it with no expiry, and WordPress then loads it on every request: only for a small value under a key from a fixed set.
 	 * @return void
 	 * @throws \InvalidArgumentException When the key is empty or too long.
 	 */
-	public function set( string $key, mixed $value, int $ttl = 0 ): void {
+	public function set( string $key, mixed $value, int $ttl ): void {
 		\set_transient(
 			$this->get_prefixed_key( $key ),
 			array( self::VALUE_KEY => $value ),
@@ -163,11 +163,11 @@ class Transients extends Module {
 	 *
 	 * @param string   $key      Your own key, unprefixed.
 	 * @param callable $callback Works the value out. Called with no arguments.
-	 * @param int      $ttl      Seconds to keep it. 0 means no expiry.
+	 * @param int      $ttl      Seconds to keep it. 0 keeps it with no expiry, loaded on every request, as for {@see set()}.
 	 * @return mixed The stored value, or what the callback returned.
 	 * @throws \InvalidArgumentException When the key is empty or too long.
 	 */
-	public function remember( string $key, callable $callback, int $ttl = 0 ): mixed {
+	public function remember( string $key, callable $callback, int $ttl ): mixed {
 		$stored = \get_transient( $this->get_prefixed_key( $key ) );
 
 		if ( $this->is_stored( $stored ) ) {

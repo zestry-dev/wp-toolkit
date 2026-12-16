@@ -111,7 +111,7 @@ public function get( string $key, mixed $fallback = null ): mixed
 Store a value.
 
 ```php
-public function set( string $key, mixed $value, int $ttl = 0 ): void
+public function set( string $key, mixed $value, int $ttl ): void
 ```
 
 |  | Details |
@@ -161,7 +161,7 @@ public function delete( string $key ): void
 Read a value, or work it out, store it and return it.
 
 ```php
-public function remember( string $key, callable $callback, int $ttl = 0 ): mixed
+public function remember( string $key, callable $callback, int $ttl ): mixed
 ```
 
 |  | Details |

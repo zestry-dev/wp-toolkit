@@ -92,12 +92,12 @@ public function get( string $key, mixed $fallback = null ): mixed
 Store a value.
 
 ```php
-public function set( string $key, mixed $value, int $ttl = 0 ): void
+public function set( string $key, mixed $value, int $ttl ): void
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key, unprefixed<br>`$value` — Anything serializable<br>`$ttl` — Seconds to keep it. 0 means no expiry, which still does not make it permanent |
+| **Parameters** | `$key` — Your own key, unprefixed<br>`$value` — Anything serializable<br>`$ttl` — Seconds to keep it. 0 keeps it with no expiry, and WordPress then loads it on every request: only for a small value under a key from a fixed set |
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
@@ -148,12 +148,12 @@ There is deliberately no "delete everything" companion. Every plugin's transient
 Read a value, or work it out, store it and return it.
 
 ```php
-public function remember( string $key, callable $callback, int $ttl = 0 ): mixed
+public function remember( string $key, callable $callback, int $ttl ): mixed
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key, unprefixed<br>`$callback` — Works the value out. Called with no arguments<br>`$ttl` — Seconds to keep it. 0 means no expiry |
+| **Parameters** | `$key` — Your own key, unprefixed<br>`$callback` — Works the value out. Called with no arguments<br>`$ttl` — Seconds to keep it. 0 keeps it with no expiry, loaded on every request, as for `set()` |
 | **Return** | The stored value, or what the callback returned |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 

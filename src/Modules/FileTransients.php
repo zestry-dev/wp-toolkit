@@ -177,7 +177,7 @@ class FileTransients extends Module implements Bootable {
 	 * @return void
 	 * @throws \InvalidArgumentException When the key is empty.
 	 */
-	public function set( string $key, mixed $value, int $ttl = 0 ): void {
+	public function set( string $key, mixed $value, int $ttl ): void {
 		$this->check_key( $key );
 
 		if ( ! $this->is_storable( $value ) ) {
@@ -245,7 +245,7 @@ class FileTransients extends Module implements Bootable {
 	 * @return mixed The stored value, or what the callback returned.
 	 * @throws \InvalidArgumentException When the key is empty.
 	 */
-	public function remember( string $key, callable $callback, int $ttl = 0 ): mixed {
+	public function remember( string $key, callable $callback, int $ttl ): mixed {
 		$value = null;
 
 		if ( $this->is_stored( $key, $value ) ) {
