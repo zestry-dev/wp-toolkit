@@ -223,7 +223,7 @@ Autoloaded, since the check reads it on every request the hook fires on. Per sit
 
 ### `get_lock_duration()`
 
-How long the lock is trusted if it is never cleared explicitly.
+How long one update may take before another request treats it as abandoned, and how long a failed one waits to be retried.
 
 ```php
 protected function get_lock_duration(): int
@@ -235,7 +235,7 @@ protected function get_lock_duration(): int
 | **Return** | Seconds; five minutes unless a subclass overrides it |
 | **Throws** | — |
 
-Long enough for a slow batch of migrations, short enough that a process killed mid-update does not block the retry for the rest of the day.
+Raise it above your longest `update()`: an update still running past it is taken over, and a second request runs `update()` beside it. Migrations it runs hold a lock of their own, but nothing else in `update()` does. Short enough that a process killed mid-update does not block the retry for the rest of the day.
 
 <br>
 
