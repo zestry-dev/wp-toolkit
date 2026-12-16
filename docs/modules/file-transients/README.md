@@ -19,6 +19,8 @@ The same four verbs as `Transients` — `get`, `set`, `has`, `delete` — for a 
 
 **Where:** a `cache` folder inside `Path::get_plugin_private_dir()`, the plugin's private folder in uploads, which is where wordpress.org lets a plugin write. Each site of a multisite network has its own. A direct request for a file gets nothing: each one exits before its value unless WordPress loaded it. Some security scanners report any PHP file in uploads, so an administrator may ask about these.
 
+**Keys come from a set you control**, such as a catalog name or a locale, never from what a request sent. A site keeps at most `FileTransients::MAX_FILES` values; past that, a new key is not stored and, with `WP_DEBUG` on, `_doing_it_wrong()` says so.
+
 **Treat every value as optional**, as with any transient: `flush()` or a deploy can remove it. Expired files are deleted by `prune()`, which runs with WordPress's own daily cleanup of expired transients.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Caching a large index](#caching-a-large-index) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
@@ -67,6 +69,14 @@ const CACHE_FOLDER = 'cache';
 ```
 
 The folder inside the plugin's private folder that holds the files.
+
+### `MAX_FILES`
+
+```php
+const MAX_FILES = 1000;
+```
+
+The most values one site keeps. A new key past it is not stored.
 
 ## Methods
 

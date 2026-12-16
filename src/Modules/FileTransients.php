@@ -60,6 +60,11 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * loaded it. Some security scanners report any PHP file in uploads, so an
  * administrator may ask about these.
  *
+ * **Keys come from a set you control**, such as a catalog name or a locale,
+ * never from what a request sent. A site keeps at most
+ * {@see FileTransients::MAX_FILES} values; past that, a new key is not stored
+ * and, with `WP_DEBUG` on, `_doing_it_wrong()` says so.
+ *
  * **Treat every value as optional**, as with any transient: {@see flush()} or
  * a deploy can remove it. Expired files are deleted by {@see prune()}, which
  * runs with WordPress's own daily cleanup of expired transients.
@@ -96,6 +101,15 @@ class FileTransients extends Module implements Bootable {
 	 * The folder inside the plugin's private folder that holds the files.
 	 */
 	public const CACHE_FOLDER = 'cache';
+
+	/**
+	 * The most values one site keeps. A new key past it is not stored.
+	 *
+	 * Every file is held in OPcache's shared memory, and a key built from what
+	 * a request sent would otherwise fill the disk and that memory. Raise it
+	 * here if your keys are many and still bounded.
+	 */
+	public const MAX_FILES = 1000;
 
 	/**
 	 * The longest readable part of a file name, before its hash.
@@ -515,6 +529,23 @@ class FileTransients extends Module implements Bootable {
 		);
 
 		$file = $this->get_file( $key );
+
+		if ( ! \is_file( $file ) && ! $this->has_room() ) {
+			\_doing_it_wrong(
+				__CLASS__ . '::set',
+				\esc_html(
+					\sprintf(
+						/* translators: %d: the most values a site keeps. */
+						\__( 'File transients already hold %d values, so a new key was not stored. Build keys from a set you control, not from what a request sent.', 'zestry-toolkit' ),
+						self::MAX_FILES
+					)
+				),
+				'1.0.0'
+			);
+
+			return;
+		}
+
 		$temp = Str::join_path( $this->get_folder(), '.tmp-' . \bin2hex( \random_bytes( 6 ) ) );
 
 		if ( false === \file_put_contents( $temp, $source, LOCK_EX ) ) {
@@ -530,6 +561,19 @@ class FileTransients extends Module implements Bootable {
 		}
 
 		$this->invalidate( $file );
+	}
+
+	/**
+	 * Whether one more value fits, once expired ones are deleted.
+	 *
+	 * @return bool
+	 */
+	private function has_room(): bool {
+		if ( \count( $this->get_stored_files() ) < self::MAX_FILES ) {
+			return true;
+		}
+
+		return 0 < $this->prune() && \count( $this->get_stored_files() ) < self::MAX_FILES;
 	}
 
 	/**

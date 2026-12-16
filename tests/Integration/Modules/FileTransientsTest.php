@@ -139,6 +139,33 @@ final class FileTransientsTest extends TestCase {
 		$this->assertSame( 4, $store->get( 'forever' ) );
 	}
 
+	/**
+	 * A key built from what a request sent would fill the disk and OPcache.
+	 */
+	public function test_a_new_key_past_the_cap_is_not_stored(): void {
+		$store = $this->store( true );
+		$store->set( 'existing', 1 );
+		$this->fill_to_the_cap( $store, 'Expires: 0' );
+
+		$this->setExpectedIncorrectUsage( FileTransients::class . '::set' );
+		$store->set( 'one-more', 1 );
+
+		$this->assertFalse( $store->has( 'one-more' ) );
+
+		$store->set( 'existing', 2 );
+		$this->assertSame( 2, $store->get( 'existing' ), 'A key already stored is still replaced.' );
+	}
+
+	public function test_expired_values_make_room_past_the_cap(): void {
+		$store = $this->store( true );
+		$store->set( 'kept', 1 );
+		$this->fill_to_the_cap( $store, 'Expires: 1' );
+
+		$store->set( 'one-more', 1 );
+
+		$this->assertSame( 1, $store->get( 'one-more' ) );
+	}
+
 	public function test_prune_reads_the_expiry_without_including_the_file(): void {
 		$store = $this->store( true );
 		$store->set( 'big', array( 'x' => 1 ), 3600 );
@@ -679,5 +706,21 @@ final class FileTransientsTest extends TestCase {
 		$status = function_exists( 'opcache_get_status' ) ? opcache_get_status( false ) : false;
 
 		return is_array( $status ) && ! empty( $status['opcache_enabled'] );
+	}
+
+	/**
+	 * Fill the folder with as many value files as it may hold.
+	 *
+	 * @param FileTransients $store  The store.
+	 * @param string         $header The first line's expiry header.
+	 * @return void
+	 */
+	private function fill_to_the_cap( FileTransients $store, string $header ): void {
+		$folder = $store->get_folder();
+		$have   = count( glob( $folder . '/*.php' ) ) - 1;
+
+		for ( $i = $have; $i < FileTransients::MAX_FILES; $i++ ) {
+			file_put_contents( $folder . '/filler-' . $i . '.php', "<?php // {$header}\nreturn array( 'expires' => 0, 'value' => 1 );\n" );
+		}
 	}
 }
