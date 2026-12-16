@@ -69,9 +69,14 @@ class RunMigrationsCommand extends Command {
 		$force  = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'force', false );
 
 		try {
-			$this->migrations()->run_pending( $force );
+			$ran = $this->migrations()->run_pending( $force );
 		} catch ( \Throwable $exception ) {
 			$this->error( $exception->getMessage() );
+			return;
+		}
+
+		if ( ! $ran ) {
+			$this->error( 'Another run is in progress; it runs the pending migrations. Check with `migrations list` once it finishes.' );
 			return;
 		}
 

@@ -44,6 +44,18 @@ A [`MapOf`](modules/validation/map-of.md) property used to check only its declar
 - **Of two `patternProperties` a key matches, the first decides**, as in WordPress.
 - **A `validate_callback` in `args()` that only ran `rest_validate_value_from_schema()` on the stated schema can go.** The declarations now do the same check.
 
+### Update and migration runs take a real lock
+
+Two requests can no longer run an `UpdateHandler` or `run_pending()` at once; the update check now runs only for a logged-in user or under WP-CLI, and `run_pending()` returns false when another run holds the lock.
+
+An `UpdateHandler` guarded its work with a transient, and `Migrations::run_pending()` with nothing, so two requests arriving together after a release could both run the same update or the same migration. Both now hold a lock that the database gives to one request only, through the new `$plugin->with_lock()`. What to check:
+
+- **Run `wp zt update`.** The lock is a new kernel class, `Lock`, which the updated `Migrations` needs.
+- **The update check skips logged-out requests.** `admin_init` also fires for a visitor's request to `admin-ajax.php` and `admin-post.php`, which used to carry the update. It now runs on the next request from a logged-in user, or from WP-CLI. The failure notice shows only to a user who can `manage_options`.
+- **An `UpdateHandler` that keeps its version elsewhere overrides `forget_recorded_version()` too.** The check reads the version again once it holds the lock, and that method makes the read reach the database. For a version kept in an `Options` group, call `reload()` on the group; see [`UpdateHandler`](modules/update-handler.md).
+- **`run_pending()` returns a bool.** `false` means another run held the lock and nothing ran here; that run does the work. `wp {slug} migrations run` says so and exits non-zero.
+- **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each one, and a run whose migration outlasts it is taken over and stops with an exception. Raise it above your longest migration.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

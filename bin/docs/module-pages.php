@@ -1334,6 +1334,7 @@ function zestry_generate_module_pages( string $root ): int {
 		'WithEnablement'              => 'Let a discovered file say it should not register',
 		'Arr'                         => 'Nested array paths, and the operations you reach for on a list of rows',
 		'Str'                         => 'Spelling a name the way the thing you hand it to spells names',
+		'Lock'                        => 'The lock `with_lock()` hands your callback, for work that must not run twice at once',
 	);
 
 	$index = zestry_generated_banner( 'src/Kernel/ and the classes it declares' );

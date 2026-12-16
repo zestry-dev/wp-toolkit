@@ -429,6 +429,38 @@ Both halves are passed through exactly as written, so your slug and your local n
 
 <br>
 
+### `with_lock( $name, $callback, $ttl )`
+
+Run a callback only while no other request is running it under the same name, and skip it when one is.
+
+```php
+public function with_lock( string $name, callable $callback, int $ttl = 5 * MINUTE_IN_SECONDS ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — A name for the work, unique within this plugin<br>`$callback` — Called with the `Lock`<br>`$ttl` — Seconds the lock is trusted without being renewed |
+| **Return** | Whether the callback ran |
+| **Throws** | — |
+
+For work that must not run twice at once: a data migration, an update step, a rebuild that two simultaneous requests would both start. Two requests arriving together cannot both get the lock, so only one runs the callback; the other gets `false` straight away and runs nothing.
+
+```php
+$ran = $plugin->with_lock(
+    'rebuild-index',
+    function ( Lock $lock ): void {
+        $this->rebuild();
+    },
+    5 * MINUTE_IN_SECONDS
+);
+```
+
+The lock is let go when the callback returns or throws, and an exception still reaches you. `$ttl` is how long the lock is trusted if it is never let go — the request was killed — after which the next request takes it over. Choose more than the work takes, or call `Lock::renew()` on the lock you are handed between steps of a long run.
+
+A lock holds the work back; it does not record that the work was done. A callback that must run once ever checks, inside, whether it is still needed, since the next request may arrive just after the work finished. Check against the database rather than what this request read earlier: an option read before the lock was taken may predate what the previous holder saved. `Options::reload()` reads a group again.
+
+<br>
+
 ### `get_bootstrap_file()`
 
 The file this plugin reads its module declarations from.

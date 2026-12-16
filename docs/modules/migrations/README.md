@@ -241,14 +241,14 @@ An identifier with no leading digits has no timestamp to compare and never match
 Discover every migration file, in filename order, and run each one not already recorded as run.
 
 ```php
-public function run_pending( bool $force = false ): void
+public function run_pending( bool $force = false ): bool
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$force` — Run even when a pending migration looks like a rename of one that already ran |
-| **Return** | — |
-| **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`RenamedMigrationException` — When a pending migration looks like a rename and $force is false |
+| **Return** | False when another run was in progress, so nothing ran here |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`RenamedMigrationException` — When a pending migration looks like a rename and $force is false<br>`RuntimeException` — When one migration ran past the threshold and another run took over |
 
 Public because nothing calls it automatically. Call it from wherever the plugin decides migrations should run: an `ActivationHandler::activate()`, a reviewed action on an admin screen, a deploy script, `wp {slug} migrations run`, or a hook of the plugin's own.
 
@@ -258,6 +258,8 @@ Public because nothing calls it automatically. Call it from wherever the plugin 
 A probable rename (`get_probable_renames()`) stops the batch before anything runs at all, since running a renamed migration a second time is the damage rather than a symptom of it. Pass `$force` to go ahead: that runs the rename as the new migration it now looks like, and leaves the old identifier recorded.
 
 A `Baseline` among the pending migrations changes what happens here, and only on a site where nothing has ever run: it runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history the baseline is recorded without being executed instead, and everything else runs one by one as it always did. Nothing about the call changes either way.
+
+Two runs never overlap. A call made while another request is running migrations runs nothing and returns false, and that other run finishes the work. A run whose request was killed holds that place for `get_stale_run_threshold()` after its last migration finished; the next call after that takes over.
 
 <br>
 
@@ -279,7 +281,7 @@ public function maybe_resume_interrupted_run(): void
 
 This module never calls it for you, the same way it never calls `run_pending()` for you. For automatic recovery, hook something periodic of your own — `admin_init`, a cron schedule, whatever fits — and call this from there. Without that, an interrupted run stays incomplete until your own trigger calls `run_pending()` again.
 
-A `running_since` younger than five minutes is left alone. It reads as a slow run still going on another request, not an interrupted one — without that, two requests arriving mid-run would both try to resume it at once. Override `get_stale_run_threshold()` in a subclass to move that line.
+A `running_since` younger than five minutes is left alone, so a migration that keeps failing is retried every few minutes rather than on every request. Override `get_stale_run_threshold()` in a subclass to move that line. A run still going on another request is never resumed beside it: `run_pending()` waits for its lock to go stale first.
 
 Exempt from the probable-rename refusal, which is why this forces the run rather than repeating it. This exists to finish a batch a timeout cut in half, and that batch's pending set was already vetted when it started; blocking a resume on a heuristic would strand a half-migrated site, which is the one state worse than either outcome the heuristic guards against.
 
@@ -287,7 +289,7 @@ Exempt from the probable-rename refusal, which is why this forces the run rather
 
 ### `get_stale_run_threshold()`
 
-Seconds a `running_since` timestamp is trusted to reflect a run still genuinely in progress, before `maybe_resume_interrupted_run()` treats it as abandoned and safe to resume.
+Seconds one migration may take before its run is treated as abandoned.
 
 ```php
 protected function get_stale_run_threshold(): int
@@ -299,7 +301,7 @@ protected function get_stale_run_threshold(): int
 | **Return** | Seconds; five minutes unless a subclass overrides it |
 | **Throws** | — |
 
-Deliberately generous relative to typical PHP execution limits, since treating a merely slow (but still running) migration as interrupted would resume it concurrently with itself.
+The run's lock is renewed after each migration, so this bounds a single migration rather than the batch. Past it, another call to `run_pending()` takes over, and `maybe_resume_interrupted_run()` resumes a run that left its `running_since` behind. Raise it above your longest migration: a migration still running when another run takes over is run twice at once.
 
 <br>
 

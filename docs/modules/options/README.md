@@ -164,6 +164,18 @@ Also like `set()`, a dotted path is always split, so a key literally named `a.b`
 
 <br>
 
+### `reload()`
+
+Read this group's row again from the database.
+
+```php
+public function reload(): void
+```
+
+Everything else reads the row once per request, so a change another request saved meanwhile is not seen. Call this where that matters: after taking a lock with `$plugin->with_lock()`, before reading what the previous holder wrote. Changes not yet saved are dropped.
+
+<br>
+
 ### `set_group_name( $group_name )`
 
 Set the group namespace before the group is first read.

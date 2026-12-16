@@ -19,14 +19,14 @@ So this compares instead of listening. The plugin's `Version:` header is read fr
 
 Whenever `bootstrap.php` says to build it. There is no hook setting on this class: the heading a module is listed under is already its timing, and a second way to say the same thing could only disagree with the first.
 
-`admin_init` is the one to want, and what `wp zt make update-handler` writes. It is late enough that `init` has finished, so anything registered there is available to `update()`; narrow enough that no front-end visitor ever carries the work; and immediate in practice, because every updater-driven update redirects into wp-admin.
+`admin_init` is the one to want, and what `wp zt make update-handler` writes. It is late enough that `init` has finished, so anything registered there is available to `update()`, and immediate in practice, because every updater-driven update redirects into wp-admin. Whatever the heading, the check runs only for a logged-in user or under WP-CLI: `admin_init` also fires for a visitor's request to `admin-ajax.php` and `admin-post.php`, and a visitor never carries the work.
 
 ```php
 // bootstrap.php
 'admin_init' => array( Update::class ),
 ```
 
-Move it if you must — `'plugins_loaded'` runs the check before `init`-listed modules of your own, and `'admin_init:5'` just moves the priority. Know what an earlier heading costs: on anything that fires for visitors, the first front-end request after an update is the one that carries it, and on a busy site that is many requests at once. The lock keeps them from overlapping; it does not make them fast.
+Move it if you must — `'plugins_loaded'` runs the check before `init`-listed modules of your own, and `'admin_init:5'` just moves the priority. Know what an earlier heading costs: the first logged-in request after an update is the one that carries it, front end included. The lock keeps requests from overlapping; it does not make them fast.
 
 ## On multisite
 
@@ -83,11 +83,15 @@ The heading is the timing: this is built when `admin_init` fires, and being buil
 
 Two `wp_option` rows by default, written with `update_option()` directly — because this class lives in the kernel, which every plugin gets from `wp zt init`, while [`options`](../modules/options/) is one you add. Reaching for a module from here would make the kernel stop working on a plugin that never added it.
 
-So it is a seam instead. Override the two readers and the two writers and the state goes wherever you keep the rest of yours — one row, in its own group:
+So it is a seam instead. Override the two readers, the two writers and `forget_recorded_version()`, and the state goes wherever you keep the rest of yours — one row, in its own group:
 
 ```php
 public function get_recorded_version(): ?string {
     return $this->with( Options::class )->group( '_update_' )->get( 'version' );
+}
+
+protected function forget_recorded_version(): void {
+    $this->with( Options::class )->group( '_update_' )->reload();
 }
 
 protected function record_version( string $version ): void {
@@ -123,7 +127,7 @@ Called on the first request that notices the version has changed, and not again 
 
 Nothing propagates out of here. An update that throws on every request would take the admin down with it, and an administrator locked out of wp-admin cannot fix the plugin that locked them out.
 
-Two requests arriving together after an update cannot both run it: the second sees a lock and leaves. A failure leaves that lock in place until it expires, so a broken update is retried every few minutes rather than on every single admin request.
+Two requests arriving together after an update cannot both run it: the second sees the lock and leaves. A failure is retried once the lock's time has passed, so a broken update is retried every few minutes rather than on every single admin request.
 
 ## Methods you can use
 
@@ -286,6 +290,18 @@ protected function record_error( ?string $message ): void
 | **Throws** | — |
 
 The other half of the seam, with `get_last_error()`. Null clears, which is what a successful update does.
+
+<br>
+
+### `forget_recorded_version()`
+
+Make the next `get_recorded_version()` read the database rather than what this request already read.
+
+```php
+protected function forget_recorded_version(): void
+```
+
+The check reads the version a second time once it holds the lock, since another request may have finished the update while this one waited. The third part of the storage seam: override it with the readers.
 
 <br>
 

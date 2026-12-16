@@ -47,9 +47,11 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  * `admin_init` is the one to want, and what `wp zt make update-handler` writes. It is
  * late enough that `init` has finished, so anything registered there is
- * available to `update()`; narrow enough that no front-end visitor ever carries
- * the work; and immediate in practice, because every updater-driven update
- * redirects into wp-admin.
+ * available to `update()`, and immediate in practice, because every
+ * updater-driven update redirects into wp-admin. Whatever the heading, the
+ * check runs only for a logged-in user or under WP-CLI: `admin_init` also
+ * fires for a visitor's request to `admin-ajax.php` and `admin-post.php`,
+ * and a visitor never carries the work.
  *
  * ```
  * // bootstrap.php
@@ -58,10 +60,9 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  * Move it if you must -- `'plugins_loaded'` runs the check before `init`-listed
  * modules of your own, and `'admin_init:5'` just moves the priority. Know what
- * an earlier heading costs: on anything that fires for visitors, the first
- * front-end request after an update is the one that carries it, and on a busy
- * site that is many requests at once. The lock keeps them from overlapping; it
- * does not make them fast.
+ * an earlier heading costs: the first logged-in request after an update is
+ * the one that carries it, front end included. The lock keeps requests from
+ * overlapping; it does not make them fast.
  *
  * ## On multisite
  *
@@ -145,12 +146,17 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * for a module from here would make the kernel stop working on a plugin that
  * never added it.
  *
- * So it is a seam instead. Override the two readers and the two writers and the
- * state goes wherever you keep the rest of yours -- one row, in its own group:
+ * So it is a seam instead. Override the two readers, the two writers and
+ * `forget_recorded_version()`, and the state goes wherever you keep the rest of
+ * yours -- one row, in its own group:
  *
  * ```
  * public function get_recorded_version(): ?string {
  *     return $this->with( Options::class )->group( '_update_' )->get( 'version' );
+ * }
+ *
+ * protected function forget_recorded_version(): void {
+ *     $this->with( Options::class )->group( '_update_' )->reload();
  * }
  *
  * protected function record_version( string $version ): void {
@@ -187,8 +193,8 @@ abstract class UpdateHandler extends Module implements Bootable {
 	 * wp-admin cannot fix the plugin that locked them out.
 	 *
 	 * Two requests arriving together after an update cannot both run it: the
-	 * second sees a lock and leaves. A failure leaves that lock in place until it
-	 * expires, so a broken update is retried every few minutes rather than on
+	 * second sees the lock and leaves. A failure is retried once the lock's time
+	 * has passed, so a broken update is retried every few minutes rather than on
 	 * every single admin request.
 	 *
 	 * @param string|null $previous The version recorded last time, or null when this site has none.
@@ -220,41 +226,50 @@ abstract class UpdateHandler extends Module implements Bootable {
 
 		$previous = $this->get_recorded_version();
 
-		if ( ! $this->should_update( $previous, $current ) ) {
+		// A failed update is retried once the retry interval has passed, not on
+		// every admin request while it keeps failing.
+		if ( ! $this->should_update( $previous, $current ) || \get_transient( $this->get_retry_name() ) ) {
 			return;
 		}
 
-		$lock = $this->get_version_option_name() . '_updating';
+		$this->get_plugin()->with_lock(
+			'update',
+			function () use ( $current ): void {
+				// Read again under the lock: a request that finished the update
+				// while this one waited recorded the version after this
+				// request's option cache was filled.
+				$this->forget_recorded_version();
 
-		if ( \get_transient( $lock ) ) {
-			return;
-		}
+				$previous = $this->get_recorded_version();
 
-		// The finally below clears this, so the expiry is only a safety net for
-		// an interruption no catch can trap -- a fatal error, a timeout.
-		\set_transient( $lock, true, $this->get_lock_duration() );
+				if ( ! $this->should_update( $previous, $current ) ) {
+					return;
+				}
 
-		try {
-			$result = $this->update( $previous, $current );
-		} catch ( \Throwable $exception ) {
-			$this->record_failure( self::get_error_for( $exception ) );
+				try {
+					$result = $this->update( $previous, $current );
+				} catch ( \Throwable $exception ) {
+					$this->record_failure( self::get_error_for( $exception ) );
 
-			return;
-		}
+					return;
+				}
 
-		// True is the only thing that means done. A returned false or WP_Error is
-		// the same statement as a thrown exception, and takes the same path.
-		if ( true !== $result ) {
-			$this->record_failure( self::get_error_for( $result ) );
+				// True is the only thing that means done. A returned false or
+				// WP_Error is the same statement as a thrown exception, and takes
+				// the same path.
+				if ( true !== $result ) {
+					$this->record_failure( self::get_error_for( $result ) );
 
-			return;
-		}
+					return;
+				}
 
-		// Only now. An update that failed is one this site still needs.
-		$this->record_version( $current );
-		$this->record_error( null );
-
-		\delete_transient( $lock );
+				// Only now. An update that failed is one this site still needs.
+				$this->record_version( $current );
+				$this->record_error( null );
+				\delete_transient( $this->get_retry_name() );
+			},
+			$this->get_lock_duration()
+		);
 	}
 
 	/**
@@ -354,6 +369,13 @@ abstract class UpdateHandler extends Module implements Bootable {
 			\add_action( 'admin_notices', $this->render_failure_notice( ... ) );
 		}
 
+		// `admin_init` also fires for a logged-out request to admin-ajax.php
+		// and admin-post.php, so a visitor would otherwise carry the work, and
+		// could start it at will right after a release.
+		if ( ! \is_user_logged_in() && ! $this->get_plugin()->is_wp_cli() ) {
+			return;
+		}
+
 		$this->maybe_update();
 	}
 
@@ -432,7 +454,9 @@ abstract class UpdateHandler extends Module implements Bootable {
 	protected function render_failure_notice(): void {
 		$message = $this->get_last_error();
 
-		if ( null === $message ) {
+		// The raw failure often names server paths or SQL: only for someone
+		// who runs the site.
+		if ( null === $message || ! \current_user_can( 'manage_options' ) ) {
 			return;
 		}
 
@@ -449,11 +473,43 @@ abstract class UpdateHandler extends Module implements Bootable {
 	}
 
 	/**
+	 * Make the next {@see get_recorded_version()} read the database rather than
+	 * what this request already read.
+	 *
+	 * The check reads the version a second time once it holds the lock, since
+	 * another request may have finished the update while this one waited. The
+	 * third part of the storage seam: override it with the readers.
+	 *
+	 * @return void
+	 */
+	protected function forget_recorded_version(): void {
+		$name = $this->get_version_option_name();
+
+		\wp_cache_delete( 'alloptions', 'options' );
+		\wp_cache_delete( $name, 'options' );
+
+		$missing = \wp_cache_get( 'notoptions', 'options' );
+
+		if ( \is_array( $missing ) && isset( $missing[ $name ] ) ) {
+			unset( $missing[ $name ] );
+			\wp_cache_set( 'notoptions', $missing, 'options' );
+		}
+	}
+
+	/**
+	 * The transient that holds a failed update's retry back.
+	 *
+	 * @return string
+	 */
+	private function get_retry_name(): string {
+		return $this->get_version_option_name() . '_retry';
+	}
+
+	/**
 	 * Record a failed update, and say so where it will be read.
 	 *
-	 * The lock is deliberately left in place rather than cleared: it is what
-	 * stops a broken update from re-running on every admin request, turning the
-	 * concurrency guard into a retry interval for as long as the failure lasts.
+	 * Holds retries back for {@see get_lock_duration()}, so a broken update is
+	 * not re-run on every admin request for as long as the failure lasts.
 	 *
 	 * Also announced on the plugin's `{slug}-log` action, where a Log module --
 	 * or a handler of your own -- picks it up, falling back to `error_log()` when
@@ -465,6 +521,7 @@ abstract class UpdateHandler extends Module implements Bootable {
 	 */
 	private function record_failure( \WP_Error $error ): void {
 		$this->record_error( $error->get_error_message() );
+		\set_transient( $this->get_retry_name(), true, $this->get_lock_duration() );
 
 		$hook    = $this->get_plugin()->get_namespaced_name( 'log' );
 		$message = \sprintf( 'Plugin update work failed: %s', $error->get_error_message() );

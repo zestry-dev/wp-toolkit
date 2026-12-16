@@ -66,6 +66,16 @@ return array(
 			'modules' => array( 'validation' ),
 		),
 		array(
+			'title'   => 'Update and migration runs take a real lock',
+			'summary' => 'Two requests can no longer run an `UpdateHandler` or `run_pending()` at once; the update check now runs only for a logged-in user or under WP-CLI, and `run_pending()` returns false when another run holds the lock.',
+			'body'    => 'An `UpdateHandler` guarded its work with a transient, and `Migrations::run_pending()` with nothing, so two requests arriving together after a release could both run the same update or the same migration. Both now hold a lock that the database gives to one request only, through the new `$plugin->with_lock()`. What to check:' . "\n\n"
+				. '- **Run `wp zt update`.** The lock is a new kernel class, `Lock`, which the updated `Migrations` needs.' . "\n"
+				. '- **The update check skips logged-out requests.** `admin_init` also fires for a visitor\'s request to `admin-ajax.php` and `admin-post.php`, which used to carry the update. It now runs on the next request from a logged-in user, or from WP-CLI. The failure notice shows only to a user who can `manage_options`.' . "\n"
+				. '- **An `UpdateHandler` that keeps its version elsewhere overrides `forget_recorded_version()` too.** The check reads the version again once it holds the lock, and that method makes the read reach the database. For a version kept in an `Options` group, call `reload()` on the group; see [`UpdateHandler`](modules/update-handler.md).' . "\n"
+				. '- **`run_pending()` returns a bool.** `false` means another run held the lock and nothing ran here; that run does the work. `wp {slug} migrations run` says so and exits non-zero.' . "\n"
+				. '- **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each one, and a run whose migration outlasts it is taken over and stops with an exception. Raise it above your longest migration.',
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"

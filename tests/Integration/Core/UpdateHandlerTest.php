@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\Core;
 
 use Zestry\WPToolkit\Kernel\Abstracts\UpdateHandler;
+use Zestry\WPToolkit\Kernel\Lock;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\Options;
 use Zestry\WPToolkit\Tests\Support\TestCase;
@@ -22,6 +23,13 @@ final class UpdateHandlerTest extends TestCase {
 
 		SpyUpdate::reset();
 
+		// The check runs for a logged-in user (or under WP-CLI), never for a
+		// visitor: see test_a_visitor_never_carries_the_update().
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+
 		// A listener on the plugin's log hook, so the deliberate failures below
 		// report there instead of falling back to error_log() and filling the
 		// test output with expected errors.
@@ -36,7 +44,8 @@ final class UpdateHandlerTest extends TestCase {
 
 		delete_option( 'zestry-update_version' );
 		delete_option( 'zestry-update_update_error' );
-		delete_transient( 'zestry-update_version_updating' );
+		delete_transient( 'zestry-update_version_retry' );
+		delete_option( 'zestry-update_lock_update' );
 
 		parent::tear_down();
 	}
@@ -161,15 +170,16 @@ final class UpdateHandlerTest extends TestCase {
 		$this->assertFalse( get_option( 'zestry-update_version' ) );
 	}
 
-	public function test_a_failure_leaves_the_lock_so_the_retry_is_throttled(): void {
+	public function test_a_failure_holds_the_retry_back(): void {
 		SpyUpdate::$result = false;
 
 		$this->boot_at( '1.0.0' );
 
 		$this->assertNotFalse(
-			get_transient( 'zestry-update_version_updating' ),
-			'The concurrency guard becomes the retry interval while an update is failing.'
+			get_transient( 'zestry-update_version_retry' ),
+			'A failure sets the retry interval.'
 		);
+		$this->assertFalse( get_option( 'zestry-update_lock_update' ), 'And lets the lock go.' );
 
 		SpyUpdate::$calls = array();
 		$this->boot_at( '1.0.0' );
@@ -184,7 +194,7 @@ final class UpdateHandlerTest extends TestCase {
 		$this->assertNotNull( $this->handler()->get_last_error() );
 
 		// Whatever was wrong is fixed, and the throttle window has passed.
-		delete_transient( 'zestry-update_version_updating' );
+		delete_transient( 'zestry-update_version_retry' );
 		SpyUpdate::$result = true;
 		$this->boot_at( '1.0.0' );
 
@@ -215,6 +225,62 @@ final class UpdateHandlerTest extends TestCase {
 
 		$this->assertStringNotContainsString( '<script>', $notice );
 		$this->assertStringContainsString( '&lt;script&gt;', $notice );
+	}
+
+	public function test_a_visitor_never_carries_the_update(): void {
+		// admin_init also fires for a logged-out request to admin-ajax.php, so
+		// without this any visitor could start the work right after a release.
+		wp_set_current_user( 0 );
+
+		$this->boot_at( '1.0.0', NotCliPlugin::class );
+
+		$this->assertSame( array(), SpyUpdate::$calls );
+		$this->assertFalse( get_option( 'zestry-update_version' ) );
+	}
+
+	public function test_the_failure_notice_is_only_for_someone_who_runs_the_site(): void {
+		SpyUpdate::$result = new \WP_Error( 'nope', 'Table wp_x at /var/www/secret could not be written.' );
+		$this->boot_at( '1.0.0' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		ob_start();
+		$this->handler()->render_notice_now();
+		$notice = (string) ob_get_clean();
+
+		$this->assertSame( '', $notice, 'The raw failure often names paths or SQL.' );
+	}
+
+	public function test_another_request_holding_the_lock_keeps_this_one_from_updating(): void {
+		$other = new Lock( 'zestry-update_lock_update', MINUTE_IN_SECONDS );
+		$this->assertTrue( $other->acquire() );
+
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array(), SpyUpdate::$calls, 'The request holding the lock runs it, not this one.' );
+		$this->assertFalse( get_transient( 'zestry-update_version_retry' ), 'Nothing failed, so no retry interval.' );
+
+		$other->release();
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array( array( null, '1.0.0' ) ), SpyUpdate::$calls, 'The next request after the lock is gone runs it.' );
+	}
+
+	public function test_an_update_another_request_finished_is_not_run_again(): void {
+		global $wpdb;
+
+		$this->boot_at( '1.0.0' );
+		SpyUpdate::$calls = array();
+
+		// This request read 1.0.0 (the option is autoloaded, so it sits in the
+		// alloptions cache), and then another request ran the 2.0.0 update and
+		// recorded it before this one took the lock.
+		$this->assertSame( '1.0.0', get_option( 'zestry-update_version' ) );
+		$wpdb->update( $wpdb->options, array( 'option_value' => '2.0.0' ), array( 'option_name' => 'zestry-update_version' ) );
+
+		$this->boot_at( '2.0.0' );
+
+		$this->assertSame( array(), SpyUpdate::$calls, 'Read again under the lock, the version is already current.' );
 	}
 
 	public function test_building_the_module_is_the_check(): void {
@@ -306,13 +372,14 @@ final class UpdateHandlerTest extends TestCase {
 	 * Its own slug, so this class's version option can never be read by another
 	 * test class.
 	 *
-	 * @param string $version The `Version:` header to write.
+	 * @param string               $version The `Version:` header to write.
+	 * @param class-string<Plugin> $class   The plugin class to build.
 	 * @return void
 	 */
-	private function boot_at( string $version ): void {
+	private function boot_at( string $version, string $class = Plugin::class ): void {
 		file_put_contents( $this->entry_file, "<?php\n/*\nPlugin Name: Zestry Test\nVersion: {$version}\n*/\n" );
 
-		$this->plugin_instance = ( new Plugin( $this->entry_file, 'zestry-update' ) )
+		$this->plugin_instance = ( new $class( $this->entry_file, 'zestry-update' ) )
 			->declare_multiple( array( SpyUpdate::class ) );
 
 		// Building it is the check: the module's bootstrap heading is its timing,
@@ -414,6 +481,10 @@ class SeamUpdate extends UpdateHandler {
 		return $this->with( Options::class )->group( '_update_' )->get( 'version' );
 	}
 
+	protected function forget_recorded_version(): void {
+		$this->with( Options::class )->group( '_update_' )->reload();
+	}
+
 	public function get_last_error(): ?string {
 		return $this->with( Options::class )->group( '_update_' )->get( 'error' );
 	}
@@ -430,5 +501,16 @@ class SeamUpdate extends UpdateHandler {
 
 		$options->set( 'error', $message );
 		$options->save();
+	}
+}
+
+/**
+ * A plugin that is not running under WP-CLI, whatever an earlier test in the
+ * process defined: WP_CLI is a constant, and the stubs define it for good.
+ */
+class NotCliPlugin extends Plugin {
+
+	public function is_wp_cli(): bool {
+		return false;
 	}
 }

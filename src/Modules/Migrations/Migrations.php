@@ -16,6 +16,7 @@ namespace Zestry\WPToolkit\Modules\Migrations;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
+use Zestry\WPToolkit\Kernel\Lock;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
 use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
@@ -343,68 +344,26 @@ class Migrations extends Module implements Bootable {
 	 * and everything else runs one by one as it always did. Nothing about the
 	 * call changes either way.
 	 *
+	 * Two runs never overlap. A call made while another request is running
+	 * migrations runs nothing and returns false, and that other run finishes
+	 * the work. A run whose request was killed holds that place for
+	 * {@see get_stale_run_threshold()} after its last migration finished; the
+	 * next call after that takes over.
+	 *
 	 * @param bool $force Run even when a pending migration looks like a rename of one that already ran.
-	 * @return void
+	 * @return bool False when another run was in progress, so nothing ran here.
 	 * @throws DiscoveryException When a file returns the wrong value.
 	 * @throws RenamedMigrationException When a pending migration looks like a rename and $force is false.
+	 * @throws \RuntimeException When one migration ran past the threshold and another run took over.
 	 */
-	public function run_pending( bool $force = false ): void {
-		$root_dir    = $this->with( Path::class )->get_plugin_path( self::MIGRATIONS_ROOT );
-		$identifiers = $this->get_discovered_migrations();
-
-		if ( ! $force ) {
-			$this->refuse_probable_renames();
-		}
-
-		$options = $this->get_migrations_options();
-		$ran     = $options->get( self::RAN_KEY, array() );
-
-		// Written and saved immediately (not deferred to shutdown) so a run
-		// that never reaches the end of this method -- PHP's own
-		// max_execution_time, an OOM kill -- leaves a durable trace of an
-		// incomplete run for maybe_resume_interrupted_run() to find, rather
-		// than depending on a shutdown callback that a hard kill would skip.
-		$options->set( self::RUNNING_SINCE_KEY, \time() );
-		$options->save();
-
-		/*
-		 * Every pending file is loaded before any of them runs, for two reasons.
-		 * A baseline has to be found before the migrations it subsumes are run
-		 * one by one, which is the whole point of having one. And loading is
-		 * `require`, not `require_once`, so reading a file to see what it is and
-		 * then reading it again to run it would be fatal for a migration that
-		 * declares a named class instead of an anonymous one.
-		 */
-		$pending = array();
-
-		foreach ( $identifiers as $identifier ) {
-			if ( \in_array( $identifier, $ran, true ) ) {
-				continue;
-			}
-
-			$pending[ $identifier ] = $this->load_migration( $root_dir . '/' . $identifier . '.php' );
-		}
-
-		$ran = $this->apply_baseline( $pending, $identifiers, $ran, $options );
-
-		foreach ( $pending as $identifier => $instance ) {
-			if ( \in_array( $identifier, $ran, true ) ) {
-				continue;
-			}
-
-			$instance->up();
-
-			$ran[] = $identifier;
-			$options->set( self::RAN_KEY, $ran );
-			$options->save();
-		}
-
-		// Only cleared on normal completion -- an exception above leaves this
-		// set, so a failing migration keeps being retried (and keeps failing
-		// loudly) the next time the consumer's own trigger calls run_pending()
-		// or maybe_resume_interrupted_run() again.
-		$options->set( self::RUNNING_SINCE_KEY, null );
-		$options->save();
+	public function run_pending( bool $force = false ): bool {
+		return $this->get_plugin()->with_lock(
+			'migrations',
+			function ( Lock $lock ) use ( $force ): void {
+				$this->run_pending_holding( $lock, $force );
+			},
+			$this->get_stale_run_threshold()
+		);
 	}
 
 	/**
@@ -424,11 +383,11 @@ class Migrations extends Module implements Bootable {
 	 * an interrupted run stays incomplete until your own trigger calls
 	 * `run_pending()` again.
 	 *
-	 * A `running_since` younger than five minutes is left alone. It reads as a
-	 * slow run still going on another request, not an interrupted one --
-	 * without that, two requests arriving mid-run would both try to resume it
-	 * at once. Override {@see get_stale_run_threshold()} in a subclass to move
-	 * that line.
+	 * A `running_since` younger than five minutes is left alone, so a migration
+	 * that keeps failing is retried every few minutes rather than on every
+	 * request. Override {@see get_stale_run_threshold()} in a subclass to move
+	 * that line. A run still going on another request is never resumed beside
+	 * it: `run_pending()` waits for its lock to go stale first.
 	 *
 	 * Exempt from the probable-rename refusal, which is why this forces the run
 	 * rather than repeating it. This exists to finish a batch a timeout cut in
@@ -479,18 +438,103 @@ class Migrations extends Module implements Bootable {
 	}
 
 	/**
-	 * Seconds a `running_since` timestamp is trusted to reflect a run still
-	 * genuinely in progress, before `maybe_resume_interrupted_run()` treats it
-	 * as abandoned and safe to resume.
+	 * Seconds one migration may take before its run is treated as abandoned.
 	 *
-	 * Deliberately generous relative to typical PHP execution limits, since
-	 * treating a merely slow (but still running) migration as interrupted
-	 * would resume it concurrently with itself.
+	 * The run's lock is renewed after each migration, so this bounds a single
+	 * migration rather than the batch. Past it, another call to `run_pending()`
+	 * takes over, and `maybe_resume_interrupted_run()` resumes a run that left
+	 * its `running_since` behind. Raise it above your longest migration: a
+	 * migration still running when another run takes over is run twice at once.
 	 *
 	 * @return int Seconds; five minutes unless a subclass overrides it.
 	 */
 	protected function get_stale_run_threshold(): int {
 		return 5 * MINUTE_IN_SECONDS;
+	}
+
+	/**
+	 * Run every pending migration, holding the migrations lock.
+	 *
+	 * @param Lock $lock  The lock this run holds.
+	 * @param bool $force Run even when a pending migration looks like a rename.
+	 * @return void
+	 * @throws DiscoveryException When a file returns the wrong value.
+	 * @throws RenamedMigrationException When a pending migration looks like a rename and $force is false.
+	 * @throws \RuntimeException When the lock was taken over during a migration.
+	 */
+	private function run_pending_holding( Lock $lock, bool $force ): void {
+		$root_dir    = $this->with( Path::class )->get_plugin_path( self::MIGRATIONS_ROOT );
+		$identifiers = $this->get_discovered_migrations();
+		$options     = $this->get_migrations_options();
+
+		// What the run before this one recorded, not what this request read
+		// before it had the lock.
+		$options->reload();
+
+		if ( ! $force ) {
+			$this->refuse_probable_renames();
+		}
+
+		$ran = $options->get( self::RAN_KEY, array() );
+
+		// Written and saved immediately (not deferred to shutdown) so a run
+		// that never reaches the end of this method -- PHP's own
+		// max_execution_time, an OOM kill -- leaves a durable trace of an
+		// incomplete run for maybe_resume_interrupted_run() to find, rather
+		// than depending on a shutdown callback that a hard kill would skip.
+		$options->set( self::RUNNING_SINCE_KEY, \time() );
+		$options->save();
+
+		/*
+		 * Every pending file is loaded before any of them runs, for two reasons.
+		 * A baseline has to be found before the migrations it subsumes are run
+		 * one by one, which is the whole point of having one. And loading is
+		 * `require`, not `require_once`, so reading a file to see what it is and
+		 * then reading it again to run it would be fatal for a migration that
+		 * declares a named class instead of an anonymous one.
+		 */
+		$pending = array();
+
+		foreach ( $identifiers as $identifier ) {
+			if ( \in_array( $identifier, $ran, true ) ) {
+				continue;
+			}
+
+			$pending[ $identifier ] = $this->load_migration( $root_dir . '/' . $identifier . '.php' );
+		}
+
+		$ran = $this->apply_baseline( $pending, $identifiers, $ran, $options );
+
+		foreach ( $pending as $identifier => $instance ) {
+			if ( \in_array( $identifier, $ran, true ) ) {
+				continue;
+			}
+
+			$instance->up();
+
+			$ran[] = $identifier;
+			$options->set( self::RAN_KEY, $ran );
+			$options->save();
+
+			if ( ! $lock->renew() ) {
+				throw new \RuntimeException(
+					\esc_html(
+						\sprintf(
+							'Migration %s ran longer than %d seconds, and another run has taken over. Raise get_stale_run_threshold() above the longest migration.',
+							$identifier,
+							$this->get_stale_run_threshold()
+						)
+					)
+				);
+			}
+		}
+
+		// Only cleared on normal completion -- an exception above leaves this
+		// set, so a failing migration keeps being retried (and keeps failing
+		// loudly) the next time the consumer's own trigger calls run_pending()
+		// or maybe_resume_interrupted_run() again.
+		$options->set( self::RUNNING_SINCE_KEY, null );
+		$options->save();
 	}
 
 	/**

@@ -48,7 +48,14 @@ abstract class TestCase extends WPTestCase {
 	protected Plugin $plugin;
 
 	public function set_up(): void {
+		global $wpdb;
+
 		parent::set_up();
+
+		// A statement MySQL commits implicitly (an ALTER TABLE from dbDelta(),
+		// say) inside a run that holds a lock commits the lock row with it, and
+		// the rollback after the test then undoes only its release.
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'zestry-%\\_lock\\_%'" );
 
 		$this->plugin_dir = $this->make_temp_dir( 'zestry-plugin-' );
 		$this->entry_file = $this->plugin_dir . '/plugin.php';

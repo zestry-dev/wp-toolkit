@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\Modules;
 
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
+use Zestry\WPToolkit\Kernel\Lock;
 use Zestry\WPToolkit\Modules\Migrations\ListMigrationsCommand;
 use Zestry\WPToolkit\Modules\Migrations\Migrations;
 use Zestry\WPToolkit\Modules\Options;
@@ -198,6 +199,87 @@ final class MigrationsTest extends TestCase {
 		$this->assertSame( array( '20260101000000-first', '20260102000000-second' ), $migrations->get_ran_migrations() );
 		$this->assertNull( $this->migrations_option( $migrations, 'running_since' ) );
 		unset( $GLOBALS['zestry_migration_runs'] );
+	}
+
+	public function test_run_pending_runs_nothing_while_another_run_holds_the_lock(): void {
+		$this->write_migration( '20260101000000-first', "\$GLOBALS['zestry_migration_runs'] = ( \$GLOBALS['zestry_migration_runs'] ?? 0 ) + 1;" );
+
+		$other = new Lock( 'zestry-test_lock_migrations', MINUTE_IN_SECONDS );
+		$this->assertTrue( $other->acquire() );
+
+		$GLOBALS['zestry_migration_runs'] = 0;
+		$migrations = $this->plugin->get( Migrations::class );
+
+		try {
+			$this->assertFalse( $migrations->run_pending(), 'Another run is in progress.' );
+			$this->assertSame( 0, $GLOBALS['zestry_migration_runs'] );
+
+			$other->release();
+
+			$this->assertTrue( $migrations->run_pending() );
+			$this->assertSame( 1, $GLOBALS['zestry_migration_runs'] );
+		} finally {
+			$other->release();
+			unset( $GLOBALS['zestry_migration_runs'] );
+		}
+	}
+
+	public function test_run_pending_reads_what_a_run_on_another_request_recorded(): void {
+		$this->write_migration( '20260101000000-first', "\$GLOBALS['zestry_migration_runs'] = ( \$GLOBALS['zestry_migration_runs'] ?? 0 ) + 1;" );
+
+		$migrations = $this->plugin->get( Migrations::class );
+
+		// This request read the record before taking the lock, and another
+		// request ran the migration in the meantime.
+		$this->assertSame( array(), $migrations->get_ran_migrations() );
+		update_option( 'zestry-test__migrations_', array( 'ran' => array( '20260101000000-first' ) ) );
+
+		$GLOBALS['zestry_migration_runs'] = 0;
+		$migrations->run_pending();
+
+		$this->assertSame( 0, $GLOBALS['zestry_migration_runs'], 'A migration another request ran is not run again.' );
+		$this->assertSame( array( '20260101000000-first' ), $migrations->get_ran_migrations() );
+		unset( $GLOBALS['zestry_migration_runs'] );
+	}
+
+	public function test_a_run_stops_once_another_run_has_taken_its_lock_over(): void {
+		$this->write_migration( '20260101000000-slow', "update_option( 'zestry-test_lock_migrations', '1|someone-else|1' );" );
+		$this->write_migration( '20260102000000-after', "\$GLOBALS['zestry_migration_runs'] = ( \$GLOBALS['zestry_migration_runs'] ?? 0 ) + 1;" );
+
+		$GLOBALS['zestry_migration_runs'] = 0;
+
+		try {
+			$this->plugin->get( Migrations::class )->run_pending();
+			$this->fail( 'A run whose lock was taken over must stop.' );
+		} catch ( \RuntimeException $exception ) {
+			$this->assertStringContainsString( '20260101000000-slow ran longer than', $exception->getMessage() );
+		} finally {
+			delete_option( 'zestry-test_lock_migrations' );
+		}
+
+		$this->assertSame( 0, $GLOBALS['zestry_migration_runs'], 'The migrations after it are the new run\'s.' );
+		unset( $GLOBALS['zestry_migration_runs'] );
+	}
+
+	public function test_run_migrations_command_says_another_run_is_in_progress(): void {
+		$this->write_migration( '20260101000000-first', '' );
+		$this->plugin->get( Migrations::class );
+
+		$other = new Lock( 'zestry-test_lock_migrations', MINUTE_IN_SECONDS );
+		$other->acquire();
+
+		$command = new RunMigrationsCommand();
+		$this->plugin->wire( $command );
+
+		try {
+			$command->handle( array(), array() );
+		} finally {
+			$other->release();
+		}
+
+		$call = $this->last_wp_cli_call();
+		$this->assertSame( 'error', $call[0] ?? null );
+		$this->assertStringContainsString( 'Another run is in progress', (string) ( $call[1] ?? '' ) );
 	}
 
 	/**

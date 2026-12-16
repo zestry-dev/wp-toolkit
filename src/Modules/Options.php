@@ -245,6 +245,44 @@ class Options extends Module {
 	}
 
 	/**
+	 * Read this group's row again from the database.
+	 *
+	 * Everything else reads the row once per request, so a change another
+	 * request saved meanwhile is not seen. Call this where that matters: after
+	 * taking a lock with `$plugin->with_lock()`, before reading what the
+	 * previous holder wrote. Changes not yet saved are dropped.
+	 *
+	 * @return void
+	 */
+	public function reload(): void {
+		$name = $this->get_option_name();
+
+		\wp_cache_delete( $name, 'options' );
+
+		if ( $this->autoloads() ) {
+			\wp_cache_delete( 'alloptions', 'options' );
+		}
+
+		$missing = \wp_cache_get( 'notoptions', 'options' );
+
+		if ( \is_array( $missing ) && isset( $missing[ $name ] ) ) {
+			unset( $missing[ $name ] );
+			\wp_cache_set( 'notoptions', $missing, 'options' );
+		}
+
+		$site = \get_current_blog_id();
+
+		// Another site's row stays as it is: load() sets it aside as usual.
+		if ( $site === $this->loaded_site ) {
+			$this->loaded_site = null;
+		}
+
+		unset( $this->other_sites[ $site ] );
+
+		$this->load();
+	}
+
+	/**
 	 * Set the group namespace before the group is first read.
 	 *
 	 * Used by {@see group()} through `make()`'s configurator, so the instance

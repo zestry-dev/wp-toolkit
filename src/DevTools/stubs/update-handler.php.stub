@@ -26,8 +26,9 @@ class {{class_name}} extends UpdateHandler {
 	 * `Version:` header against the version recorded here last time. They differ
 	 * exactly when new code is running, however it arrived.
 	 *
-	 * Runs on `admin_init`, so no front-end visitor carries the work. Override
-	 * get_hook() to move it.
+	 * Runs when this module is built: on `admin_init`, the heading it is listed
+	 * under in bootstrap.php, and only for a logged-in user or under WP-CLI, so
+	 * no visitor carries the work. Two requests never run it at once.
 	 *
 	 * $previous is null when this site has no recorded version -- a fresh
 	 * install, or one that predates this handler. You cannot tell those apart, so

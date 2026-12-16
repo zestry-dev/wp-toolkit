@@ -131,6 +131,56 @@ final class OptionsTest extends TestCase {
 	}
 
 	/**
+	 * What another request saved is read again on reload(), including what
+	 * the option caches still hold from this request's first read: the
+	 * autoloaded bundle for the default row, and the missing-options list for
+	 * a row that did not exist then.
+	 */
+	public function test_reload_reads_what_another_request_saved(): void {
+		global $wpdb;
+
+		$options = $this->options();
+		$options->set( 'before', 'saved' );
+		$options->save();
+		$options->set( 'mine', 'unsaved' );
+		$this->assertNull( $options->get( 'theirs' ) );
+
+		$wpdb->replace(
+			$wpdb->options,
+			array(
+				'option_name'  => self::UNGROUPED_KEY,
+				'option_value' => serialize( array( 'theirs' => 'saved' ) ),
+				'autoload'     => 'on',
+			)
+		);
+
+		$options->reload();
+
+		$this->assertSame( 'saved', $options->get( 'theirs' ) );
+		$this->assertNull( $options->get( 'mine' ), 'An unsaved change is dropped.' );
+	}
+
+	public function test_reload_on_a_group_another_request_created(): void {
+		global $wpdb;
+
+		$group = $this->options()->group( 'api' );
+		$this->assertNull( $group->get( 'token' ), 'Read while the row does not exist.' );
+
+		$wpdb->insert(
+			$wpdb->options,
+			array(
+				'option_name'  => self::GROUP_API_KEY,
+				'option_value' => serialize( array( 'token' => 'abc' ) ),
+				'autoload'     => 'off',
+			)
+		);
+
+		$group->reload();
+
+		$this->assertSame( 'abc', $group->get( 'token' ) );
+	}
+
+	/**
 	 * An instance outlives switch_to_blog(): a network activation reaches every
 	 * site in one request, and each must read and save its own row. Kept from
 	 * the first site, a list of migrations already run was saved as every

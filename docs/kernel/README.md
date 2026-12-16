@@ -20,5 +20,6 @@ something fails, this is what it fails with.
 - [`WithEnablement`](with-enablement.md) — Let a discovered file say it should not register
 - [`Arr`](arr.md) — Nested array paths, and the operations you reach for on a list of rows
 - [`Str`](str.md) — Spelling a name the way the thing you hand it to spells names
+- [`Lock`](lock.md) — The lock `with_lock()` hands your callback, for work that must not run twice at once
 
 See also [`Plugin`](../plugin.md) and [`Module`](../modules/module.md).
