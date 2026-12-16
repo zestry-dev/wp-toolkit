@@ -27,6 +27,9 @@
 
 declare( strict_types=1 );
 
+// Before anything is built: the classes must come from this copy.
+require_once __DIR__ . '/devtool-loader.php';
+
 use Zestry\WPToolkit\DevTools\AgentInstructions;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
@@ -56,6 +59,7 @@ if ( ! function_exists( 'zestry_devtool' ) ) {
 		static $plugin = null;
 
 		if ( null === $plugin ) {
+			// Stored first, so a call during run() gets this same plugin.
 			$plugin = ( new Plugin( __FILE__, 'zt' ) )
 				->declare_multiple(
 					array(
@@ -82,8 +86,9 @@ if ( ! function_exists( 'zestry_devtool' ) ) {
 							CLI::class,
 						),
 					)
-				)
-				->run();
+				);
+
+			$plugin->run();
 		}
 
 		return $plugin;

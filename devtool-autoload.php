@@ -201,6 +201,9 @@ $zestry_devtool_loader = static function ( string $class_name ) use ( $zestry_de
 
 spl_autoload_register( $zestry_devtool_loader, true, true );
 
+// The target's `devtool-loader.php` reads this and registers nothing more.
+$GLOBALS['zestry_devtool_sources'][] = (string) realpath( dirname( $zestry_devtool_target ) );
+
 add_action(
 	'plugins_loaded',
 	static function () use ( $zestry_devtool_loader ): void {

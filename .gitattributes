@@ -11,6 +11,7 @@
 #   docs/rules.md        rendered verbatim into a consumer's AGENTS.md
 #   devtool.php          builds the DevTools Plugin instance
 #   devtool-autoload.php the `autoload.files` shim that requires it
+#   devtool-loader.php   the class loader `devtool.php` puts in front first
 #   composer.json        read by Composer itself
 #
 # The rest of docs/ stays too: it is the published documentation, it costs

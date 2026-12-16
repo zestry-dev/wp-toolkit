@@ -105,6 +105,38 @@ final class DevtoolAutoloadTest extends TestCase {
 		$this->assertSame( 'acme acme', $output );
 	}
 
+	/**
+	 * A shim from before 0.5.1 requires the target's devtool.php without
+	 * putting a loader for it in front. devtool.php then does it itself, through
+	 * devtool-loader.php, so the classes still come from the copy the commands
+	 * come from.
+	 */
+	public function test_the_target_puts_its_own_loader_in_front_under_an_older_shim(): void {
+		$this->install( 'acme' );
+		$this->install( 'beta' );
+
+		$acme = realpath( $this->plugins_dir ) . '/acme/vendor/zestry-dev/wp-toolkit';
+		copy( dirname( __DIR__, 3 ) . '/devtool-loader.php', $acme . '/devtool-loader.php' );
+
+		$beta_loader = sprintf(
+			'$beta = static function ( $c ) { $f = %s . "/" . substr( $c, strlen( "Zestry\\\\WPToolkit\\\\" ) ) . ".php"; if ( is_file( $f ) ) { require $f; } };',
+			var_export( realpath( $this->plugins_dir ) . '/beta/vendor/zestry-dev/wp-toolkit/src', true )
+		);
+
+		$script = 'function add_action( $h, $cb ) { $GLOBALS["zt_actions"][ $h ][] = $cb; }'
+			. $beta_loader . ' spl_autoload_register( $beta, true, true );'
+			. ' require ' . var_export( $acme . '/devtool-loader.php', true ) . ';'
+			. ' echo \\Zestry\\WPToolkit\\Probe::FROM;'
+			. ' spl_autoload_register( function ( $c ) use ( $beta ) { $beta( $c ); }, true, true );'
+			. ' foreach ( $GLOBALS["zt_actions"]["plugins_loaded"] ?? array() as $cb ) { $cb(); }'
+			. ' echo " ", \\Zestry\\WPToolkit\\Late::FROM;';
+
+		$output = array();
+		exec( sprintf( '%s -r %s 2>&1', escapeshellarg( PHP_BINARY ), escapeshellarg( $script ) ), $output );
+
+		$this->assertSame( 'acme acme', trim( implode( "\n", $output ) ) );
+	}
+
 	public function test_names_every_candidate_when_several_could_be_meant(): void {
 		$this->install( 'acme' );
 		$this->install( 'beta' );
