@@ -46,16 +46,17 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *   anything registered on `init` is available to `update()`.
  * - An update through the WordPress updater ends in wp-admin, so the check runs
  *   on the next request.
- * - The check runs only for a logged-in user or under WP-CLI. `admin_init` also
- *   fires for a visitor's request to `admin-ajax.php` and `admin-post.php`.
+ * - The check runs only for a user who can `manage_options`, or under WP-CLI.
+ *   `admin_init` also fires for a visitor's or a subscriber's request to
+ *   `admin-ajax.php` and `admin-post.php`.
  *
  * ```
  * // bootstrap.php
  * 'admin_init' => array( Update::class ),
  * ```
  *
- * An earlier heading, such as `'plugins_loaded'`, makes the first logged-in
- * request after an update carry the work, front end included.
+ * An earlier heading, such as `'plugins_loaded'`, runs the check on any request
+ * by an administrator, front end included.
  *
  * The check runs under a lock, so two requests never run the work together. A
  * request that arrives during the update leaves without running it. The lock does
@@ -363,9 +364,9 @@ abstract class UpdateHandler extends Module implements Bootable {
 			\add_action( 'admin_notices', $this->render_failure_notice( ... ) );
 		}
 
-		// `admin_init` also fires for a logged-out request to admin-ajax.php and admin-post.php.
-		// Without this return, a visitor could start the work at will right after a release.
-		if ( ! \is_user_logged_in() && ! $this->get_plugin()->is_wp_cli() ) {
+		// `admin_init` also fires for any user's request to admin-ajax.php and admin-post.php.
+		// Without this return, a visitor or a subscriber could start the work right after a release.
+		if ( ! \current_user_can( 'manage_options' ) && ! $this->get_plugin()->is_wp_cli() ) {
 			return;
 		}
 

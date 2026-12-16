@@ -31,8 +31,8 @@ class {{class_name}} extends UpdateHandler {
 	 * It runs when the plugin builds this module, on the `admin_init` heading it
 	 * is listed under in bootstrap.php.
 	 *
-	 * - It runs only for a logged-in user or under WP-CLI, so no visitor carries
-	 *   the work.
+	 * - It runs only for a user who can `manage_options`, or under WP-CLI. No
+	 *   visitor or subscriber carries the work.
 	 * - Two requests never run it at once.
 	 *
 	 * $previous is null when the site has no recorded version. That is a fresh

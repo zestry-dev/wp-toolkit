@@ -159,7 +159,7 @@ Both now hold a lock that the database gives to one request only, through the ne
 What to check:
 
 - **Run `wp zt update`.** The lock is a new kernel class, `Lock`, which the updated `Migrations` needs.
-- **The update check skips logged-out requests.** `admin_init` also fires for a visitor's request to `admin-ajax.php` and `admin-post.php`, and such a request used to carry the update. The check now runs on the next request from a logged-in user, or from WP-CLI.
+- **The update check runs only for a user who can `manage_options`.** `admin_init` also fires for any user's request to `admin-ajax.php` and `admin-post.php`, so a visitor or a subscriber used to carry the update. The check now runs on the next request from an administrator, or from WP-CLI.
 - **The failure notice shows only to a user who can `manage_options`.**
 - **An `UpdateHandler` that keeps its version elsewhere also overrides `forget_recorded_version()`.** The check reads the version again once it holds the lock, and that method makes the read reach the database. For a version kept in an `Options` group, call `reload()` on the group (see [`UpdateHandler`](modules/update-handler.md)).
 - **`run_pending()` returns a bool.** `false` means another run held the lock, and that run does the work. `wp {slug} migrations run` says so and exits non-zero.

@@ -293,6 +293,16 @@ final class UpdateHandlerTest extends TestCase {
 		$this->assertFalse( get_option( 'zestry-update_version' ) );
 	}
 
+	public function test_a_user_who_cannot_manage_options_never_carries_the_update(): void {
+		// A subscriber reaches admin_init through admin-ajax.php as easily as a visitor.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$this->boot_at( '1.0.0', NotCliPlugin::class );
+
+		$this->assertSame( array(), SpyUpdate::$calls );
+		$this->assertFalse( get_option( 'zestry-update_version' ) );
+	}
+
 	public function test_the_failure_notice_is_only_for_someone_who_runs_the_site(): void {
 		SpyUpdate::$result = new \WP_Error( 'nope', 'Table wp_x at /var/www/secret could not be written.' );
 		$this->boot_at( '1.0.0' );

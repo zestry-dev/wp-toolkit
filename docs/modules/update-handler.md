@@ -28,15 +28,15 @@ The check runs when `bootstrap.php` builds the class, so the heading the class i
 anything registered on `init` is available to `update()`.
 - An update through the WordPress updater ends in wp-admin, so the check runs
 on the next request.
-- The check runs only for a logged-in user or under WP-CLI. `admin_init` also
-fires for a visitor's request to `admin-ajax.php` and `admin-post.php`.
+- The check runs only for a user who can `manage_options`, or under WP-CLI.
+`admin_init` also fires for a visitor's or a subscriber's request to `admin-ajax.php` and `admin-post.php`.
 
 ```php
 // bootstrap.php
 'admin_init' => array( Update::class ),
 ```
 
-An earlier heading, such as `'plugins_loaded'`, makes the first logged-in request after an update carry the work, front end included.
+An earlier heading, such as `'plugins_loaded'`, runs the check on any request by an administrator, front end included.
 
 The check runs under a lock, so two requests never run the work together. A request that arrives during the update leaves without running it. The lock does not make the work faster.
 
