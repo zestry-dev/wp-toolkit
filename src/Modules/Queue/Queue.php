@@ -1186,7 +1186,8 @@ class Queue extends Module implements Bootable {
 		$message = \sprintf( 'Queued job "%s" (#%d) failed: %s', $job, $id, $error->get_error_message() );
 
 		if ( ! \has_action( $hook ) ) {
-			\error_log( $message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			// A line break in the message would start a line of its own.
+			\error_log( \addcslashes( $message, "\0..\37\177" ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 
 			return;
 		}

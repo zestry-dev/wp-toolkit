@@ -124,6 +124,19 @@ final class LogTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A message can carry what a visitor sent, and a line break in it would
+	 * write a second line that reads as a record of its own.
+	 */
+	public function test_a_line_break_in_a_message_cannot_forge_a_record(): void {
+		$log = $this->booted_log();
+
+		$this->assertSame(
+			'zestry-test.ERROR: login failed for x\\nzestry-test.INFO: all clear',
+			$this->written_line( $log, Log::LEVEL_ERROR, "login failed for x\nzestry-test.INFO: all clear" )
+		);
+	}
+
 	public function test_a_line_without_context_carries_no_trailing_json(): void {
 		$log = $this->booted_log();
 

@@ -388,11 +388,14 @@ class Log extends Module implements Bootable {
 	 * @return void
 	 */
 	private function write( string $level, string $message, array $context = array() ): void {
+		// Control characters escaped: a line break in a message, which can
+		// carry what a visitor sent, would otherwise write a line that reads
+		// as a record of its own.
 		$line = \sprintf(
 			'%s.%s: %s',
 			$this->get_plugin()->get_slug(),
 			\strtoupper( $level ),
-			$message
+			\addcslashes( $message, "\0..\37\177" )
 		);
 
 		/*
