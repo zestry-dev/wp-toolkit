@@ -72,6 +72,10 @@ final class FieldsTest extends TestCase {
 		update_post_meta( $post_id, 'acme-note', 'internal' );
 		update_post_meta( $post_id, 'acme-rating', 'five' );
 
+		// A server an earlier test built keeps its controllers' schemas, which
+		// predate these fields; a real request always builds its own.
+		$GLOBALS['wp_rest_server'] = null;
+
 		wp_set_current_user( 0 );
 		$public = rest_do_request( new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id ) )->get_data()['meta'];
 
@@ -83,6 +87,8 @@ final class FieldsTest extends TestCase {
 		$request = new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id );
 		$request->set_query_params( array( 'context' => 'edit' ) );
 		$editing = rest_do_request( $request )->get_data()['meta'];
+
+		$GLOBALS['wp_rest_server'] = null;
 
 		$this->assertSame( 'hunter2', $editing['_acme_secret'] );
 		$this->assertSame( 'internal', $editing['acme-note'] );
