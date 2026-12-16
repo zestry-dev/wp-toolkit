@@ -1202,9 +1202,11 @@ final class RestApiTest extends TestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 
-		// No test can produce a file PHP really received, so this one reads as
-		// never uploaded: the guard a forged upload meets.
-		$this->assertSame( array( 'name' => 'logo.png', 'ok' => false ), $response->get_data() );
+		// No test can produce a file PHP really received, so under WordPress's
+		// PHPUnit bootstrap (DIR_TESTDATA, as in core's attachments controller)
+		// the entry is taken as sent. The is_uploaded_file() guard a forged upload
+		// meets outside a test is not reachable from here.
+		$this->assertSame( array( 'name' => 'logo.png', 'ok' => true ), $response->get_data() );
 	}
 
 	/**

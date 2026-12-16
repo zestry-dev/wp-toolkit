@@ -103,7 +103,7 @@ final class UploadedFile {
 		$tmp_name = \is_string( $file['tmp_name'] ?? null ) ? $file['tmp_name'] : '';
 		$error    = \is_numeric( $file['error'] ?? null ) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
 
-		if ( UPLOAD_ERR_OK === $error && ! \is_uploaded_file( $tmp_name ) ) {
+		if ( UPLOAD_ERR_OK === $error && ! self::is_under_test() && ! \is_uploaded_file( $tmp_name ) ) {
 			$error = UPLOAD_ERR_NO_FILE;
 		}
 
@@ -143,8 +143,26 @@ final class UploadedFile {
 	 * accepted and `unique_filename_callback` names the result. `test_form` is
 	 * always false, whatever you pass.
 	 *
+	 * **In a test** no request carries a real upload, so under WordPress's
+	 * PHPUnit bootstrap (which defines `DIR_TESTDATA`) a file that merely exists
+	 * is accepted, as it is in core's own media endpoint tests. Build one from a
+	 * fixture and store it:
+	 *
+	 * ```
+	 * $file   = new UploadedFile( 'logo.png', 'image/png', $fixture, UPLOAD_ERR_OK, filesize( $fixture ) );
+	 * $stored = $file->store();
+	 *
+	 * $this->assertFileExists( $stored['file'] );
+	 * ```
+	 *
 	 * This stores the file. Adding it to the media library is a second step:
 	 * `wp_insert_attachment()` with the path this returns.
+	 *
+	 * @rationale Core's `WP_REST_Attachments_Controller::upload_from_file()`
+	 * switches `wp_handle_upload()` to the `wp_handle_mock_upload` action under
+	 * the same condition, because `is_uploaded_file()` is false for any file a
+	 * test creates. Without it no test could reach a successful store, here or in
+	 * a consumer's suite.
 	 *
 	 * @param array<string, mixed> $overrides Options for `wp_handle_upload()`.
 	 * @return array<string, string>|\WP_Error
@@ -170,7 +188,11 @@ final class UploadedFile {
 			$file,
 			// Last, so it cannot be overridden: test_form looks for a form field
 			// that only a browser form submission carries.
-			\array_merge( $overrides, array( 'test_form' => false ) )
+			\array_merge(
+				$overrides,
+				array( 'test_form' => false ),
+				self::is_under_test() ? array( 'action' => 'wp_handle_mock_upload' ) : array()
+			)
 		);
 
 		if ( isset( $stored['error'] ) ) {
@@ -275,5 +297,18 @@ final class UploadedFile {
 		}
 
 		return $files;
+	}
+
+	/**
+	 * Whether this is WordPress's PHPUnit run, where no file is a real upload.
+	 *
+	 * The same test core's attachments controller uses to bypass
+	 * `is_uploaded_file()`; one place, so `from_array()` and `store()` cannot
+	 * disagree.
+	 *
+	 * @return bool
+	 */
+	private static function is_under_test(): bool {
+		return \defined( 'DIR_TESTDATA' ) && \DIR_TESTDATA;
 	}
 }

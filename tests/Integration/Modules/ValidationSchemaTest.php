@@ -630,10 +630,13 @@ final class ValidationSchemaTest extends TestCase {
 		$this->assertInstanceOf( UploadedFile::class, $target->image );
 		$this->assertSame( 'logo.png', $target->image->name );
 
-		// PHP never received /tmp/php123 in this request, so it reads as never
-		// uploaded whatever the entry claims: no test can produce a real one.
-		$this->assertFalse( $target->image->is_ok() );
-		$this->assertSame( 'No file was uploaded.', $target->image->get_error_message() );
+		// Outside WordPress's PHPUnit run, /tmp/php123 was never received by PHP
+		// and would read as never uploaded; the bypass is keyed on DIR_TESTDATA,
+		// as in core's attachments controller, so here the entry is taken as sent.
+		$this->assertTrue( defined( 'DIR_TESTDATA' ) && DIR_TESTDATA );
+		$this->assertTrue( $target->image->is_ok() );
+
+		// The file itself does not exist, so storing it still fails.
 		$this->assertInstanceOf( \WP_Error::class, $target->image->store() );
 	}
 
@@ -721,9 +724,9 @@ final class ValidationSchemaTest extends TestCase {
 
 		$file = new UploadedFile( 'incoming.txt', 'text/plain', $source, UPLOAD_ERR_OK, 5 );
 
-		// The action WordPress's own tests use: it copies rather than requiring
-		// a genuine POST upload, which no test can produce.
-		$stored = $file->store( array( 'action' => 'wp_handle_mock_upload' ) );
+		// No genuine POST upload exists in a test, so store() does what core's
+		// own attachments controller does under DIR_TESTDATA.
+		$stored = $file->store();
 
 		$this->assertIsArray( $stored, 'A stored file comes back as WordPress describes it.' );
 		$this->assertFileExists( $stored['file'] );
@@ -756,12 +759,7 @@ final class ValidationSchemaTest extends TestCase {
 
 		// Passing it explicitly must not bring back the check for a form field
 		// that a REST request never carries.
-		$stored = $file->store(
-			array(
-				'action'    => 'wp_handle_mock_upload',
-				'test_form' => true,
-			)
-		);
+		$stored = $file->store( array( 'test_form' => true ) );
 
 		$this->assertIsArray( $stored );
 
@@ -771,11 +769,89 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_refused_upload_carries_wordpresss_own_message(): void {
 		$file = new UploadedFile( 'incoming.txt', 'text/plain', '/nowhere/at/all', UPLOAD_ERR_OK, 5 );
 
-		$stored = $file->store( array( 'action' => 'wp_handle_mock_upload' ) );
+		$stored = $file->store();
 
 		$this->assertInstanceOf( \WP_Error::class, $stored );
 		$this->assertSame( 'rest_upload_unknown_error', $stored->get_error_code() );
 		$this->assertSame( 500, $stored->get_error_data()['status'] );
+	}
+
+	/**
+	 * Under WordPress's PHPUnit bootstrap a file that is not a real upload is
+	 * still received, which is what lets a test build one from a fixture.
+	 */
+	public function test_a_fixture_file_reads_as_received_under_the_test_bootstrap(): void {
+		$this->assertTrue( defined( 'DIR_TESTDATA' ) && DIR_TESTDATA, 'The bypass is keyed on DIR_TESTDATA.' );
+
+		$source = $this->plugin_dir . '/photo.jpg';
+		copy( DIR_TESTDATA . '/images/test-image.jpg', $source );
+
+		$file = UploadedFile::from_array(
+			array(
+				'name'     => 'photo.jpg',
+				'type'     => 'image/jpeg',
+				'tmp_name' => $source,
+				'error'    => UPLOAD_ERR_OK,
+				'size'     => filesize( $source ),
+			)
+		);
+
+		$this->assertTrue( $file->is_ok() );
+		$this->assertSame( UPLOAD_ERR_OK, $file->error );
+	}
+
+	public function test_storing_a_fixture_file_returns_where_it_went(): void {
+		$source = $this->plugin_dir . '/photo.jpg';
+		copy( DIR_TESTDATA . '/images/test-image.jpg', $source );
+
+		$file   = UploadedFile::from_array(
+			array(
+				'name'     => 'photo.jpg',
+				'type'     => 'image/jpeg',
+				'tmp_name' => $source,
+				'error'    => UPLOAD_ERR_OK,
+				'size'     => filesize( $source ),
+			)
+		);
+		$stored = $file->store();
+
+		$this->assertIsArray( $stored );
+		$this->assertFileExists( $stored['file'] );
+		$this->assertStringStartsWith( wp_get_upload_dir()['basedir'], $stored['file'] );
+		$this->assertStringContainsString( 'photo', $stored['url'] );
+		$this->assertSame( 'image/jpeg', $stored['type'] );
+
+		unlink( $stored['file'] );
+	}
+
+	public function test_mimes_refuse_a_type_that_is_not_allowed(): void {
+		$source = $this->plugin_dir . '/photo.jpg';
+		copy( DIR_TESTDATA . '/images/test-image.jpg', $source );
+
+		$file   = new UploadedFile( 'photo.jpg', 'image/jpeg', $source, UPLOAD_ERR_OK, (int) filesize( $source ) );
+		$stored = $file->store( array( 'mimes' => array( 'png' => 'image/png' ) ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $stored );
+		$this->assertSame( 'rest_upload_unknown_error', $stored->get_error_code() );
+		$this->assertSame( 500, $stored->get_error_data()['status'] );
+	}
+
+	public function test_an_entry_carrying_an_error_code_is_still_refused(): void {
+		$source = $this->plugin_dir . '/photo.jpg';
+		copy( DIR_TESTDATA . '/images/test-image.jpg', $source );
+
+		$file = UploadedFile::from_array(
+			array(
+				'name'     => 'photo.jpg',
+				'type'     => 'image/jpeg',
+				'tmp_name' => $source,
+				'error'    => UPLOAD_ERR_PARTIAL,
+				'size'     => 1,
+			)
+		);
+
+		$this->assertFalse( $file->is_ok() );
+		$this->assertSame( 'rest_upload_no_data', $file->store()->get_error_code() );
 	}
 
 	/**

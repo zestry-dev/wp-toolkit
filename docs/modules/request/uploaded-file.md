@@ -97,6 +97,15 @@ if ( is_wp_error( $stored ) ) {
 
 `$overrides` is passed to `wp_handle_upload()`, so `mimes` narrows what is accepted and `unique_filename_callback` names the result. `test_form` is always false, whatever you pass.
 
+**In a test** no request carries a real upload, so under WordPress's PHPUnit bootstrap (which defines `DIR_TESTDATA`) a file that merely exists is accepted, as it is in core's own media endpoint tests. Build one from a fixture and store it:
+
+```php
+$file   = new UploadedFile( 'logo.png', 'image/png', $fixture, UPLOAD_ERR_OK, filesize( $fixture ) );
+$stored = $file->store();
+
+$this->assertFileExists( $stored['file'] );
+```
+
 This stores the file. Adding it to the media library is a second step: `wp_insert_attachment()` with the path this returns.
 
 <br>
