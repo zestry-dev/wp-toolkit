@@ -53,14 +53,13 @@ return array(
 				. '- **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `\'-\'` as the second argument to keep a name as it was.',
 		),
 		array(
-			'title'   => 'File transients are encrypted files, not PHP files',
-			'summary' => '`FileTransients` now stores each value as an encrypted JSON file (`.bin`) instead of an `include`d PHP file: OPcache is no longer needed or used, and a value JSON cannot hold (`NAN`, `INF`, text that is not UTF-8) is refused like an object.',
-			'body'    => 'A PHP file in uploads runs whatever it holds if anything else can write that folder, and it showed its value to anyone who downloaded it. Each value is now sealed with the site\'s `secure_auth` salt and your plugin slug, through `Path::put_private_file()`. The values already stored are not read, and the first `prune()` or `flush()` deletes them. What to check:' . "\n\n"
-				. '- **Nothing to migrate.** Old `.php` cache files are ignored, and deleted by `prune()` (daily) or `flush()`; the next `get()` is a miss and the value is built again.' . "\n"
-				. '- **The salts are the key.** Changing `SECURE_AUTH_KEY` empties the cache. Do not keep a value in it that you cannot rebuild.' . "\n"
-				. '- **`is_available()` no longer asks about OPcache.** It is true when the cache folder can be written; a filter that forced the files on without OPcache is no longer needed.' . "\n"
-				. '- **A value is refused with a `_doing_it_wrong()` notice** when it holds a `NAN` or `INF`, or text that is not valid UTF-8, as for an object.' . "\n"
-				. '- **Reading decrypts.** It is fast with PHP\'s sodium extension and much slower for a large value where only WordPress\'s fallback exists.',
+			'title'   => 'File transients live in wp-content',
+			'summary' => '`FileTransients` now keeps its PHP files in `wp-content/{slug}/protected/cache/` (one folder per site on multisite), served by OPcache as before; values stored in uploads are no longer read, and wordpress.org may refuse a plugin that writes there.',
+			'body'    => 'The files were in the private folder in uploads, which is gone (see [Private files are replaced by protected files](#private-files-are-replaced-by-protected-files)). They are still PHP files that OPcache keeps in memory, now named by the MD5 of the key, and the module still needs OPcache. What to check:' . "\n\n"
+				. '- **Nothing to migrate.** The first `get()` after the update is a miss and the value is built again. The old files go when you delete the private folder in uploads.' . "\n"
+				. '- **wordpress.org accepts a plugin writing to wp-content outside uploads only when it needs to,** such as a caching, backup or migration plugin. If yours is listed there and is not one, its review may refuse the module.' . "\n"
+				. '- **The web server needs write access to `wp-content/{slug}/`.** Where it has none, `is_available()` is false and `get_unavailable_reason()` says so.' . "\n"
+				. '- **The values are not encrypted,** and anything else that can write the folder can run code through it: keep secrets out of it.',
 			'modules' => array( 'file-transients' ),
 		),
 		array(
@@ -77,12 +76,23 @@ return array(
 			'modules' => array( 'transients', 'file-transients' ),
 		),
 		array(
-			'title'   => 'Cookies and private files are sealed with a new key',
-			'summary' => 'The key that seals cookies, flashes, private files and file transients is now derived from a SHA-256 of the `secure_auth` salt, so a site with a very short salt works; everything sealed before reads as absent once.',
-			'body'    => 'Sodium needs a key of 16 to 64 bytes, and the key came from the first 64 bytes of `wp_salt( \'secure_auth\' )`: on a site whose `SECURE_AUTH_KEY` and `SECURE_AUTH_SALT` were very short, every cookie and private-file call threw. The salt is now hashed to 32 bytes first, which changes the key on every site. What to check:' . "\n\n"
-				. '- **Cookies and flashes set before the update read as absent**, as after a salt change: a visitor sees a notice once fewer, or is asked again.' . "\n"
-				. '- **Private files written with `Path::put_private_file()` before the update no longer open.** Write again any you cannot rebuild; file transients rebuild themselves.',
-			'modules' => array( 'cookie', 'path' ),
+			'title'   => 'Cookies are sealed with a new key',
+			'summary' => 'The key that seals cookies and flashes is now derived from a SHA-256 of the `secure_auth` salt, so a site with a very short salt works; every cookie and flash set before reads as absent once.',
+			'body'    => 'Sodium needs a key of 16 to 64 bytes, and the key came from the first 64 bytes of `wp_salt( \'secure_auth\' )`: on a site whose `SECURE_AUTH_KEY` and `SECURE_AUTH_SALT` were very short, every cookie call threw. The salt is now hashed to 32 bytes first, which changes the key on every site. What to check:' . "\n\n"
+				. '- **Cookies and flashes set before the update read as absent**, as after a salt change: a visitor sees a notice once fewer, or is asked again.',
+			'modules' => array( 'cookie' ),
+		),
+		array(
+			'title'   => 'Private files are replaced by protected files',
+			'summary' => '`Path::get_plugin_private_dir()`, `put_private_file()` and `get_private_file()` are removed: store values with `put_protected_file()`, `get_protected_file()`, `has_protected_file()` and `delete_protected_file()`, kept as PHP files in `wp-content/{slug}/protected/`, and delete `uploads/{slug}/private-*` and the `{slug}_private_folder` option once.',
+			'body'    => 'Private files lived in a randomly named folder in uploads, encrypted with a key from the site\'s salts, so changing `SECURE_AUTH_KEY` made every one unreadable. Protected files depend on neither: each value is a PHP file returning it, which OPcache keeps in memory, in `wp-content/{slug}/protected/`, with one folder per site on multisite. What to change:' . "\n\n"
+				. '- **Each `put_private_file( $name, $contents )` becomes `put_protected_file( $name, $value )`,** and each `get_private_file( $name )` becomes `get_protected_file( $name )`, which returns `null`, or the fallback you pass, when nothing is stored. The value may be any array, string, number, boolean or null, so a string you encoded yourself can now be the array it came from. The name is hashed into the file name, so a slash in it no longer makes a folder.' . "\n"
+				. '- **Write again anything you need to keep.** The files written before are not read, and nothing converts them.' . "\n"
+				. '- **Delete the old folder and its option once:** `wp-content/uploads/{slug}/private-*/` and `wp option delete {slug}_private_folder`. File transients kept their values in that folder too.' . "\n"
+				. '- **For a file of your own, such as an export,** `get_plugin_protected_dir()` gives the folder. Its `.htaccess` refuses every request on Apache only; nginx serves a file there unless it is PHP that exits on its own, as protected files do.' . "\n"
+				. '- **The values are not encrypted.** Anyone who can read the server\'s files can read them, and anything else that can write the folder can run code through it. Keep secrets such as API keys elsewhere.' . "\n"
+				. '- **wordpress.org accepts a plugin writing to wp-content outside uploads only when it needs to,** such as a caching, backup or migration plugin. If yours is listed there and is not one, its review may refuse protected files.',
+			'modules' => array( 'path' ),
 		),
 		array(
 			'title'   => 'An upload is read from the uploaded files alone',

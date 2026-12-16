@@ -43,9 +43,18 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  *
  * // The plugin's own directory inside wp-content/uploads:
  * $dir = $path->get_plugin_uploads_dir();
+ *
+ * // A value kept as a PHP file OPcache holds in memory, in wp-content/<slug>/protected:
+ * $path->put_protected_file( 'catalog', $catalog );
+ * $catalog = $path->get_protected_file( 'catalog', array() );
  * ```
  */
 class Path extends Module {
+
+	/**
+	 * The folder inside the plugin's wp-content folder that holds protected files.
+	 */
+	private const PROTECTED_FOLDER = 'protected';
 
 	/**
 	 * Cached plugin directory path.
@@ -226,122 +235,156 @@ class Path extends Module {
 	}
 
 	/**
-	 * Get the plugin's private directory, for files no browser should load.
+	 * Get the plugin's protected directory, for files WordPress includes and no browser should load.
 	 *
-	 * `uploads/<slug>/<private folder>`, without a trailing slash: logs, exports,
-	 * caches, anything a visitor must not be able to download. Creates the
-	 * directory if it does not exist, and guards it four ways, since no single
-	 * guard works on every server:
+	 * `wp-content/<slug>/protected`, without a trailing slash, and on multisite
+	 * one folder further down per site (`protected/<blog id>`), since wp-content
+	 * is shared by every site of a network. Creates the directory if it does not
+	 * exist, with an `.htaccess` refusing every request, which Apache obeys, and
+	 * an `index.php` holding only a comment in each folder, so a server listing
+	 * directories lists nothing. nginx ignores `.htaccess`; there, what keeps a
+	 * file's value from a visitor is that each one exits unless WordPress loaded
+	 * it, which is how {@see put_protected_file()} writes them.
 	 *
-	 * - an `.htaccess` refusing every request, which Apache obeys;
-	 * - an `index.php` holding only a comment, so a server listing directories lists nothing;
-	 * - a folder name nobody can guess, made once per site and kept in the
-	 *   `<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this
-	 *   is the protection;
-	 * - permissions for its owner only (`0700`), set when a web request creates
-	 *   it. That stops a web server running as another user than PHP, as on
-	 *   cPanel, and does nothing where both are one user.
+	 * > [!CAUTION]
+	 * > **wordpress.org accepts a plugin writing to wp-content outside uploads only
+	 * > when it needs to,** such as a caching, backup or migration plugin, and its
+	 * > review may refuse any other plugin that does. Use the protected directory
+	 * > only if you accept that.
 	 *
-	 * Nothing here can stop a server that serves the folder anyway. When a file
-	 * must be unreadable even then, write it with {@see put_private_file()},
-	 * which encrypts it.
-	 *
-	 * Inside uploads, like {@see get_plugin_uploads_dir()}, because that is the
-	 * one place wordpress.org lets a plugin write files, and the place hosts
-	 * keep writable. On multisite each site has its own uploads directory, so
-	 * each gets its own private folder.
-	 *
-	 * @return string The plugin private directory path.
+	 * @return string The plugin protected directory path.
 	 * @throws \RuntimeException When the directory cannot be created.
 	 */
-	public function get_plugin_private_dir(): string {
-		$dir     = Str::join_path( $this->get_plugin_uploads_dir(), $this->get_private_folder_name() );
-		$created = ! \is_dir( $dir );
+	public function get_plugin_protected_dir(): string {
+		$dir = $this->get_protected_dir_path();
 
 		if ( ! \wp_mkdir_p( $dir ) ) {
 			// Do not return a path that callers cannot safely write to.
-			throw new \RuntimeException( 'Could not create private directory: ' . \esc_html( $dir ) );
+			throw new \RuntimeException( 'Could not create protected directory: ' . \esc_html( $dir ) );
 		}
 
-		// Owner only, so a web server running as another user than PHP cannot
-		// enter it. Not from WP-CLI, which may run as root or a deploy user and
-		// would lock the site's own PHP out of the folder it just made.
-		if ( $created && ! $this->get_plugin()->is_wp_cli() ) {
-			$this->restrict_to_owner( $dir );
-		}
+		$protected = Str::join_path( WP_CONTENT_DIR, $this->get_plugin()->get_slug(), self::PROTECTED_FOLDER );
 
-		$this->write_guards( $dir );
+		$this->write_guards( \dirname( $protected ), false );
+		$this->write_guards( $protected, true );
+
+		if ( $dir !== $protected ) {
+			$this->write_guards( $dir, false );
+		}
 
 		return $dir;
 	}
 
 	/**
-	 * Write a file to the private directory, encrypted.
+	 * Store a value in a protected file.
 	 *
-	 * The one protection that holds on any server: even where the folder's
-	 * guards fail and somebody downloads the file, what they get is ciphertext.
-	 * {@see get_private_file()} reads it back. The key comes from the site's
-	 * salts and this plugin's slug, so nothing is stored to protect, and another
-	 * plugin cannot read your files.
+	 * The file is PHP returning the value, so OPcache keeps it in memory and
+	 * {@see get_protected_file()} reads it back without unserializing anything.
+	 * Arrays, strings, numbers, booleans and null, nested, come back exactly as
+	 * stored. Where OPcache is off, each read compiles the file again, which for
+	 * a large value costs more than an option would. The file is written to a
+	 * temporary name and renamed into place, so a reader never sees half of it.
+	 *
+	 * The values are not encrypted: anyone who can read the server's files can
+	 * read them, so keep secrets such as API keys elsewhere. A direct web request
+	 * for a file gets nothing, since each exits unless WordPress loaded it.
+	 *
+	 * The name is hashed into the file name, so it may hold anything, but every
+	 * new name is a new file: build names from a set you control. A value
+	 * reaches the file only through `var_export()`, so it is always data. Store
+	 * what your plugin built rather than what a request sent as it arrived: each
+	 * read loads the whole value, so its size is yours to bound.
 	 *
 	 * > [!WARNING]
-	 * > **Changing the site's secure-auth key (`SECURE_AUTH_KEY`) makes every file written before unreadable.**
-	 * > Good for caches, exports and anything you can make again; for a record
-	 * > you must keep, such as an audit log, use the database.
+	 * > **Treat the protected directory as code.** Anything else that can write
+	 * > to it can run PHP on the site, so never let another tool write files there.
 	 *
-	 * The file is written to a temporary name and renamed into place, so a
-	 * reader never sees half of it. A name with a slash nests, creating the
-	 * folders it needs.
-	 *
-	 * @param string $name     The file's path inside the private directory, e.g. `exports/2026-12.csv`.
-	 * @param string $contents What to store.
+	 * @param string $name  Your own name for the value. Anything goes; it is hashed.
+	 * @param mixed  $value Arrays, strings, numbers, booleans and null, nested.
 	 * @return void
-	 * @throws \InvalidArgumentException When the name is empty or leaves the private directory.
-	 * @throws \RuntimeException When the file cannot be written.
+	 * @throws \InvalidArgumentException When the name is empty, or the value holds an object, a closure or a resource.
+	 * @throws \RuntimeException When the directory or the file cannot be written.
 	 */
-	public function put_private_file( string $name, string $contents ): void {
-		$file = $this->get_private_file_path( $name );
+	public function put_protected_file( string $name, mixed $value ): void {
+		$this->check_protected_name( $name );
+		$this->check_exportable( $value, '' );
 
-		if ( ! \wp_mkdir_p( \dirname( $file ) ) ) {
-			throw new \RuntimeException( 'Could not create private directory: ' . \esc_html( \dirname( $file ) ) );
+		$dir  = $this->get_plugin_protected_dir();
+		$file = Str::join_path( $dir, \md5( $name ) . '.php' );
+		$temp = Str::join_path( $dir, '.tmp-' . \bin2hex( \random_bytes( 8 ) ) );
+
+		$source = "<?php\ndefined( 'ABSPATH' ) || exit;\nreturn array( 'value' => "
+			. \var_export( $value, true ) // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
+			. " );\n";
+
+		$written = false !== \file_put_contents( $temp, $source );
+
+		if ( $written ) {
+			// Readable by the web server's PHP even when WP-CLI wrote it as another user.
+			\chmod( $temp, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 		}
-
-		$temp = \dirname( $file ) . '/.tmp-' . \bin2hex( \random_bytes( 8 ) );
 
 		// A plain rename() because it replaces the file in one step, so a reader
 		// sees the old contents or the new, never half; WP_Filesystem::move()
 		// promises no such thing over FTP or SSH.
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
-		if ( false === \file_put_contents( $temp, $this->seal( $contents ) ) || ! \rename( $temp, $file ) ) {
+		if ( ! $written || ! \rename( $temp, $file ) ) {
 			if ( \is_file( $temp ) ) {
 				\wp_delete_file( $temp );
 			}
 
-			throw new \RuntimeException( 'Could not write private file: ' . \esc_html( $file ) );
+			throw new \RuntimeException( 'Could not write protected file: ' . \esc_html( $file ) );
 		}
+
+		$this->invalidate_compiled( $file );
 	}
 
 	/**
-	 * Read a file written by {@see put_private_file()}.
+	 * Read a value written by {@see put_protected_file()}.
 	 *
-	 * Null for a file that is missing, and equally for one that does not decrypt:
-	 * edited, cut short, written before the salts changed, or not written by
-	 * this plugin. From here those are one event.
+	 * `$fallback` for a file that is missing, and equally for one that does not
+	 * parse or does not hold a value written by this module.
 	 *
-	 * @param string $name The file's path inside the private directory.
-	 * @return string|null The stored contents, or null.
-	 * @throws \InvalidArgumentException When the name is empty or leaves the private directory.
+	 * @param string $name     The name the value was stored under.
+	 * @param mixed  $fallback Returned when there is no value.
+	 * @return mixed The stored value, or `$fallback`.
+	 * @throws \InvalidArgumentException When the name is empty.
 	 */
-	public function get_private_file( string $name ): ?string {
-		$file = $this->get_private_file_path( $name );
+	public function get_protected_file( string $name, mixed $fallback = null ): mixed {
+		$value = null;
 
-		if ( ! \is_file( $file ) ) {
-			return null;
+		return $this->read_protected_file( $name, $value ) ? $value : $fallback;
+	}
+
+	/**
+	 * Whether a value is stored under this name.
+	 *
+	 * Distinct from `null !== get_protected_file()`, which cannot tell a stored
+	 * `null` from a missing file.
+	 *
+	 * @param string $name The name the value was stored under.
+	 * @return bool True when a readable value is stored, whatever it is.
+	 * @throws \InvalidArgumentException When the name is empty.
+	 */
+	public function has_protected_file( string $name ): bool {
+		return $this->read_protected_file( $name );
+	}
+
+	/**
+	 * Delete a protected file. Deleting what was never there is not an error.
+	 *
+	 * @param string $name The name the value was stored under.
+	 * @return void
+	 * @throws \InvalidArgumentException When the name is empty.
+	 */
+	public function delete_protected_file( string $name ): void {
+		$file = $this->get_protected_file_path( $name );
+
+		if ( \is_file( $file ) ) {
+			\wp_delete_file( $file );
 		}
 
-		$sealed = \file_get_contents( $file );
-
-		return false === $sealed ? null : $this->open( $sealed );
+		$this->invalidate_compiled( $file );
 	}
 
 	/**
@@ -358,8 +401,7 @@ class Path extends Module {
 	 * > [!WARNING]
 	 * > **wordpress.org accepts this only from a plugin that needs it,** such as
 	 * > a caching, backup or migration plugin. Any other plugin there writes
-	 * > files to {@see get_plugin_uploads_dir()}, or to
-	 * > {@see get_plugin_private_dir()} for files no browser should load.
+	 * > files to {@see get_plugin_uploads_dir()}.
 	 *
 	 * `$folder` must stay inside wp-content: an absolute path (a leading separator
 	 * or a drive letter), a parent-directory (`..`) segment and a NUL byte are
@@ -677,49 +719,19 @@ class Path extends Module {
 	}
 
 	/**
-	 * The private folder's name on this site, made the first time it is asked for.
-	 *
-	 * @return string A folder name: `private-` and 24 random lowercase letters and digits.
-	 */
-	private function get_private_folder_name(): string {
-		$option = $this->get_plugin()->get_namespaced_name( 'private_folder', '_' );
-		$stored = \get_option( $option );
-
-		if ( \is_string( $stored ) && 1 === \preg_match( '/^private-[a-z0-9]+$/', $stored ) ) {
-			return $stored;
-		}
-
-		$name = 'private-' . \strtolower( \wp_generate_password( 24, false ) );
-
-		if ( false === $stored ) {
-			// Two first requests can race here. add_option() lets only one of
-			// them store a name, so the other reads back the winner's.
-			if ( \add_option( $option, $name ) ) {
-				return $name;
-			}
-
-			$stored = \get_option( $option );
-
-			return \is_string( $stored ) && '' !== $stored ? $stored : $name;
-		}
-
-		// A value that is not a name this method made: replace it.
-		\update_option( $option, $name );
-
-		return $name;
-	}
-
-	/**
-	 * Write the private folder's `.htaccess` and `index.php`, each only if missing.
+	 * Write a folder's `index.php`, and its `.htaccess` when asked, each only if missing.
 	 *
 	 * The `.htaccess` covers both Apache 2.4 and 2.2, since a host may run either.
 	 *
-	 * @param string $dir Absolute path to the private folder.
+	 * @param string $dir  Absolute path to the folder.
+	 * @param bool   $deny Whether to write the `.htaccess` refusing every request.
 	 * @return void
 	 */
-	private function write_guards( string $dir ): void {
-		$guards = array(
-			'.htaccess' => \implode(
+	private function write_guards( string $dir, bool $deny ): void {
+		$guards = array( 'index.php' => "<?php\n// Silence is golden.\n" );
+
+		if ( $deny ) {
+			$guards['.htaccess'] = \implode(
 				"\n",
 				array(
 					'<IfModule mod_authz_core.c>',
@@ -730,9 +742,8 @@ class Path extends Module {
 					'</IfModule>',
 					'',
 				)
-			),
-			'index.php' => "<?php\n// Silence is golden.\n",
-		);
+			);
+		}
 
 		foreach ( $guards as $file => $content ) {
 			$path = Str::join_path( $dir, $file );
@@ -744,100 +755,137 @@ class Path extends Module {
 	}
 
 	/**
-	 * The absolute path of a file in the private directory.
+	 * The protected directory of the current site, without creating it.
 	 *
-	 * @param string $name The file's path inside the private directory.
+	 * @return string Absolute path, without a trailing slash.
+	 */
+	private function get_protected_dir_path(): string {
+		$dir = Str::join_path( WP_CONTENT_DIR, $this->get_plugin()->get_slug(), self::PROTECTED_FOLDER );
+
+		// wp-content is shared by every site of a network; uploads is not.
+		return \is_multisite() ? Str::join_path( $dir, (string) \get_current_blog_id() ) : $dir;
+	}
+
+	/**
+	 * The absolute path of the file a protected value is stored in.
+	 *
+	 * @param string $name The value's name.
 	 * @return string
-	 * @throws \InvalidArgumentException When the name is empty or leaves the private directory.
+	 * @throws \InvalidArgumentException When the name is empty.
 	 */
-	private function get_private_file_path( string $name ): string {
-		$name = \trim( $name, '/\\' );
+	private function get_protected_file_path( string $name ): string {
+		$this->check_protected_name( $name );
 
-		if ( '' === $name || $this->is_escaping_root( $name ) ) {
-			throw new \InvalidArgumentException( 'A private file needs a name inside the private directory.' );
+		return Str::join_path( $this->get_protected_dir_path(), \md5( $name ) . '.php' );
+	}
+
+	/**
+	 * Whether a protected value is stored, handing it back through `$value` when it is.
+	 *
+	 * The answer and the value are kept apart so a stored `null` is a hit like
+	 * any other.
+	 *
+	 * @param string $name  The value's name.
+	 * @param mixed  $value Set to the stored value on a hit; left alone on a miss.
+	 * @return bool False when the file is missing, does not parse or is not one of ours.
+	 * @throws \InvalidArgumentException When the name is empty.
+	 */
+	private function read_protected_file( string $name, mixed &$value = null ): bool {
+		$file = $this->get_protected_file_path( $name );
+
+		if ( ! \is_file( $file ) ) {
+			return false;
 		}
 
-		return Str::join_path( $this->get_plugin_private_dir(), $name );
-	}
-
-	/**
-	 * Encrypt a private file's contents.
-	 *
-	 * `sodium_crypto_secretbox()`, as {@see Cookie} uses: authenticated, so a
-	 * changed byte fails to open rather than opening wrong. The nonce is not a
-	 * secret and rides in front of the ciphertext.
-	 *
-	 * @param string $plain What to encrypt.
-	 * @return string The nonce and ciphertext, raw bytes.
-	 *
-	 * @rationale No `sodium_memzero()` on the key, as WordPress core uses none: the
-	 * salts it is derived from stay in memory for the whole request anyway, and
-	 * sodium_compat's version, loaded where the extension is missing, throws.
-	 */
-	private function seal( string $plain ): string {
-		$key    = $this->get_private_file_key();
-		$nonce  = \random_bytes( \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
-		$sealed = $nonce . \sodium_crypto_secretbox( $plain, $nonce, $key );
-
-		return $sealed;
-	}
-
-	/**
-	 * Decrypt what {@see seal()} wrote.
-	 *
-	 * @param string $sealed The nonce and ciphertext.
-	 * @return string|null The plaintext, or null when it does not authenticate.
-	 */
-	private function open( string $sealed ): ?string {
-		if ( \strlen( $sealed ) <= \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
-			return null;
+		try {
+			// A static closure, so the file sees none of this object.
+			$entry = ( static function ( string $__file ): mixed {
+				return include $__file;
+			} )( $file );
+		} catch ( \Throwable $error ) {
+			return false;
 		}
 
-		$key   = $this->get_private_file_key();
-		$plain = \sodium_crypto_secretbox_open(
-			\substr( $sealed, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ),
-			\substr( $sealed, 0, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ),
-			$key
-		);
+		if ( ! \is_array( $entry ) || array( 'value' ) !== \array_keys( $entry ) ) {
+			return false;
+		}
 
-		return false === $plain ? null : $plain;
+		$value = $entry['value'];
+
+		return true;
 	}
 
 	/**
-	 * The key for this plugin's private files.
+	 * Refuse an empty name.
 	 *
-	 * From the site's salts and the plugin's slug, as {@see Cookie}'s key is, but
-	 * with its own context, so a cookie value and a file are never sealed with
-	 * one key.
-	 *
-	 * @return string A 32-byte key.
+	 * @param string $name The value's name.
+	 * @return void
+	 * @throws \InvalidArgumentException When the name is empty or only whitespace.
 	 */
-	private function get_private_file_key(): string {
-		return \sodium_crypto_generichash(
-			$this->get_plugin()->get_slug() . ':private-files',
-			// Hashed first: generichash wants a key of 16 to 64 bytes, and a salt of
-			// any length gives one of 32.
-			\hash( 'sha256', \wp_salt( 'secure_auth' ), true ),
-			\SODIUM_CRYPTO_SECRETBOX_KEYBYTES
-		);
+	private function check_protected_name( string $name ): void {
+		if ( '' === \trim( $name ) ) {
+			throw new \InvalidArgumentException( 'A protected file name cannot be empty.' );
+		}
 	}
 
 	/**
-	 * Make a folder readable and writable by its owner only.
+	 * Refuse a value `var_export()` cannot write back as it was.
 	 *
-	 * Through the direct filesystem rather than `WP_Filesystem()`: the folder was
-	 * made by this PHP process, and an FTP or SSH filesystem would change it as
-	 * another user, the very one the permission is meant to keep out.
+	 * @param mixed  $value The value, or a part of it.
+	 * @param string $at    Where in the value this part sits, such as `[items][2]`; empty for the whole.
+	 * @return void
+	 * @throws \InvalidArgumentException When the value holds an object, a closure or a resource.
+	 */
+	private function check_exportable( mixed $value, string $at ): void {
+		if ( \is_array( $value ) ) {
+			foreach ( $value as $key => $item ) {
+				$this->check_exportable( $item, $at . '[' . $key . ']' );
+			}
+
+			return;
+		}
+
+		if ( null !== $value && ! \is_scalar( $value ) ) {
+			throw new \InvalidArgumentException(
+				\sprintf(
+					'A protected file holds arrays, strings, numbers, booleans and null only, not %1$s%2$s.',
+					\esc_html( \get_debug_type( $value ) ),
+					'' === $at ? '' : ' (at ' . \esc_html( $at ) . ')'
+				)
+			);
+		}
+	}
+
+	/**
+	 * Tell OPcache a file changed, so the next include reads it again.
 	 *
-	 * @param string $dir Absolute path to the folder.
+	 * @param string $file Absolute path.
 	 * @return void
 	 */
-	private function restrict_to_owner( string $dir ): void {
-		if ( ! \class_exists( 'WP_Filesystem_Direct', false ) ) {
-			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
-			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+	private function invalidate_compiled( string $file ): void {
+		if ( \function_exists( 'opcache_invalidate' ) && $this->can_call_opcache() ) {
+			\opcache_invalidate( $file, true );
+		}
+	}
+
+	/**
+	 * Whether this script may call OPcache's functions.
+	 *
+	 * `opcache.restrict_api` limits them to scripts under one path, and any
+	 * other script that calls one gets a warning. That is the same test PHP
+	 * makes, asked first so the warning never happens.
+	 *
+	 * @return bool True when the API is unrestricted, or this script is under the allowed path.
+	 */
+	private function can_call_opcache(): bool {
+		$allowed = (string) \ini_get( 'opcache.restrict_api' );
+
+		if ( '' === $allowed ) {
+			return true;
 		}
 
-		( new \WP_Filesystem_Direct( null ) )->chmod( $dir, 0700 );
+		$script = isset( $_SERVER['SCRIPT_FILENAME'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['SCRIPT_FILENAME'] ) ) : '';
+
+		return '' !== $script && \str_starts_with( $script, $allowed );
 	}
 }

@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace Zestry\WPToolkit\Tests\Integration\Services;
 
-use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
@@ -19,8 +18,22 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  */
 final class PathTest extends TestCase {
 
+	public function tear_down(): void {
+		// Leave wp-content as the suite found it: the protected folder sits in the plugin's folder there.
+		$this->remove_dir( $this->content_folder() );
+
+		parent::tear_down();
+	}
+
 	private function path(): Path {
 		return $this->plugin->get( Path::class );
+	}
+
+	/**
+	 * The plugin's own folder in wp-content.
+	 */
+	private function content_folder(): string {
+		return untrailingslashit( WP_CONTENT_DIR ) . '/' . $this->plugin->get_slug();
 	}
 
 	public function test_get_plugin_url_empty_path_returns_base_url(): void {
@@ -268,171 +281,272 @@ final class PathTest extends TestCase {
 		}
 	}
 
-	public function test_get_plugin_private_dir_is_a_random_folder_inside_the_plugins_uploads_folder(): void {
-		$dir = $this->path()->get_plugin_private_dir();
+	public function test_get_plugin_protected_dir_is_in_the_plugins_wp_content_folder_with_its_guards(): void {
+		$dir       = $this->path()->get_plugin_protected_dir();
+		$protected = $this->content_folder() . '/protected';
 
-		try {
-			$this->assertSame( $this->path()->get_plugin_uploads_dir(), dirname( $dir ) );
-			$this->assertMatchesRegularExpression( '/^private-[a-z0-9]{24}$/', basename( $dir ) );
-			$this->assertDirectoryExists( $dir );
-			$this->assertStringContainsString( 'Require all denied', (string) file_get_contents( $dir . '/.htaccess' ) );
-			$this->assertFileExists( $dir . '/index.php' );
-		} finally {
-			$this->remove_dir( dirname( $dir ) );
+		$this->assertSame( $protected . ( is_multisite() ? '/' . get_current_blog_id() : '' ), $dir );
+		$this->assertDirectoryExists( $dir );
+		$this->assertStringContainsString( 'Require all denied', (string) file_get_contents( $protected . '/.htaccess' ) );
+		$this->assertFileDoesNotExist( $this->content_folder() . '/.htaccess', 'The plugin folder itself may hold public files.' );
+
+		foreach ( array( $this->content_folder(), $protected, $dir ) as $folder ) {
+			$this->assertSame( "<?php\n// Silence is golden.\n", file_get_contents( $folder . '/index.php' ) );
 		}
 	}
 
 	/**
-	 * The name is the guard nginx relies on, so it is made once and kept: a new
-	 * one per request would scatter files across folders nothing reads again.
+	 * wp-content is shared by every site of a network, so each site gets a folder of its own.
 	 */
-	public function test_get_plugin_private_dir_keeps_its_name(): void {
-		$first = $this->path()->get_plugin_private_dir();
+	public function test_get_plugin_protected_dir_is_per_site_on_multisite(): void {
+		if ( ! is_multisite() ) {
+			$this->assertSame( $this->content_folder() . '/protected', $this->path()->get_plugin_protected_dir() );
+
+			return;
+		}
+
+		$here = $this->path()->get_plugin_protected_dir();
+		$blog = self::factory()->blog->create();
+
+		switch_to_blog( $blog );
 
 		try {
-			$this->assertSame( $first, $this->plugin->make( Path::class )->get_plugin_private_dir() );
-			$this->assertSame(
-				basename( $first ),
-				get_option( $this->plugin->get_namespaced_name( 'private_folder', '_' ) )
-			);
+			$path = $this->path();
+			$path->put_protected_file( 'k', 'there' );
+			$other = $path->get_plugin_protected_dir();
 		} finally {
-			$this->remove_dir( dirname( $first ) );
+			restore_current_blog();
 		}
-	}
 
-	public function test_get_plugin_private_dir_replaces_a_stored_name_it_did_not_make(): void {
-		$option = $this->plugin->get_namespaced_name( 'private_folder', '_' );
-		update_option( $option, '../../escape' );
-
-		$dir = $this->path()->get_plugin_private_dir();
-
-		try {
-			$this->assertMatchesRegularExpression( '/^private-[a-z0-9]{24}$/', basename( $dir ) );
-			$this->assertSame( basename( $dir ), get_option( $option ) );
-		} finally {
-			$this->remove_dir( dirname( $dir ) );
-		}
+		$this->assertSame( $this->content_folder() . '/protected/' . $blog, $other );
+		$this->assertNotSame( $here, $other );
+		$this->assertFalse( $this->path()->has_protected_file( 'k' ), 'Another site\'s value is not read here.' );
 	}
 
 	/**
-	 * Owner-only from a web request; left alone from WP-CLI, which may run as
-	 * another user than the site's PHP and would lock it out.
+	 * @return array<string, array{mixed}>
 	 */
-	public function test_get_plugin_private_dir_is_owner_only_unless_wp_cli_made_it(): void {
-		$dir = $this->path()->get_plugin_private_dir();
-
-		try {
-			clearstatcache();
-			$mode = fileperms( $dir ) & 0777;
-
-			if ( $this->plugin->is_wp_cli() ) {
-				$this->assertNotSame( 0700, $mode );
-			} else {
-				$this->assertSame( 0700, $mode );
-			}
-		} finally {
-			$this->remove_dir( dirname( $dir ) );
-		}
+	public static function provide_protected_values(): array {
+		return array(
+			'nested array' => array(
+				array(
+					'a' => array( 1, 2, array( 'x' => 'y' ) ),
+					5   => 'five',
+					'b' => array(),
+				),
+			),
+			'quotes'       => array( "it's \"quoted\" \\ back" ),
+			'php tags'     => array( '<?php echo 1; ?> ?> <?= $x ?>' ),
+			'null bytes'   => array( "a\0b\0" ),
+			'unicode'      => array( 'żółć 日本語 😀' ),
+			'int'          => array( 42 ),
+			'negative int' => array( -7 ),
+			'float'        => array( 1.5 ),
+			'whole float'  => array( 2.0 ),
+			'infinity'     => array( INF ),
+			'-infinity'    => array( -INF ),
+			'true'         => array( true ),
+			'false'        => array( false ),
+			'null'         => array( null ),
+			'empty string' => array( '' ),
+			'empty array'  => array( array() ),
+		);
 	}
 
-	public function test_a_private_file_reads_back_what_was_written_and_is_ciphertext_on_disk(): void {
+	/**
+	 * @dataProvider provide_protected_values
+	 */
+	public function test_a_protected_value_round_trips_exactly( mixed $value ): void {
+		$this->path()->put_protected_file( 'k', $value );
+
+		$fresh = $this->plugin->make( Path::class );
+
+		$this->assertSame( $value, $fresh->get_protected_file( 'k', 'missing' ) );
+		$this->assertTrue( $fresh->has_protected_file( 'k' ) );
+	}
+
+	public function test_nan_round_trips(): void {
+		$this->path()->put_protected_file( 'k', array( 'n' => NAN ) );
+
+		$this->assertNan( $this->path()->get_protected_file( 'k' )['n'] );
+	}
+
+	public function test_has_protected_file_tells_a_stored_null_from_a_missing_one(): void {
+		$path = $this->path();
+
+		$this->assertFalse( $path->has_protected_file( 'nothing' ) );
+		$this->assertSame( 'fb', $path->get_protected_file( 'nothing', 'fb' ) );
+		$this->assertNull( $path->get_protected_file( 'nothing' ) );
+
+		$path->put_protected_file( 'nothing', null );
+
+		$this->assertTrue( $path->has_protected_file( 'nothing' ) );
+		$this->assertNull( $path->get_protected_file( 'nothing', 'fb' ) );
+	}
+
+	public function test_a_protected_file_is_named_by_the_md5_of_its_name_and_starts_with_the_guard(): void {
+		$path = $this->path();
+		$path->put_protected_file( 'Catalog/en', array( 'x' => 1 ) );
+
+		$file = $path->get_plugin_protected_dir() . '/' . md5( 'Catalog/en' ) . '.php';
+
+		$this->assertFileExists( $file );
+		$this->assertSame(
+			"<?php\ndefined( 'ABSPATH' ) || exit;\nreturn array( 'value' => " . var_export( array( 'x' => 1 ), true ) . " );\n",
+			file_get_contents( $file )
+		);
+		$this->assertSame( "defined( 'ABSPATH' ) || exit;", explode( "\n", (string) file_get_contents( $file ) )[1] );
+		$this->assertSame( array(), glob( $path->get_plugin_protected_dir() . '/.tmp-*' ) );
+	}
+
+	public function test_a_second_put_replaces_the_first(): void {
+		$path = $this->path();
+		$path->put_protected_file( 'k', array( 'old' ) );
+		$path->put_protected_file( 'k', array( 'new' ) );
+
+		$this->assertSame( array( 'new' ), $path->get_protected_file( 'k' ) );
+	}
+
+	public function test_delete_protected_file_removes_it_and_ignores_a_missing_one(): void {
+		$path = $this->path();
+		$path->put_protected_file( 'k', 1 );
+		$path->delete_protected_file( 'k' );
+		$path->delete_protected_file( 'never-there' );
+
+		$this->assertFalse( $path->has_protected_file( 'k' ) );
+		$this->assertFileDoesNotExist( $path->get_plugin_protected_dir() . '/' . md5( 'k' ) . '.php' );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_foreign_protected_files(): array {
+		return array(
+			'another value'   => array( '<?php return 5;' ),
+			'an extra key'    => array( "<?php return array( 'value' => 1, 'more' => 2 );" ),
+			'no value key'    => array( "<?php return array( 'expires' => 0 );" ),
+			'returns nothing' => array( "<?php\n// Silence is golden.\n" ),
+			'does not parse'  => array( "<?php return array( 'value' => " ),
+			'throws'          => array( "<?php throw new \\RuntimeException( 'boom' );" ),
+		);
+	}
+
+	/**
+	 * @dataProvider provide_foreign_protected_files
+	 */
+	public function test_a_file_that_does_not_return_the_wrapper_reads_as_the_fallback( string $source ): void {
+		$path = $this->path();
+		file_put_contents( $path->get_plugin_protected_dir() . '/' . md5( 'k' ) . '.php', $source );
+
+		$this->assertSame( 'fb', $path->get_protected_file( 'k', 'fb' ) );
+		$this->assertFalse( $path->has_protected_file( 'k' ) );
+	}
+
+	/**
+	 * @return array<string, array{mixed, string}>
+	 */
+	public static function provide_unexportable_values(): array {
+		return array(
+			'object'        => array( new \stdClass(), 'stdClass' ),
+			'closure'       => array( static fn (): int => 1, 'Closure' ),
+			'nested object' => array( array( 'a' => array( 'b' => new \ArrayObject() ) ), 'ArrayObject (at [a][b])' ),
+		);
+	}
+
+	/**
+	 * @dataProvider provide_unexportable_values
+	 */
+	public function test_a_value_var_export_cannot_write_back_is_refused( mixed $value, string $named ): void {
 		$path = $this->path();
 
 		try {
-			$path->put_private_file( 'exports/report.csv', "id,email\n1,ana@example.com\n" );
-
-			$this->assertSame( "id,email\n1,ana@example.com\n", $path->get_private_file( 'exports/report.csv' ) );
-
-			$raw = (string) file_get_contents( $path->get_plugin_private_dir() . '/exports/report.csv' );
-
-			$this->assertStringNotContainsString( 'ana@example.com', $raw, 'A downloaded file must be ciphertext.' );
-			$this->assertSame( array(), glob( $path->get_plugin_private_dir() . '/exports/.tmp-*' ) );
-		} finally {
-			$this->remove_dir( $path->get_plugin_uploads_dir() );
+			$path->put_protected_file( 'k', $value );
+			$this->fail( 'The value was accepted.' );
+		} catch ( \InvalidArgumentException $e ) {
+			$this->assertStringContainsString( $named, $e->getMessage() );
 		}
+
+		$this->assertFalse( $path->has_protected_file( 'k' ) );
 	}
 
-	/**
-	 * Sodium keys its hash with 16 to 64 bytes; the salt is hashed to a fixed
-	 * length first, so a very short one still gives a key.
-	 */
-	public function test_a_short_salt_still_seals_and_opens_a_private_file(): void {
-		$path  = $this->path();
-		$short = static fn(): string => 'ab';
-		add_filter( 'salt', $short );
+	public function test_a_resource_is_refused(): void {
+		$resource = fopen( 'php://memory', 'rb' );
 
 		try {
-			$path->put_private_file( 'note.txt', 'secret' );
-
-			$this->assertSame( 'secret', $path->get_private_file( 'note.txt' ) );
+			$this->expectException( \InvalidArgumentException::class );
+			$this->path()->put_protected_file( 'k', array( $resource ) );
 		} finally {
-			remove_filter( 'salt', $short );
-			$this->remove_dir( $path->get_plugin_uploads_dir() );
-		}
-	}
-
-	public function test_a_private_file_that_is_missing_or_tampered_with_reads_as_null(): void {
-		$path = $this->path();
-
-		try {
-			$this->assertNull( $path->get_private_file( 'absent.txt' ) );
-
-			$path->put_private_file( 'note.txt', 'secret' );
-			$file  = $path->get_plugin_private_dir() . '/note.txt';
-			$bytes = (string) file_get_contents( $file );
-			file_put_contents( $file, substr( $bytes, 0, -1 ) . chr( ord( substr( $bytes, -1 ) ) ^ 1 ) );
-
-			$this->assertNull( $path->get_private_file( 'note.txt' ) );
-		} finally {
-			$this->remove_dir( $path->get_plugin_uploads_dir() );
-		}
-	}
-
-	/**
-	 * Keyed by slug, so two plugins built on the toolkit cannot read each other's files.
-	 */
-	public function test_another_plugin_cannot_read_a_private_file(): void {
-		$path = $this->path();
-
-		try {
-			$path->put_private_file( 'note.txt', 'secret' );
-			$file = $path->get_plugin_private_dir() . '/note.txt';
-
-			$other      = ( new Plugin( $this->entry_file, 'zestry-other' ) )->declare_multiple( $this->get_toolkit_modules() );
-			$other_path = $other->get( Path::class );
-
-			try {
-				copy( $file, $other_path->get_plugin_private_dir() . '/note.txt' );
-
-				$this->assertNull( $other_path->get_private_file( 'note.txt' ) );
-			} finally {
-				$this->remove_dir( $other_path->get_plugin_uploads_dir() );
-			}
-		} finally {
-			$this->remove_dir( $path->get_plugin_uploads_dir() );
+			fclose( $resource );
 		}
 	}
 
 	/**
 	 * @return array<string, array{string}>
 	 */
-	public static function provide_bad_private_names(): array {
+	public static function provide_empty_protected_names(): array {
 		return array(
-			'empty'   => array( '' ),
-			'slashes' => array( '//' ),
-			'parent'  => array( '../escape.txt' ),
-			'nested'  => array( 'a/../../escape.txt' ),
-			'nul'     => array( "a\0b" ),
+			'empty'      => array( '' ),
+			'whitespace' => array( " \t\n" ),
 		);
 	}
 
 	/**
-	 * @dataProvider provide_bad_private_names
+	 * @dataProvider provide_empty_protected_names
 	 */
-	public function test_a_private_file_name_must_stay_inside_the_private_directory( string $name ): void {
-		$this->expectException( \InvalidArgumentException::class );
+	public function test_an_empty_protected_name_throws_whichever_method_is_called( string $name ): void {
+		$path  = $this->path();
+		$calls = array(
+			'put'    => static fn () => $path->put_protected_file( $name, 1 ),
+			'get'    => static fn () => $path->get_protected_file( $name ),
+			'has'    => static fn () => $path->has_protected_file( $name ),
+			'delete' => static fn () => $path->delete_protected_file( $name ),
+		);
 
-		$this->path()->put_private_file( $name, 'x' );
+		foreach ( $calls as $method => $call ) {
+			try {
+				$call();
+				$this->fail( "{$method}() accepted an empty name." );
+			} catch ( \InvalidArgumentException $e ) {
+				$this->assertStringContainsString( 'empty', $e->getMessage() );
+			}
+		}
+	}
+
+	public function test_a_write_that_fails_throws_and_leaves_nothing_behind(): void {
+		$path   = $this->path();
+		$target = $path->get_plugin_protected_dir() . '/' . md5( 'w' ) . '.php';
+
+		// A directory where the file belongs: rename() onto it fails, even as root.
+		wp_mkdir_p( $target );
+
+		// PHP's own warning about the rename is caught here, so only the exception is checked.
+		set_error_handler( static fn (): bool => true, E_WARNING );
+
+		try {
+			$path->put_protected_file( 'w', 1 );
+			$this->fail( 'The failed write was not reported.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertStringContainsString( 'Could not write protected file', $e->getMessage() );
+		} finally {
+			restore_error_handler();
+		}
+
+		$this->assertSame( array(), glob( $path->get_plugin_protected_dir() . '/.tmp-*' ) );
+		$this->assertFalse( $path->has_protected_file( 'w' ) );
+	}
+
+	public function test_get_plugin_protected_dir_throws_when_it_cannot_be_created(): void {
+		$target = $this->content_folder();
+
+		$this->remove_dir( $target );
+		file_put_contents( $target, 'not a directory' );
+
+		try {
+			$this->expectException( \RuntimeException::class );
+			$this->path()->get_plugin_protected_dir();
+		} finally {
+			unlink( $target );
+		}
 	}
 
 	public function test_get_plugin_path_empty_returns_base_dir(): void {
