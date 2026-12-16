@@ -882,6 +882,45 @@ final class FieldsTest extends TestCase {
 	}
 
 	/**
+	 * WordPress lets every user edit their own profile, so a user field would
+	 * otherwise be one any subscriber sets for themselves -- a plan, a balance.
+	 */
+	public function test_a_user_field_is_not_set_by_the_user_it_is_on(): void {
+		$this->write_field( 'acme-tier', array(), "public function object_type(): MetaType { return MetaType::User; }\n" );
+		$this->write_field(
+			'acme-bio',
+			array(),
+			"public function object_type(): MetaType { return MetaType::User; }\n"
+				. "public function can_edit( int \$object_id ): bool { return current_user_can( 'edit_user', \$object_id ); }\n"
+		);
+
+		$this->boot()->register_fields();
+
+		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$admin      = self::factory()->user->create( array( 'role' => 'administrator' ) );
+
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+
+		wp_set_current_user( $subscriber );
+		$own_tier = current_user_can( 'edit_user_meta', $subscriber, 'acme-tier' );
+		$own_bio  = current_user_can( 'edit_user_meta', $subscriber, 'acme-bio' );
+
+		wp_set_current_user( $admin );
+		$admin_own   = current_user_can( 'edit_user_meta', $admin, 'acme-tier' );
+		$admin_other = current_user_can( 'edit_user_meta', $subscriber, 'acme-tier' );
+
+		unregister_meta_key( 'user', 'acme-tier' );
+		unregister_meta_key( 'user', 'acme-bio' );
+
+		$this->assertFalse( $own_tier, 'A subscriber does not set their own tier.' );
+		$this->assertTrue( $own_bio, 'Unless the field allows it.' );
+		$this->assertTrue( $admin_own, 'Someone who may edit every user sets their own too.' );
+		$this->assertTrue( $admin_other );
+	}
+
+	/**
 	 * The same field with no subtypes attaches to every user, which is the only
 	 * shape user meta has.
 	 */

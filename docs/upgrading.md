@@ -126,6 +126,21 @@ WordPress never asks whether a meta key is protected when it reads meta over RES
 - **Code that read a protected field from a public REST response** no longer finds it. Request `context=edit` as a user who can edit the object, or stop marking the field protected.
 - **To publish it to everyone again,** return a `context` yourself from `is_shown_in_rest()`: `array( 'schema' => array( 'context' => array( 'view', 'edit' ) ) )`.
 
+### A user field is not set by the user it is on
+
+A user field's default `can_edit()` now refuses a user editing their own record unless they may edit every user (`edit_users`); a field users fill in themselves needs `can_edit()` to allow it.
+
+The default `can_edit()` asked whether the current user could edit the user the field is on. WordPress lets every logged-in user edit their own profile, so any subscriber could set their own value of every user field, over REST too: a plan, a credit balance. A user editing their own record now also needs `edit_users`, which administrators have (network administrators on multisite). What to check:
+
+- **A field users should fill in themselves**, such as a bio or a preference, overrides `can_edit()`:
+
+  ```php
+  public function can_edit( int $object_id ): bool {
+      return current_user_can( 'edit_user', $object_id );
+  }
+  ```
+- **A `can_edit()` that already added `&& current_user_can( 'edit_users' )` to the parent's** keeps working, and the extra condition can go.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

@@ -121,9 +121,10 @@ return new class() extends Field {
 	// Who may change the value. Add a condition to the parent's, which asks
 	// whether the user can edit the object -- the post, term, user or comment.
 	// WordPress asks that too before saving, but keeping it here means the
-	// answer is still right when your own code calls can_edit(). Narrow it on a
-	// user field: every user may edit their own profile, so the default lets
-	// anyone set their own value.
+	// answer is still right when your own code calls can_edit(). On a user
+	// field, the default lets only someone who may edit every user set their
+	// own value; return \current_user_can( 'edit_user', $object_id ) for a
+	// field users fill in themselves.
 	//
 	// public function can_edit( int $object_id ): bool {
 	//     return parent::can_edit( $object_id ) && \current_user_can( 'manage_options' );
@@ -428,11 +429,11 @@ Checked on top of WordPress's own edit permission for that object, never instead
 
 The default asks whether they can edit that object — `edit_post`, `edit_term`, `edit_user` or `edit_comment`, by `object_type()` — and is deliberately not what WordPress does. Core decides from the key's name: a key starting with `_` is refused to everyone, so prefixing a key to hide it from the classic custom-fields box also stops the block editor saving it, with nothing to say why.
 
-**Narrow it on a user field.** WordPress lets every logged-in user edit their own profile, so the default lets any subscriber set their own value — over REST too, since a field is in REST by default. For anything a user must not set for themselves, such as a plan or a credit balance:
+**On a user field, nobody sets their own value by default** unless they may edit every user (`edit_users`). WordPress lets every logged-in user edit their own profile, so asking `edit_user` alone would let any subscriber set a plan or a credit balance for themselves, over REST too. For a field users should fill in themselves, such as a bio or a preference, allow it:
 
 ```php
 public function can_edit( int $object_id ): bool {
-    return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
+    return current_user_can( 'edit_user', $object_id );
 }
 ```
 

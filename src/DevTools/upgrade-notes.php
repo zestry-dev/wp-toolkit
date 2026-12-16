@@ -136,6 +136,19 @@ return array(
 			'modules' => array( 'fields' ),
 		),
 		array(
+			'title'   => 'A user field is not set by the user it is on',
+			'summary' => 'A user field\'s default `can_edit()` now refuses a user editing their own record unless they may edit every user (`edit_users`); a field users fill in themselves needs `can_edit()` to allow it.',
+			'body'    => 'The default `can_edit()` asked whether the current user could edit the user the field is on. WordPress lets every logged-in user edit their own profile, so any subscriber could set their own value of every user field, over REST too: a plan, a credit balance. A user editing their own record now also needs `edit_users`, which administrators have (network administrators on multisite). What to check:' . "\n\n"
+				. '- **A field users should fill in themselves**, such as a bio or a preference, overrides `can_edit()`:' . "\n\n"
+				. '  ```php' . "\n"
+				. '  public function can_edit( int $object_id ): bool {' . "\n"
+				. '      return current_user_can( \'edit_user\', $object_id );' . "\n"
+				. '  }' . "\n"
+				. '  ```' . "\n"
+				. '- **A `can_edit()` that already added `&& current_user_can( \'edit_users\' )` to the parent\'s** keeps working, and the extra condition can go.',
+			'modules' => array( 'fields' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"

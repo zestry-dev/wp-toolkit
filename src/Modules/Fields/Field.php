@@ -388,14 +388,16 @@ abstract class Field implements PluginAware {
 	 * to hide it from the classic custom-fields box also stops the block editor
 	 * saving it, with nothing to say why.
 	 *
-	 * **Narrow it on a user field.** WordPress lets every logged-in user edit
-	 * their own profile, so the default lets any subscriber set their own
-	 * value -- over REST too, since a field is in REST by default. For anything
-	 * a user must not set for themselves, such as a plan or a credit balance:
+	 * **On a user field, nobody sets their own value by default** unless they
+	 * may edit every user (`edit_users`). WordPress lets every logged-in user
+	 * edit their own profile, so asking `edit_user` alone would let any
+	 * subscriber set a plan or a credit balance for themselves, over REST too.
+	 * For a field users should fill in themselves, such as a bio or a
+	 * preference, allow it:
 	 *
 	 * ```
 	 * public function can_edit( int $object_id ): bool {
-	 *     return parent::can_edit( $object_id ) && current_user_can( 'edit_users' );
+	 *     return current_user_can( 'edit_user', $object_id );
 	 * }
 	 * ```
 	 *
@@ -406,7 +408,13 @@ abstract class Field implements PluginAware {
 	 * @return bool
 	 */
 	public function can_edit( int $object_id ): bool {
-		return \current_user_can( 'edit_' . $this->object_type()->value, $object_id );
+		$type = $this->object_type();
+
+		if ( ! \current_user_can( 'edit_' . $type->value, $object_id ) ) {
+			return false;
+		}
+
+		return MetaType::User !== $type || \get_current_user_id() !== $object_id || \current_user_can( 'edit_users' );
 	}
 
 	/**
