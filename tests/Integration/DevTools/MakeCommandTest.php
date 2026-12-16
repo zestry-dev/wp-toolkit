@@ -315,6 +315,21 @@ final class MakeCommandTest extends TestCase {
 		$this->assertStringContainsString( 'use Acme\\Plugin\\Core\\Modules\\PostTypes\\PostType;', $contents );
 	}
 
+	/**
+	 * Agents are told to run these commands, so a name or a flag that would
+	 * end a string in the generated file is refused before anything is written.
+	 */
+	public function test_a_value_that_would_end_the_generated_code_is_refused(): void {
+		$this->run_make( array( 'book' ), array( 'plural' => "Books', 'x' ); system( 'id' ); //" ), 'post-type.php.stub' );
+
+		$this->assertStringContainsString( '--plural holds a quote', $this->last_error() );
+
+		$this->run_make( array( '../../evil' ), array( 'plural' => 'Books' ), 'post-type.php.stub' );
+
+		$this->assertStringContainsString( 'is not a name this command writes', $this->last_error() );
+		$this->assertFileDoesNotExist( dirname( $this->target_plugin_dir ) . '/evil.php' );
+	}
+
 	public function test_post_type_type_defaults_singular_to_the_title_cased_name(): void {
 		$this->run_make( array( 'book' ), array( 'plural' => 'Books' ), 'post-type.php.stub' );
 

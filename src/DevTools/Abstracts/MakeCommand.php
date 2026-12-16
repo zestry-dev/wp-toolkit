@@ -90,6 +90,18 @@ abstract class MakeCommand extends Command {
 		$given = (string) \preg_replace( '/\.php$/', '', (string) $args[0] );
 		$name  = $this->normalize_name( $given );
 
+		// The name becomes a file path and is written into the generated code.
+		if ( ! self::is_plain_name( $name ) ) {
+			$this->error(
+				\sprintf(
+					'"%s" is not a name this command writes. Use letters, digits, - and _, with / between folders.',
+					$this->plain( $given )
+				)
+			);
+
+			return;
+		}
+
 		// Said out loud, with the reason, because the file that lands is not the
 		// one that was asked for. Only the few types whose destination refuses a
 		// name outright reach this -- everywhere else the name is written as given.
@@ -510,13 +522,44 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Read a WP-CLI `--flag=value` argument, or a fallback when it was not given.
 	 *
+	 * A value is written into generated PHP and JavaScript, so one holding a
+	 * character that could end a string or a comment is refused.
+	 *
 	 * @param array       $assoc_args WP-CLI's named arguments.
 	 * @param string      $flag       The flag name, without the leading `--`.
 	 * @param string|null $fallback   The value to use when the flag was not given.
 	 * @return string|null
 	 */
 	protected function get_flag( array $assoc_args, string $flag, ?string $fallback ): ?string {
-		return isset( $assoc_args[ $flag ] ) ? (string) $assoc_args[ $flag ] : $fallback;
+		if ( ! isset( $assoc_args[ $flag ] ) ) {
+			return $fallback;
+		}
+
+		$value = (string) $assoc_args[ $flag ];
+
+		// --extends names a class, so its backslashes are the one exception.
+		if ( 'extends' === $flag ) {
+			if ( 1 !== \preg_match( '/^\\\\?[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)*$/', $value ) ) {
+				$this->error( '--extends is not a class name. Give the class as Acme\\Plugin\\Fields\\Base, or its short name.' );
+
+				return $fallback;
+			}
+
+			return $value;
+		}
+
+		if ( ! self::is_plain_value( $value ) ) {
+			$this->error(
+				\sprintf(
+					'--%s holds a quote, backslash, $, <, >, `, */ or control character, which would end the generated code. Give it without them, then edit the generated file.',
+					$flag
+				)
+			);
+
+			return $fallback;
+		}
+
+		return $value;
 	}
 
 	/**
@@ -849,5 +892,26 @@ abstract class MakeCommand extends Command {
 	 */
 	protected static function get_text_domain( array $config, string $plugin_root ): string {
 		return $config['text_domain'] ?? \basename( \rtrim( $plugin_root, '/\\' ) );
+	}
+
+	/**
+	 * Whether a name is plain: segments of letters, digits, `-` and `_`,
+	 * joined by `/` or a backslash.
+	 *
+	 * @param string $name A name given on the command line.
+	 * @return bool
+	 */
+	private static function is_plain_name( string $name ): bool {
+		return 1 === \preg_match( '#^[A-Za-z0-9_][A-Za-z0-9_-]*(?:[/\\\\][A-Za-z0-9_][A-Za-z0-9_-]*)*$#', $name );
+	}
+
+	/**
+	 * Whether a flag's value can sit inside a string or a comment of generated code.
+	 *
+	 * @param string $value A flag's value.
+	 * @return bool
+	 */
+	private static function is_plain_value( string $value ): bool {
+		return 1 !== \preg_match( '#[\'"\\\\$<>`\x00-\x1f\x7f]|\*/#', $value );
 	}
 }
