@@ -1,11 +1,11 @@
 <?php
 
-// SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright (c) Zestry
-// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
-
 /**
  * Abilities API: Effect enum
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );

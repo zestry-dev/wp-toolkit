@@ -15,6 +15,17 @@ This page lists what that doesn't do for you: the changes you have to make yours
 Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
 
 <!-- zestry:include generator="upgrade-notes" -->
+## 0.5.1
+
+### The license moved into each copied file's docblock
+
+Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.
+
+Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:
+
+- **A copied file you edited is kept**, and listed as conflicted. Move its three license lines into its docblock by hand, or take the new file with `wp zt update --force`.
+- **A `phpcs.xml` written by 0.4.0 or 0.5.0 excludes `Squiz.Commenting.FileComment.WrongStyle`.** `init` never rewrites the file, so delete that `<exclude>` yourself once the update is in: nothing needs it now, and it hides a file comment in the wrong style.
+
 ## 0.5.0
 
 ### Rules run after the permission check

@@ -8,7 +8,7 @@
  * Prettier is pointed at them either. They are the only source in the
  * repository nothing checked, and they are the source a consumer reads first.
  *
- * Three arms, one rendering step.
+ * Four arms, one rendering step.
  *
  * **Prettier**, for what a consumer's `npm run format` would rewrite. A
  * misformatted stub is noise in someone's first commit.
@@ -22,6 +22,13 @@
  * **XML**, for a file that does not parse at all. `phpunit.xml.dist` once held
  * `--` inside a comment, which XML forbids, so PHPUnit refused the config every
  * plugin was given -- and neither arm above reads XML, so nothing noticed.
+ *
+ * **Source**, for `src/` itself linted with the ruleset `wp zt init` writes.
+ * Every file `wp zt add` copies is checked by that ruleset in the consumer's
+ * plugin, not by this repository's `phpcs.xml`, and the two have disagreed:
+ * the SPDX header once sat in `//` lines above each file's docblock, this
+ * repository excluded the sniff that refuses that, and every copied file
+ * failed a consumer's `composer lint` while CI here stayed green.
  *
  * The first two arms are not about a broken plugin: `wp zt make` runs the consumer's own
  * formatters over what it writes, so most of this is fixed on the way out. It
@@ -188,6 +195,7 @@ $problems = array_merge(
 	zestry_check_rulesets( $root ),
 	zestry_check_prettier( $root, $target, $prettier ),
 	zestry_check_php( $root, $target, $php ),
+	zestry_check_source( $root, $target ),
 	zestry_check_xml( $xml ),
 	zestry_check_text_domains( $stubs_root )
 );
@@ -199,7 +207,7 @@ if ( array() === $problems ) {
 	exit( 0 );
 }
 
-fwrite( STDERR, "\nStubs a consumer's own tooling would not leave alone:\n" );
+fwrite( STDERR, "\nWhat a consumer's own tooling would not leave alone:\n" );
 
 foreach ( $problems as $problem ) {
 	fwrite( STDERR, '  ' . $problem . "\n" );
@@ -295,21 +303,96 @@ function zestry_check_php( string $root, string $target, array $rendered ): arra
 		return $problems;
 	}
 
+	$messages = zestry_run_phpcs( $root, $target . '/phpcs.xml', $target . '/phpcs-report.json', array_keys( $rendered ) );
+
+	if ( is_string( $messages ) ) {
+		return array( $messages );
+	}
+
+	$named = array();
+
+	foreach ( $rendered as $path => $relative ) {
+		$named[ (string) realpath( $path ) ] = $relative;
+	}
+
+	foreach ( $messages as $message ) {
+		$problems[] = sprintf( '%s:%d — %s (%s)', $named[ $message['path'] ] ?? $message['path'], $message['line'], $message['message'], $message['source'] );
+	}
+
+	return $problems;
+}
+
+/**
+ * Report everything in `src/` the ruleset `wp zt init` writes would fault.
+ *
+ * Rendered from the stub with this package's own text domain: `wp zt add`
+ * rewrites the domain along with the namespace, so a copied file carries the
+ * plugin's own domain exactly where the source carries this one, and linting
+ * `src/` under it asks what linting the copy would. Errors and warnings both
+ * count, for {@see zestry_check_php()}'s reason.
+ *
+ * @param string $root   Absolute path to the repository root.
+ * @param string $target Where the rendered stubs were written.
+ * @return string[] Problems found.
+ */
+function zestry_check_source( string $root, string $target ): array {
+	$ruleset = $target . '/phpcs-source.xml';
+
+	file_put_contents(
+		$ruleset,
+		strtr(
+			(string) file_get_contents( $root . '/src/DevTools/stubs/phpcs.xml.stub' ),
+			array( '{{text_domain}}' => 'zestry-toolkit' ) + zestry_stub_values( $root, 'init' )
+		)
+	);
+
+	$messages = zestry_run_phpcs( $root, $ruleset, $target . '/phpcs-source-report.json', array( $root . '/src' ) );
+
+	unlink( $ruleset );
+
+	if ( is_string( $messages ) ) {
+		return array( $messages );
+	}
+
+	$problems = array();
+
+	foreach ( $messages as $message ) {
+		$problems[] = sprintf(
+			'%s:%d — %s (%s), under the ruleset `wp zt init` writes',
+			substr( $message['path'], strlen( $root ) + 1 ),
+			$message['line'],
+			$message['message'],
+			$message['source']
+		);
+	}
+
+	return $problems;
+}
+
+/**
+ * Run phpcs over some paths and return every message it reports.
+ *
+ * To a file rather than to stdout: the ruleset turns progress reporting on
+ * (`<arg value="ps" />`), which prints dots ahead of the JSON and makes it
+ * unparseable.
+ *
+ * @param string   $root        Absolute path to the repository root.
+ * @param string   $ruleset     Absolute path to the ruleset.
+ * @param string   $report_file Where phpcs writes its JSON report.
+ * @param string[] $paths       Absolute paths to lint.
+ * @return array<int, array{path: string, line: int, message: string, source: string}>|string The messages, or why phpcs could not be read.
+ */
+function zestry_run_phpcs( string $root, string $ruleset, string $report_file, array $paths ): array|string {
 	$output = array();
 	$status = 0;
-
-	// To a file rather than to stdout: the ruleset turns progress reporting on
-	// (`<arg value="ps" />`), which prints dots ahead of the JSON and makes it
-	// unparseable.
-	$report_file = $target . '/phpcs-report.json';
 
 	exec(
 		sprintf(
 			'%s -q --standard=%s --report-json=%s %s 2>&1',
 			escapeshellarg( $root . '/vendor/bin/phpcs' ),
-			escapeshellarg( $target . '/phpcs.xml' ),
+			escapeshellarg( $ruleset ),
 			escapeshellarg( $report_file ),
-			implode( ' ', array_map( 'escapeshellarg', array_keys( $rendered ) ) )
+			implode( ' ', array_map( 'escapeshellarg', $paths ) )
 		),
 		$output,
 		$status
@@ -319,29 +402,28 @@ function zestry_check_php( string $root, string $target, array $rendered ): arra
 		? json_decode( (string) file_get_contents( $report_file ), true )
 		: null;
 
+	if ( is_file( $report_file ) ) {
+		unlink( $report_file );
+	}
+
 	if ( ! is_array( $report ) || ! isset( $report['files'] ) ) {
-		return array( 'phpcs could not be read: ' . implode( ' ', array_slice( $output, 0, 3 ) ) );
+		return 'phpcs could not be read: ' . implode( ' ', array_slice( $output, 0, 3 ) );
 	}
 
-	$named = array();
-
-	foreach ( $rendered as $path => $relative ) {
-		$named[ (string) realpath( $path ) ] = $relative;
-	}
+	$messages = array();
 
 	foreach ( $report['files'] as $path => $file ) {
 		foreach ( $file['messages'] ?? array() as $message ) {
-			$problems[] = sprintf(
-				'%s:%d — %s (%s)',
-				$named[ $path ] ?? $path,
-				$message['line'] ?? 0,
-				$message['message'] ?? '',
-				$message['source'] ?? ''
+			$messages[] = array(
+				'path'    => (string) $path,
+				'line'    => (int) ( $message['line'] ?? 0 ),
+				'message' => (string) ( $message['message'] ?? '' ),
+				'source'  => (string) ( $message['source'] ?? '' ),
 			);
 		}
 	}
 
-	return $problems;
+	return $messages;
 }
 
 /**

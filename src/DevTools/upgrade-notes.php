@@ -1,11 +1,11 @@
 <?php
 
-// SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright (c) Zestry
-// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
-
 /**
  * DevTools: what each release asks a plugin to change by hand
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
@@ -39,6 +39,15 @@ defined( 'ABSPATH' ) || exit;
  * @return array<string, array<int, array{title: string, summary: string, body: string, modules?: string[]}>>
  */
 return array(
+	'0.5.1' => array(
+		array(
+			'title'   => 'The license moved into each copied file\'s docblock',
+			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
+			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"
+				. '- **A copied file you edited is kept**, and listed as conflicted. Move its three license lines into its docblock by hand, or take the new file with `wp zt update --force`.' . "\n"
+				. '- **A `phpcs.xml` written by 0.4.0 or 0.5.0 excludes `Squiz.Commenting.FileComment.WrongStyle`.** `init` never rewrites the file, so delete that `<exclude>` yourself once the update is in: nothing needs it now, and it hides a file comment in the wrong style.',
+		),
+	),
 	'0.5.0' => array(
 		array(
 			'title'   => 'Rules run after the permission check',

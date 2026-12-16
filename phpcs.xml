@@ -45,9 +45,12 @@
 	</rule>
 	<rule ref="Generic.CodeAnalysis.EmptyStatement" />
 
-	<!-- Every file in src/ opens with a `{Area}: {Subject}` header. WordPress-Core
-	does not ship this sniff, so it is referenced explicitly; only the Missing
-	check is wanted, not Squiz's @package/@author/spacing expectations. -->
+	<!-- Every file in src/ opens with a `{Area}: {Subject}` docblock, which also
+	carries the SPDX license lines. WordPress-Core does not ship this sniff, so it
+	is referenced explicitly; only the Missing and WrongStyle checks are wanted,
+	not Squiz's @package/@author/spacing expectations. WrongStyle is what keeps
+	the docblock the first comment: the license once sat above it in `//` lines,
+	and the ruleset `wp zt init` gives a plugin refused every copied file. -->
 	<rule ref="Squiz.Commenting.FileComment">
 		<!-- Squiz wants the header immediately after `<?php`; this codebase puts a
 		blank line between them, consistently across all 48 files. -->
@@ -63,11 +66,6 @@
 		<exclude name="Squiz.Commenting.FileComment.CopyrightTagOrder" />
 		<exclude name="Squiz.Commenting.FileComment.IncorrectAuthor" />
 		<exclude name="Squiz.Commenting.FileComment.IncorrectCopyright" />
-		<!-- Every file in src/ opens with a `//` SPDX license header, which
-		Squiz takes for a file comment in the wrong style. It stops there, so this
-		sniff no longer sees the docblock below them: LicenseHeaderTest checks
-		that each file in src/ has both. -->
-		<exclude name="Squiz.Commenting.FileComment.WrongStyle" />
 	</rule>
 
 	<rule ref="SlevomatCodingStandard.Namespaces.UnusedUses">

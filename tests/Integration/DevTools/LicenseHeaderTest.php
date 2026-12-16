@@ -9,21 +9,30 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
- * The SPDX license header every toolkit file carries, and what copying and
- * updating do with it.
+ * The SPDX license lines every toolkit file carries in its file docblock, and
+ * what copying and updating do with them.
  *
- * The header is what keeps a copied file's license readable once it sits in
+ * The license is what keeps a copied file readable as GPL once it sits in
  * someone else's plugin under someone else's namespace, so it has to survive
- * `add` byte for byte. And because it arrived in one release across every file,
- * a plugin copied before then has to be able to take it without `update`
- * mistaking the change for an edit of its own.
+ * `add` byte for byte. And because it moved in one release across every file,
+ * a plugin copied before then has to be able to take the move without `update`
+ * mistaking it for an edit of its own.
  *
  * @covers \Zestry\WPToolkit\DevTools\Copier
  * @covers \Zestry\WPToolkit\DevTools\Manifest
  */
 final class LicenseHeaderTest extends TestCase {
 
-	private const HEADER = "<?php\n\n// SPDX-License-Identifier: GPL-2.0-or-later\n// Copyright (c) Zestry\n// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit\n";
+	/**
+	 * The license lines, closing the file docblock.
+	 */
+	private const LICENSE = " *\n * SPDX-License-Identifier: GPL-2.0-or-later\n * Copyright (c) Zestry\n * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit\n */\n";
+
+	/**
+	 * How every file in `src/` opens: the open tag, then a one-line
+	 * `{Area}: {Subject}` docblock closed by the license lines.
+	 */
+	private const OPENING = '/\A<\?php\n\n\/\*\*\n \* [^\n]+\n \*\n \* SPDX-License-Identifier: GPL-2\.0-or-later\n \* Copyright \(c\) Zestry\n \* Part of Zestry WP Toolkit: https:\/\/github\.com\/zestry-dev\/wp-toolkit\n \*\/\n/';
 
 	private string $target_plugin_dir = '';
 
@@ -52,13 +61,15 @@ final class LicenseHeaderTest extends TestCase {
 	}
 
 	/**
-	 * Every PHP file in `src/` opens with the header, then a file docblock.
+	 * Every PHP file in `src/` opens with a file docblock carrying the license.
 	 *
-	 * The docblock half is here because phpcs can no longer check it: Squiz's
-	 * file comment sniff stops at the first comment after `<?php`, which is now
-	 * the header, so `WrongStyle` is excluded and its `Missing` check goes with it.
+	 * The license is inside the docblock because the docblock must be the first
+	 * comment: Squiz's file comment sniff, which the ruleset `wp zt init` writes
+	 * turns on, takes the first comment after `<?php` for the file comment and
+	 * refuses one in `//` style. The license once sat above it in `//` lines,
+	 * and every copied file failed a plugin's lint.
 	 */
-	public function test_every_source_file_opens_with_the_header_and_a_file_docblock(): void {
+	public function test_every_source_file_opens_with_a_file_docblock_carrying_the_license(): void {
 		$source = dirname( __DIR__, 3 ) . '/src';
 		$files  = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $source, \FilesystemIterator::SKIP_DOTS ) );
 		$count  = 0;
@@ -71,7 +82,8 @@ final class LicenseHeaderTest extends TestCase {
 			$contents = (string) file_get_contents( $file->getPathname() );
 			$relative = substr( $file->getPathname(), strlen( $source ) + 1 );
 
-			$this->assertStringStartsWith( self::HEADER . "\n/**\n", $contents, $relative . ' opens with the license header and a file docblock.' );
+			$this->assertMatchesRegularExpression( self::OPENING, $contents, $relative . ' opens with a file docblock carrying the license.' );
+			$this->assertStringNotContainsString( '// SPDX', $contents, $relative . ' says it once.' );
 			++$count;
 		}
 
@@ -79,12 +91,12 @@ final class LicenseHeaderTest extends TestCase {
 	}
 
 	/**
-	 * `add` writes the header exactly as the source has it, into every file it
+	 * `add` writes the license exactly as the source has it, into every file it
 	 * copies -- a directory module, the modules it depends on, and the kernel --
-	 * and the file still runs: the header is a comment, so
+	 * and the file still runs: the docblock is a comment, so
 	 * `declare( strict_types=1 )` is still its first statement.
 	 */
-	public function test_a_copied_module_keeps_the_header(): void {
+	public function test_a_copied_module_keeps_the_license(): void {
 		$this->run_command( 'add.php', array( 'ajax' ), array() );
 
 		$copied = $this->target_plugin_dir . '/lib/Core';
@@ -95,7 +107,7 @@ final class LicenseHeaderTest extends TestCase {
 			$contents = (string) file_get_contents( $file->getPathname() );
 			$relative = substr( $file->getPathname(), strlen( $this->target_plugin_dir ) + 1 );
 
-			$this->assertStringStartsWith( self::HEADER, $contents, $relative . ' keeps the header.' );
+			$this->assertMatchesRegularExpression( self::OPENING, $contents, $relative . ' keeps the license.' );
 			$this->assertStringContainsString( 'namespace Acme\\Plugin\\Core\\', $contents, $relative . ' was still rewritten.' );
 			$this->assertSame( T_DECLARE, $this->get_first_statement( $contents ), $relative . ' still declares strict types first.' );
 
@@ -107,15 +119,16 @@ final class LicenseHeaderTest extends TestCase {
 	}
 
 	/**
-	 * A file copied before the header existed, and never touched since, is an
-	 * upstream change and nothing else: `update` replaces it without `--force`.
+	 * A file copied while the license sat in `//` lines above the docblock, and
+	 * never touched since, is an upstream change and nothing else: `update`
+	 * replaces it without `--force`.
 	 *
 	 * The lock records the hash of what was written, so an untouched file still
 	 * matches its entry, and only the toolkit's side has moved.
 	 */
-	public function test_an_untouched_file_copied_without_the_header_is_updated(): void {
+	public function test_an_untouched_file_copied_with_the_old_header_is_updated(): void {
 		$this->run_command( 'add.php', array( 'path' ), array() );
-		$this->pretend_copied_before_the_header( 'lib/Core/Modules/Path.php' );
+		$this->pretend_copied_with_the_old_header( 'lib/Core/Modules/Path.php' );
 
 		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
 
@@ -123,7 +136,7 @@ final class LicenseHeaderTest extends TestCase {
 		$this->assertStringNotContainsString( 'edited', $this->stdout() );
 		$this->assertStringNotContainsString( 'conflict', $this->stdout() );
 		$this->assertStringContainsString( 'Updated 1 file.', (string) \WP_CLI::last( 'success' )[0] );
-		$this->assertStringStartsWith( self::HEADER, (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' ) );
+		$this->assertMatchesRegularExpression( self::OPENING, (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' ) );
 
 		// Recorded as written, so there is nothing left for a second run.
 		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
@@ -131,13 +144,13 @@ final class LicenseHeaderTest extends TestCase {
 	}
 
 	/**
-	 * A file edited after it was copied without the header is a conflict, and
-	 * is kept: the header is a real upstream change, and a kept file does not
+	 * A file edited after it was copied with the old header is a conflict, and
+	 * is kept: the move is a real upstream change, and a kept file does not
 	 * take upstream changes without `--force`.
 	 */
-	public function test_an_edited_file_copied_without_the_header_is_kept(): void {
+	public function test_an_edited_file_copied_with_the_old_header_is_kept(): void {
 		$this->run_command( 'add.php', array( 'path' ), array() );
-		$this->pretend_copied_before_the_header( 'lib/Core/Modules/Path.php' );
+		$this->pretend_copied_with_the_old_header( 'lib/Core/Modules/Path.php' );
 		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', "<?php\n// hand-edited\n" );
 
 		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
@@ -147,18 +160,23 @@ final class LicenseHeaderTest extends TestCase {
 	}
 
 	/**
-	 * Make a copied file look as an earlier release left it: on disk without the
-	 * header, and recorded in the lock under the hash of exactly those bytes.
+	 * Make a copied file look as 0.4.0 and 0.5.0 left it: the license in `//`
+	 * lines above a docblock of the summary alone, and recorded in the lock
+	 * under the hash of exactly those bytes.
 	 *
 	 * @param string $relative Plugin-relative path of a copied file.
 	 * @return void
 	 */
-	private function pretend_copied_before_the_header( string $relative ): void {
+	private function pretend_copied_with_the_old_header( string $relative ): void {
 		$path     = $this->target_plugin_dir . '/' . $relative;
 		$contents = (string) file_get_contents( $path );
-		$before   = "<?php\n" . substr( $contents, strlen( self::HEADER ) );
+		$before   = str_replace(
+			array( "<?php\n\n/**\n", self::LICENSE ),
+			array( "<?php\n\n// SPDX-License-Identifier: GPL-2.0-or-later\n// Copyright (c) Zestry\n// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit\n\n/**\n", " */\n" ),
+			$contents
+		);
 
-		$this->assertNotSame( $contents, $before, 'The copy had a header to remove.' );
+		$this->assertNotSame( $contents, $before, 'The copy had a license to move.' );
 		file_put_contents( $path, $before );
 
 		$manifest                       = (array) json_decode( (string) file_get_contents( $this->target_plugin_dir . '/zestry.lock.json' ), true );

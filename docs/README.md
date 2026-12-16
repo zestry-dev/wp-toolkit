@@ -224,14 +224,18 @@ Copying is one-way: a later release of the toolkit does not reach a plugin that 
 
 ## License
 
-The toolkit is licensed GPL-2.0-or-later, the same license as WordPress. Every file copied into `lib/Core/` opens with a header saying so, and keeps it in your plugin:
+The toolkit is licensed GPL-2.0-or-later, the same license as WordPress. Every file copied into `lib/Core/` says so at the end of its file docblock, and keeps it in your plugin:
 
 ```php
-// SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright (c) Zestry
-// Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
+/**
+ * Path API: Path module
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
+ */
 ```
 
 "Or later" means your plugin can be licensed GPLv2 only, GPLv2 or later, or GPLv3, and include the copied code under any of them. Files `wp zt make` generates are your own code and carry no header.
 
-A plugin copied before the header existed gets it from its next `wp zt update`, like any other upstream change. A copied file you have edited keeps your version, and is listed as conflicted until you take the new one with `--force`.
+A plugin copied before then gets it from its next `wp zt update`, like any other upstream change. A copied file you have edited keeps your version, and is listed as conflicted until you take the new one with `--force`.
