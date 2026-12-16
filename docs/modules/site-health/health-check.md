@@ -17,6 +17,8 @@ Site Health is the supported way to see a site you cannot log into: a user copie
 
 `run()` returns one of `good()`, `recommended()` or `critical()`. Reach any declared module with `$this->with( … )`, so the check reads real state rather than guessing.
 
+The sentence and the actions are printed as HTML on the administrator's Site Health screen. Escape anything you did not write yourself — a stored setting, a remote response, an error message — with `esc_html()`, and a link's address with `esc_url()`, as the example does.
+
 ```php
 use Acme\Plugin\Core\Modules\SiteHealth\HealthCheck;
 use Acme\Plugin\Core\Modules\Options;
@@ -78,6 +80,10 @@ return new class() extends HealthCheck {
 	// The check itself. Return good(), recommended() or critical() -- each
 	// takes a sentence explaining what it found, and optionally some HTML
 	// linking to wherever the problem is fixed.
+	//
+	// Both are printed as HTML on the administrator's screen: escape anything
+	// you did not write yourself (a stored setting, a remote response, an
+	// error message) with esc_html(), and a link's address with esc_url().
 	//
 	// This runs on the Site Health screen and on the weekly cron behind it,
 	// so keep it quick and free of side effects. Reach any declared module
@@ -243,7 +249,7 @@ protected function good( string $description, string $actions = '' ): array
 
 |  | Details |
 |---|---|
-| **Parameters** | `$description` — What is fine, in a sentence<br>`$actions` — Optional HTML, usually a link |
+| **Parameters** | `$description` — What is fine, in a sentence. Printed as HTML: escape what you did not write<br>`$actions` — Optional HTML, usually a link. Escaped by you |
 | **Return** | `array` |
 | **Throws** | — |
 
@@ -259,7 +265,7 @@ protected function recommended( string $description, string $actions = '' ): arr
 
 |  | Details |
 |---|---|
-| **Parameters** | `$description` — What could be better, in a sentence<br>`$actions` — Optional HTML, usually a link to where to fix it |
+| **Parameters** | `$description` — What could be better, in a sentence. Printed as HTML: escape what you did not write<br>`$actions` — Optional HTML, usually a link to where to fix it. Escaped by you |
 | **Return** | `array` |
 | **Throws** | — |
 
@@ -275,7 +281,7 @@ protected function critical( string $description, string $actions = '' ): array
 
 |  | Details |
 |---|---|
-| **Parameters** | `$description` — What is wrong and what it costs, in a sentence<br>`$actions` — Optional HTML, usually a link to where to fix it |
+| **Parameters** | `$description` — What is wrong and what it costs, in a sentence. Printed as HTML: escape what you did not write<br>`$actions` — Optional HTML, usually a link to where to fix it. Escaped by you |
 | **Return** | `array` |
 | **Throws** | — |
 

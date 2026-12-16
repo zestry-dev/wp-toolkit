@@ -37,6 +37,11 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * {@see critical()}. Reach any declared module with `$this->with( … )`, so the
  * check reads real state rather than guessing.
  *
+ * The sentence and the actions are printed as HTML on the administrator's
+ * Site Health screen. Escape anything you did not write yourself -- a stored
+ * setting, a remote response, an error message -- with `esc_html()`, and a
+ * link's address with `esc_url()`, as the example does.
+ *
  * ```
  * use Acme\Plugin\Core\Modules\SiteHealth\HealthCheck;
  * use Acme\Plugin\Core\Modules\Options;
@@ -160,8 +165,8 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * Nothing to do.
 	 *
-	 * @param string $description What is fine, in a sentence.
-	 * @param string $actions     Optional HTML, usually a link.
+	 * @param string $description What is fine, in a sentence. Printed as HTML: escape what you did not write.
+	 * @param string $actions     Optional HTML, usually a link. Escaped by you.
 	 * @return array<string, mixed>
 	 */
 	protected function good( string $description, string $actions = '' ): array {
@@ -171,8 +176,8 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * Worth improving, but nothing is broken.
 	 *
-	 * @param string $description What could be better, in a sentence.
-	 * @param string $actions     Optional HTML, usually a link to where to fix it.
+	 * @param string $description What could be better, in a sentence. Printed as HTML: escape what you did not write.
+	 * @param string $actions     Optional HTML, usually a link to where to fix it. Escaped by you.
 	 * @return array<string, mixed>
 	 */
 	protected function recommended( string $description, string $actions = '' ): array {
@@ -182,8 +187,8 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * Something is broken and the user should act.
 	 *
-	 * @param string $description What is wrong and what it costs, in a sentence.
-	 * @param string $actions     Optional HTML, usually a link to where to fix it.
+	 * @param string $description What is wrong and what it costs, in a sentence. Printed as HTML: escape what you did not write.
+	 * @param string $actions     Optional HTML, usually a link to where to fix it. Escaped by you.
 	 * @return array<string, mixed>
 	 */
 	protected function critical( string $description, string $actions = '' ): array {

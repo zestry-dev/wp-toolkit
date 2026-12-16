@@ -26,6 +26,10 @@ return new class() extends HealthCheck {
 	// takes a sentence explaining what it found, and optionally some HTML
 	// linking to wherever the problem is fixed.
 	//
+	// Both are printed as HTML on the administrator's screen: escape anything
+	// you did not write yourself (a stored setting, a remote response, an
+	// error message) with esc_html(), and a link's address with esc_url().
+	//
 	// This runs on the Site Health screen and on the weekly cron behind it,
 	// so keep it quick and free of side effects. Reach any declared module
 	// with `$this->with( Options::class )` and report real state rather than
