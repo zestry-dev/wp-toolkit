@@ -34,7 +34,6 @@ final class CronTest extends TestCase {
 
 		foreach ( array( 'cleanup', 'custom', 'flaky', 'concurrent', 'bad-recurrence' ) as $name ) {
 			wp_clear_scheduled_hook( 'zestry-test-' . $name );
-			delete_transient( 'zestry-test-' . $name . '-running' );
 		}
 		wp_clear_scheduled_hook( 'zestry-test-sync' );
 		delete_option( 'zestry-test_cron_events' );
@@ -518,11 +517,17 @@ final class CronTest extends TestCase {
 		$slug = $cron->get_schedule_slug( 'concurrent' );
 
 		$GLOBALS['zestry_cron_run_count'] = 0;
-		set_transient( $slug . '-running', true, HOUR_IN_SECONDS );
+		$other = new \Zestry\WPToolkit\Kernel\Lock( 'zestry-test_lock_cron-concurrent', HOUR_IN_SECONDS );
+		$other->acquire();
 
 		do_action( $slug );
 
 		$this->assertSame( 0, $GLOBALS['zestry_cron_run_count'], 'run() must be skipped while the lock is held.' );
+
+		$other->release();
+		do_action( $slug );
+
+		$this->assertSame( 1, $GLOBALS['zestry_cron_run_count'], 'And runs once it is let go.' );
 		unset( $GLOBALS['zestry_cron_run_count'] );
 	}
 
@@ -538,7 +543,7 @@ final class CronTest extends TestCase {
 
 		do_action( $slug );
 
-		$this->assertFalse( get_transient( $slug . '-running' ), 'The lock must be released once run() returns.' );
+		$this->assertFalse( get_option( 'zestry-test_lock_cron-cleanup' ), 'The lock must be released once run() returns.' );
 	}
 
 	public function test_allow_concurrent_runs_skips_the_lock_entirely(): void {
@@ -552,12 +557,13 @@ final class CronTest extends TestCase {
 		$cron = $this->boot_cron_with_root( 'schedules' );
 		$slug = $cron->get_schedule_slug( 'concurrent' );
 
-		// Even with a stale "running" transient present, a concurrency-exempt
-		// schedule must still run.
-		set_transient( $slug . '-running', true, HOUR_IN_SECONDS );
+		// Even with the lock held, a concurrency-exempt schedule must still run.
+		$other = new \Zestry\WPToolkit\Kernel\Lock( 'zestry-test_lock_cron-concurrent', HOUR_IN_SECONDS );
+		$other->acquire();
 
 		$GLOBALS['zestry_cron_run_count'] = 0;
 		do_action( $slug );
+		$other->release();
 
 		$this->assertSame( 1, $GLOBALS['zestry_cron_run_count'] );
 		unset( $GLOBALS['zestry_cron_run_count'] );

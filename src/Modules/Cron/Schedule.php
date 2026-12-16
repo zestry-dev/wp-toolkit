@@ -106,9 +106,11 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * Whether more than one occurrence of this event may run concurrently.
 	 *
-	 * Defaults to false: the Cron module wraps `run()` in a transient-based
-	 * lock, so an occurrence that is still running when the next one becomes
-	 * due is skipped rather than overlapping it. WP-Cron itself has no
+	 * Defaults to false: the Cron module wraps `run()` in a lock, so an
+	 * occurrence that is still running when the next one becomes due is skipped
+	 * rather than overlapping it. The lock is trusted for the recurrence's
+	 * interval, an hour at most: a run longer than that is taken for one that
+	 * died, and the next occurrence starts beside it. WP-Cron itself has no
 	 * built-in concurrency protection — a slow task or a burst of near
 	 * simultaneous pseudo-cron requests can otherwise dispatch the same hook
 	 * twice at once. Override to return true only for work that is genuinely

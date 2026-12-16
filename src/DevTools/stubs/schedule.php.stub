@@ -33,7 +33,7 @@ return new class() extends Schedule {
 		return \time();
 	}
 
-	// false (default): a transient lock skips this occurrence if the
+	// false (default): a lock skips this occurrence if the
 	// previous one is still running, since WP-Cron itself does not prevent
 	// the same hook firing twice at once. Return true only if run() is
 	// genuinely safe to execute concurrently with itself.

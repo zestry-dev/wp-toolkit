@@ -516,12 +516,10 @@ class Cron extends Module implements Bootable {
 	 * @return void
 	 */
 	private function bind_hook( string $name, Schedule $instance ): void {
-		$slug = $this->get_schedule_slug( $name );
-
 		\add_action(
-			$slug,
-			function () use ( $slug, $instance ) {
-				$this->run_schedule_safely( $slug, $instance );
+			$this->get_schedule_slug( $name ),
+			function () use ( $name, $instance ) {
+				$this->run_schedule_safely( $name, $instance );
 			}
 		);
 	}
@@ -529,33 +527,30 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Run a schedule's work, applying its concurrency lock and catching any exception.
 	 *
-	 * @param string   $slug     The namespaced hook name, used as the lock key.
+	 * @param string   $name     The local schedule name.
 	 * @param Schedule $instance The wired schedule instance.
 	 * @return void
 	 */
-	private function run_schedule_safely( string $slug, Schedule $instance ): void {
-		if ( ! $instance->allow_concurrent_runs() ) {
-			$lock_key = $slug . '-running';
-
-			if ( \get_transient( $lock_key ) ) {
-				return;
+	private function run_schedule_safely( string $name, Schedule $instance ): void {
+		$slug = $this->get_schedule_slug( $name );
+		$work = function () use ( $slug, $instance ): void {
+			try {
+				$instance->run();
+			} catch ( \Throwable $exception ) {
+				$this->report_failed_run( $slug, $exception );
 			}
+		};
 
-			// The finally block clears this, so the expiry is only a safety net
-			// for an interruption a catch() cannot trap (fatal error, timeout).
-			// Sized to the recurrence so a fast interval is never stuck long.
-			\set_transient( $lock_key, true, $this->get_lock_duration( $instance ) );
+		if ( $instance->allow_concurrent_runs() ) {
+			$work();
+
+			return;
 		}
 
-		try {
-			$instance->run();
-		} catch ( \Throwable $exception ) {
-			$this->report_failed_run( $slug, $exception );
-		} finally {
-			if ( ! $instance->allow_concurrent_runs() ) {
-				\delete_transient( $slug . '-running' );
-			}
-		}
+		// Released when run() returns, so the time only matters when the
+		// request dies holding it. Sized to the recurrence, so a fast interval
+		// is never stuck long.
+		$this->get_plugin()->with_lock( 'cron-' . $name, $work, $this->get_lock_duration( $instance ) );
 	}
 
 	/**
@@ -616,7 +611,7 @@ class Cron extends Module implements Bootable {
 	 * @return void
 	 */
 	private function run_schedule( string $name, Schedule $instance ): void {
-		$this->run_schedule_safely( $this->get_schedule_slug( $name ), $instance );
+		$this->run_schedule_safely( $name, $instance );
 	}
 
 	/**
