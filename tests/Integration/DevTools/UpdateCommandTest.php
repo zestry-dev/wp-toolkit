@@ -195,6 +195,29 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * The namespace is written into copied PHP source, and the root decides
+	 * where the copy goes, so a hand-edited zestry.json is checked on read.
+	 */
+	public function test_a_zestry_json_value_init_would_not_write_is_refused(): void {
+		file_put_contents(
+			$this->target_plugin_dir . '/zestry.json',
+			(string) json_encode(
+				array(
+					'namespace'   => 'Acme\\Plugin;system(1);//',
+					'root'        => '../elsewhere',
+					'text_domain' => 'acme-plugin',
+				)
+			)
+		);
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$error = (string) \WP_CLI::last( 'error' )[0];
+		$this->assertStringContainsString( 'is not a PHP namespace', $error );
+		$this->assertStringContainsString( 'is not a folder inside the plugin', $error );
+	}
+
+	/**
 	 * A kept file has to survive the next run too.
 	 *
 	 * Recording a kept file under its edited hash made the second run read the

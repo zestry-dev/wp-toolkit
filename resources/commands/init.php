@@ -327,7 +327,7 @@ return new class() extends Command {
 		$prompt    = 'Namespace (e.g. Vendor\\MyPlugin):';
 		$namespace = $this->ask( $prompt, $existing ?? '' );
 
-		if ( '' === $namespace || 1 !== preg_match( '/^[a-zA-Z_][a-zA-Z0-9_\\\\]*$/', $namespace ) ) {
+		if ( '' === $namespace || 1 !== preg_match( ZestryConfig::NAMESPACE_PATTERN, $namespace ) ) {
 			// Re-asking under --yes would return this same rejected answer
 			// forever, since nothing reads STDIN to change it.
 			if ( ! empty( $this->get_assoc_args()['yes'] ) ) {
@@ -356,7 +356,7 @@ return new class() extends Command {
 		$default     = $this->get_default_text_domain( $plugin_root );
 		$text_domain = $this->ask( 'Text domain:', $default );
 
-		if ( '' === $text_domain || 1 !== preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $text_domain ) ) {
+		if ( '' === $text_domain || 1 !== preg_match( ZestryConfig::TEXT_DOMAIN_PATTERN, $text_domain ) ) {
 			if ( ! empty( $this->get_assoc_args()['yes'] ) ) {
 				$this->error( sprintf( 'Cannot derive a text domain from "%s". Run without --yes and give one.', basename( $plugin_root ) ) );
 				return '';

@@ -54,6 +54,27 @@ class ZestryConfig extends Module {
 	public const ROOT = 'lib';
 
 	/**
+	 * A PHP namespace: identifiers joined by single backslashes.
+	 */
+	public const NAMESPACE_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)*$/';
+
+	/**
+	 * A text domain `init` writes: lowercase letters and digits, joined by single hyphens.
+	 */
+	public const TEXT_DOMAIN_PATTERN = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/';
+
+	/**
+	 * A plugin-relative folder: plain names joined by `/`.
+	 */
+	public const ROOT_PATTERN = '/^(?!\.{1,2}(?:\/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/';
+
+	/**
+	 * A text domain read back: letters, digits, `_`, `.` and `-`, so an older
+	 * plugin's domain still reads, and nothing that ends a PHP string.
+	 */
+	private const SAFE_TEXT_DOMAIN_PATTERN = '/^[A-Za-z0-9_.-]+$/';
+
+	/**
 	 * Check whether a project has already been initialized.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
@@ -67,8 +88,12 @@ class ZestryConfig extends Module {
 	 * Read a project's `zestry.json`.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * Every value is checked as it is read, as `init` checked it before
+	 * writing: the namespace and text domain are written into copied PHP
+	 * source, and the root decides where the copy goes.
+	 *
 	 * @return array{namespace: string, root: string, text_domain: string|null} The stored namespace, copy-destination root, and text domain.
-	 * @throws \RuntimeException When the file is missing or malformed.
+	 * @throws \RuntimeException When the file is missing or malformed, or a value is not one `init` writes.
 	 */
 	public function read( string $plugin_root ): array {
 		$path = $this->get_path( $plugin_root );
@@ -86,14 +111,17 @@ class ZestryConfig extends Module {
 
 		$text_domain = $config['text_domain'] ?? null;
 		$root        = $config['root'] ?? null;
-
-		return array(
+		$values      = array(
 			'namespace'   => $config['namespace'],
 			// `init` always writes {@see ROOT}. Read back rather than assumed, so
 			// a plugin that moved its classes by hand is still read correctly.
 			'root'        => \is_string( $root ) && '' !== $root ? $root : self::ROOT,
 			'text_domain' => \is_string( $text_domain ) ? $text_domain : null,
 		);
+
+		$this->assert_valid( $values['namespace'], $values['root'], $values['text_domain'] );
+
+		return $values;
 	}
 
 	/**
@@ -104,9 +132,11 @@ class ZestryConfig extends Module {
 	 * @param string      $root              The plugin-relative directory the source was copied into.
 	 * @param string|null $target_text_domain The text domain the copied source's translation calls were rewritten to, or null if not configured.
 	 * @return void
-	 * @throws \RuntimeException When the file cannot be written.
+	 * @throws \RuntimeException When a value is not one `init` accepts, or the file cannot be written.
 	 */
 	public function write( string $plugin_root, string $target_namespace, string $root, ?string $target_text_domain = null ): void {
+		$this->assert_valid( $target_namespace, $root, $target_text_domain );
+
 		$path    = $this->get_path( $plugin_root );
 		$content = \json_encode(
 			array(
@@ -119,6 +149,35 @@ class ZestryConfig extends Module {
 
 		if ( false === $content || false === \file_put_contents( $path, $content ) ) {
 			throw new \RuntimeException( 'Failed to write zestry.json: ' . \esc_html( $path ) );
+		}
+	}
+
+	/**
+	 * Refuse a value `init` would not have written.
+	 *
+	 * @param string      $target_namespace   The namespace.
+	 * @param string      $root               The plugin-relative folder.
+	 * @param string|null $target_text_domain The text domain, if any.
+	 * @return void
+	 * @throws \RuntimeException When a value does not fit.
+	 */
+	private function assert_valid( string $target_namespace, string $root, ?string $target_text_domain ): void {
+		$problems = array();
+
+		if ( 1 !== \preg_match( self::NAMESPACE_PATTERN, $target_namespace ) ) {
+			$problems[] = \sprintf( 'namespace "%s" is not a PHP namespace', $target_namespace );
+		}
+
+		if ( 1 !== \preg_match( self::ROOT_PATTERN, $root ) ) {
+			$problems[] = \sprintf( 'root "%s" is not a folder inside the plugin', $root );
+		}
+
+		if ( null !== $target_text_domain && 1 !== \preg_match( self::SAFE_TEXT_DOMAIN_PATTERN, $target_text_domain ) ) {
+			$problems[] = \sprintf( 'text_domain "%s" holds characters other than letters, digits, _, . and -', $target_text_domain );
+		}
+
+		if ( array() !== $problems ) {
+			throw new \RuntimeException( \esc_html( 'zestry.json: ' . \implode( '; ', $problems ) . '. Correct the value, then run the command again.' ) );
 		}
 	}
 
