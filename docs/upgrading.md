@@ -15,7 +15,7 @@ This page lists what that doesn't do for you: the changes you have to make yours
 Releases are newest first. If you are skipping some, work through every section between your version and the new one, oldest first. A release with nothing to change by hand isn't listed.
 
 <!-- zestry:include generator="upgrade-notes" -->
-## 0.5.1
+## 0.6.0
 
 ### An upload is read from the uploaded files alone
 

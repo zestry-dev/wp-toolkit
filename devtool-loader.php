@@ -7,7 +7,7 @@
  * first active plugin's `Zestry\WPToolkit` classes, and `devtool-autoload.php`
  * runs from whichever plugin's autoloader Composer initialized first. With two
  * plugins on different releases, the commands of one ran on the classes of the
- * other. A shim from 0.5.1 on puts this same loader in front itself; an older
+ * other. A shim from 0.6.0 on puts this same loader in front itself; an older
  * one does not, so this file does it for the copy the commands come from.
  *
  * Put in front now, and in front again once every plugin has registered its

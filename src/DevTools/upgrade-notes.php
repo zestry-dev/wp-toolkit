@@ -39,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
  * @return array<string, array<int, array{title: string, summary: string, body: string, modules?: string[]}>>
  */
 return array(
-	'0.5.1' => array(
+	'0.6.0' => array(
 		array(
 			'title'   => 'An upload is read from the uploaded files alone',
 			'summary' => 'A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.',
