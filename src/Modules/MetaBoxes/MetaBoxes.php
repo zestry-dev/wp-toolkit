@@ -300,7 +300,7 @@ class MetaBoxes extends Module implements Bootable {
 				function ( object $edited ) use ( $id, $box ): void {
 					// Printed here rather than left to the box, so a box cannot
 					// be written without one.
-					\wp_nonce_field( $id, $id . '-nonce' );
+					\wp_nonce_field( self::get_nonce_action( $id, self::get_object_id( $edited ) ), $id . '-nonce' );
 
 					$box->render( $edited );
 				},
@@ -327,7 +327,7 @@ class MetaBoxes extends Module implements Bootable {
 				continue;
 			}
 
-			if ( ! $this->has_valid_nonce( $id ) || ! $box->can_edit( $object_id ) ) {
+			if ( ! $this->has_valid_nonce( $id, $object_id ) || ! $box->can_edit( $object_id ) ) {
 				continue;
 			}
 
@@ -397,16 +397,21 @@ class MetaBoxes extends Module implements Bootable {
 	 * one skips the box rather than failing the request: a screen showing three
 	 * boxes and saving one is ordinary.
 	 *
-	 * @param string $id The box's identifier.
+	 * The nonce names the post or comment the form was drawn for, so a second
+	 * object saved in the same request -- by a translation or sync plugin --
+	 * is not handed the form's values.
+	 *
+	 * @param string $id        The box's identifier.
+	 * @param int    $object_id The post or comment being saved.
 	 * @return bool
 	 */
-	private function has_valid_nonce( string $id ): bool {
+	private function has_valid_nonce( string $id, int $object_id ): bool {
 		// This *is* the nonce check, so the missing-nonce sniff does not apply;
 		// the value is sanitised on the next line, before it is used.
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$nonce = \sanitize_key( \wp_unslash( (string) ( $_POST[ $id . '-nonce' ] ?? '' ) ) );
 
-		return '' !== $nonce && false !== \wp_verify_nonce( $nonce, $id );
+		return '' !== $nonce && false !== \wp_verify_nonce( $nonce, self::get_nonce_action( $id, $object_id ) );
 	}
 
 	/**
@@ -447,5 +452,26 @@ class MetaBoxes extends Module implements Bootable {
 	 */
 	private function fields(): Fields {
 		return $this->with( Fields::class );
+	}
+
+	/**
+	 * The nonce action of one box on one post or comment.
+	 *
+	 * @param string $id        The box's identifier.
+	 * @param int    $object_id The post or comment.
+	 * @return string
+	 */
+	private static function get_nonce_action( string $id, int $object_id ): string {
+		return $id . '-' . $object_id;
+	}
+
+	/**
+	 * The id of the post or comment a box is drawn for.
+	 *
+	 * @param object $edited A `WP_Post` or a `WP_Comment`.
+	 * @return int
+	 */
+	private static function get_object_id( object $edited ): int {
+		return (int) ( $edited instanceof \WP_Comment ? $edited->comment_ID : ( $edited->ID ?? 0 ) );
 	}
 }

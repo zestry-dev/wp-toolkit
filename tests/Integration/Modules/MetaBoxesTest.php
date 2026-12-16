@@ -65,7 +65,7 @@ final class MetaBoxesTest extends TestCase {
 		$this->write_box( 'details', array( 'post' ) );
 		$post = get_post( self::factory()->post->create() );
 
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 
 		if ( ! defined( 'DOING_AUTOSAVE' ) ) {
 			define( 'DOING_AUTOSAVE', true );
@@ -90,7 +90,7 @@ final class MetaBoxesTest extends TestCase {
 			$this->markTestSkipped( 'This install stored no revision to test against.' );
 		}
 
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', (int) $revision_id );
 
 		$this->boot()->save_all( (int) $revision_id, get_post( $revision_id ) );
 
@@ -115,12 +115,32 @@ final class MetaBoxesTest extends TestCase {
 		$this->assertSame( 0, $GLOBALS['zestry_saved'], 'A nonce that does not verify.' );
 	}
 
+	/**
+	 * A translation or sync plugin saving a second post in the same request
+	 * fires save_post again: the form was for the first post, so its values
+	 * must not be written into the second.
+	 */
+	public function test_a_save_of_another_post_in_the_same_request_never_reaches_save(): void {
+		$this->write_box( 'details', array( 'post' ) );
+		$post  = get_post( self::factory()->post->create() );
+		$other = get_post( self::factory()->post->create() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->submit( 'zestry-test-details', $post->ID );
+
+		$this->boot()->save_all( $other->ID, $other );
+		$this->assertSame( 0, $GLOBALS['zestry_saved'] );
+
+		$this->boot()->save_all( $post->ID, $post );
+		$this->assertSame( 1, $GLOBALS['zestry_saved'] );
+	}
+
 	public function test_a_user_who_cannot_edit_the_post_never_reaches_save(): void {
 		$this->write_box( 'details', array( 'post' ) );
 		$post = get_post( self::factory()->post->create() );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 
 		$this->boot()->save_all( $post->ID, $post );
 
@@ -132,7 +152,7 @@ final class MetaBoxesTest extends TestCase {
 		$post = get_post( self::factory()->post->create() );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 
 		$this->boot()->save_all( $post->ID, $post );
 
@@ -148,7 +168,7 @@ final class MetaBoxesTest extends TestCase {
 		$post = get_post( self::factory()->post->create() );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 
 		$this->boot()->save_all( $post->ID, $post );
 
@@ -194,7 +214,7 @@ final class MetaBoxesTest extends TestCase {
 
 		$post = get_post( self::factory()->post->create() );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 		$_POST['acme-note'] = 'quiet';
 
 		$this->boot()->save_all( $post->ID, $post );
@@ -222,7 +242,7 @@ final class MetaBoxesTest extends TestCase {
 		update_post_meta( $post->ID, 'acme-note', 'kept' );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 		$_POST['acme-note'] = 'changed';
 
 		$this->boot()->save_all( $post->ID, $post );
@@ -247,7 +267,7 @@ final class MetaBoxesTest extends TestCase {
 		update_post_meta( $post->ID, 'acme-note', 'kept' );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->submit( 'zestry-test-details' );
+		$this->submit( 'zestry-test-details', $post->ID );
 
 		$this->boot()->save_all( $post->ID, $post );
 
@@ -271,7 +291,7 @@ final class MetaBoxesTest extends TestCase {
 		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->submit( 'zestry-test-moderation' );
+		$this->submit( 'zestry-test-moderation', $comment_id );
 
 		$this->boot()->save_comment( $comment_id );
 
@@ -292,7 +312,7 @@ final class MetaBoxesTest extends TestCase {
 		$post = get_post( self::factory()->post->create() );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->submit( 'zestry-test-moderation' );
+		$this->submit( 'zestry-test-moderation', $post->ID );
 
 		$this->boot()->save_all( $post->ID, $post );
 
@@ -326,11 +346,12 @@ final class MetaBoxesTest extends TestCase {
 	/**
 	 * Put a valid nonce for a box into the request.
 	 *
-	 * @param string $id The box's identifier.
+	 * @param string $id        The box's identifier.
+	 * @param int    $object_id The post or comment the form was for.
 	 * @return void
 	 */
-	private function submit( string $id ): void {
-		$_POST[ $id . '-nonce' ] = wp_create_nonce( $id );
+	private function submit( string $id, int $object_id ): void {
+		$_POST[ $id . '-nonce' ] = wp_create_nonce( $id . '-' . $object_id );
 	}
 
 	/**
