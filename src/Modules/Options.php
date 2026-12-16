@@ -143,11 +143,12 @@ class Options extends Module {
 	private array $groups_instances = array();
 
 	/**
-	 * Whether configuration has been modified since it was read.
+	 * The changes not yet saved, in the order they were made: `set` with its
+	 * path and value, or `delete` with its path. Empty when nothing changed.
 	 *
-	 * @var bool
+	 * @var array<int, array{0: string, 1: string, 2?: mixed}>
 	 */
-	private bool $is_dirty = false;
+	private array $pending = array();
 
 	/**
 	 * The site whose row `$value` holds, or null before the first read.
@@ -160,7 +161,7 @@ class Options extends Module {
 	 * Each other site's row and whether it has unsaved changes, kept while
 	 * another site is current.
 	 *
-	 * @var array<int, array{0: array<string, mixed>, 1: bool}>
+	 * @var array<int, array{0: array<string, mixed>, 1: array<int, array{0: string, 1: string, 2?: mixed}>}>
 	 */
 	private array $other_sites = array();
 
@@ -184,7 +185,7 @@ class Options extends Module {
 
 		Arr::set( $this->value, $key, $value );
 
-		$this->is_dirty = true;
+		$this->pending[] = array( 'set', $key, $value );
 	}
 
 	/**
@@ -241,7 +242,7 @@ class Options extends Module {
 
 		Arr::forget( $this->value, $key );
 
-		$this->is_dirty = true;
+		$this->pending[] = array( 'delete', $key );
 	}
 
 	/**
@@ -255,20 +256,7 @@ class Options extends Module {
 	 * @return void
 	 */
 	public function reload(): void {
-		$name = $this->get_option_name();
-
-		\wp_cache_delete( $name, 'options' );
-
-		if ( $this->autoloads() ) {
-			\wp_cache_delete( 'alloptions', 'options' );
-		}
-
-		$missing = \wp_cache_get( 'notoptions', 'options' );
-
-		if ( \is_array( $missing ) && isset( $missing[ $name ] ) ) {
-			unset( $missing[ $name ] );
-			\wp_cache_set( 'notoptions', $missing, 'options' );
-		}
+		$this->forget_cached_row();
 
 		$site = \get_current_blog_id();
 
@@ -377,8 +365,15 @@ class Options extends Module {
 	 * while switched to another site stays in memory until you switch back to
 	 * that site and save.
 	 *
-	 * Does nothing when there is nothing to write, so calling it on every path
-	 * out of a handler costs at most one `get_option()` against the object cache.
+	 * **Only your own changes are written.** The row is read again from the
+	 * database and each `set()` and `delete()` of this request is laid over it in
+	 * order, so a key another request saved meanwhile is kept rather than undone.
+	 * Two requests changing the same key: the last save wins. Two saving in the
+	 * same instant can still race, so a value that must never be lost belongs
+	 * under `$plugin->with_lock()`.
+	 *
+	 * Does nothing when nothing changed, so calling it on every path out of a
+	 * handler is free.
 	 *
 	 * @throws \RuntimeException When the write fails for a value that is actually changing.
 	 */
@@ -390,27 +385,49 @@ class Options extends Module {
 
 		$this->load();
 
-		if ( ! $this->is_dirty ) {
+		if ( array() === $this->pending ) {
 			return;
 		}
 
 		$name = $this->get_option_name();
 
+		/*
+		 * The row as it is now, not as this request first read it: another
+		 * request may have saved since, and writing the whole copy from then
+		 * would undo what it changed. Only this request's own changes are laid
+		 * over it, in the order they were made.
+		 */
+		$this->forget_cached_row();
+
+		$stored = \get_option( $name, array() );
+		$stored = \is_array( $stored ) ? $stored : array();
+		$merged = $stored;
+
+		foreach ( $this->pending as $change ) {
+			if ( 'set' === $change[0] ) {
+				Arr::set( $merged, $change[1], $change[2] ?? null );
+			} else {
+				Arr::forget( $merged, $change[1] );
+			}
+		}
+
+		$this->value = $merged;
+
 		// update_option() returns false both for a genuine failure AND for a
 		// value identical to what is stored, so the no-op has to be recognized
 		// before calling it -- otherwise a harmless re-save throws.
-		if ( \get_option( $name, array() ) === $this->value ) {
-			$this->is_dirty = false;
+		if ( $stored === $merged ) {
+			$this->pending = array();
 			return;
 		}
 
 		if ( ! $this->write( $name ) ) {
-			// Leave is_dirty set so a later save() can retry persisting the
-			// change, and tell the caller now rather than let it vanish unnoticed.
+			// Keep the changes so a later save() can retry persisting them, and
+			// tell the caller now rather than let them vanish unnoticed.
 			throw new \RuntimeException( \sprintf( 'Options::save() failed to persist option "%s".', \esc_html( $name ) ) );
 		}
 
-		$this->is_dirty = false;
+		$this->pending = array();
 	}
 
 	/**
@@ -477,23 +494,46 @@ class Options extends Module {
 		}
 
 		if ( null !== $this->loaded_site ) {
-			$this->other_sites[ $this->loaded_site ] = array( $this->value, $this->is_dirty );
+			$this->other_sites[ $this->loaded_site ] = array( $this->value, $this->pending );
 		}
 
 		$this->loaded_site = $site;
 
 		if ( isset( $this->other_sites[ $site ] ) ) {
-			[ $this->value, $this->is_dirty ] = $this->other_sites[ $site ];
+			[ $this->value, $this->pending ] = $this->other_sites[ $site ];
 			unset( $this->other_sites[ $site ] );
 
 			return;
 		}
 
-		$this->value    = array();
-		$this->is_dirty = false;
+		$this->value   = array();
+		$this->pending = array();
 
 		$stored      = \get_option( $this->get_option_name(), array() );
 		$this->value = \is_array( $stored ) ? $stored : array();
+	}
+
+	/**
+	 * Drop WordPress's cached copy of this group's row, so the next
+	 * `get_option()` reads the database.
+	 *
+	 * @return void
+	 */
+	private function forget_cached_row(): void {
+		$name = $this->get_option_name();
+
+		\wp_cache_delete( $name, 'options' );
+
+		if ( $this->autoloads() ) {
+			\wp_cache_delete( 'alloptions', 'options' );
+		}
+
+		$missing = \wp_cache_get( 'notoptions', 'options' );
+
+		if ( \is_array( $missing ) && isset( $missing[ $name ] ) ) {
+			unset( $missing[ $name ] );
+			\wp_cache_set( 'notoptions', $missing, 'options' );
+		}
 	}
 
 	/**

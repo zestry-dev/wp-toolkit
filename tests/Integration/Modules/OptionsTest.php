@@ -131,6 +131,54 @@ final class OptionsTest extends TestCase {
 	}
 
 	/**
+	 * Another request saved a key while this one held its copy: saving writes
+	 * only this request's own changes over the row as it is now, so the other
+	 * request's key survives and a key this one deleted stays deleted.
+	 */
+	public function test_save_keeps_what_another_request_saved_meanwhile(): void {
+		global $wpdb;
+
+		$options = $this->options();
+		$options->set( 'shared', 'before' );
+		$options->set( 'gone', 'soon' );
+		$options->save();
+
+		$options->set( 'mine', 'new' );
+		$options->delete( 'gone' );
+
+		// Written behind this request's cached copy, as another process would.
+		$wpdb->replace(
+			$wpdb->options,
+			array(
+				'option_name'  => self::UNGROUPED_KEY,
+				'option_value' => serialize(
+					array(
+						'shared' => 'before',
+						'gone'   => 'soon',
+						'theirs' => 'saved',
+					)
+				),
+				'autoload'     => 'on',
+			)
+		);
+
+		$options->save();
+
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( self::UNGROUPED_KEY, 'options' );
+
+		$this->assertSame(
+			array(
+				'shared' => 'before',
+				'theirs' => 'saved',
+				'mine'   => 'new',
+			),
+			get_option( self::UNGROUPED_KEY )
+		);
+		$this->assertSame( 'saved', $options->get( 'theirs' ), 'The copy in memory is the merged row too.' );
+	}
+
+	/**
 	 * What another request saved is read again on reload(), including what
 	 * the option caches still hold from this request's first read: the
 	 * autoloaded bundle for the default row, and the missing-options list for

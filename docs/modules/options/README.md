@@ -263,7 +263,9 @@ Each group saves on its own; saving the default instance does not save a `group(
 
 On multisite it writes the row of the site that is current. A change made while switched to another site stays in memory until you switch back to that site and save.
 
-Does nothing when there is nothing to write, so calling it on every path out of a handler costs at most one `get_option()` against the object cache.
+**Only your own changes are written.** The row is read again from the database and each `set()` and `delete()` of this request is laid over it in order, so a key another request saved meanwhile is kept rather than undone. Two requests changing the same key: the last save wins. Two saving in the same instant can still race, so a value that must never be lost belongs under `$plugin->with_lock()`.
+
+Does nothing when nothing changed, so calling it on every path out of a handler is free.
 
 <br>
 
