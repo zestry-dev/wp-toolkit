@@ -29,7 +29,7 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * A file in `resources/meta-boxes/` returns a {@see MetaBox}. Its filename is the box's
  * identifier, prefixed with your plugin slug: `resources/meta-boxes/details.php` becomes
- * `{plugin-slug}-details`.
+ * `{plugin-slug}_details`.
  *
  * ## What this exists for
  *

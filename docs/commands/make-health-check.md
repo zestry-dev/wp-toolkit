@@ -7,7 +7,7 @@
 
 Generate a Site Health check.
 
-Writes a file into the plugin's `resources/health-checks/` directory, where the SiteHealth module discovers it. The filename becomes the check's identifier, so `api-key` registers as `{plugin-slug}-api-key`.
+Writes a file into the plugin's `resources/health-checks/` directory, where the SiteHealth module discovers it. The filename becomes the check's identifier, so `api-key` registers as `{plugin-slug}_api-key`.
 
 ## Options
 

@@ -17,6 +17,20 @@ Releases are newest first. If you are skipping some, work through every section 
 <!-- zestry:include generator="upgrade-notes" -->
 ## 0.6.0
 
+### Names your plugin builds join its slug with `_`
+
+`get_namespaced_name()` now joins your slug and a local name with `_` (`acme_sync`, not `acme-sync`), so AJAX actions, admin page slugs, cron hooks, script handles, transient keys, meta box and Site Health ids and the log hook all change; run `wp zt add assets --force` and rebuild, and move anything that names one by hand.
+
+A slug may contain dashes, so joining it to a name with a dash let two plugins build one name: `acme` + `pro-sync` and `acme-pro` + `sync` were both `acme-pro-sync`. The default separator is now `_`, which no slug holds. Option names, REST namespaces, abilities and WP-CLI commands already used their own separator and do not change. What to check:
+
+- **Rebuild your scripts with a fresh configuration.** Run `wp zt add assets --force` to refresh `webpack.config.js`, then your build: handles become `{slug}_{name}` and `{slug}_shared-{name}`. Until then the module refuses the old manifest and says so. Code naming a handle as a string, in PHP or in another plugin's dependencies, needs the new one.
+- **AJAX actions are `{slug}_{name}`.** JavaScript that writes the action name out instead of reading it from PHP sends one nothing answers.
+- **Admin pages are `?page={slug}_{name}`.** Links from `get_page_url()` follow; a hand-written link, a bookmark or an e2e test does not. The page's body class becomes `{base}--{slug}_{name}`, and each user's screen options and meta box arrangement for it start over once.
+- **Cron events are scheduled again under `{slug}_{name}`.** The event under the old name keeps firing a hook nothing listens to: delete each with `wp cron event delete {slug}-{name}`.
+- **Transients are stored under new keys.** The old ones are no longer read; one stored with no expiry stays loaded on every request until you delete it with `wp transient delete {slug}-{key}`.
+- **The log action is `{slug}_log`.** A listener of your own on `{slug}-log` hears nothing.
+- **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `'-'` as the second argument to keep a name as it was.
+
 ### An upload is read from the uploaded files alone
 
 A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.
@@ -78,14 +92,14 @@ function acme_plugin(): Plugin {
 
 `run()` on a plugin that has already run now throws a `LogicException` naming the plugin, instead of binding every module's hook a second time.
 
-### Orphaned cron events are only the plugin's own
+### Orphaned cron events are only the ones the module scheduled
 
-`Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, so a plugin whose slug extends yours keeps its events; an orphan left before this release needs `wp cron event delete` once.
+`Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, in the `{slug}_cron_events` option, rather than every event under your prefix.
 
-The orphan check took every event whose hook started with your slug and a dash for your own. A slug may contain dashes, so in `acme` it reported, and `unschedule_orphaned()` cleared, the events of `acme-pro`. The module now records each event it schedules, in the `{slug}_cron_events` option, and considers only those. What to check:
+The orphan check took every event whose hook started with your slug for your own, so it reported, and `unschedule_orphaned()` cleared, events it never scheduled. The module now records each event it schedules and considers only those. What to check:
 
-- **An event your plugin scheduled before this release joins the record** the next time the module checks its schedules (in wp-admin, a cron run or WP-CLI), as long as its file is still there.
-- **An event whose file was already gone is not recorded, so it is no longer reported.** List your plugin's events with `wp cron event list` and delete one with nothing listening with `wp cron event delete <hook>`.
+- **An event the module schedules from now on is recorded** as it is scheduled, including the ones it schedules again under their new names (see "Names your plugin builds join its slug with `_`").
+- **An event scheduled before this release is not recorded, so it is not reported.** List your plugin's events with `wp cron event list` and delete one with nothing listening with `wp cron event delete <hook>`.
 - **`unschedule_all()` also clears every recorded event**, including one whose file is gone.
 
 ### A rule's check sees the cleaned value

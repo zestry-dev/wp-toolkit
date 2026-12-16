@@ -33,9 +33,9 @@ final class CronTest extends TestCase {
 		remove_all_filters( 'zestry_test_cron_check_schedules' );
 
 		foreach ( array( 'cleanup', 'custom', 'flaky', 'concurrent', 'bad-recurrence' ) as $name ) {
-			wp_clear_scheduled_hook( 'zestry-test-' . $name );
+			wp_clear_scheduled_hook( 'zestry-test_' . $name );
 		}
-		wp_clear_scheduled_hook( 'zestry-test-sync' );
+		wp_clear_scheduled_hook( 'zestry-test_sync' );
 		delete_option( 'zestry-test_cron_events' );
 		parent::tear_down();
 	}
@@ -77,7 +77,7 @@ final class CronTest extends TestCase {
 		// Files are named with hyphens and a WordPress hook is not, so the
 		// separator suits the destination rather than the filename.
 		$this->assertSame(
-			'zestry-test-sync-orders',
+			'zestry-test_sync-orders',
 			$this->plugin->get( Cron::class )->get_schedule_slug( 'sync-orders' )
 		);
 	}
@@ -304,7 +304,7 @@ final class CronTest extends TestCase {
 	public function test_an_unregistered_recurrence_throws(): void {
 		$this->write_schedule(
 			'bad-recurrence',
-			"public function recurrence(): string { return 'zestry-test-never-registered'; }\n"
+			"public function recurrence(): string { return 'zestry-test_never-registered'; }\n"
 				. 'public function run(): void {}'
 		);
 
@@ -490,7 +490,7 @@ final class CronTest extends TestCase {
 		$seen = array();
 
 		add_action(
-			'zestry-test-log',
+			'zestry-test_log',
 			static function ( string $level, string $message, array $context = array() ) use ( &$seen ): void {
 				$seen = compact( 'level', 'message', 'context' );
 			},
@@ -626,12 +626,12 @@ final class CronTest extends TestCase {
 		$cron = $this->plugin->get( Cron::class );
 		$cron->register_schedules();
 
-		do_action( 'zestry-test-cleanup' );
+		do_action( 'zestry-test_cleanup' );
 
-		$this->assertSame( 'zestry-test-cleanup', $GLOBALS['zestry_hook'] );
+		$this->assertSame( 'zestry-test_cleanup', $GLOBALS['zestry_hook'] );
 
 		unset( $GLOBALS['zestry_hook'] );
-		wp_clear_scheduled_hook( 'zestry-test-cleanup' );
+		wp_clear_scheduled_hook( 'zestry-test_cleanup' );
 	}
 
 	/**
@@ -698,31 +698,30 @@ final class CronTest extends TestCase {
 	}
 
 	/**
-	 * A plugin whose slug extends this one's builds hook names that start with
-	 * this one's slug and a dash: `zestry-test-pro` + `sync` is
-	 * `zestry-test-pro-sync`, which reads as this plugin's `pro-sync`. Its
-	 * events are not this module's to report, let alone clear.
+	 * An event under this plugin's prefix that the module never scheduled --
+	 * armed by hand, or by other code -- is not this module's to report, let
+	 * alone clear: only what it recorded is.
 	 */
-	public function test_ignores_the_events_of_a_plugin_whose_slug_extends_this_one(): void {
+	public function test_ignores_an_event_under_its_prefix_it_never_scheduled(): void {
 		$this->write_schedule(
 			'sync',
 			"public function recurrence(): string { return 'daily'; }\n"
 				. 'public function run(): void {}'
 		);
 
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'zestry-test-pro-sync' );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'zestry-test_pro-sync' );
 
 		try {
 			$this->boot_cron_with_root( 'schedules' );
 
 			$this->assertSame( array(), $this->fresh_cron()->get_orphaned_events() );
 			$this->assertSame( array(), $this->fresh_cron()->unschedule_orphaned() );
-			$this->assertNotFalse( wp_next_scheduled( 'zestry-test-pro-sync' ) );
+			$this->assertNotFalse( wp_next_scheduled( 'zestry-test_pro-sync' ) );
 
 			$this->fresh_cron()->unschedule_all();
-			$this->assertNotFalse( wp_next_scheduled( 'zestry-test-pro-sync' ), 'Nor cleared on deactivation.' );
+			$this->assertNotFalse( wp_next_scheduled( 'zestry-test_pro-sync' ), 'Nor cleared on deactivation.' );
 		} finally {
-			wp_clear_scheduled_hook( 'zestry-test-pro-sync' );
+			wp_clear_scheduled_hook( 'zestry-test_pro-sync' );
 		}
 	}
 

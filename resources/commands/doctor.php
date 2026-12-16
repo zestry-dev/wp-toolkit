@@ -80,10 +80,7 @@ return new class() extends Command {
 	 * - copied files you have changed since they were copied;
 	 * - copied files that are no longer on disk;
 	 * - no `zestry.lock.json`, so an update cannot tell your edits from the
-	 *   toolkit's;
-	 * - another active plugin whose slug extends this one's with a dash, or
-	 *   that this one's extends (`acme` and `acme-pro`), so the names both build
-	 *   by joining their slug to a name with a dash can be the same.
+	 *   toolkit's.
 	 *
 	 * These never change the exit code, and only the `report` format shows them.
 	 *
@@ -191,7 +188,6 @@ return new class() extends Command {
 		$this->check_wordpress_version( $plugin_root, $config );
 		$this->check_copied_core( $plugin_root, $config );
 		$this->check_folders_named_like_files( $plugin_root, $declarations );
-		$this->check_sibling_slugs( $plugin_root );
 
 		$this->report_problems( $format );
 	}
@@ -824,56 +820,6 @@ return new class() extends Command {
 					sprintf( '%s/ is a folder named like a file.', $relative ),
 					'The module reading this directory takes it for a file and fails to load it. Rename the folder so its name does not end in a file extension.',
 					$relative
-				);
-			}
-		}
-	}
-
-	/**
-	 * Hint at an active plugin whose slug and this one's differ by a dash and
-	 * more.
-	 *
-	 * Most names a plugin builds are its slug, a dash and a local name, and a
-	 * slug may contain dashes itself, so `acme` + `pro-sync` and `acme-pro` +
-	 * `sync` are one name. Nothing fails until two such names meet, and then
-	 * one plugin reads or answers for the other.
-	 *
-	 * @param string $plugin_root Absolute path to the plugin root.
-	 * @return void
-	 */
-	private function check_sibling_slugs( string $plugin_root ): void {
-		$slug    = $this->with( RuntimePlugin::class )->get_slug_or_default( $plugin_root );
-		$active  = (array) \get_option( 'active_plugins', array() );
-		$network = \is_multisite() ? \array_keys( (array) \get_site_option( 'active_sitewide_plugins', array() ) ) : array();
-
-		foreach ( \array_unique( \array_merge( $active, $network ) ) as $basename ) {
-			$basename = (string) $basename;
-			$other    = \str_contains( $basename, '/' ) ? \dirname( $basename ) : \basename( $basename, '.php' );
-
-			if ( $other === $slug ) {
-				continue;
-			}
-
-			if ( \str_starts_with( $other, $slug . '-' ) ) {
-				$tail = \substr( $other, \strlen( $slug ) + 1 );
-				$this->add_hint(
-					\sprintf(
-						'The active plugin %1$s has a slug that starts with %2$s-, so a name this plugin builds from %3$s-x is the same as one %1$s builds from x: hooks, transients, handles, AJAX actions, table names.',
-						$other,
-						$slug,
-						$tail
-					),
-					\sprintf( 'Start no local name in this plugin with `%s-`.', $tail )
-				);
-			} elseif ( \str_starts_with( $slug, $other . '-' ) ) {
-				$tail = \substr( $slug, \strlen( $other ) + 1 );
-				$this->add_hint(
-					\sprintf(
-						'This plugin\'s slug starts with %1$s-, the slug of the active plugin %1$s, so a name %1$s builds from %2$s-x is the same as one this plugin builds from x: hooks, transients, handles, AJAX actions, table names.',
-						$other,
-						$tail
-					),
-					\sprintf( 'Check that %s starts no local name with `%s-`.', $other, $tail )
 				);
 			}
 		}

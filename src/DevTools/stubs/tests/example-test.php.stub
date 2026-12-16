@@ -25,7 +25,7 @@ final class ExampleTest extends TestCase {
 	 */
 	public function test_the_throwaway_plugin_uses_the_test_slug(): void {
 		$this->assertSame( '{{test_slug}}', $this->plugin->get_slug() );
-		$this->assertSame( '{{test_slug}}-reports', $this->plugin->get_namespaced_name( 'reports' ) );
+		$this->assertSame( '{{test_slug}}_reports', $this->plugin->get_namespaced_name( 'reports' ) );
 	}
 
 	/**

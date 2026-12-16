@@ -108,13 +108,13 @@ final class AdminPageTest extends TestCase {
 	public function test_page_slug_of_an_undiscovered_page_falls_back_to_its_filename(): void {
 		// This page is constructed directly (not discovered), so the module resolves
 		// its slug from the file name: this test file, plugin-prefixed.
-		$this->assertSame( 'zestry-test-AdminPageTest', $this->page()->get_page_slug() );
+		$this->assertSame( 'zestry-test_AdminPageTest', $this->page()->get_page_slug() );
 	}
 
 	public function test_get_nonce_action_is_scoped_to_the_plugin_and_page(): void {
 		$page = $this->page();
 
-		$this->assertSame( 'zestry-test-AdminPageTest-action', $page->get_nonce_action() );
+		$this->assertSame( 'zestry-test_AdminPageTest-action', $page->get_nonce_action() );
 	}
 
 	public function test_optional_hooks_are_no_ops_by_default(): void {
@@ -138,9 +138,9 @@ final class AdminPageTest extends TestCase {
 		$page = $this->page();
 
 		// No argument -> this page's own slug.
-		$this->assertSame( 'zestry-test-AdminPageTest', $page->get_page_slug() );
-		// A sibling short name -> prefixed by the module (no 'zestry-test-' written here).
-		$this->assertSame( 'zestry-test-settings', $page->get_page_slug( 'settings' ) );
+		$this->assertSame( 'zestry-test_AdminPageTest', $page->get_page_slug() );
+		// A sibling short name -> prefixed by the module (no 'zestry-test_' written here).
+		$this->assertSame( 'zestry-test_settings', $page->get_page_slug( 'settings' ) );
 	}
 
 	public function test_page_url_delegates_to_the_module(): void {
@@ -148,7 +148,7 @@ final class AdminPageTest extends TestCase {
 
 		$url = $page->get_page_url( 'settings', array( 'tab' => 'general' ) );
 
-		$this->assertStringContainsString( 'page=zestry-test-settings', $url );
+		$this->assertStringContainsString( 'page=zestry-test_settings', $url );
 		$this->assertStringContainsString( 'tab=general', $url );
 	}
 
@@ -176,9 +176,9 @@ final class AdminPageTest extends TestCase {
 
 		$this->assertSame( 'zestry-test-admin-page', $page->base_css_classname() );
 		// No argument -> this page's own (BEM modifier) class; sanitize_key() lowercases it.
-		$this->assertSame( 'zestry-test-admin-page--zestry-test-adminpagetest', $page->page_css_classname() );
+		$this->assertSame( 'zestry-test-admin-page--zestry-test_adminpagetest', $page->page_css_classname() );
 		// Another page's own name gets the plugin slug, as the class on that page's <body> has it.
-		$this->assertSame( 'zestry-test-admin-page--zestry-test-settings', $page->page_css_classname( 'settings' ) );
+		$this->assertSame( 'zestry-test-admin-page--zestry-test_settings', $page->page_css_classname( 'settings' ) );
 	}
 
 	/**

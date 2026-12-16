@@ -27,9 +27,9 @@ final class AjaxNonceTest extends TestCase {
 	}
 
 	public function test_action_slug_is_namespaced_by_the_plugin_slug(): void {
-		// Underscored, not `zestry-test-save-profile`: files are named with hyphens
+		// Underscored, not `zestry-test_save-profile`: files are named with hyphens
 		// and a WordPress hook is not, so the separator suits the destination.
-		$this->assertSame( 'zestry-test-save-profile', $this->ajax()->get_action_slug( 'save-profile' ) );
+		$this->assertSame( 'zestry-test_save-profile', $this->ajax()->get_action_slug( 'save-profile' ) );
 	}
 
 	public function test_nonce_round_trips_for_the_same_action(): void {
@@ -81,7 +81,7 @@ final class AjaxNonceTest extends TestCase {
 
 		$url = $ajax->get_action_url( 'ping', array( 'foo' => 'bar' ) );
 
-		$this->assertStringContainsString( 'action=zestry-test-ping', $url );
+		$this->assertStringContainsString( 'action=zestry-test_ping', $url );
 		$this->assertStringContainsString( 'foo=bar', $url );
 
 		// The embedded nonce must actually verify.

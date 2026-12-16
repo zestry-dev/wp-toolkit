@@ -35,7 +35,7 @@ final class TransientsTest extends TestCase {
 	public function test_keys_are_stored_under_the_plugin_prefix(): void {
 		$this->transients->set( 'config', 'mine' );
 
-		$this->assertSame( array( 'v' => 'mine' ), get_transient( 'zestry-test-config' ) );
+		$this->assertSame( array( 'v' => 'mine' ), get_transient( 'zestry-test_config' ) );
 		$this->assertFalse( get_transient( 'config' ), 'The unprefixed key is untouched.' );
 	}
 
@@ -151,7 +151,7 @@ final class TransientsTest extends TestCase {
 		$this->assertSame( array( 'usd' => 1.1 ), $this->transients->remember( 'rates', $callback, HOUR_IN_SECONDS ) );
 		$this->assertSame( 1, $calls );
 		$this->assertSame( array( 'usd' => 1.1 ), $this->transients->get( 'rates' ) );
-		$this->assertEqualsWithDelta( time() + HOUR_IN_SECONDS, (int) get_option( '_transient_timeout_zestry-test-rates' ), 5 );
+		$this->assertEqualsWithDelta( time() + HOUR_IN_SECONDS, (int) get_option( '_transient_timeout_zestry-test_rates' ), 5 );
 	}
 
 	/**

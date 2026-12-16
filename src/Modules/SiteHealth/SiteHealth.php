@@ -28,7 +28,7 @@ use Zestry\WPToolkit\Modules\Path;
  * {@see HealthCheck} and appears on **Status** with a verdict; a file in
  * `resources/debug-sections/` returns a {@see DebugSection} and appears on **Info** as a
  * panel of values, with no verdict. In both, the filename is the identifier:
- * `api-key.php` becomes `{plugin-slug}-api-key`.
+ * `api-key.php` becomes `{plugin-slug}_api-key`.
  *
  * This is the supported way to see a site you cannot log into. A user copies the
  * report into a support ticket, so a check that reports "the API key is missing"
@@ -164,8 +164,8 @@ class SiteHealth extends Module implements Bootable {
 	 * The identifier a check file registers under.
 	 *
 	 * Namespaced to the plugin, since `site_status_tests` is one array shared by
-	 * every plugin on the site. Your slug and the filename are joined with a
-	 * hyphen, both as written, so `api-key.php` gives `{plugin-slug}-api-key`.
+	 * every plugin on the site. Your slug and the filename are joined with an
+	 * underscore, both as written, so `api-key.php` gives `{plugin-slug}_api-key`.
 	 *
 	 * @param string $name The check's local name — its filename without `.php`.
 	 * @return string
@@ -178,7 +178,7 @@ class SiteHealth extends Module implements Bootable {
 	 * The identifier a debug section file registers under.
 	 *
 	 * Namespaced the same way, and for the same reason: `debug_information` is
-	 * one array shared by every plugin. `status.php` gives `{plugin-slug}-status`.
+	 * one array shared by every plugin. `status.php` gives `{plugin-slug}_status`.
 	 *
 	 * @param string $name The section's local name — its filename without `.php`.
 	 * @return string

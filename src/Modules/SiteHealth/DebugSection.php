@@ -23,7 +23,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * One panel on the Site Health *Info* tab.
  *
  * A file in `resources/debug-sections/` returns one of these, and its filename is the
- * section's identifier: `status.php` becomes `{plugin-slug}-status`.
+ * section's identifier: `status.php` becomes `{plugin-slug}_status`.
  *
  * This is the other half of Site Health, and it answers a different question
  * from a {@see HealthCheck}. A check has a verdict — good, recommended,
@@ -124,7 +124,7 @@ abstract class DebugSection implements PluginAware {
 	 *
 	 * Your filename with the plugin slug prefixed, since `debug_information` is
 	 * one array shared by every plugin: `status.php` gives
-	 * `{plugin-slug}-status`.
+	 * `{plugin-slug}_status`.
 	 *
 	 * @return string
 	 */

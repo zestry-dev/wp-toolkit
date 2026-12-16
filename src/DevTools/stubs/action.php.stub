@@ -13,7 +13,7 @@ use {{copied_namespace}}\Modules\Ajax\AjaxAction;
 
 return new class() extends AjaxAction {
 
-	// The action is this file's name -- {plugin-slug}-{{name}}. That is the
+	// The action is this file's name -- {plugin-slug}_{{name}}. That is the
 	// `action` your JavaScript posts, so renaming the file leaves every caller
 	// still sending the old one answered with WordPress's bare `0`.
 

@@ -9,7 +9,7 @@
 
 One panel on the Site Health *Info* tab.
 
-A file in `resources/debug-sections/` returns one of these, and its filename is the section's identifier: `status.php` becomes `{plugin-slug}-status`.
+A file in `resources/debug-sections/` returns one of these, and its filename is the section's identifier: `status.php` becomes `{plugin-slug}_status`.
 
 This is the other half of Site Health, and it answers a different question from a `HealthCheck`. A check has a verdict — good, recommended, critical — and belongs to something that can be wrong. A section has no verdict: it lists what your plugin's state actually is, so the values reach you in a support ticket without a round trip. The whole tab is behind one "Copy site info to clipboard" button, which is what a user pastes.
 
@@ -67,7 +67,7 @@ use Acme\Plugin\Core\Modules\SiteHealth\DebugSection;
 
 return new class() extends DebugSection {
 
-	// The section id is this file's name -- {plugin-slug}-example. Nothing a
+	// The section id is this file's name -- {plugin-slug}_example. Nothing a
 	// user sees depends on it, but anything filtering `debug_information` by
 	// that key does.
 
@@ -174,7 +174,7 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since `debug_information` is one array shared by every plugin: `status.php` gives `{plugin-slug}-status`.
+Your filename with the plugin slug prefixed, since `debug_information` is one array shared by every plugin: `status.php` gives `{plugin-slug}_status`.
 
 <br>
 

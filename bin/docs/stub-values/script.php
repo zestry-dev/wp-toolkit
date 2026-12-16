@@ -19,5 +19,5 @@ declare( strict_types=1 );
 return array(
 	'{{export_name}}'     => 'greet',
 	'{{wordpress_block}}' => "{\n\t\t\"kind\": \"script\"\n\t}",
-	'{{loading_note}}'    => 'WordPress loads it as the `acme-plugin-shared-example` script handle.',
+	'{{loading_note}}'    => 'WordPress loads it as the `acme-plugin_shared-example` script handle.',
 );

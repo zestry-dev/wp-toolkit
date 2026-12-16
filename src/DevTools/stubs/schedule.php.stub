@@ -12,7 +12,7 @@ use {{copied_namespace}}\Modules\Cron\Schedule;
 
 return new class() extends Schedule {
 
-	// The hook is this file's name -- {plugin-slug}-{{name}}. Renaming the file
+	// The hook is this file's name -- {plugin-slug}_{{name}}. Renaming the file
 	// schedules a new event and leaves the old one in WordPress's cron array,
 	// firing on time with nothing listening.
 

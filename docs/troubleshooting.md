@@ -110,7 +110,7 @@ Three other causes worth ruling out once the declaration is there:
 
 ## A scheduled event never runs
 
-`wp cron event list` says whether it is scheduled at all, under the hook name your filename produces — `resources/schedules/sync.php` is `{plugin-slug}-sync`.
+`wp cron event list` says whether it is scheduled at all, under the hook name your filename produces — `resources/schedules/sync.php` is `{plugin-slug}_sync`.
 
 **It is listed, and its time is in the past.** WP-Cron has no background process: an event fires only when some page load notices it is due. On a low-traffic site that can be very late, or never. Disable the pseudo-cron and drive it from a real crontab:
 
@@ -251,7 +251,7 @@ This failure is already loud, which is why it is on this page and not in `doctor
 
 ## A script or style never loads
 
-`register_script()` returns the **namespaced** handle — `acme-plugin-main`, not `main` — and `$deps` is passed to WordPress untouched. Give a dependency the local name and you have named a handle nothing registered; WordPress then drops the dependent script silently, with no notice and no console error.
+`register_script()` returns the **namespaced** handle — `acme-plugin_main`, not `main` — and `$deps` is passed to WordPress untouched. Give a dependency the local name and you have named a handle nothing registered; WordPress then drops the dependent script silently, with no notice and no console error.
 
 ```php
 $main = $assets->register_script( 'main', 'js/main.js', array( 'jquery' ) );
@@ -266,7 +266,7 @@ $assets->register_script( 'panel', 'js/panel.js', array( 'main' ) );
 The rule reads the same in both directions. In `$deps`, use:
 
 - the **return value** of a previous `register_script()`/`register_style()` call for one of your own assets;
-- the **plain handle** for anything registered outside the module — `jquery`, `wp-element`, `wp-components`. Those pass through as-is, which is exactly what you want; namespacing `jquery` would yield `acme-plugin-jquery`, which nothing registered.
+- the **plain handle** for anything registered outside the module — `jquery`, `wp-element`, `wp-components`. Those pass through as-is, which is exactly what you want; namespacing `jquery` would yield `acme-plugin_jquery`, which nothing registered.
 
 `$deps` is the one place that takes a handle you did not get back from somewhere, because it is the one place the value might not be yours. Everything else here already speaks in real handles: `register_script()`/`register_style()` return one, `enqueue_entry()`/`enqueue_shared()` return one, and WordPress's own `wp_add_inline_script()`/`wp_localize_script()` take it from there.
 

@@ -120,8 +120,8 @@ class RuntimePlugin extends Module {
 	 * Worth asking for on its own because nothing on disk holds it: it is the
 	 * entry file's second constructor argument, and defaults to the directory
 	 * name only when that argument is omitted. Every namespaced name a module
-	 * registers carries it -- `wp {slug} greet`, `?page={slug}-settings`,
-	 * `{slug}-sync` -- so reporting the directory name as though it were the
+	 * registers carries it -- `wp {slug} greet`, `?page={slug}_settings`,
+	 * `{slug}_sync` -- so reporting the directory name as though it were the
 	 * slug is wrong exactly when it matters.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.

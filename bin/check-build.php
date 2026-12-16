@@ -182,7 +182,7 @@ function zestry_build_link_workspaces( string $target, array $names ): void {
 function zestry_build_expectations(): array {
 	return array(
 		'assets-manifest.php'        => array(
-			'acme-plugin-settings'          => array(
+			'acme-plugin_settings'          => array(
 				'source'       => 'entry',
 				'name'         => 'settings',
 				'kind'         => 'script',
@@ -193,7 +193,7 @@ function zestry_build_expectations(): array {
 			),
 			// A style-only entry: the build deleted the runtime-only JavaScript
 			// webpack generated, and no `js` key is what tells PHP so.
-			'acme-plugin-panel'             => array(
+			'acme-plugin_panel'             => array(
 				'source' => 'entry',
 				'name'   => 'panel',
 				'css'    => 'entries/style-panel.css',
@@ -205,7 +205,7 @@ function zestry_build_expectations(): array {
 			// chunk of its own, which is the arrangement that can leave the
 			// package's entry module waiting on a chunk nothing reports in --
 			// see zestry_check_globals(), which executes it and asks.
-			'acme-plugin-shared-formatting' => array(
+			'acme-plugin_shared-formatting' => array(
 				'source'  => 'shared',
 				'name'    => 'formatting',
 				'kind'    => 'script',
@@ -217,7 +217,7 @@ function zestry_build_expectations(): array {
 			),
 		),
 		'assets-module-manifest.php' => array(
-			'acme-plugin-interactive' => array(
+			'acme-plugin_interactive' => array(
 				'source' => 'entry',
 				'name'   => 'interactive',
 				'kind'   => 'module',
@@ -396,15 +396,15 @@ function zestry_check_globals( string $target, array $globals ): array {
  * @return string[] One sentence per problem.
  */
 function zestry_check_externalised( array $manifest ): array {
-	$dependencies = $manifest['acme-plugin-settings']['dependencies'] ?? array();
+	$dependencies = $manifest['acme-plugin_settings']['dependencies'] ?? array();
 
-	if ( in_array( 'acme-plugin-shared-formatting', (array) $dependencies, true ) ) {
+	if ( in_array( 'acme-plugin_shared-formatting', (array) $dependencies, true ) ) {
 		return array();
 	}
 
 	return array(
 		sprintf(
-			'assets-manifest.php: "acme-plugin-settings" imports @acme-plugin/formatting but does not depend on '
+			'assets-manifest.php: "acme-plugin_settings" imports @acme-plugin/formatting but does not depend on '
 				. 'its handle, so the package was bundled into it rather than externalised. It depends on: %s',
 			array() === $dependencies ? 'nothing' : implode( ', ', (array) $dependencies )
 		),

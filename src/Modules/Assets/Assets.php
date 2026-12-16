@@ -29,7 +29,7 @@ use Zestry\WPToolkit\Modules\Path;
  * first. For an asset the build did not produce, `register_script()` and
  * `register_style()` resolve a URL under the plugin's `assets/` directory and
  * namespace the handle to the plugin slug, so `'app'` becomes
- * `'{plugin-slug}-app'` and cannot collide with core, a theme or another plugin.
+ * `'{plugin-slug}_app'` and cannot collide with core, a theme or another plugin.
  *
  * **Everything that returns a handle returns a real one**, ready to hand
  * straight to WordPress. Attaching inline code or data, adding registration
@@ -67,8 +67,8 @@ use Zestry\WPToolkit\Modules\Path;
  * | Source | Built to | Registered by |
  * | --- | --- | --- |
  * | `src/blocks/{name}/` | `{build}/blocks/{name}/` | WordPress, from `block.json` |
- * | `src/entries/{name}/` | `{build}/entries/{name}` | this module, as `{plugin-slug}-{name}` |
- * | `src/shared/{name}/` | `{build}/shared/{name}` | this module, as `{plugin-slug}-shared-{name}` |
+ * | `src/entries/{name}/` | `{build}/entries/{name}` | this module, as `{plugin-slug}_{name}` |
+ * | `src/shared/{name}/` | `{build}/shared/{name}` | this module, as `{plugin-slug}_shared-{name}` |
  *
  * That merge is the reason the config exists: a stock `@wordpress/scripts`
  * setup builds one of the three and silently drops the rest. The
@@ -415,7 +415,7 @@ class Assets extends Module implements Bootable {
 	 * registered by hand, the way `'wp-element'` would be.
 	 *
 	 * The build decided it, not this module: for a script it is
-	 * `{plugin-slug}-shared-{name}`, and for a module the package's own npm
+	 * `{plugin-slug}_shared-{name}`, and for a module the package's own npm
 	 * name, because that is the specifier its importers import. Either way it is
 	 * the string already written into every importer's `.asset.php`, which is
 	 * why nothing here composes a second one.
@@ -808,7 +808,8 @@ class Assets extends Module implements Bootable {
 	 * arrive at a manifest written to the shape before this one. Every row now
 	 * says where it came from; a row that does not is from a build that keyed by
 	 * entry path and nested its dependencies under `asset`, and reading it would
-	 * register nothing while looking like a plugin with no JavaScript.
+	 * register nothing while looking like a plugin with no JavaScript. An entry
+	 * keyed by any handle but {@see get_asset_slug()}'s is refused the same way.
 	 *
 	 * @param string               $path    The manifest that was read.
 	 * @param array<string, mixed> $entries What it returned.
@@ -835,6 +836,22 @@ class Assets extends Module implements Bootable {
 						'The build manifest row "%s" in "%s" declares no "name" to look it up by.',
 						\esc_html( $handle ),
 						\esc_html( $path )
+					)
+				);
+			}
+
+			// An entry is registered under the handle you would compose for it.
+			// One that is not was keyed by an older configuration, before the
+			// slug was joined with `_`.
+			if ( 'entry' === $fields['source'] && $handle !== $this->get_asset_slug( $fields['name'] ) ) {
+				throw new DiscoveryException(
+					\sprintf(
+						'The build manifest "%1$s" registers the entry "%2$s" as "%3$s" rather than "%4$s": it was written by an older build configuration. Run '
+							. '`wp zt add assets --force` to refresh webpack.config.js, then rebuild.',
+						\esc_html( $path ),
+						\esc_html( $fields['name'] ),
+						\esc_html( (string) $handle ),
+						\esc_html( $this->get_asset_slug( $fields['name'] ) )
 					)
 				);
 			}

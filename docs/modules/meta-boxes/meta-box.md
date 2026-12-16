@@ -73,7 +73,7 @@ use Acme\Plugin\Core\Modules\MetaBoxes\MetaBox;
 
 return new class() extends MetaBox {
 
-	// The box id is this file's name -- {plugin-slug}-example. WordPress
+	// The box id is this file's name -- {plugin-slug}_example. WordPress
 	// stores each user's collapsed and hidden preferences against that id, so
 	// renaming the file quietly resets them for everyone.
 
@@ -315,7 +315,7 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since a box's id is an element id on a screen every plugin can add to. `resources/meta-boxes/details.php` gives `{plugin-slug}-details`.
+Your filename with the plugin slug prefixed, since a box's id is an element id on a screen every plugin can add to. `resources/meta-boxes/details.php` gives `{plugin-slug}_details`.
 
 <br>
 

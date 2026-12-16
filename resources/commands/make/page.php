@@ -41,7 +41,7 @@ return new class() extends MakeCommand {
 	 * under the top-level one. Writing the file is the whole registration;
 	 * nothing has to be declared anywhere.
 	 *
-	 * The page's slug becomes `?page={plugin-slug}-{name}`, so it can hold only
+	 * The page's slug becomes `?page={plugin-slug}_{name}`, so it can hold only
 	 * what a URL does not have to encode: a name holding anything else is written
 	 * as one that survives, and the command says what it wrote.
 	 *
@@ -208,7 +208,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	protected function get_name_constraint(): string {
-		return 'a page slug becomes `?page={plugin-slug}-{name}`, so it can hold only what a URL does not have to encode.';
+		return 'a page slug becomes `?page={plugin-slug}_{name}`, so it can hold only what a URL does not have to encode.';
 	}
 
 	protected function get_default_dir( array $config ): string {

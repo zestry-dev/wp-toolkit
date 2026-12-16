@@ -1178,7 +1178,7 @@ class Queue extends Module implements Bootable {
 	/**
 	 * Report a job that has run out of attempts, without depending on a logger.
 	 *
-	 * Announced on the plugin's `{slug}-log` action, which is where a Log module
+	 * Announced on the plugin's `{slug}_log` action, which is where a Log module
 	 * -- or a handler of your own -- picks it up. Nothing listening means the
 	 * message still reaches `error_log()`, since a queue that fails silently is
 	 * the worst outcome here.

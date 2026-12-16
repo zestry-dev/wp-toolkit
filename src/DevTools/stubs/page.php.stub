@@ -17,7 +17,7 @@ use {{copied_namespace}}\Modules\AdminPages\ParentMenu;
 // shell gets the full canvas without a layout shift while its stylesheet loads.
 return new class() extends AdminPage {
 
-	// The page slug is this file's name -- ?page={plugin-slug}-{{name}}.
+	// The page slug is this file's name -- ?page={plugin-slug}_{{name}}.
 	// Renaming the file changes the URL, so every bookmark, link and redirect
 	// to the old one stops working.
 

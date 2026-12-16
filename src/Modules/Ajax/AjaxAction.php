@@ -168,7 +168,7 @@ abstract class AjaxAction implements PluginAware {
 	 *
 	 * Your filename with the plugin slug prefixed, since `wp_ajax_*` is one
 	 * namespace shared by every plugin: `resources/actions/save-draft.php` answers to
-	 * `{plugin-slug}-save-draft`. This is the value JavaScript sends as its
+	 * `{plugin-slug}_save-draft`. This is the value JavaScript sends as its
 	 * `action` parameter.
 	 *
 	 * @return string

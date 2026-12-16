@@ -102,7 +102,7 @@ Add any of them with `wp zt add <name>`; dependencies come along.
 | `src/` | Built to | Registered by | Generate with |
 | --- | --- | --- | --- |
 | `blocks/{name}/` | `build/blocks/{name}/` | WordPress, from `block.json` | [`make block`](commands/make-block.md) |
-| `entries/{name}/` | `build/entries/{name}` | `assets`, as `{slug}-{name}` | [`make script`](commands/make-script.md) |
+| `entries/{name}/` | `build/entries/{name}` | `assets`, as `{slug}_{name}` | [`make script`](commands/make-script.md) |
 | `shared/{name}/` | `build/shared/{name}` | `assets`, under the build's handle | [`make script --shared`](commands/make-script.md) |
 
 - **`wp zt add assets` writes the build.** `webpack.config.js`, the `src/shared/*` npm workspace, and `npm run build`/`start`. Without that config `@wordpress/scripts` builds *one* of the three — adding a block silently stops `src/index` being built.
@@ -138,12 +138,12 @@ The filename is what a file registers as. Whether your slug is prefixed onto it 
 
 | Prefixed for you | Not prefixed — name it yourself |
 |---|---|
-| `resources/actions/` → `{slug}-send` | `resources/post-types/` → `book` |
-| `resources/admin-pages/` → `{slug}-settings` | `resources/taxonomies/` → `genre` |
-| `resources/schedules/` → `{slug}-sync` | `resources/fields/` → `rating` |
-| `resources/health-checks/` → `{slug}-api-key` | `src/blocks/` → the namespace in `block.json`, which must be your slug (see below) |
+| `resources/actions/` → `{slug}_send` | `resources/post-types/` → `book` |
+| `resources/admin-pages/` → `{slug}_settings` | `resources/taxonomies/` → `genre` |
+| `resources/schedules/` → `{slug}_sync` | `resources/fields/` → `rating` |
+| `resources/health-checks/` → `{slug}_api-key` | `src/blocks/` → the namespace in `block.json`, which must be your slug (see below) |
 | `resources/abilities/` → `{slug}/create-order` | |
-| `resources/debug-sections/` → `{slug}-status` | |
+| `resources/debug-sections/` → `{slug}_status` | |
 | `resources/commands/` → `wp {slug} greet` | |
 | `resources/routes/` → `/{slug}/v1/...` | |
 

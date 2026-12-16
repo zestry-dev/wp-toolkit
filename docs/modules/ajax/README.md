@@ -175,7 +175,7 @@ public function get_name_of( AjaxAction $action ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$action` — The instance to look up |
-| **Return** | The `{plugin-slug}-{name}` name it is registered under |
+| **Return** | The `{plugin-slug}_{name}` name it is registered under |
 | **Throws** | `InvalidArgumentException` — When the instance was not discovered by this module |
 
 <br>

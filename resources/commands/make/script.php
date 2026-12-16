@@ -149,7 +149,7 @@ return new class() extends MakeCommand {
 		$wordpress = sprintf( "{\n\t\t\"kind\": \"%s\"\n\t}", $kind );
 
 		$loading = 'script' === $kind
-			? sprintf( 'WordPress loads it as the `%s-shared-%s` script handle.', $slug, $name )
+			? sprintf( 'WordPress loads it as the `%s_shared-%s` script handle.', $slug, $name )
 			: sprintf( 'WordPress loads it as the `@%s/%s` module.', $slug, $name );
 
 		return array(

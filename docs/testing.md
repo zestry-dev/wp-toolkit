@@ -375,7 +375,7 @@ Specs go in `tests/e2e/specs/` and take their fixtures from `@wordpress/e2e-test
 const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 
 test( 'the reports screen lists last month', async ( { admin, page } ) => {
-	await admin.visitAdminPage( 'admin.php', 'page=acme-plugin-reports' );
+	await admin.visitAdminPage( 'admin.php', 'page=acme-plugin_reports' );
 
 	await expect( page.getByRole( 'heading', { name: 'Reports' } ) ).toBeVisible();
 } );

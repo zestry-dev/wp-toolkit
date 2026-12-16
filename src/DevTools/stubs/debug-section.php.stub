@@ -12,7 +12,7 @@ use {{copied_namespace}}\Modules\SiteHealth\DebugSection;
 
 return new class() extends DebugSection {
 
-	// The section id is this file's name -- {plugin-slug}-{{name}}. Nothing a
+	// The section id is this file's name -- {plugin-slug}_{{name}}. Nothing a
 	// user sees depends on it, but anything filtering `debug_information` by
 	// that key does.
 

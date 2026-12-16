@@ -15,7 +15,7 @@
  * ```
  *
  * and this file works out the rest. A script package registers as
- * `{{slug}}-shared-formatting` and publishes `window.{{slug_camel}}.formatting`,
+ * `{{slug}}_shared-formatting` and publishes `window.{{slug_camel}}.formatting`,
  * both composed here from the plugin slug and the directory name. A module keeps
  * its npm name, because that is the specifier its importers write.
  *
@@ -154,8 +154,8 @@ function localName( name ) {
 /**
  * What WordPress registers a shared package under.
  *
- * `{slug}-shared-{dir}` for a script. That middle segment is load-bearing: this
- * plugin's own entries register as `{slug}-{name}`, so without it
+ * `{slug}_shared-{dir}` for a script. That middle segment is load-bearing: this
+ * plugin's own entries register as `{slug}_{name}`, so without it
  * `src/entries/collections` and `src/shared/collections` compose one handle and
  * whichever registers second is silently dropped — a working build serving the
  * wrong file.
@@ -171,7 +171,7 @@ function localName( name ) {
 function sharedId( name, pkg ) {
 	return pkg.kind === 'module'
 		? name
-		: `${ PLUGIN_SLUG }-${ SHARED_SEGMENT }-${ pkg.dir }`;
+		: `${ PLUGIN_SLUG }_${ SHARED_SEGMENT }-${ pkg.dir }`;
 }
 
 /**
@@ -196,7 +196,7 @@ function assertDistinctHandles( packages, entries ) {
 	);
 
 	for ( const name of Object.keys( entries ) ) {
-		const handle = `${ PLUGIN_SLUG }-${ localName( name ) }`;
+		const handle = `${ PLUGIN_SLUG }_${ localName( name ) }`;
 
 		if ( taken.has( handle ) ) {
 			throw new Error(
@@ -405,7 +405,7 @@ class AssetsManifestPlugin {
 							entries[
 								pkg
 									? pkg.id
-									: `${ PLUGIN_SLUG }-${ localName( name ) }`
+									: `${ PLUGIN_SLUG }_${ localName( name ) }`
 							] = {
 								source: pkg ? SHARED_SEGMENT : 'entry',
 								name: pkg ? pkg.dir : localName( name ),

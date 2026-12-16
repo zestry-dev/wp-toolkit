@@ -9,7 +9,7 @@ Discovers `resources/meta-boxes/` &nbsp;·&nbsp; Each file returns [`MetaBox`](m
 
 Puts panels on the post and comment edit screens, and owns the part that is easy to get wrong.
 
-A file in `resources/meta-boxes/` returns a `MetaBox`. Its filename is the box's identifier, prefixed with your plugin slug: `resources/meta-boxes/details.php` becomes `{plugin-slug}-details`.
+A file in `resources/meta-boxes/` returns a `MetaBox`. Its filename is the box's identifier, prefixed with your plugin slug: `resources/meta-boxes/details.php` becomes `{plugin-slug}_details`.
 
 ## What this exists for
 

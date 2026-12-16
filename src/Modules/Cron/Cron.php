@@ -26,7 +26,7 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * A schedules directory contains PHP files, one per recurring event. Each
  * file returns a {@see Schedule} instance; a file named `cleanup-logs.php`
- * registers under the hook `{plugin-slug}-cleanup-logs` (see
+ * registers under the hook `{plugin-slug}_cleanup-logs` (see
  * {@see get_schedule_slug()}). The module binds that hook to the schedule's
  * `run()` on every request, since WP-Cron dispatches through a fresh request
  * with no memory of any other. In wp-admin, during a cron run and under
@@ -242,7 +242,7 @@ class Cron extends Module implements Bootable {
 	 * Every event this plugin has scheduled that no schedule file registers.
 	 *
 	 * A schedule's hook is its filename -- `resources/schedules/sync.php` is
-	 * `{slug}-sync` -- so renaming the file schedules a new event and abandons
+	 * `{slug}_sync` -- so renaming the file schedules a new event and abandons
 	 * the old one. Nothing cleans it up: booting only schedules what discovery
 	 * finds, and {@see unschedule_all()} clears the schedule files that exist, so an
 	 * event whose file is gone is in neither list. WordPress keeps firing it, on time,
@@ -365,7 +365,7 @@ class Cron extends Module implements Bootable {
 	 * This schedule's hook name, from the file it was discovered in.
 	 *
 	 * @param Schedule $schedule The instance to look up.
-	 * @return string The `{plugin-slug}-{name}` hook it is scheduled under.
+	 * @return string The `{plugin-slug}_{name}` hook it is scheduled under.
 	 * @throws \InvalidArgumentException When the instance was not discovered by this module.
 	 */
 	public function get_slug_of( Schedule $schedule ): string {
@@ -556,7 +556,7 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Report a schedule that threw, without depending on a logger.
 	 *
-	 * Announced on the plugin's `{slug}-log` action, which is where a Log
+	 * Announced on the plugin's `{slug}_log` action, which is where a Log
 	 * module -- or a consumer's own handler -- picks it up. Nothing listening
 	 * means the message still reaches `error_log()`, since a schedule that
 	 * fails silently every run is the worst outcome here.

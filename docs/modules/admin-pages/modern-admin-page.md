@@ -412,7 +412,7 @@ final public function get_page_slug( ?string $page = null ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
-| **Return** | The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier |
+| **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
 Delegates to the AdminPages module so a page never writes the plugin prefix. Pass no argument for this page's own (already-prefixed) slug, which the module resolves from its registry by deriving it from the page's path within the pages directory — `dashboard/settings.php` becomes `{plugin}-dashboard-settings` and `dashboard/index.php` becomes `{plugin}-dashboard`. The page itself stores no slug state.
@@ -500,7 +500,7 @@ final protected function get_page_css_classname( ?string $page = null ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
-| **Return** | The `{base}--{plugin-slug}-{page-slug}` class name |
+| **Return** | The `{base}--{plugin-slug}_{page-slug}` class name |
 | **Throws** | — |
 
 <br>

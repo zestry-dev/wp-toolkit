@@ -415,7 +415,7 @@ public function get_slug(): string
 A local name, namespaced to this plugin.
 
 ```php
-public function get_namespaced_name( string $name, string $glue = '-' ): string
+public function get_namespaced_name( string $name, string $glue = '_' ): string
 ```
 
 |  | Details |
@@ -426,13 +426,13 @@ public function get_namespaced_name( string $name, string $glue = '-' ): string
 
 Every global name this plugin registers comes through here — an action or filter of your own, a script handle, a transient key, a meta box id, a cron hook, a Site Health identifier, a REST namespace, a WP-CLI command, an option name. One function, so anything this plugin puts into a namespace it shares with every other plugin on the site is prefixed the same way.
 
-A slug may contain dashes, so with the default glue `acme` + `pro-sync` and `acme-pro` + `sync` are the same name. Where two plugins' slugs differ only by a dash and more, as a plugin and its add-on's often do, keep the shorter one's local names from starting with the rest: `wp zt doctor` points it out. An `_` or `/` glue cannot meet this, since a slug holds neither.
+The two halves are joined with `_` by default, which a slug never holds: `acme` + `pro-sync` is `acme_pro-sync`, and an add-on slugged `acme-pro` gets `acme-pro_sync` for its `sync`, so a plugin and its add-on cannot build the same name.
 
 ```php
 do_action( $plugin->get_namespaced_name( 'import-finished' ), $count );
 ```
 
-Both halves are passed through exactly as written, so your slug and your local name appear in the result the way you spelled them. `$glue` is what joins them, and defaults to the hyphen a hook, handle or id wants; the destinations that want something else say so — an option name joins with `_`, a REST namespace with `/`, a WP-CLI command with a space.
+Both halves are passed through exactly as written, so your slug and your local name appear in the result the way you spelled them. `$glue` is what joins them; the destinations that want something else say so — a REST namespace joins with `/`, a WP-CLI command with a space.
 
 <br>
 

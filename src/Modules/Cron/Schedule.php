@@ -28,7 +28,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * fire when WP-Cron's pseudo-cron eventually dispatches the hook.
  *
  * A file at `resources/schedules/cleanup-logs.php` registers under the hook
- * `{plugin-slug}-cleanup-logs` (see {@see Cron::get_schedule_slug()}).
+ * `{plugin-slug}_cleanup-logs` (see {@see Cron::get_schedule_slug()}).
  * `wp zt make schedule <name>` generates a starting point.
  *
  * `recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`,
@@ -127,7 +127,7 @@ abstract class Schedule implements PluginAware {
 	 *
 	 * Your filename with the plugin slug prefixed, since WP-Cron's event list is
 	 * shared by every plugin on the site: `resources/schedules/cleanup.php` runs as
-	 * `{plugin-slug}-cleanup`. This is the name `wp cron event list` shows, and
+	 * `{plugin-slug}_cleanup`. This is the name `wp cron event list` shows, and
 	 * what `wp_next_scheduled()` and `wp_clear_scheduled_hook()` take.
 	 *
 	 * @return string

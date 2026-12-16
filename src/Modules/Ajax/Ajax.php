@@ -277,7 +277,7 @@ class Ajax extends Module implements Bootable {
 	 * This action's name, from the file it was discovered in.
 	 *
 	 * @param AjaxAction $action The instance to look up.
-	 * @return string The `{plugin-slug}-{name}` name it is registered under.
+	 * @return string The `{plugin-slug}_{name}` name it is registered under.
 	 * @throws \InvalidArgumentException When the instance was not discovered by this module.
 	 */
 	public function get_name_of( AjaxAction $action ): string {

@@ -129,7 +129,7 @@ public function get_page_slug( string $name ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$name` — The page's own name |
-| **Return** | The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier |
+| **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
 Both halves are read exactly as written, so the name you see in the URL is the name you gave the file. An empty local slug (the root index page) yields the bare plugin slug, with nothing to join it to.
@@ -197,7 +197,7 @@ public function get_slug_of( AdminPage $page ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$page` — The page to identify |
-| **Return** | The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier |
+| **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
 Resolved from the discovery registry, so a page never needs to store its own slug. Because discovery runs on every admin request (admin_menu), the page is in the registry during render() too. A page that is not discovered (for example one constructed directly in a test) falls back to its file's own name.

@@ -9,7 +9,7 @@ Generate a new admin page.
 
 The AdminPages module discovers it. On an admin request it walks your `resources/admin-pages/` directory at any depth, requires every file in it, and registers the `AdminPage` each one returns through `add_menu_page()` or `add_submenu_page()` — a file in a folder goes under the page of that folder, and since WordPress menus are two levels deep, deeper folders land under the top-level one. Writing the file is the whole registration; nothing has to be declared anywhere.
 
-The page's slug becomes `?page={plugin-slug}-{name}`, so it can hold only what a URL does not have to encode: a name holding anything else is written as one that survives, and the command says what it wrote.
+The page's slug becomes `?page={plugin-slug}_{name}`, so it can hold only what a URL does not have to encode: a name holding anything else is written as one that survives, and the command says what it wrote.
 
 Two files, the way `make block` writes several: the page class, and the template it renders. An admin page is mostly a form — tables, fields, notices, a second form further down — and markup assembled by concatenation stops being reviewable long before it stops growing. A page with one field does not need a template, and costs nothing for having one; the point is that nobody has to notice when the threshold passed.
 

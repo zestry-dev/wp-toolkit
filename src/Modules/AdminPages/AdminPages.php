@@ -175,7 +175,7 @@ class AdminPages extends Module implements Bootable {
 	 * than repaired here -- see {@see DiscoveryException::unsafe_page_slug()}.
 	 *
 	 * @param string $name The page's own name.
-	 * @return string The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier.
+	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.
 	 */
 	public function get_page_slug( string $name ): string {
 		return '' === $name
@@ -238,7 +238,7 @@ class AdminPages extends Module implements Bootable {
 	 * example one constructed directly in a test) falls back to its file's own name.
 	 *
 	 * @param AdminPage $page The page to identify.
-	 * @return string The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier.
+	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.
 	 */
 	public function get_slug_of( AdminPage $page ): string {
 		$full = \array_search( $page, $this->pages, true );

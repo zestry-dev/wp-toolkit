@@ -77,7 +77,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * The one hook this module does bind is for its siblings, not for extension.
- * `Cron` announces a failed event on a `{plugin-slug}-log` action because it
+ * `Cron` announces a failed event on a `{plugin-slug}_log` action because it
  * must keep working for a plugin that never added this module -- naming a hook
  * rather than a class is what keeps the two independent. When nothing is
  * listening, it falls back to `error_log()` rather than lose the message.
@@ -314,8 +314,8 @@ class Log extends Module implements Bootable {
 	 * The action name sibling modules announce their failures on, namespaced to
 	 * the plugin.
 	 *
-	 * Your slug joined to `log` with a hyphen, so the plugin `acme-plugin` gets
-	 * `acme-plugin-log`. Call this rather than composing the name yourself --
+	 * Your slug joined to `log` with an underscore, so the plugin `acme-plugin`
+	 * gets `acme-plugin_log`. Call this rather than composing the name yourself --
 	 * `do_action( $log->get_hook(), ... )` -- so a module of your own reports
 	 * on the same hook this one listens to.
 	 *

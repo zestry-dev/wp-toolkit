@@ -13,7 +13,7 @@ use {{copied_namespace}}\Modules\SiteHealth\HealthCheck;
 
 return new class() extends HealthCheck {
 
-	// The test id is this file's name -- {plugin-slug}-{{name}}. Renaming the
+	// The test id is this file's name -- {plugin-slug}_{{name}}. Renaming the
 	// file registers a different test, so a filter or mu-plugin that removed
 	// the old one silently stops removing anything.
 

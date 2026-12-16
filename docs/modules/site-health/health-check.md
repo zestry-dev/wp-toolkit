@@ -9,7 +9,7 @@
 
 One check on the Site Health screen.
 
-A file in `resources/health-checks/` returns one of these. Its filename is the check's identifier, so `api-key.php` becomes `{plugin-slug}-api-key` on the screen.
+A file in `resources/health-checks/` returns one of these. Its filename is the check's identifier, so `api-key.php` becomes `{plugin-slug}_api-key` on the screen.
 
 Site Health is the supported way to see a site you cannot log into: a user copies the report into a support ticket. A check that says "the API key is missing" saves the round trip that starts with "what does your settings page show?".
 
@@ -68,7 +68,7 @@ use Acme\Plugin\Core\Modules\SiteHealth\HealthCheck;
 
 return new class() extends HealthCheck {
 
-	// The test id is this file's name -- {plugin-slug}-example. Renaming the
+	// The test id is this file's name -- {plugin-slug}_example. Renaming the
 	// file registers a different test, so a filter or mu-plugin that removed
 	// the old one silently stops removing anything.
 
@@ -185,7 +185,7 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since `site_status_tests` is one array shared by every plugin: `api-key.php` gives `{plugin-slug}-api-key`. Useful for logging which check reported, since that is the name the report shows.
+Your filename with the plugin slug prefixed, since `site_status_tests` is one array shared by every plugin: `api-key.php` gives `{plugin-slug}_api-key`. Useful for logging which check reported, since that is the name the report shows.
 
 <br>
 

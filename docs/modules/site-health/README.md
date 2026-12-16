@@ -9,7 +9,7 @@ Discovers `resources/health-checks/`, `resources/debug-sections/` &nbsp;·&nbsp;
 
 Puts your plugin on WordPress's Site Health screen.
 
-Two directories, one per tab. A file in `resources/health-checks/` returns a `HealthCheck` and appears on **Status** with a verdict; a file in `resources/debug-sections/` returns a `DebugSection` and appears on **Info** as a panel of values, with no verdict. In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}-api-key`.
+Two directories, one per tab. A file in `resources/health-checks/` returns a `HealthCheck` and appears on **Status** with a verdict; a file in `resources/debug-sections/` returns a `DebugSection` and appears on **Info** as a panel of values, with no verdict. In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}_api-key`.
 
 This is the supported way to see a site you cannot log into. A user copies the report into a support ticket, so a check that reports "the API key is missing" — or a panel listing which of your settings are set — answers the first question you were going to ask anyway.
 
@@ -175,7 +175,7 @@ public function get_check_id( string $name ): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced to the plugin, since `site_status_tests` is one array shared by every plugin on the site. Your slug and the filename are joined with a hyphen, both as written, so `api-key.php` gives `{plugin-slug}-api-key`.
+Namespaced to the plugin, since `site_status_tests` is one array shared by every plugin on the site. Your slug and the filename are joined with an underscore, both as written, so `api-key.php` gives `{plugin-slug}_api-key`.
 
 <br>
 
@@ -193,7 +193,7 @@ public function get_section_id( string $name ): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced the same way, and for the same reason: `debug_information` is one array shared by every plugin. `status.php` gives `{plugin-slug}-status`.
+Namespaced the same way, and for the same reason: `debug_information` is one array shared by every plugin. `status.php` gives `{plugin-slug}_status`.
 
 <br>
 

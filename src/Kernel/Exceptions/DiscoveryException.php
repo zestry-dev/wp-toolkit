@@ -184,7 +184,7 @@ class DiscoveryException extends ModuleException {
 	 * An admin page's slug is what WordPress puts after `?page=`, and what it
 	 * appends to the `{parent}_page_` hook it fires. A character a URL has to
 	 * encode does not survive that round trip: `settings&more.php` asks for
-	 * `?page={slug}-settings&more`, where the `&` ends the query argument and the
+	 * `?page={slug}_settings&more`, where the `&` ends the query argument and the
 	 * page answers with a permissions error instead of itself.
 	 *
 	 * @param string $file The discovered path, relative to the pages root.

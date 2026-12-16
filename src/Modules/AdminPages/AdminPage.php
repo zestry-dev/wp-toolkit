@@ -29,8 +29,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * it in the admin menu using the typed accessors below, and dispatches to
  * render() when the page is viewed. The page's slug is derived from its path
  * within the pages directory, so `resources/admin-pages/settings.php` becomes
- * `{plugin-slug}-settings` and `resources/admin-pages/reports/index.php`
- * becomes `{plugin-slug}-reports`. The root `resources/admin-pages/index.php`,
+ * `{plugin-slug}_settings` and `resources/admin-pages/reports/index.php`
+ * becomes `{plugin-slug}_reports`. The root `resources/admin-pages/index.php`,
  * if present, becomes the bare `{plugin-slug}` itself.
  *
  * Authorization is enforced by the module before render(): the current user must
@@ -391,7 +391,7 @@ abstract class AdminPage implements PluginAware {
 	 * concept.
 	 *
 	 * @param string|null $page A page's own short slug (e.g. `settings`), or null for this page.
-	 * @return string The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier.
+	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.
 	 */
 	final public function get_page_slug( ?string $page = null ): string {
 		return null === $page
@@ -448,7 +448,7 @@ abstract class AdminPage implements PluginAware {
 	 * to `<body>` on that page.
 	 *
 	 * @param string|null $page A page's own short slug (e.g. `settings`), or null for this page.
-	 * @return string The `{base}--{plugin-slug}-{page-slug}` class name.
+	 * @return string The `{base}--{plugin-slug}_{page-slug}` class name.
 	 */
 	final protected function get_page_css_classname( ?string $page = null ): string {
 		return $this->admin_pages()->get_page_css_classname( $this->get_page_slug( $page ) );

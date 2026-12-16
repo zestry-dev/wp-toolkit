@@ -15,7 +15,7 @@ use {{copied_namespace}}\Modules\MetaBoxes\MetaBox;
 
 return new class() extends MetaBox {
 
-	// The box id is this file's name -- {plugin-slug}-{{name}}. WordPress
+	// The box id is this file's name -- {plugin-slug}_{{name}}. WordPress
 	// stores each user's collapsed and hidden preferences against that id, so
 	// renaming the file quietly resets them for everyone.
 

@@ -125,7 +125,7 @@ final class AjaxDispatchTest extends TestCase {
 
 		$response = $this->dispatch( $slug );
 
-		$this->assertSame( 'zestry-test-whoami', $response['data']['slug'] );
+		$this->assertSame( 'zestry-test_whoami', $response['data']['slug'] );
 	}
 
 	/**

@@ -9,7 +9,7 @@
 
 Base class for a file-based WordPress admin page.
 
-A page file returns an AdminPage subclass instance; the AdminPages module wires it (assigning the plugin, so `with()` reaches every module), registers it in the admin menu using the typed accessors below, and dispatches to render() when the page is viewed. The page's slug is derived from its path within the pages directory, so `resources/admin-pages/settings.php` becomes `{plugin-slug}-settings` and `resources/admin-pages/reports/index.php` becomes `{plugin-slug}-reports`. The root `resources/admin-pages/index.php`, if present, becomes the bare `{plugin-slug}` itself.
+A page file returns an AdminPage subclass instance; the AdminPages module wires it (assigning the plugin, so `with()` reaches every module), registers it in the admin menu using the typed accessors below, and dispatches to render() when the page is viewed. The page's slug is derived from its path within the pages directory, so `resources/admin-pages/settings.php` becomes `{plugin-slug}_settings` and `resources/admin-pages/reports/index.php` becomes `{plugin-slug}_reports`. The root `resources/admin-pages/index.php`, if present, becomes the bare `{plugin-slug}` itself.
 
 Authorization is enforced by the module before render(): the current user must satisfy capability(), and a nonce is verified on POST. A page therefore only has to describe itself (title, capability, placement) and render its markup.
 
@@ -43,7 +43,7 @@ use Acme\Plugin\Core\Modules\AdminPages\ParentMenu;
 // shell gets the full canvas without a layout shift while its stylesheet loads.
 return new class() extends AdminPage {
 
-	// The page slug is this file's name -- ?page={plugin-slug}-example.
+	// The page slug is this file's name -- ?page={plugin-slug}_example.
 	// Renaming the file changes the URL, so every bookmark, link and redirect
 	// to the old one stops working.
 
@@ -505,7 +505,7 @@ final public function get_page_slug( ?string $page = null ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
-| **Return** | The `{plugin-slug}` or `{plugin-slug}-{page-slug}` identifier |
+| **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
 Delegates to the AdminPages module so a page never writes the plugin prefix. Pass no argument for this page's own (already-prefixed) slug, which the module resolves from its registry by deriving it from the page's path within the pages directory — `dashboard/settings.php` becomes `{plugin}-dashboard-settings` and `dashboard/index.php` becomes `{plugin}-dashboard`. The page itself stores no slug state.
@@ -593,7 +593,7 @@ final protected function get_page_css_classname( ?string $page = null ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
-| **Return** | The `{base}--{plugin-slug}-{page-slug}` class name |
+| **Return** | The `{base}--{plugin-slug}_{page-slug}` class name |
 | **Throws** | — |
 
 <br>

@@ -218,7 +218,7 @@ abstract class MetaBox implements PluginAware {
 	 *
 	 * Your filename with the plugin slug prefixed, since a box's id is an
 	 * element id on a screen every plugin can add to. `resources/meta-boxes/details.php`
-	 * gives `{plugin-slug}-details`.
+	 * gives `{plugin-slug}_details`.
 	 *
 	 * @return string
 	 */

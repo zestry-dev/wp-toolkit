@@ -176,8 +176,8 @@ final class EnablementTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $menu;
-		$this->assertNotContains( 'zestry-test-off', array_column( (array) $menu, 2 ) );
-		$this->assertArrayNotHasKey( 'zestry-test-off', $pages->get_pages(), 'Not discovered, not just unregistered.' );
+		$this->assertNotContains( 'zestry-test_off', array_column( (array) $menu, 2 ) );
+		$this->assertArrayNotHasKey( 'zestry-test_off', $pages->get_pages(), 'Not discovered, not just unregistered.' );
 	}
 
 	/**

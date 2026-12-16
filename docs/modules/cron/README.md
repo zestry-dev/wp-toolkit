@@ -9,7 +9,7 @@ Discovers `resources/schedules/` &nbsp;·&nbsp; Each file returns [`Schedule`](s
 
 Discovers plugin WP-Cron schedules and keeps them registered.
 
-A schedules directory contains PHP files, one per recurring event. Each file returns a `Schedule` instance; a file named `cleanup-logs.php` registers under the hook `{plugin-slug}-cleanup-logs` (see `get_schedule_slug()`). The module binds that hook to the schedule's `run()` on every request, since WP-Cron dispatches through a fresh request with no memory of any other. In wp-admin, during a cron run and under WP-CLI it also checks that the event is scheduled, never on a front-end page view, and calls `wp_schedule_event()` only when it is not, so the check never stacks duplicates. The `{slug}_cron_check_schedules` filter (with the slug's dashes as underscores) decides which requests check, given that default.
+A schedules directory contains PHP files, one per recurring event. Each file returns a `Schedule` instance; a file named `cleanup-logs.php` registers under the hook `{plugin-slug}_cleanup-logs` (see `get_schedule_slug()`). The module binds that hook to the schedule's `run()` on every request, since WP-Cron dispatches through a fresh request with no memory of any other. In wp-admin, during a cron run and under WP-CLI it also checks that the event is scheduled, never on a front-end page view, and calls `wp_schedule_event()` only when it is not, so the check never stacks duplicates. The `{slug}_cron_check_schedules` filter (with the slug's dashes as underscores) decides which requests check, given that default.
 
 > [!WARNING]
 > **WP-Cron has no background process.** An event fires only when some ordinary page load notices it is due. On a low-traffic site it may fire late, or never. For anything time-sensitive, disable the pseudo-cron with `define( 'DISABLE_WP_CRON', true );` and drive it from a real crontab running `wp cron event run --due-now`.
@@ -187,7 +187,7 @@ public function get_orphaned_events(): array
 | **Return** | Hook name => the timestamp it next fires, earliest first |
 | **Throws** | `DiscoveryException` — When a file returns something other than a Schedule instance |
 
-A schedule's hook is its filename — `resources/schedules/sync.php` is `{slug}-sync` — so renaming the file schedules a new event and abandons the old one. Nothing cleans it up: booting only schedules what discovery finds, and `unschedule_all()` clears the schedule files that exist, so an event whose file is gone is in neither list. WordPress keeps firing it, on time, forever, with nothing listening.
+A schedule's hook is its filename — `resources/schedules/sync.php` is `{slug}_sync` — so renaming the file schedules a new event and abandons the old one. Nothing cleans it up: booting only schedules what discovery finds, and `unschedule_all()` clears the schedule files that exist, so an event whose file is gone is in neither list. WordPress keeps firing it, on time, forever, with nothing listening.
 
 This reports; `unschedule_orphaned()` clears.
 
@@ -226,7 +226,7 @@ public function get_slug_of( Schedule $schedule ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$schedule` — The instance to look up |
-| **Return** | The `{plugin-slug}-{name}` hook it is scheduled under |
+| **Return** | The `{plugin-slug}_{name}` hook it is scheduled under |
 | **Throws** | `InvalidArgumentException` — When the instance was not discovered by this module |
 
 <br>

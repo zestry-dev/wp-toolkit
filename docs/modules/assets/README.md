@@ -9,7 +9,7 @@ Reads from `assets/`, `build/` &nbsp;·&nbsp; Dependencies [`path`](../path/)
 
 Registers what the JavaScript build produced, and composes plugin asset URLs.
 
-On `init` it registers every entry and shared package the build wrote into its manifest, each under the handle the build composed for it — so `enqueue_entry( 'settings' )` works from anywhere with no registration call first. For an asset the build did not produce, `register_script()` and `register_style()` resolve a URL under the plugin's `assets/` directory and namespace the handle to the plugin slug, so `'app'` becomes `'{plugin-slug}-app'` and cannot collide with core, a theme or another plugin.
+On `init` it registers every entry and shared package the build wrote into its manifest, each under the handle the build composed for it — so `enqueue_entry( 'settings' )` works from anywhere with no registration call first. For an asset the build did not produce, `register_script()` and `register_style()` resolve a URL under the plugin's `assets/` directory and namespace the handle to the plugin slug, so `'app'` becomes `'{plugin-slug}_app'` and cannot collide with core, a theme or another plugin.
 
 **Everything that returns a handle returns a real one**, ready to hand straight to WordPress. Attaching inline code or data, adding registration metadata, and enqueueing something registered by hand are WordPress's own functions, called with that handle:
 
@@ -34,8 +34,8 @@ wp_add_inline_script(
 | Source | Built to | Registered by |
 | --- | --- | --- |
 | `src/blocks/{name}/` | `{build}/blocks/{name}/` | WordPress, from `block.json` |
-| `src/entries/{name}/` | `{build}/entries/{name}` | this module, as `{plugin-slug}-{name}` |
-| `src/shared/{name}/` | `{build}/shared/{name}` | this module, as `{plugin-slug}-shared-{name}` |
+| `src/entries/{name}/` | `{build}/entries/{name}` | this module, as `{plugin-slug}_{name}` |
+| `src/shared/{name}/` | `{build}/shared/{name}` | this module, as `{plugin-slug}_shared-{name}` |
 
 That merge is the reason the config exists: a stock `@wordpress/scripts` setup builds one of the three and silently drops the rest. The [JavaScript](../../javascript.md) guide covers why.
 
@@ -321,7 +321,7 @@ public function get_shared_handle( string $name ): string
 
 A script's handle, or a module's id. Pass it as a dependency of a script registered by hand, the way `'wp-element'` would be.
 
-The build decided it, not this module: for a script it is `{plugin-slug}-shared-{name}`, and for a module the package's own npm name, because that is the specifier its importers import. Either way it is the string already written into every importer's `.asset.php`, which is why nothing here composes a second one.
+The build decided it, not this module: for a script it is `{plugin-slug}_shared-{name}`, and for a module the package's own npm name, because that is the specifier its importers import. Either way it is the string already written into every importer's `.asset.php`, which is why nothing here composes a second one.
 
 <br>
 

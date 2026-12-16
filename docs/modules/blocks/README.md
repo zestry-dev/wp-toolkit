@@ -141,7 +141,7 @@ return array(
 
 The category and the block that claims it live in two files, and only the block.json half is checked by anything — a block naming a category that was never declared is filed under Uncategorized rather than erroring, so the two have to be kept in step by hand.
 
-A slug is registered exactly as given and is not namespaced to the plugin slug the way a hook or an option name is: it has to match what a hand-written `block.json` says verbatim, and namespacing would register `{plugin-slug}-reports` while every block still asked for `reports`. Choose slugs distinctive enough not to collide — reusing one of WordPress's own (`text`, `media`, `design`, `widgets`, `theme`, `embed`) adds a second entry rather than renaming the first.
+A slug is registered exactly as given and is not namespaced to the plugin slug the way a hook or an option name is: it has to match what a hand-written `block.json` says verbatim, and namespacing would register `{plugin-slug}_reports` while every block still asked for `reports`. Choose slugs distinctive enough not to collide — reusing one of WordPress's own (`text`, `media`, `design`, `widgets`, `theme`, `embed`) adds a second entry rather than renaming the first.
 
 **Call it from the entry's callback, as the example does.** A title is user-visible, so it usually wants translating, and that callback runs when the module is built — which, listed under `'init'`, is on `init`, where ordinary `__()` is correct. That is why a title is a plain string and nothing here is lazy. Calling it from somewhere that runs while the plugin file loads asks for a text domain before WordPress is ready, and reports `_load_textdomain_just_in_time` on every request.
 

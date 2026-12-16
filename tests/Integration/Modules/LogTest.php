@@ -78,19 +78,17 @@ final class LogTest extends TestCase {
 	public function test_the_hook_is_namespaced_to_the_plugin(): void {
 		$log = $this->booted_log();
 
-		$this->assertSame( 'zestry-test-log', $log->get_hook() );
+		$this->assertSame( 'zestry-test_log', $log->get_hook() );
 	}
 
 	/**
-	 * A hyphenated slug becomes an underscored hook name.
-	 *
-	 * The slug went in verbatim, so the conventional `acme-plugin` produced the
-	 * mixed-separator `acme-plugin_log`.
+	 * The slug is kept as written and joined with `_`, which no slug holds, so
+	 * an add-on slugged `acme-plugin-log` cannot build the same hook.
 	 */
-	public function test_a_hyphenated_slug_is_normalised(): void {
+	public function test_the_hook_joins_the_slug_with_an_underscore(): void {
 		$plugin = ( new \Zestry\WPToolkit\Kernel\Plugin( $this->entry_file, 'acme-plugin' ) )->declare_multiple( $this->get_toolkit_modules() );
 
-		$this->assertSame( 'acme-plugin-log', $plugin->get( Log::class )->get_hook() );
+		$this->assertSame( 'acme-plugin_log', $plugin->get( Log::class )->get_hook() );
 	}
 
 	/**
@@ -248,7 +246,7 @@ final class LogTest extends TestCase {
 
 		$lines = $this->written_lines(
 			static function (): void {
-				do_action( 'zestry-test-log', Log::LEVEL_ERROR, 'from a sibling', array( 'k' => 'v' ) );
+				do_action( 'zestry-test_log', Log::LEVEL_ERROR, 'from a sibling', array( 'k' => 'v' ) );
 			},
 			$log
 		);
@@ -342,7 +340,7 @@ final class LogTest extends TestCase {
 	 */
 	private function capture( ?string $hook = null ): void {
 		add_action(
-			$hook ?? 'zestry-test-log',
+			$hook ?? 'zestry-test_log',
 			function ( string $level, string $message, array $context = array() ): void {
 				$this->seen[] = array(
 					'level'   => $level,

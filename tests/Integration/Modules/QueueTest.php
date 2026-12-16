@@ -35,14 +35,14 @@ final class QueueTest extends TestCase {
 		// A listener on the plugin's log hook, so a deliberately failing job
 		// reports there instead of falling back to error_log() and filling the
 		// test output with expected failures.
-		add_action( 'zestry-test-log', '__return_null' );
+		add_action( 'zestry-test_log', '__return_null' );
 
 		$this->create_queue_table();
 	}
 
 	public function tear_down(): void {
 		unset( $GLOBALS['zestry_queue_log'] );
-		remove_action( 'zestry-test-log', '__return_null' );
+		remove_action( 'zestry-test_log', '__return_null' );
 
 		$this->drop_queue_table();
 
@@ -388,7 +388,7 @@ final class QueueTest extends TestCase {
 		$seen = array();
 
 		add_action(
-			'zestry-test-log',
+			'zestry-test_log',
 			static function ( string $level, string $message ) use ( &$seen ): void {
 				$seen[] = $level . ':' . $message;
 			},

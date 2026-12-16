@@ -61,7 +61,7 @@ final class AdminPagesTest extends TestCase {
 		$this->write_page( 'settings&more', $this->top_level_page( 'Settings' ) );
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'would register as "zestry-test-settings&amp;more"' );
+		$this->expectExceptionMessage( 'would register as "zestry-test_settings&amp;more"' );
 		$this->admin_pages();
 		do_action( 'admin_menu' );
 	}
@@ -80,7 +80,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $menu;
 		$this->assertContains(
-			'zestry-test-Reports.v2',
+			'zestry-test_Reports.v2',
 			array_column( (array) $menu, 2 ),
 			'The page slug keeps the spelling the filename gave it.'
 		);
@@ -120,7 +120,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $menu;
 		$slugs = array_column( (array) $menu, 2 );
-		$this->assertContains( 'zestry-test-dashboard-x', $slugs, 'The top-level page is on the menu.' );
+		$this->assertContains( 'zestry-test_dashboard-x', $slugs, 'The top-level page is on the menu.' );
 	}
 
 	public function test_a_network_page_is_registered_only_on_the_network_menu(): void {
@@ -137,7 +137,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $menu;
 		$this->assertNotContains(
-			'zestry-test-net-settings',
+			'zestry-test_net-settings',
 			array_column( (array) $menu, 2 ),
 			'A network page has no business on a single site\'s menu.'
 		);
@@ -145,7 +145,7 @@ final class AdminPagesTest extends TestCase {
 		set_current_screen( 'dashboard-network' );
 		do_action( 'network_admin_menu' );
 
-		$this->assertContains( 'zestry-test-net-settings', array_column( (array) $menu, 2 ) );
+		$this->assertContains( 'zestry-test_net-settings', array_column( (array) $menu, 2 ) );
 	}
 
 	public function test_a_site_page_is_not_registered_on_the_network_menu(): void {
@@ -156,7 +156,7 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'network_admin_menu' );
 
 		global $menu;
-		$this->assertNotContains( 'zestry-test-site-only', array_column( (array) $menu, 2 ) );
+		$this->assertNotContains( 'zestry-test_site-only', array_column( (array) $menu, 2 ) );
 	}
 
 	public function test_a_network_page_nests_under_the_network_settings_file(): void {
@@ -179,8 +179,8 @@ final class AdminPagesTest extends TestCase {
 		global $submenu;
 		// The network menu's settings live in settings.php; options-general.php is
 		// the site menu's file and is not on screen here at all.
-		$this->assertContains( 'zestry-test-net-child', array_column( $submenu['settings.php'] ?? array(), 2 ) );
-		$this->assertNotContains( 'zestry-test-net-child', array_column( $submenu['options-general.php'] ?? array(), 2 ) );
+		$this->assertContains( 'zestry-test_net-child', array_column( $submenu['settings.php'] ?? array(), 2 ) );
+		$this->assertNotContains( 'zestry-test_net-child', array_column( $submenu['options-general.php'] ?? array(), 2 ) );
 	}
 
 	public function test_a_network_page_url_points_at_the_network_admin(): void {
@@ -197,7 +197,7 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'network_admin_menu' );
 
 		$this->assertSame(
-			network_admin_url( 'admin.php?page=zestry-test-net-linked' ),
+			network_admin_url( 'admin.php?page=zestry-test_net-linked' ),
 			$pages->get_page_url( 'net-linked' )
 		);
 	}
@@ -221,7 +221,7 @@ final class AdminPagesTest extends TestCase {
 		$this->admin_pages();
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'zestry-test-net-parent' );
+		$this->expectExceptionMessage( 'zestry-test_net-parent' );
 		do_action( 'admin_menu' );
 	}
 
@@ -239,7 +239,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $submenu;
 		$options_children = array_column( $submenu['options-general.php'] ?? array(), 2 );
-		$this->assertContains( 'zestry-test-settings-x', $options_children, 'Registered under Settings.' );
+		$this->assertContains( 'zestry-test_settings-x', $options_children, 'Registered under Settings.' );
 	}
 
 	public function test_a_custom_parent_page_is_registered_even_when_declared_first(): void {
@@ -258,8 +258,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu;
-		$children = array_column( $submenu['zestry-test-topparent'] ?? array(), 2 );
-		$this->assertContains( 'zestry-test-child', $children, 'The deferred child registered under its parent.' );
+		$children = array_column( $submenu['zestry-test_topparent'] ?? array(), 2 );
+		$this->assertContains( 'zestry-test_child', $children, 'The deferred child registered under its parent.' );
 	}
 
 	/**
@@ -277,8 +277,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu, $menu;
-		$this->assertSame( 'zestry-test-shop', $submenu['zestry-test-shop'][0][2], 'The page itself heads its submenu.' );
-		$this->assertSame( 'Overview', $submenu['zestry-test-shop'][0][0] );
+		$this->assertSame( 'zestry-test_shop', $submenu['zestry-test_shop'][0][2], 'The page itself heads its submenu.' );
+		$this->assertSame( 'Overview', $submenu['zestry-test_shop'][0][0] );
 		$this->assertContains( 'Shop Title', array_column( $menu, 0 ), 'The top-level label is unchanged.' );
 	}
 
@@ -290,7 +290,7 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu;
-		$this->assertSame( 'Store Title', $submenu['zestry-test-store'][0][0] );
+		$this->assertSame( 'Store Title', $submenu['zestry-test_store'][0][0] );
 	}
 
 	/**
@@ -307,7 +307,7 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu;
-		$this->assertEmpty( $submenu['zestry-test-lonely'] ?? array() );
+		$this->assertEmpty( $submenu['zestry-test_lonely'] ?? array() );
 	}
 
 	/**
@@ -323,7 +323,7 @@ final class AdminPagesTest extends TestCase {
 		add_action(
 			'admin_menu',
 			static function (): void {
-				add_submenu_page( 'zestry-test-hub', 'Books', 'Books', 'manage_options', 'edit.php?post_type=book' );
+				add_submenu_page( 'zestry-test_hub', 'Books', 'Books', 'manage_options', 'edit.php?post_type=book' );
 			},
 			20
 		);
@@ -332,8 +332,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu;
-		$this->assertSame( 'Overview', $submenu['zestry-test-hub'][0][0] );
-		$this->assertSame( 'edit.php?post_type=book', $submenu['zestry-test-hub'][1][2] );
+		$this->assertSame( 'Overview', $submenu['zestry-test_hub'][0][0] );
+		$this->assertSame( 'edit.php?post_type=book', $submenu['zestry-test_hub'][1][2] );
 	}
 
 	public function test_a_folder_index_becomes_a_top_level_page_named_for_the_folder(): void {
@@ -343,7 +343,7 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $menu;
-		$this->assertContains( 'zestry-test-reports', array_column( (array) $menu, 2 ), 'reports/index.php -> top-level "reports".' );
+		$this->assertContains( 'zestry-test_reports', array_column( (array) $menu, 2 ), 'reports/index.php -> top-level "reports".' );
 	}
 
 	public function test_the_root_index_page_uses_the_bare_plugin_slug(): void {
@@ -355,7 +355,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $menu;
 		$this->assertContains( 'zestry-test', array_column( (array) $menu, 2 ), 'root index.php -> the bare plugin slug.' );
-		$this->assertNotContains( 'zestry-test-index', array_column( (array) $menu, 2 ), 'No "-index" suffix at the root.' );
+		$this->assertNotContains( 'zestry-test_index', array_column( (array) $menu, 2 ), 'No "-index" suffix at the root.' );
 		$this->assertArrayHasKey( 'zestry-test', $pages->get_pages(), 'The page is registered under the bare slug.' );
 
 		// It routes and renders under the bare slug too.
@@ -382,7 +382,7 @@ final class AdminPagesTest extends TestCase {
 		};
 		$this->plugin->wire( $page );
 
-		$this->assertSame( 'zestry-test-AdminPagesTest', $this->admin_pages()->get_slug_of( $page ) );
+		$this->assertSame( 'zestry-test_AdminPagesTest', $this->admin_pages()->get_slug_of( $page ) );
 	}
 
 	public function test_a_file_in_a_folder_becomes_a_child_of_the_folder(): void {
@@ -398,8 +398,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu;
-		$children = array_column( $submenu['zestry-test-reports'] ?? array(), 2 );
-		$this->assertContains( 'zestry-test-reports-monthly', $children, 'reports/monthly.php nests under reports.' );
+		$children = array_column( $submenu['zestry-test_reports'] ?? array(), 2 );
+		$this->assertContains( 'zestry-test_reports-monthly', $children, 'reports/monthly.php nests under reports.' );
 	}
 
 	public function test_deeper_folders_flatten_under_the_top_level_folder(): void {
@@ -415,8 +415,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		global $submenu;
-		$children = array_column( $submenu['zestry-test-reports'] ?? array(), 2 );
-		$this->assertContains( 'zestry-test-reports-advanced-tuning', $children, 'Deep files flatten under the top folder.' );
+		$children = array_column( $submenu['zestry-test_reports'] ?? array(), 2 );
+		$this->assertContains( 'zestry-test_reports-advanced-tuning', $children, 'Deep files flatten under the top folder.' );
 	}
 
 	public function test_an_explicit_parent_overrides_folder_placement(): void {
@@ -435,9 +435,9 @@ final class AdminPagesTest extends TestCase {
 
 		global $submenu;
 		$under_settings = array_column( $submenu['options-general.php'] ?? array(), 2 );
-		$under_reports  = array_column( $submenu['zestry-test-reports'] ?? array(), 2 );
-		$this->assertContains( 'zestry-test-reports-prefs', $under_settings, 'Explicit parent() wins.' );
-		$this->assertNotContains( 'zestry-test-reports-prefs', $under_reports, 'It is not under its folder.' );
+		$under_reports  = array_column( $submenu['zestry-test_reports'] ?? array(), 2 );
+		$this->assertContains( 'zestry-test_reports-prefs', $under_settings, 'Explicit parent() wins.' );
+		$this->assertNotContains( 'zestry-test_reports-prefs', $under_reports, 'It is not under its folder.' );
 	}
 
 	public function test_a_verbatim_external_parent_slug_is_used_as_is(): void {
@@ -456,7 +456,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $submenu;
 		$children = array_column( $submenu['tools.php'] ?? array(), 2 );
-		$this->assertContains( 'zestry-test-under-tools', $children, 'Registered under the verbatim WP menu slug.' );
+		$this->assertContains( 'zestry-test_under-tools', $children, 'Registered under the verbatim WP menu slug.' );
 	}
 
 	public function test_a_page_file_returning_the_wrong_type_throws(): void {
@@ -474,7 +474,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$_GET['page'] = 'zestry-test-view-me';
+		$_GET['page'] = 'zestry-test_view-me';
 
 		ob_start();
 		$pages->render();
@@ -493,7 +493,7 @@ final class AdminPagesTest extends TestCase {
 
 		// Downgrade to a user who lacks the capability.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$_GET['page'] = 'zestry-test-restricted';
+		$_GET['page'] = 'zestry-test_restricted';
 
 		$this->expectException( \WPDieException::class );
 		$pages->render();
@@ -514,7 +514,7 @@ final class AdminPagesTest extends TestCase {
 		$this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$hook = get_plugin_page_hookname( 'zestry-test-form', '' );
+		$hook = get_plugin_page_hookname( 'zestry-test_form', '' );
 
 		$this->assertNotFalse(
 			has_action( 'load-' . $hook, array( $this->admin_pages(), 'handle_submit' ) ),
@@ -541,7 +541,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$slug         = 'zestry-test-form';
+		$slug         = 'zestry-test_form';
 		$_GET['page'] = $slug;
 		$_POST        = array( 'field' => 'value' );
 
@@ -597,7 +597,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$slug         = 'zestry-test-declared';
+		$slug         = 'zestry-test_declared';
 		$_GET['page'] = $slug;
 		$_POST        = array( 'quantity' => '7' );
 
@@ -637,7 +637,7 @@ final class AdminPagesTest extends TestCase {
 
 		global $menu, $submenu, $_registered_pages;
 
-		$slug = 'zestry-test-confirm';
+		$slug = 'zestry-test_confirm';
 
 		$this->assertArrayHasKey(
 			get_plugin_page_hookname( $slug, '' ),
@@ -697,7 +697,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$slug         = 'zestry-test-flashed';
+		$slug         = 'zestry-test_flashed';
 		$_GET['page'] = $slug;
 
 		do_action( 'load-toplevel_page_' . $slug );
@@ -742,7 +742,7 @@ final class AdminPagesTest extends TestCase {
 
 		// An empty parent gives get_plugin_page_hookname() no page type to read,
 		// so the hook is the bare `admin_page_` one.
-		$hook = 'admin_page_zestry-test-titled';
+		$hook = 'admin_page_zestry-test_titled';
 
 		$this->assertArrayHasKey( $hook, $GLOBALS['_registered_pages'], 'The page registered under that hook.' );
 
@@ -781,7 +781,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$slug         = 'zestry-test-confirm-form';
+		$slug         = 'zestry-test_confirm-form';
 		$_GET['page'] = $slug;
 		$_POST        = array( 'anything' => '1' );
 
@@ -815,7 +815,7 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		$this->assertSame(
-			admin_url( 'admin.php?page=zestry-test-hidden-linked' ),
+			admin_url( 'admin.php?page=zestry-test_hidden-linked' ),
 			$pages->get_page_url( 'hidden-linked' )
 		);
 	}
@@ -863,7 +863,7 @@ final class AdminPagesTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'nested by its folder under "zestry-test-reports", but no page has that slug' );
+		$this->expectExceptionMessage( 'nested by its folder under "zestry-test_reports", but no page has that slug' );
 
 		$this->admin_pages();
 		do_action( 'admin_menu' );
@@ -881,7 +881,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$slug         = 'zestry-test-form';
+		$slug         = 'zestry-test_form';
 		$_GET['page'] = $slug;
 		$_POST        = array( 'field' => 'value' );
 
@@ -906,7 +906,7 @@ final class AdminPagesTest extends TestCase {
 
 		$url = $pages->get_page_url( 'linked', array( 'tab' => 'general' ) );
 
-		$this->assertStringContainsString( 'page=zestry-test-linked', $url );
+		$this->assertStringContainsString( 'page=zestry-test_linked', $url );
 		$this->assertStringContainsString( 'tab=general', $url );
 	}
 
@@ -924,7 +924,7 @@ final class AdminPagesTest extends TestCase {
 		$this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$_GET['page'] = 'zestry-test-nope';
+		$_GET['page'] = 'zestry-test_nope';
 
 		$this->expectException( \WPDieException::class );
 		$this->admin_pages()->render();
@@ -935,7 +935,7 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$_GET['page']         = 'zestry-test-guarded-form';
+		$_GET['page']         = 'zestry-test_guarded-form';
 		$_POST                = array( 'field' => 'x' );
 		$_REQUEST['_wpnonce'] = 'invalid-nonce';
 
@@ -949,7 +949,7 @@ final class AdminPagesTest extends TestCase {
 		$url = $this->admin_pages()->get_page_url( 'unregistered' );
 
 		$this->assertStringContainsString( 'admin.php', $url );
-		$this->assertStringContainsString( 'page=zestry-test-unregistered', $url );
+		$this->assertStringContainsString( 'page=zestry-test_unregistered', $url );
 	}
 
 	public function test_enqueue_assets_runs_only_for_the_current_page(): void {
@@ -964,8 +964,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		$GLOBALS['zestry_assets_ran'] = false;
-		$_GET['page']              = 'zestry-test-assets';
-		do_action( 'admin_enqueue_scripts', 'toplevel_page_zestry-test-assets' );
+		$_GET['page']              = 'zestry-test_assets';
+		do_action( 'admin_enqueue_scripts', 'toplevel_page_zestry-test_assets' );
 
 		$this->assertTrue( $GLOBALS['zestry_assets_ran'], 'enqueue_assets() ran for the current page.' );
 		unset( $GLOBALS['zestry_assets_ran'] );
@@ -988,8 +988,8 @@ final class AdminPagesTest extends TestCase {
 		do_action( 'admin_menu' );
 
 		$GLOBALS['zestry_critical_ran'] = false;
-		$_GET['page']                   = 'zestry-test-critical';
-		do_action( 'admin_enqueue_scripts', 'toplevel_page_zestry-test-critical' );
+		$_GET['page']                   = 'zestry-test_critical';
+		do_action( 'admin_enqueue_scripts', 'toplevel_page_zestry-test_critical' );
 
 		$this->assertTrue( $GLOBALS['zestry_critical_ran'], 'The module called enqueue_critical_styles().' );
 		unset( $GLOBALS['zestry_critical_ran'] );
@@ -1004,10 +1004,10 @@ final class AdminPagesTest extends TestCase {
 		$this->assertSame( 'base', apply_filters( 'admin_body_class', 'base' ) );
 
 		// On the page -> the plugin/page classes are appended.
-		$_GET['page'] = 'zestry-test-bodyclass';
+		$_GET['page'] = 'zestry-test_bodyclass';
 		$classes      = apply_filters( 'admin_body_class', 'base' );
 		$this->assertStringContainsString( 'zestry-test-admin-page', $classes );
-		$this->assertStringContainsString( 'zestry-test-admin-page--zestry-test-bodyclass', $classes );
+		$this->assertStringContainsString( 'zestry-test-admin-page--zestry-test_bodyclass', $classes );
 	}
 
 	public function test_page_css_classname_accepts_a_page_instance_or_a_plain_slug(): void {
@@ -1015,11 +1015,11 @@ final class AdminPagesTest extends TestCase {
 		$pages = $this->admin_pages();
 		do_action( 'admin_menu' );
 
-		$page = $pages->get_pages()['zestry-test-css-demo'];
+		$page = $pages->get_pages()['zestry-test_css-demo'];
 
 		$this->assertSame( 'zestry-test-admin-page', $pages->get_base_css_classname() );
 		// An AdminPage instance -> its full, plugin-prefixed slug is used.
-		$this->assertSame( 'zestry-test-admin-page--zestry-test-css-demo', $pages->get_page_css_classname( $page ) );
+		$this->assertSame( 'zestry-test-admin-page--zestry-test_css-demo', $pages->get_page_css_classname( $page ) );
 		// A plain string -> used verbatim (sanitized only), not plugin-prefixed.
 		$this->assertSame( 'zestry-test-admin-page--raw-slug', $pages->get_page_css_classname( 'raw-slug' ) );
 	}

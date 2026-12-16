@@ -15,7 +15,7 @@ return new class() extends MakeCommand {
 	 *
 	 * Writes a file into the plugin's `resources/debug-sections/` directory, where the
 	 * SiteHealth module discovers it. The filename becomes the section's
-	 * identifier, so `status` registers as `{plugin-slug}-status`.
+	 * identifier, so `status` registers as `{plugin-slug}_status`.
 	 *
 	 * ## OPTIONS
 	 *

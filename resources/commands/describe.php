@@ -268,8 +268,8 @@ return new class() extends Command {
 	 * Asked of the running instance first, because nothing on disk holds it: the
 	 * slug is the entry file's second constructor argument, and falls back to
 	 * the directory name only when that argument is omitted. Every namespaced
-	 * name carries it -- `wp {slug} greet`, `?page={slug}-settings`,
-	 * `{slug}-sync` -- so reporting the directory as though it were the slug is
+	 * name carries it -- `wp {slug} greet`, `?page={slug}_settings`,
+	 * `{slug}_sync` -- so reporting the directory as though it were the slug is
 	 * wrong exactly when someone passed one deliberately.
 	 *
 	 * The fallback is the same default `Plugin` itself applies, and is marked as

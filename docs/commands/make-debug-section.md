@@ -7,7 +7,7 @@
 
 Generate a Site Health debug section.
 
-Writes a file into the plugin's `resources/debug-sections/` directory, where the SiteHealth module discovers it. The filename becomes the section's identifier, so `status` registers as `{plugin-slug}-status`.
+Writes a file into the plugin's `resources/debug-sections/` directory, where the SiteHealth module discovers it. The filename becomes the section's identifier, so `status` registers as `{plugin-slug}_status`.
 
 ## Options
 

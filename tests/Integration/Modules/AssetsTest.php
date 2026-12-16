@@ -19,7 +19,7 @@ final class AssetsTest extends TestCase {
 	/**
 	 * The handle prefix the build composes for this test plugin's own things.
 	 */
-	private const PREFIX = 'zestry-test-';
+	private const PREFIX = 'zestry-test_';
 
 	public function tear_down(): void {
 		// wp_deregister_*() only unsets the handle from the registered list --
@@ -49,7 +49,7 @@ final class AssetsTest extends TestCase {
 		}
 
 		wp_deregister_script_module( '@zestry-test/runtime' );
-		wp_deregister_script_module( 'zestry-test-cart' );
+		wp_deregister_script_module( 'zestry-test_cart' );
 
 		parent::tear_down();
 	}
@@ -57,7 +57,7 @@ final class AssetsTest extends TestCase {
 	public function test_registers_a_shared_package_under_the_handle_the_build_composed(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-shared-formatting' => array(
+				'zestry-test_shared-formatting' => array(
 					'source'       => 'shared',
 					'dependencies' => array( 'wp-element' ),
 					'version'      => 'abc123',
@@ -67,9 +67,9 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets();
 
-		$this->assertTrue( wp_script_is( 'zestry-test-shared-formatting', 'registered' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_shared-formatting', 'registered' ) );
 
-		$script = wp_scripts()->registered['zestry-test-shared-formatting'];
+		$script = wp_scripts()->registered['zestry-test_shared-formatting'];
 
 		// Read, not composed: this is the handle the build already wrote into
 		// every importer's own .asset.php.
@@ -80,33 +80,33 @@ final class AssetsTest extends TestCase {
 
 	/**
 	 * The `shared` segment is what keeps the two namespaces apart. Without it
-	 * both compose `zestry-test-collections`, and WordPress keeps whichever
+	 * both compose `zestry-test_collections`, and WordPress keeps whichever
 	 * registered first and discards the other without a word.
 	 */
 	public function test_an_entry_and_a_package_of_one_name_get_distinct_handles(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-collections'        => array(),
-				'zestry-test-shared-collections' => array( 'source' => 'shared' ),
+				'zestry-test_collections'        => array(),
+				'zestry-test_shared-collections' => array( 'source' => 'shared' ),
 			)
 		);
 
 		$assets = $this->boot_assets();
 
-		$this->assertTrue( wp_script_is( 'zestry-test-collections', 'registered' ) );
-		$this->assertTrue( wp_script_is( 'zestry-test-shared-collections', 'registered' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_collections', 'registered' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_shared-collections', 'registered' ) );
 
 		// Each still answers to the same local name, in its own set.
-		$this->assertSame( 'zestry-test-collections', $assets->enqueue_entry( 'collections' ) );
-		$this->assertSame( 'zestry-test-shared-collections', $assets->get_shared_handle( 'collections' ) );
+		$this->assertSame( 'zestry-test_collections', $assets->enqueue_entry( 'collections' ) );
+		$this->assertSame( 'zestry-test_shared-collections', $assets->get_shared_handle( 'collections' ) );
 
 		$this->assertStringEndsWith(
 			'build/entries/collections.js',
-			wp_scripts()->registered['zestry-test-collections']->src
+			wp_scripts()->registered['zestry-test_collections']->src
 		);
 		$this->assertStringEndsWith(
 			'build/shared/collections.js',
-			wp_scripts()->registered['zestry-test-shared-collections']->src
+			wp_scripts()->registered['zestry-test_shared-collections']->src
 		);
 	}
 
@@ -115,7 +115,7 @@ final class AssetsTest extends TestCase {
 	 * writes its own manifest. Reading only the first loses every module entry.
 	 */
 	public function test_registers_a_module_package_from_the_second_manifest(): void {
-		$this->write_manifest( array( 'zestry-test-index' => array() ) );
+		$this->write_manifest( array( 'zestry-test_index' => array() ) );
 		$this->write_manifest(
 			array( '@zestry-test/runtime' => array( 'source' => 'shared', 'kind' => 'module' ) ),
 			'build',
@@ -138,7 +138,7 @@ final class AssetsTest extends TestCase {
 	public function test_registers_a_package_stylesheet_when_the_build_produced_one(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-shared-styled' => array(
+				'zestry-test_shared-styled' => array(
 					'source' => 'shared',
 					'css'    => 'shared/styled.css',
 				),
@@ -147,18 +147,18 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets();
 
-		$this->assertTrue( wp_style_is( 'zestry-test-shared-styled', 'registered' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_shared-styled', 'registered' ) );
 		$this->assertStringEndsWith(
 			'build/shared/styled.css',
-			wp_styles()->registered['zestry-test-shared-styled']->src
+			wp_styles()->registered['zestry-test_shared-styled']->src
 		);
 	}
 
 	public function test_keys_shared_packages_by_their_local_name(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-index'             => array(),
-				'zestry-test-shared-formatting' => array( 'source' => 'shared' ),
+				'zestry-test_index'             => array(),
+				'zestry-test_shared-formatting' => array( 'source' => 'shared' ),
 			)
 		);
 
@@ -166,7 +166,7 @@ final class AssetsTest extends TestCase {
 
 		// The manifest is keyed by handle; each set is keyed by local name.
 		$this->assertSame(
-			array( 'zestry-test-index', 'zestry-test-shared-formatting' ),
+			array( 'zestry-test_index', 'zestry-test_shared-formatting' ),
 			array_keys( $assets->get_build_manifest() )
 		);
 		$this->assertSame( array( 'formatting' ), array_keys( $assets->get_shared_packages() ) );
@@ -176,14 +176,14 @@ final class AssetsTest extends TestCase {
 	public function test_get_shared_handle_returns_the_handle_for_a_script_and_the_id_for_a_module(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-shared-formatting' => array( 'source' => 'shared' ),
+				'zestry-test_shared-formatting' => array( 'source' => 'shared' ),
 				'@zestry-test/runtime'          => array( 'source' => 'shared', 'kind' => 'module' ),
 			)
 		);
 
 		$assets = $this->boot_assets();
 
-		$this->assertSame( 'zestry-test-shared-formatting', $assets->get_shared_handle( 'formatting' ) );
+		$this->assertSame( 'zestry-test_shared-formatting', $assets->get_shared_handle( 'formatting' ) );
 		$this->assertSame( '@zestry-test/runtime', $assets->get_shared_handle( 'runtime' ) );
 		$this->assertFalse( $assets->is_shared_module( 'formatting' ) );
 		$this->assertTrue( $assets->is_shared_module( 'runtime' ) );
@@ -191,7 +191,7 @@ final class AssetsTest extends TestCase {
 
 	public function test_get_shared_handle_names_what_was_built_when_asked_for_something_that_was_not(): void {
 		$this->write_manifest(
-			array( 'zestry-test-shared-formatting' => array( 'source' => 'shared' ) )
+			array( 'zestry-test_shared-formatting' => array( 'source' => 'shared' ) )
 		);
 
 		$assets = $this->boot_assets();
@@ -205,7 +205,7 @@ final class AssetsTest extends TestCase {
 	public function test_enqueue_shared_takes_the_stylesheet_with_it(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-shared-styled' => array(
+				'zestry-test_shared-styled' => array(
 					'source' => 'shared',
 					'css'    => 'shared/styled.css',
 				),
@@ -214,27 +214,27 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets()->enqueue_shared( 'styled' );
 
-		$this->assertTrue( wp_script_is( 'zestry-test-shared-styled', 'enqueued' ) );
-		$this->assertTrue( wp_style_is( 'zestry-test-shared-styled', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_shared-styled', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_shared-styled', 'enqueued' ) );
 	}
 
 	public function test_registers_this_plugins_own_entries_under_the_handle_the_build_composed(): void {
-		$this->write_manifest( array( 'zestry-test-settings' => array() ) );
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
 
 		$this->boot_assets();
 
-		$this->assertTrue( wp_script_is( 'zestry-test-settings', 'registered' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_settings', 'registered' ) );
 		$this->assertStringEndsWith(
 			'build/entries/settings.js',
-			wp_scripts()->registered['zestry-test-settings']->src
+			wp_scripts()->registered['zestry-test_settings']->src
 		);
 	}
 
 	public function test_keys_entries_by_their_local_name(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-settings'          => array(),
-				'zestry-test-shared-formatting' => array( 'source' => 'shared' ),
+				'zestry-test_settings'          => array(),
+				'zestry-test_shared-formatting' => array( 'source' => 'shared' ),
 			)
 		);
 
@@ -247,28 +247,28 @@ final class AssetsTest extends TestCase {
 	 * built by different compilations and registered through different APIs.
 	 */
 	public function test_registers_a_module_entry_as_a_script_module(): void {
-		$this->write_manifest( array( 'zestry-test-cart' => array( 'kind' => 'module' ) ) );
+		$this->write_manifest( array( 'zestry-test_cart' => array( 'kind' => 'module' ) ) );
 
 		$assets = $this->boot_assets();
 
-		$this->assertFalse( wp_script_is( 'zestry-test-cart', 'registered' ) );
+		$this->assertFalse( wp_script_is( 'zestry-test_cart', 'registered' ) );
 
 		$assets->enqueue_entry( 'cart' );
 		$printed = get_echo( array( wp_script_modules(), 'print_enqueued_script_modules' ) );
 
-		$this->assertStringContainsString( 'id="zestry-test-cart-js-module"', $printed );
+		$this->assertStringContainsString( 'id="zestry-test_cart-js-module"', $printed );
 		$this->assertStringContainsString( 'build/entries/cart.js', $printed );
 	}
 
 	public function test_enqueue_entry_takes_the_stylesheet_with_a_classic_entry(): void {
 		$this->write_manifest(
-			array( 'zestry-test-settings' => array( 'css' => 'entries/style-settings.css' ) )
+			array( 'zestry-test_settings' => array( 'css' => 'entries/style-settings.css' ) )
 		);
 
 		$this->boot_assets()->enqueue_entry( 'settings' );
 
-		$this->assertTrue( wp_script_is( 'zestry-test-settings', 'enqueued' ) );
-		$this->assertTrue( wp_style_is( 'zestry-test-settings', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_settings', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_settings', 'enqueued' ) );
 	}
 
 	/**
@@ -279,26 +279,26 @@ final class AssetsTest extends TestCase {
 	public function test_enqueue_entry_takes_the_stylesheets_of_the_shared_packages_it_imports(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-shared-styled'     => array(
+				'zestry-test_shared-styled'     => array(
 					'source' => 'shared',
 					'css'    => 'shared/style-styled.css',
 				),
-				'zestry-test-shared-formatting' => array(
+				'zestry-test_shared-formatting' => array(
 					'source'       => 'shared',
-					'dependencies' => array( 'zestry-test-shared-styled' ),
+					'dependencies' => array( 'zestry-test_shared-styled' ),
 				),
-				'zestry-test-settings'          => array( 'dependencies' => array( 'zestry-test-shared-formatting', 'wp-element' ) ),
-				'zestry-test-widgets'           => array(
+				'zestry-test_settings'          => array( 'dependencies' => array( 'zestry-test_shared-formatting', 'wp-element' ) ),
+				'zestry-test_widgets'           => array(
 					'css'          => 'entries/style-widgets.css',
-					'dependencies' => array( 'zestry-test-shared-styled' ),
+					'dependencies' => array( 'zestry-test_shared-styled' ),
 				),
 			)
 		);
 
 		$this->boot_assets()->enqueue_entry( 'settings' );
 
-		$this->assertTrue( wp_style_is( 'zestry-test-shared-styled', 'enqueued' ) );
-		$this->assertSame( array( 'zestry-test-shared-styled' ), wp_styles()->registered['zestry-test-widgets']->deps, 'Registered with it, for an importer enqueued by hand.' );
+		$this->assertTrue( wp_style_is( 'zestry-test_shared-styled', 'enqueued' ) );
+		$this->assertSame( array( 'zestry-test_shared-styled' ), wp_styles()->registered['zestry-test_widgets']->deps, 'Registered with it, for an importer enqueued by hand.' );
 	}
 
 	/**
@@ -308,7 +308,7 @@ final class AssetsTest extends TestCase {
 	public function test_enqueue_entry_takes_the_stylesheet_with_a_module_entry(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-cart' => array(
+				'zestry-test_cart' => array(
 					'kind' => 'module',
 					'css'  => 'entries/style-cart.css',
 				),
@@ -317,7 +317,7 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets()->enqueue_entry( 'cart' );
 
-		$this->assertTrue( wp_style_is( 'zestry-test-cart', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_cart', 'enqueued' ) );
 	}
 
 	/**
@@ -331,7 +331,7 @@ final class AssetsTest extends TestCase {
 
 		$this->write_manifest(
 			array(
-				'zestry-test-cart' => array(
+				'zestry-test_cart' => array(
 					'kind'         => 'module',
 					'dependencies' => array(
 						array(
@@ -347,11 +347,11 @@ final class AssetsTest extends TestCase {
 
 		$registered = ( new \ReflectionProperty( \WP_Script_Modules::class, 'registered' ) )->getValue( wp_script_modules() );
 
-		$this->assertSame( $this->plugin->get_text_domain(), $registered['zestry-test-cart']['textdomain'] ?? null );
+		$this->assertSame( $this->plugin->get_text_domain(), $registered['zestry-test_cart']['textdomain'] ?? null );
 	}
 
 	public function test_enqueue_entry_names_what_was_built_when_asked_for_something_that_was_not(): void {
-		$this->write_manifest( array( 'zestry-test-settings' => array() ) );
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
 
 		$assets = $this->boot_assets();
 
@@ -367,14 +367,14 @@ final class AssetsTest extends TestCase {
 	 * file. The generated stylesheet is exactly that until it is edited.
 	 */
 	public function test_registers_no_stylesheet_when_the_build_dropped_an_empty_one(): void {
-		$this->write_manifest( array( 'zestry-test-settings' => array() ) );
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
 		// On disk but unrecorded: the manifest is what decides.
 		$this->write_plugin_file( 'build/entries/settings.css', '' );
 
 		$this->boot_assets();
 
-		$this->assertTrue( wp_script_is( 'zestry-test-settings', 'registered' ) );
-		$this->assertFalse( wp_style_is( 'zestry-test-settings', 'registered' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_settings', 'registered' ) );
+		$this->assertFalse( wp_style_is( 'zestry-test_settings', 'registered' ) );
 	}
 
 	/**
@@ -385,7 +385,7 @@ final class AssetsTest extends TestCase {
 	public function test_registers_a_style_only_entry_without_a_script(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-admin-theme' => array(
+				'zestry-test_admin-theme' => array(
 					'css' => 'entries/style-admin-theme.css',
 					'rtl' => 'entries/style-admin-theme-rtl.css',
 					'js'  => null,
@@ -395,9 +395,9 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets();
 
-		$this->assertFalse( wp_script_is( 'zestry-test-admin-theme', 'registered' ) );
-		$this->assertTrue( wp_style_is( 'zestry-test-admin-theme', 'registered' ) );
-		$this->assertSame( 'replace', wp_styles()->get_data( 'zestry-test-admin-theme', 'rtl' ) );
+		$this->assertFalse( wp_script_is( 'zestry-test_admin-theme', 'registered' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_admin-theme', 'registered' ) );
+		$this->assertSame( 'replace', wp_styles()->get_data( 'zestry-test_admin-theme', 'rtl' ) );
 	}
 
 	/**
@@ -407,7 +407,7 @@ final class AssetsTest extends TestCase {
 	public function test_enqueue_entry_on_a_style_only_entry_asks_for_no_script(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-admin-theme' => array(
+				'zestry-test_admin-theme' => array(
 					'css' => 'entries/style-admin-theme.css',
 					'js'  => null,
 				),
@@ -416,8 +416,8 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets()->enqueue_entry( 'admin-theme' );
 
-		$this->assertTrue( wp_style_is( 'zestry-test-admin-theme', 'enqueued' ) );
-		$this->assertFalse( wp_script_is( 'zestry-test-admin-theme', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_admin-theme', 'enqueued' ) );
+		$this->assertFalse( wp_script_is( 'zestry-test_admin-theme', 'enqueued' ) );
 	}
 
 	/**
@@ -428,7 +428,7 @@ final class AssetsTest extends TestCase {
 	public function test_registers_the_stylesheet_the_build_actually_named(): void {
 		$this->write_manifest(
 			array(
-				'zestry-test-settings' => array(
+				'zestry-test_settings' => array(
 					'css' => 'entries/style-settings.css',
 					'rtl' => 'entries/style-settings-rtl.css',
 				),
@@ -437,21 +437,21 @@ final class AssetsTest extends TestCase {
 
 		$this->boot_assets();
 
-		$this->assertTrue( wp_style_is( 'zestry-test-settings', 'registered' ) );
+		$this->assertTrue( wp_style_is( 'zestry-test_settings', 'registered' ) );
 		$this->assertStringEndsWith(
 			'build/entries/style-settings.css',
-			wp_styles()->registered['zestry-test-settings']->src
+			wp_styles()->registered['zestry-test_settings']->src
 		);
-		$this->assertSame( 'replace', wp_styles()->get_data( 'zestry-test-settings', 'rtl' ) );
+		$this->assertSame( 'replace', wp_styles()->get_data( 'zestry-test_settings', 'rtl' ) );
 	}
 
 	public function test_registers_no_stylesheet_when_the_entry_produced_none(): void {
-		$this->write_manifest( array( 'zestry-test-settings' => array() ) );
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
 
 		$this->boot_assets();
 
-		$this->assertTrue( wp_script_is( 'zestry-test-settings', 'registered' ) );
-		$this->assertFalse( wp_style_is( 'zestry-test-settings', 'registered' ) );
+		$this->assertTrue( wp_script_is( 'zestry-test_settings', 'registered' ) );
+		$this->assertFalse( wp_style_is( 'zestry-test_settings', 'registered' ) );
 	}
 
 	/**
@@ -521,10 +521,26 @@ final class AssetsTest extends TestCase {
 		$this->boot_assets()->get_build_manifest();
 	}
 
+	/**
+	 * A configuration from before the slug was joined with `_` keeps keying
+	 * entries `{slug}-{name}`, which is not the handle you compose for them.
+	 */
+	public function test_an_entry_keyed_by_an_older_handle_says_so(): void {
+		$this->write_plugin_file(
+			'build/assets-manifest.php',
+			"<?php return array( 'zestry-test-settings' => array( 'source' => 'entry', 'name' => 'settings' ) );"
+		);
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'registers the entry "settings" as "zestry-test-settings" rather than "zestry-test_settings"' );
+
+		$this->boot_assets()->get_build_manifest();
+	}
+
 	public function test_a_manifest_row_that_does_not_say_what_it_is_called_throws(): void {
 		$this->write_plugin_file(
 			'build/assets-manifest.php',
-			"<?php return array( 'zestry-test-settings' => array( 'source' => 'entry' ) );"
+			"<?php return array( 'zestry-test_settings' => array( 'source' => 'entry' ) );"
 		);
 
 		$this->expectException( DiscoveryException::class );
@@ -553,13 +569,13 @@ final class AssetsTest extends TestCase {
 	}
 
 	public function test_get_asset_slug_namespaces_by_the_plugin_slug(): void {
-		$this->assertSame( 'zestry-test-app', $this->assets()->get_asset_slug( 'app' ) );
+		$this->assertSame( 'zestry-test_app', $this->assets()->get_asset_slug( 'app' ) );
 	}
 
 	public function test_register_script_registers_under_the_namespaced_handle_without_enqueueing(): void {
 		$slug = $this->assets()->register_script( 'app', 'app.js' );
 
-		$this->assertSame( 'zestry-test-app', $slug );
+		$this->assertSame( 'zestry-test_app', $slug );
 		$this->assertArrayHasKey( $slug, wp_scripts()->registered );
 		$this->assertNotContains( $slug, wp_scripts()->queue );
 	}
@@ -615,14 +631,14 @@ final class AssetsTest extends TestCase {
 		$assets = $this->assets();
 		$assets->register_script( 'app', 'app.js' );
 
-		$this->assertSame( $assets->get_asset_url( 'app.js' ), wp_scripts()->registered['zestry-test-app']->src );
-		$this->assertStringEndsWith( '/assets/app.js', wp_scripts()->registered['zestry-test-app']->src );
+		$this->assertSame( $assets->get_asset_url( 'app.js' ), wp_scripts()->registered['zestry-test_app']->src );
+		$this->assertStringEndsWith( '/assets/app.js', wp_scripts()->registered['zestry-test_app']->src );
 	}
 
 	public function test_register_style_registers_under_the_namespaced_handle_without_enqueueing(): void {
 		$slug = $this->assets()->register_style( 'app', 'app.css' );
 
-		$this->assertSame( 'zestry-test-app', $slug );
+		$this->assertSame( 'zestry-test_app', $slug );
 		$this->assertArrayHasKey( $slug, wp_styles()->registered );
 		$this->assertNotContains( $slug, wp_styles()->queue );
 	}
@@ -632,7 +648,7 @@ final class AssetsTest extends TestCase {
 		$app    = $assets->register_script( 'app', 'app.js' );
 		$assets->register_script( 'widgets', 'widgets.js', array( $app ) );
 
-		$this->assertSame( array( $app ), wp_scripts()->registered['zestry-test-widgets']->deps );
+		$this->assertSame( array( $app ), wp_scripts()->registered['zestry-test_widgets']->deps );
 	}
 
 	/**
@@ -642,7 +658,7 @@ final class AssetsTest extends TestCase {
 	 * returned handle prefixed it twice and attached to nothing.
 	 */
 	public function test_a_returned_handle_is_ready_for_wordpress_own_functions(): void {
-		$this->write_manifest( array( 'zestry-test-settings' => array() ) );
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
 
 		$handle = $this->boot_assets()->enqueue_entry( 'settings' );
 
@@ -670,8 +686,8 @@ final class AssetsTest extends TestCase {
 
 		$slug = $this->assets()->register_script_from_manifest( 'app', 'app' );
 
-		$this->assertSame( 'zestry-test-app', $slug );
-		$registered = wp_scripts()->registered['zestry-test-app'];
+		$this->assertSame( 'zestry-test_app', $slug );
+		$registered = wp_scripts()->registered['zestry-test_app'];
 		$this->assertStringEndsWith( '/build/app.js', $registered->src );
 		$this->assertSame( array( 'wp-element', 'wp-api-fetch' ), $registered->deps );
 		$this->assertSame( 'abc123', $registered->ver );
@@ -737,7 +753,7 @@ final class AssetsTest extends TestCase {
 		// wp_register_script() records in_footer as the 'group' data entry
 		// (group 1 = footer) at registration time; WP_Scripts::$in_footer
 		// itself is only populated later, during dependency resolution/output.
-		$this->assertSame( 1, wp_scripts()->get_data( 'zestry-test-app', 'group' ) );
+		$this->assertSame( 1, wp_scripts()->get_data( 'zestry-test_app', 'group' ) );
 	}
 
 	public function test_register_script_from_manifest_honors_an_explicit_args_override(): void {
@@ -748,7 +764,7 @@ final class AssetsTest extends TestCase {
 
 		$this->assets()->register_script_from_manifest( 'app', 'app', array(), array( 'in_footer' => false ) );
 
-		$this->assertFalse( wp_scripts()->get_data( 'zestry-test-app', 'group' ) );
+		$this->assertFalse( wp_scripts()->get_data( 'zestry-test_app', 'group' ) );
 	}
 
 	public function test_register_script_from_manifest_also_registers_a_sibling_stylesheet_under_the_same_handle(): void {
@@ -760,7 +776,7 @@ final class AssetsTest extends TestCase {
 
 		$slug = $this->assets()->register_script_from_manifest( 'app', 'app' );
 
-		$this->assertSame( 'zestry-test-app', $slug );
+		$this->assertSame( 'zestry-test_app', $slug );
 		$this->assertArrayHasKey( $slug, wp_styles()->registered );
 		$this->assertStringEndsWith( '/build/app.css', wp_styles()->registered[ $slug ]->src );
 		$this->assertSame( 'abc123', wp_styles()->registered[ $slug ]->ver );
@@ -775,7 +791,7 @@ final class AssetsTest extends TestCase {
 
 		$this->assets()->register_script_from_manifest( 'app', 'app' );
 
-		$this->assertArrayNotHasKey( 'zestry-test-app', wp_styles()->registered );
+		$this->assertArrayNotHasKey( 'zestry-test_app', wp_styles()->registered );
 	}
 
 	public function test_register_script_from_manifest_enables_rtl_swap_when_an_rtl_stylesheet_was_built(): void {
@@ -788,7 +804,7 @@ final class AssetsTest extends TestCase {
 
 		$this->assets()->register_script_from_manifest( 'app', 'app' );
 
-		$this->assertSame( 'replace', wp_styles()->get_data( 'zestry-test-app', 'rtl' ) );
+		$this->assertSame( 'replace', wp_styles()->get_data( 'zestry-test_app', 'rtl' ) );
 	}
 
 	public function test_register_script_from_manifest_does_not_enable_rtl_swap_without_an_rtl_stylesheet(): void {
@@ -800,7 +816,7 @@ final class AssetsTest extends TestCase {
 
 		$this->assets()->register_script_from_manifest( 'app', 'app' );
 
-		$this->assertFalse( wp_styles()->get_data( 'zestry-test-app', 'rtl' ) );
+		$this->assertFalse( wp_styles()->get_data( 'zestry-test_app', 'rtl' ) );
 	}
 
 	public function test_register_script_from_manifest_merges_extra_deps_after_the_manifests_own(): void {
@@ -809,11 +825,11 @@ final class AssetsTest extends TestCase {
 			"<?php return array( 'dependencies' => array( 'wp-element' ), 'version' => 'abc123' );\n"
 		);
 
-		$this->assets()->register_script_from_manifest( 'app', 'app', array( 'zestry-test-theme' ) );
+		$this->assets()->register_script_from_manifest( 'app', 'app', array( 'zestry-test_theme' ) );
 
 		$this->assertSame(
-			array( 'wp-element', 'zestry-test-theme' ),
-			wp_scripts()->registered['zestry-test-app']->deps
+			array( 'wp-element', 'zestry-test_theme' ),
+			wp_scripts()->registered['zestry-test_app']->deps
 		);
 	}
 

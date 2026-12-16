@@ -197,7 +197,7 @@ class Blocks extends Module implements Bootable {
 	 * A slug is registered exactly as given and is not namespaced to the plugin
 	 * slug the way a hook or an option name is: it has
 	 * to match what a hand-written `block.json` says verbatim, and namespacing
-	 * would register `{plugin-slug}-reports` while every block still asked for
+	 * would register `{plugin-slug}_reports` while every block still asked for
 	 * `reports`. Choose slugs distinctive enough not to collide -- reusing one
 	 * of WordPress's own (`text`, `media`, `design`, `widgets`, `theme`,
 	 * `embed`) adds a second entry rather than renaming the first.

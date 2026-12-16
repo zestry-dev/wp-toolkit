@@ -50,7 +50,7 @@ use Acme\Plugin\Core\Modules\Ajax\AjaxAction;
 
 return new class() extends AjaxAction {
 
-	// The action is this file's name -- {plugin-slug}-example. That is the
+	// The action is this file's name -- {plugin-slug}_example. That is the
 	// `action` your JavaScript posts, so renaming the file leaves every caller
 	// still sending the old one answered with WordPress's bare `0`.
 
@@ -231,7 +231,7 @@ final public function get_name(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since `wp_ajax_*` is one namespace shared by every plugin: `resources/actions/save-draft.php` answers to `{plugin-slug}-save-draft`. This is the value JavaScript sends as its `action` parameter.
+Your filename with the plugin slug prefixed, since `wp_ajax_*` is one namespace shared by every plugin: `resources/actions/save-draft.php` answers to `{plugin-slug}_save-draft`. This is the value JavaScript sends as its `action` parameter.
 
 <br>
 

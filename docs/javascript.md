@@ -5,7 +5,7 @@ Everything JavaScript lives under `src/`, in three directories that differ in on
 ```
 src/
   blocks/toggle/         a block          → WordPress registers it, from block.json
-  entries/settings/      your own script  → the assets module, as {plugin-slug}-settings
+  entries/settings/      your own script  → the assets module, as {plugin-slug}_settings
   entries/cart/          …or an ES module  → the assets module, via wp_register_script_module()
   shared/formatting/     shared code      → the assets module, under the build's own handle
 ```
@@ -40,7 +40,7 @@ public function enqueue_assets(): void {
 
 `assets` is declared in `bootstrap.php` like everything else, and `with()` is how you reach it.
 
-There is no registration call. The module registers every built entry on `init`, under the handle `{plugin-slug}-settings`, so the local name is all you ever pass.
+There is no registration call. The module registers every built entry on `init`, under the handle `{plugin-slug}_settings`, so the local name is all you ever pass.
 
 The stylesheet comes along under that same handle — scripts and styles are separate WordPress registries, so one name serves both, and there is no second thing to remember. It is built because `index.ts` imports it; delete the import and it stops being built.
 
@@ -109,7 +109,7 @@ Its `package.json` says only how WordPress should load it:
 "wordpress": { "kind": "script" }
 ```
 
-The handle it registers under — `acme-plugin-shared-formatting` — and the `window.acmePlugin.formatting` global it publishes are both composed by the build, from that slug and the directory name. Neither is yours to write down, because the build is also what records the handle in every importer's `.asset.php`; a second copy could only ever disagree with the one that counts.
+The handle it registers under — `acme-plugin_shared-formatting` — and the `window.acmePlugin.formatting` global it publishes are both composed by the build, from that slug and the directory name. Neither is yours to write down, because the build is also what records the handle in every importer's `.asset.php`; a second copy could only ever disagree with the one that counts.
 
 > [!IMPORTANT]
 > **`npm install` after making one.** npm is what links `src/shared/formatting` into `node_modules/`. Until it has, the import resolves to nothing and the build fails with "module not found".
@@ -128,17 +128,17 @@ You can have both in one plugin; each package picks its own.
 
 ```php
 <?php return array(
-    'acme-plugin-settings'           => array(
+    'acme-plugin_settings'           => array(
         'source'       => 'entry',
         'name'         => 'settings',
         'kind'         => 'script',
         'js'           => 'entries/settings.js',
         'css'          => 'entries/style-settings.css',
         'rtl'          => 'entries/style-settings-rtl.css',
-        'dependencies' => array( 'acme-plugin-shared-formatting' ),
+        'dependencies' => array( 'acme-plugin_shared-formatting' ),
         'version'      => 'dd8b2e6d',
     ),
-    'acme-plugin-shared-formatting'  => array(
+    'acme-plugin_shared-formatting'  => array(
         'source'       => 'shared',
         'name'         => 'formatting',
         'kind'         => 'script',
@@ -150,7 +150,7 @@ You can have both in one plugin; each package picks its own.
 );
 ```
 
-**Each row is keyed by the handle WordPress registers it under**, and carries everything registering it takes. The build composes those handles — `{plugin-slug}-{name}` for an entry, `{plugin-slug}-shared-{name}` for a script package, and for a module package its own npm name, because that is the specifier its importers import — and writes the package's into every importer's own `.asset.php`, so what a thing is registered as and what depends on it come from one place and cannot disagree. `source` and `name` are how you look one up; the handle is how WordPress does.
+**Each row is keyed by the handle WordPress registers it under**, and carries everything registering it takes. The build composes those handles — `{plugin-slug}_{name}` for an entry, `{plugin-slug}_shared-{name}` for a script package, and for a module package its own npm name, because that is the specifier its importers import — and writes the package's into every importer's own `.asset.php`, so what a thing is registered as and what depends on it come from one place and cannot disagree. `source` and `name` are how you look one up; the handle is how WordPress does.
 
 That `shared` segment is why `src/entries/collections` and `src/shared/collections` can both exist. Composed without it they would be one handle, and WordPress keeps the first registration and discards the second without a word.
 

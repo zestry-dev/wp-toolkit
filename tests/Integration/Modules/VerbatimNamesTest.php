@@ -93,7 +93,7 @@ final class VerbatimNamesTest extends TestCase {
 
 		$ajax = $this->plugin->get( Ajax::class );
 
-		$this->assertSame( 'zestry-test-send_welcome', $ajax->get_action_slug( 'send_welcome' ) );
+		$this->assertSame( 'zestry-test_send_welcome', $ajax->get_action_slug( 'send_welcome' ) );
 		$this->assertArrayHasKey( 'send_welcome', $ajax->get_discovered_actions(), 'The file keeps its own name.' );
 	}
 

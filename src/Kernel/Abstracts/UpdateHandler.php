@@ -515,7 +515,7 @@ abstract class UpdateHandler extends Module implements Bootable {
 	 * Holds retries back for {@see get_lock_duration()}, so a broken update is
 	 * not re-run on every admin request for as long as the failure lasts.
 	 *
-	 * Also announced on the plugin's `{slug}-log` action, where a Log module --
+	 * Also announced on the plugin's `{slug}_log` action, where a Log module --
 	 * or a handler of your own -- picks it up, falling back to `error_log()` when
 	 * nothing is listening. The action rather than the module itself, because the
 	 * Kernel is copied into every plugin and most of them have no Log.

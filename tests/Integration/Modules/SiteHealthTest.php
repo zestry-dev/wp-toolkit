@@ -30,8 +30,8 @@ final class SiteHealthTest extends TestCase {
 
 		$tests = $this->boot()->filter_site_status_tests( array() );
 
-		$this->assertArrayHasKey( 'zestry-test-api-key', $tests['direct'] );
-		$this->assertSame( 'A check', $tests['direct']['zestry-test-api-key']['label'] );
+		$this->assertArrayHasKey( 'zestry-test_api-key', $tests['direct'] );
+		$this->assertSame( 'A check', $tests['direct']['zestry-test_api-key']['label'] );
 	}
 
 	/**
@@ -39,7 +39,7 @@ final class SiteHealthTest extends TestCase {
 	 * unprefixed `api_key` would collide the way an unprefixed hook would.
 	 */
 	public function test_an_identifier_is_namespaced_and_underscored(): void {
-		$this->assertSame( 'zestry-test-api-key', $this->boot()->get_check_id( 'api-key' ) );
+		$this->assertSame( 'zestry-test_api-key', $this->boot()->get_check_id( 'api-key' ) );
 	}
 
 	/**
@@ -52,9 +52,9 @@ final class SiteHealthTest extends TestCase {
 		$this->write_check( 'api-key', "return \$this->critical( 'Missing.' );" );
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-api-key']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_api-key']['test'] );
 
-		$this->assertSame( 'zestry-test-api-key', $result['test'] );
+		$this->assertSame( 'zestry-test_api-key', $result['test'] );
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'Missing.', $result['description'] );
 	}
@@ -69,7 +69,7 @@ final class SiteHealthTest extends TestCase {
 		$this->write_check( 'thing', "return \$this->{$helper}( 'Some detail.' );" );
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-thing']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_thing']['test'] );
 
 		$this->assertSame( $status, $result['status'] );
 	}
@@ -89,7 +89,7 @@ final class SiteHealthTest extends TestCase {
 		$this->write_check( 'thing', "return \$this->critical( 'Broken.', '<a href=\"#\">Fix it</a>' );" );
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-thing']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_thing']['test'] );
 
 		$this->assertSame( '<a href="#">Fix it</a>', $result['actions'] );
 	}
@@ -124,7 +124,7 @@ final class SiteHealthTest extends TestCase {
 		);
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-paths']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_paths']['test'] );
 
 		$this->assertStringContainsString( $this->plugin_dir, $result['description'] );
 	}
@@ -142,7 +142,7 @@ final class SiteHealthTest extends TestCase {
 		);
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-thing']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_thing']['test'] );
 
 		$this->assertSame( 'purple', $result['badge']['color'] );
 	}
@@ -151,7 +151,7 @@ final class SiteHealthTest extends TestCase {
 		$this->write_check( 'thing', "return \$this->good( 'Fine.' );" );
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-thing']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_thing']['test'] );
 
 		$this->assertSame( BadgeColor::Blue->value, $result['badge']['color'] );
 		$this->assertSame( 'Zestry Test', $result['badge']['label'], 'The entry file\'s Plugin Name header.' );
@@ -166,9 +166,9 @@ final class SiteHealthTest extends TestCase {
 		$this->write_check( 'api-key', "return \$this->good( \$this->get_id() );" );
 
 		$tests  = $this->boot()->filter_site_status_tests( array() );
-		$result = call_user_func( $tests['direct']['zestry-test-api-key']['test'] );
+		$result = call_user_func( $tests['direct']['zestry-test_api-key']['test'] );
 
-		$this->assertStringContainsString( 'zestry-test-api-key', $result['description'] );
+		$this->assertStringContainsString( 'zestry-test_api-key', $result['description'] );
 	}
 
 	public function test_a_discovered_section_is_added_to_the_debug_information(): void {
@@ -176,9 +176,9 @@ final class SiteHealthTest extends TestCase {
 
 		$info = $this->boot()->filter_debug_information( array() );
 
-		$this->assertArrayHasKey( 'zestry-test-status', $info );
-		$this->assertSame( 'A section', $info['zestry-test-status']['label'] );
-		$this->assertSame( 'Live', $info['zestry-test-status']['fields']['mode']['value'] );
+		$this->assertArrayHasKey( 'zestry-test_status', $info );
+		$this->assertSame( 'A section', $info['zestry-test_status']['label'] );
+		$this->assertSame( 'Live', $info['zestry-test_status']['fields']['mode']['value'] );
 	}
 
 	/**
@@ -186,7 +186,7 @@ final class SiteHealthTest extends TestCase {
 	 * `site_status_tests` is.
 	 */
 	public function test_a_section_identifier_is_namespaced_and_underscored(): void {
-		$this->assertSame( 'zestry-test-api-status', $this->boot()->get_section_id( 'api-status' ) );
+		$this->assertSame( 'zestry-test_api-status', $this->boot()->get_section_id( 'api-status' ) );
 	}
 
 	/**
@@ -198,9 +198,9 @@ final class SiteHealthTest extends TestCase {
 
 		$info = $this->boot()->filter_debug_information( array() );
 
-		$this->assertSame( '', $info['zestry-test-status']['description'] );
-		$this->assertFalse( $info['zestry-test-status']['show_count'] );
-		$this->assertFalse( $info['zestry-test-status']['private'] );
+		$this->assertSame( '', $info['zestry-test_status']['description'] );
+		$this->assertFalse( $info['zestry-test_status']['show_count'] );
+		$this->assertFalse( $info['zestry-test_status']['private'] );
 	}
 
 	public function test_a_section_can_keep_itself_out_of_the_copied_text(): void {
@@ -214,9 +214,9 @@ final class SiteHealthTest extends TestCase {
 
 		$info = $this->boot()->filter_debug_information( array() );
 
-		$this->assertTrue( $info['zestry-test-status']['private'] );
-		$this->assertTrue( $info['zestry-test-status']['show_count'] );
-		$this->assertSame( 'What Acme is doing.', $info['zestry-test-status']['description'] );
+		$this->assertTrue( $info['zestry-test_status']['private'] );
+		$this->assertTrue( $info['zestry-test_status']['show_count'] );
+		$this->assertSame( 'What Acme is doing.', $info['zestry-test_status']['description'] );
 	}
 
 	/**
@@ -228,7 +228,7 @@ final class SiteHealthTest extends TestCase {
 
 		$info = $this->boot()->filter_debug_information( array() );
 
-		$this->assertSame( 'zestry-test-status', $info['zestry-test-status']['fields']['id']['value'] );
+		$this->assertSame( 'zestry-test_status', $info['zestry-test_status']['fields']['id']['value'] );
 	}
 
 	/**

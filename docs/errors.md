@@ -237,7 +237,7 @@ return new class extends Command {
 **Two files claim one name.**
 
 ```
-Two admin pages resolve to the name "acme-plugin-reports": resources/admin-pages/reports.php
+Two admin pages resolve to the name "acme-plugin_reports": resources/admin-pages/reports.php
 and resources/admin-pages/reports/index.php. Only one of them can be it, so rename the other.
 ```
 
@@ -248,18 +248,18 @@ A command file and a module's own command can collide the same way. A module suc
 **An admin page nested under a page that cannot hold it.** Three refusals, each raised when WordPress builds the admin menu:
 
 ```
-The page "acme-plugin-summary" is nested by its folder under "acme-plugin-reports", but no
+The page "acme-plugin_summary" is nested by its folder under "acme-plugin_reports", but no
 page has that slug. Add the folder's own page as index.php inside it, or return a parent()
-from "acme-plugin-summary".
+from "acme-plugin_summary".
 ```
 
 ```
-The page "acme-plugin-summary" is nested under "acme-plugin-reports", which is hidden and
+The page "acme-plugin_summary" is nested under "acme-plugin_reports", which is hidden and
 therefore on no menu for it to appear in.
 ```
 
 ```
-The page "acme-plugin-summary" is nested under "acme-plugin-reports", which is in the
+The page "acme-plugin_summary" is nested under "acme-plugin_reports", which is in the
 network admin menu instead of the site one.
 ```
 
