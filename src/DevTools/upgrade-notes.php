@@ -128,6 +128,14 @@ return array(
 			'modules' => array( 'post-types' ),
 		),
 		array(
+			'title'   => 'A protected field is read over REST only by someone who can edit',
+			'summary' => 'A field marked protected (`is_protected()`, or a key starting with `_`) is now in REST only in the `edit` context, so it is no longer readable by anyone who can read the post, term, user or comment.',
+			'body'    => 'WordPress never asks whether a meta key is protected when it reads meta over REST, so a protected field shown in REST was readable by anyone who could read its object: a published post\'s visitors, every visitor for a term, and anyone who can see an author. A protected field is now published with the REST schema `context => [ \'edit\' ]`. WordPress then returns it only to a request in the `edit` context, which needs permission to edit that object. The block editor asks in that context, so a panel editing the field is unaffected. What to check:' . "\n\n"
+				. '- **Code that read a protected field from a public REST response** no longer finds it. Request `context=edit` as a user who can edit the object, or stop marking the field protected.' . "\n"
+				. '- **To publish it to everyone again,** return a `context` yourself from `is_shown_in_rest()`: `array( \'schema\' => array( \'context\' => array( \'view\', \'edit\' ) ) )`.',
+			'modules' => array( 'fields' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"

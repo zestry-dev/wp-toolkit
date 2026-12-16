@@ -285,6 +285,8 @@ fields are public;
 anonymous visitor for any user who has published a post;
 - **comment meta**: anyone who can read the comment.
 
+**A protected field is the exception** (`is_protected()`, or a key starting with `_`): it is read only in the `edit` context, which needs permission to edit the object, and the block editor asks in that context. A `context` in the `schema` you return here replaces that.
+
 Two things that make a field silently invisible rather than erroring:
 
 - **The post type must be in REST too.** A `PostType` here is by default;
@@ -324,6 +326,8 @@ WordPress answers this by looking for a leading underscore and nothing else, whi
 field you render yourself does not want a second, raw editor for the same value sitting under it.
 - **Block bindings**, which refuse a protected key as a source. Mark a
 field protected and no block can bind to it.
+- **Who reads it over REST**: only someone who can edit the object, see
+`is_shown_in_rest()`.
 
 > [!NOTE]
 > **The answer is per object type, not per subtype.** WordPress hands the filter `post`, `term`, `user` or `comment` and never `page` or `product` — so a field declared on `page` alone still answers for that key across every post type. A key is one key; only the subtypes it is *registered* against are narrower.

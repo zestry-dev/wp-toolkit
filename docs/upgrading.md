@@ -117,6 +117,15 @@ WordPress turns `map_meta_cap` on by itself only for the `post` and `page` capab
 - **A `get_args()` override that only added `'map_meta_cap' => true`** can go.
 - **A post type whose own `map_meta_cap` filter answers these questions** returns `false` from `has_mapped_capabilities()`.
 
+### A protected field is read over REST only by someone who can edit
+
+A field marked protected (`is_protected()`, or a key starting with `_`) is now in REST only in the `edit` context, so it is no longer readable by anyone who can read the post, term, user or comment.
+
+WordPress never asks whether a meta key is protected when it reads meta over REST, so a protected field shown in REST was readable by anyone who could read its object: a published post's visitors, every visitor for a term, and anyone who can see an author. A protected field is now published with the REST schema `context => [ 'edit' ]`. WordPress then returns it only to a request in the `edit` context, which needs permission to edit that object. The block editor asks in that context, so a panel editing the field is unaffected. What to check:
+
+- **Code that read a protected field from a public REST response** no longer finds it. Request `context=edit` as a user who can edit the object, or stop marking the field protected.
+- **To publish it to everyone again,** return a `context` yourself from `is_shown_in_rest()`: `array( 'schema' => array( 'context' => array( 'view', 'edit' ) ) )`.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

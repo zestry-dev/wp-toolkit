@@ -56,6 +56,39 @@ final class FieldsTest extends TestCase {
 	}
 
 	/**
+	 * A protected field is for the people who can edit the object: WordPress
+	 * never asks whether a key is protected when it reads meta over REST, so
+	 * the field is kept to the `edit` context, which needs that permission.
+	 */
+	public function test_a_protected_field_is_read_over_rest_only_by_someone_who_can_edit(): void {
+		$this->write_field( 'acme-secret', array( 'post' ), "public function key(): string { return '_acme_secret'; }\n" );
+		$this->write_field( 'acme-note', array( 'post' ), "public function is_protected(): ?bool { return true; }\n" );
+		$this->write_field( 'acme-rating' );
+
+		$this->boot()->register_fields();
+
+		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		update_post_meta( $post_id, '_acme_secret', 'hunter2' );
+		update_post_meta( $post_id, 'acme-note', 'internal' );
+		update_post_meta( $post_id, 'acme-rating', 'five' );
+
+		wp_set_current_user( 0 );
+		$public = rest_do_request( new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id ) )->get_data()['meta'];
+
+		$this->assertArrayNotHasKey( '_acme_secret', $public, 'A leading underscore keeps it out of what anyone can read.' );
+		$this->assertArrayNotHasKey( 'acme-note', $public, 'So does is_protected().' );
+		$this->assertSame( 'five', $public['acme-rating'], 'An unprotected field is read as before.' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$request = new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id );
+		$request->set_query_params( array( 'context' => 'edit' ) );
+		$editing = rest_do_request( $request )->get_data()['meta'];
+
+		$this->assertSame( 'hunter2', $editing['_acme_secret'] );
+		$this->assertSame( 'internal', $editing['acme-note'] );
+	}
+
+	/**
 	 * Core decides the permission from the key's name: anything starting with
 	 * `_` is refused to everyone. So prefixing a key to hide it from the classic
 	 * custom-fields box also stops the block editor saving it, silently. This

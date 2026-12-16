@@ -222,6 +222,11 @@ abstract class Field implements PluginAware {
 	 *   anonymous visitor for any user who has published a post;
 	 * - **comment meta**: anyone who can read the comment.
 	 *
+	 * **A protected field is the exception** ({@see is_protected()}, or a key
+	 * starting with `_`): it is read only in the `edit` context, which needs
+	 * permission to edit the object, and the block editor asks in that context.
+	 * A `context` in the `schema` you return here replaces that.
+	 *
 	 * Two things that make a field silently invisible rather than erroring:
 	 *
 	 * - **The post type must be in REST too.** A `PostType` here is by default;
@@ -267,6 +272,8 @@ abstract class Field implements PluginAware {
 	 *   same value sitting under it.
 	 * - **Block bindings**, which refuse a protected key as a source. Mark a
 	 *   field protected and no block can bind to it.
+	 * - **Who reads it over REST**: only someone who can edit the object, see
+	 *   {@see is_shown_in_rest()}.
 	 *
 	 * > [!NOTE]
 	 * > **The answer is per object type, not per subtype.** WordPress hands the
@@ -451,7 +458,7 @@ abstract class Field implements PluginAware {
 			'type'              => $this->type(),
 			'description'       => $this->description(),
 			'single'            => true,
-			'show_in_rest'      => $this->is_shown_in_rest(),
+			'show_in_rest'      => $this->get_rest_visibility(),
 			'revisions_enabled' => $this->has_revisions(),
 			'sanitize_callback' => function ( $value ) {
 				return $this->sanitize( $value );
@@ -505,5 +512,24 @@ abstract class Field implements PluginAware {
 	 */
 	final protected function fields(): Fields {
 		return $this->with( Fields::class );
+	}
+
+	/**
+	 * What WordPress's `show_in_rest` gets: {@see is_shown_in_rest()}, with a
+	 * protected field kept to the `edit` context unless its schema names one.
+	 *
+	 * @return bool|array<string, mixed>
+	 */
+	private function get_rest_visibility(): bool|array {
+		$rest = $this->is_shown_in_rest();
+
+		if ( false === $rest || ! \is_protected_meta( $this->key(), $this->object_type()->value ) ) {
+			return $rest;
+		}
+
+		$rest           = true === $rest ? array() : $rest;
+		$rest['schema'] = ( \is_array( $rest['schema'] ?? null ) ? $rest['schema'] : array() ) + array( 'context' => array( 'edit' ) );
+
+		return $rest;
 	}
 }
