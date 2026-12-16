@@ -245,6 +245,16 @@ return array(
 				. '- **`Arr::pluck()`** reads each row through `get()`, so a dotted key in a row needs an array path too.',
 			'modules' => array( 'options' ),
 		),
+		array(
+			'title'   => 'A network activation sets up one site, the others on their first request',
+			'summary' => 'On a network, `activate()` now runs at activation only for the site it happens on, and for every other site on its first request afterwards, so it can run on a front-end request; large networks are no longer skipped.',
+			'body'    => 'Looping every site in the activation request timed out on a big network, and a network over `wp_is_large_network()` was skipped without a word. Each site now sets itself up the first time it loads, so activation never times out and no site is left out. A network activation again, after a deactivation, sets every site up again. What to check:' . "\n\n"
+				. '- **`activate()` can run on a front-end request.** It must not redirect, and must not assume wp-admin is loaded: load `wp-admin/includes/upgrade.php` before `dbDelta()`, for one.' . "\n"
+				. '- **Code that expects every site to be set up the moment the network is activated** now meets a site that is not yet. Anything that reads another site\'s tables right after activation should wait, or call `activate_site( $site_id )` first.' . "\n"
+				. '- **A failure on a site\'s first request does not break the page.** The exception is reported as a PHP warning under `WP_DEBUG` and the site is tried again about ten minutes later.' . "\n"
+				. '- **A large network is set up too.** Nothing to do, but each site pays for `activate()` on its first request, so keep it quick.' . "\n"
+				. '- **Deactivation is unchanged:** it runs for every site, except on a network over `wp_is_large_network()`, where it runs for none.',
+		),
 	),
 	'0.5.0' => array(
 		array(

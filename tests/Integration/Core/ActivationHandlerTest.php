@@ -70,26 +70,212 @@ final class ActivationHandlerTest extends TestCase {
 
 	/**
 	 * WordPress fires the activation hook once, on whichever site the network
-	 * admin happened to be on. Calling activate() directly would therefore set
-	 * up exactly one site and leave every other one without the plugin's tables,
-	 * which is the failure this loop exists to prevent.
+	 * admin happened to be on. That site is set up then; every other one waits
+	 * for its first request, so nothing loops and nothing can time out.
 	 *
 	 * @group ms-required
 	 * @return void
 	 */
-	public function test_a_network_activation_runs_for_every_site(): void {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'Requires a multisite install.' );
-		}
-
-		$spy   = $this->plugin->get( SpyActivation::class );
+	public function test_a_network_activation_sets_up_only_the_current_site(): void {
+		$spy   = $this->get_network_spy();
 		$other = (int) self::factory()->blog->create();
 
 		$spy->activated_sites = array();
 		$spy->run_activation( true );
 
-		$this->assertContains( get_current_blog_id(), $spy->activated_sites );
-		$this->assertContains( $other, $spy->activated_sites );
+		$this->assertSame( array( get_current_blog_id() ), $spy->activated_sites );
+		$this->assertNotContains( $other, $spy->activated_sites );
+		$this->assertSame( $spy->get_generation(), get_option( $this->plugin->get_namespaced_name( 'activated' ) ), 'The current site is marked.' );
+	}
+
+	/**
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_another_site_sets_itself_up_on_its_first_request_and_only_once(): void {
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->run_activation( true );
+		$spy->activated_sites = array();
+
+		$claims = 0;
+		add_action(
+			'add_option_' . $this->plugin->get_namespaced_name( 'activating' ),
+			static function () use ( &$claims ): void {
+				++$claims;
+			}
+		);
+
+		switch_to_blog( $other );
+		$spy->finish_activation();
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( 1, $claims, 'A site already set up does not even claim itself.' );
+
+		$this->assertSame( array( $other ), $spy->activated_sites );
+		$this->assertSame( $spy->get_generation(), get_blog_option( $other, $this->plugin->get_namespaced_name( 'activated' ) ) );
+	}
+
+	/**
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_network_reactivation_runs_again_on_a_site_that_already_ran(): void {
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->run_activation( true );
+
+		switch_to_blog( $other );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$spy->run_activation( true );
+		$spy->activated_sites = array();
+
+		switch_to_blog( $other );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array( $other ), $spy->activated_sites );
+	}
+
+	/**
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_site_created_later_is_set_up_and_marked(): void {
+		$spy = $this->get_network_spy();
+		$spy->run_activation( true );
+		$spy->activated_sites = array();
+
+		$new = (int) self::factory()->blog->create();
+
+		$this->assertContains( $new, $spy->activated_sites );
+		$this->assertSame( $spy->get_generation(), get_blog_option( $new, $this->plugin->get_namespaced_name( 'activated' ) ) );
+
+		switch_to_blog( $new );
+		$spy->activated_sites = array();
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array(), $spy->activated_sites, 'A marked site does not run again.' );
+	}
+
+	/**
+	 * Looping tens of thousands of sites timed out part-way; now nothing loops,
+	 * so a large network is no different from a small one.
+	 *
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_large_network_is_no_longer_skipped(): void {
+		add_filter( 'wp_is_large_network', '__return_true' );
+
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->activated_sites = array();
+
+		$spy->run_activation( true );
+
+		switch_to_blog( $other );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		remove_filter( 'wp_is_large_network', '__return_true' );
+
+		$this->assertSame( array( get_current_blog_id(), $other ), $spy->activated_sites );
+	}
+
+	/**
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_throwing_activate_is_reported_not_thrown_and_retried_after_the_claim_expires(): void {
+		$spy     = $this->get_network_spy();
+		$other   = (int) self::factory()->blog->create();
+		$marker  = $this->plugin->get_namespaced_name( 'activated' );
+		$claim   = $this->plugin->get_namespaced_name( 'activating' );
+		$warning = array();
+		$spy->run_activation( true );
+
+		switch_to_blog( $other );
+		$spy->throw_in_activate = true;
+		$spy->activated_sites   = array();
+
+		set_error_handler(
+			static function ( int $level, string $message ) use ( &$warning ): bool {
+				$warning[] = array( $level, $message );
+
+				return true;
+			},
+			E_USER_WARNING
+		);
+
+		try {
+			$spy->finish_activation();
+			// A second request while the claim is held does not try again.
+			$spy->throw_in_activate = false;
+			$spy->finish_activation();
+		} finally {
+			restore_error_handler();
+		}
+
+		$this->assertCount( 1, $warning, 'The failure is reported once, as a warning.' );
+		$this->assertSame( E_USER_WARNING, $warning[0][0] );
+		$this->assertStringContainsString( 'boom', $warning[0][1] );
+		$this->assertStringContainsString( (string) $other, $warning[0][1] );
+		$this->assertFalse( get_option( $marker ), 'A failed site is not marked.' );
+		$this->assertNotFalse( get_option( $claim ), 'The claim is kept.' );
+		$this->assertSame( array(), $spy->activated_sites, 'The held claim stops an immediate retry.' );
+
+		// Age the claim past its ten minutes.
+		update_option( $claim, time() - 11 * MINUTE_IN_SECONDS );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array( $other ), $spy->activated_sites );
+		$this->assertSame( $spy->get_generation(), get_blog_option( $other, $marker ) );
+		$this->assertFalse( get_blog_option( $other, $claim ) );
+	}
+
+	/**
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_site_whose_setup_is_in_progress_elsewhere_is_left_alone(): void {
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->run_activation( true );
+		$spy->activated_sites = array();
+
+		switch_to_blog( $other );
+		add_option( $this->plugin->get_namespaced_name( 'activating' ), time() );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array(), $spy->activated_sites );
+	}
+
+	/**
+	 * Without the plugin being active network-wide a stale generation means
+	 * nothing: it may be left from an earlier network activation.
+	 *
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_site_does_not_set_itself_up_when_the_plugin_is_not_network_active(): void {
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->run_activation( true );
+		$spy->activated_sites = array();
+		remove_all_filters( 'pre_site_option_active_sitewide_plugins' );
+
+		switch_to_blog( $other );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array(), $spy->activated_sites );
 	}
 
 	/**
@@ -122,29 +308,24 @@ final class ActivationHandlerTest extends TestCase {
 	}
 
 	/**
-	 * Looping tens of thousands of sites times out part-way and leaves the
-	 * network half-configured, which is worse than not starting. Those get
-	 * activate_site() instead, on demand.
+	 * Pretend the plugin is network-active and return the spy.
 	 *
-	 * @return void
+	 * @return SpyActivation
 	 */
-	public function test_a_large_network_is_not_looped(): void {
+	private function get_network_spy(): SpyActivation {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Requires a multisite install.' );
 		}
 
-		add_filter( 'wp_is_large_network', '__return_true' );
+		$basename = plugin_basename( $this->entry_file );
 
-		$spy                  = $this->plugin->get( SpyActivation::class );
-		$spy->activated_sites = array();
+		add_filter(
+			'pre_site_option_active_sitewide_plugins',
+			static fn() => array( $basename => time() )
+		);
 
-		$spy->run_activation( true );
-
-		remove_filter( 'wp_is_large_network', '__return_true' );
-
-		$this->assertSame( array(), $spy->activated_sites );
+		return $this->plugin->get( SpyActivation::class );
 	}
-
 }
 
 /**
@@ -154,6 +335,13 @@ final class SpyActivation extends ActivationHandler {
 
 	public bool $activated   = false;
 	public bool $deactivated = false;
+
+	/**
+	 * Whether activate() should fail.
+	 *
+	 * @var bool
+	 */
+	public bool $throw_in_activate = false;
 
 	/**
 	 * The site IDs activate() ran under, in order.
@@ -170,6 +358,10 @@ final class SpyActivation extends ActivationHandler {
 	public ?bool $saw_network_wide = null;
 
 	public function activate( bool $network_wide ): void {
+		if ( $this->throw_in_activate ) {
+			throw new \RuntimeException( 'boom' );
+		}
+
 		$this->activated         = true;
 		$this->saw_network_wide  = $network_wide;
 		$this->activated_sites[] = get_current_blog_id();
@@ -190,5 +382,23 @@ final class SpyActivation extends ActivationHandler {
 	 */
 	public function run_activation( bool $network_wide = false ): void {
 		parent::run_activation( $network_wide );
+	}
+
+	/**
+	 * Widened so a test can run the lazy check a site makes on `init`.
+	 *
+	 * @return void
+	 */
+	public function finish_activation(): void {
+		parent::finish_activation();
+	}
+
+	/**
+	 * The network's current generation.
+	 *
+	 * @return mixed
+	 */
+	public function get_generation() {
+		return get_site_option( $this->get_plugin()->get_namespaced_name( 'network_activated' ) );
 	}
 }

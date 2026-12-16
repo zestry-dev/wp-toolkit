@@ -17,6 +17,10 @@ There is no error to notice, so `on_boot()` detects the late boot and emits `_do
 
 The fix is always the same: call `run()` as the entry file loads.
 
+**On a network, activation sets up the site it runs on, and every other site sets itself up on its first request afterwards.** There is no loop over the sites, so a network of any size activates without a timeout and none is skipped. The consequence for your code: `activate()` can run on a front-end request, so it must not redirect, and must not assume wp-admin is loaded.
+
+Deactivation has no such form, since the plugin no longer loads. A network deactivation runs `deactivate()` for every site, except on a network large enough for `wp_is_large_network()` (more than 10,000 sites), where it runs for none. Do not rely on it to clean up there.
+
 ## Writing one
 
 `activate()` and `deactivate()` are both abstract, so neither can be forgotten. Declare it like any other module.
@@ -102,7 +106,7 @@ abstract public function activate( bool $network_wide ): void
 | **Return** | — |
 | **Throws** | — |
 
-Always called with one site active, so it never has to think about networks: create your tables, seed your options, and this toolkit sees that it happens everywhere it should. On a network activation it runs once per existing site, and again for each site created afterwards.
+Always called with one site active, so it never has to think about networks: create your tables, seed your options, and this toolkit sees that it happens everywhere it should. On a network activation it runs for the site the activation happens on; every other site is set up on its first request after the activation, and a site created later when it is created. So it can run on a front-end request: no redirects, and nothing that assumes wp-admin is loaded. If it throws on a site's first request, the page still loads: the failure is reported as a PHP warning under `WP_DEBUG` and the site is tried again about ten minutes later.
 
 `$network_wide` is context, not instruction: it says the plugin was activated for the whole network. Use it to seed something once rather than per site. The per-site work is the same either way.
 
@@ -122,7 +126,7 @@ abstract public function deactivate( bool $network_wide ): void
 | **Return** | — |
 | **Throws** | — |
 
-Called under the same rules as `activate()`: once per site on a network deactivation, with that site active.
+Called with one site active, once per site on a network deactivation. A network too large for `wp_is_large_network()` is skipped: the request would time out part-way, and a site cannot do this later, since the plugin no longer loads there.
 
 ## Methods you can use
 
@@ -140,7 +144,19 @@ public function activate_site( int $site_id ): void
 | **Return** | — |
 | **Throws** | — |
 
-The escape hatch for a network too large to loop, and what a WP-CLI command would call to set a site up by hand. Switches into the site, runs `activate()`, and switches back.
+What a WP-CLI command would call to set a site up by hand. Switches into the site, runs `activate()`, records that the site is set up for the current network activation, and switches back.
+
+<br>
+
+### `mark_site()`
+
+Record that the current site is set up for the network's generation.
+
+```php
+protected function mark_site(): void
+```
+
+Writes nothing when the plugin was never network-activated.
 
 <br>
 

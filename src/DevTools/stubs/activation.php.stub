@@ -21,8 +21,10 @@ class {{class_name}} extends ActivationHandler {
 	 * Set this plugin up, for one site.
 	 *
 	 * Always called with one site active, so it never has to think about
-	 * networks. On a network activation it runs once per existing site, and
-	 * again for each site created afterwards.
+	 * networks. On a network activation it runs for the current site, and for
+	 * every other site on its first request afterwards, so it can run on a
+	 * front-end request: no redirects, and nothing that assumes wp-admin. If it throws there, the page still loads and the
+	 * site is tried again about ten minutes later.
 	 *
 	 * $network_wide is context, not instruction: use it to seed something once
 	 * rather than per site. The per-site work is the same either way.
