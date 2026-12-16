@@ -961,7 +961,7 @@ class Plugin {
 		 * whatever this plugin wanted to do "once everything is up" is a listener
 		 * on it, and so is whatever another plugin wants.
 		 */
-		\do_action( $this->get_loaded_hook(), $this );
+		\do_action( $this->get_loaded_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 
 		return $this;
 	}

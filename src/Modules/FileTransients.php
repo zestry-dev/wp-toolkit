@@ -325,7 +325,7 @@ class FileTransients extends Module implements Bootable {
 	public function is_available(): bool {
 		if ( null === $this->available ) {
 			$this->available = (bool) \apply_filters(
-				$this->get_filter_name(),
+				$this->get_filter_name(), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 				$this->is_opcache_enabled() && $this->prepare_folder()
 			);
 		}

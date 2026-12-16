@@ -582,7 +582,7 @@ class Cron extends Module implements Bootable {
 			return;
 		}
 
-		\do_action( $hook, 'error', $message, array( 'schedule' => $slug ) );
+		\do_action( $hook, 'error', $message, array( 'schedule' => $slug ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 	}
 
 	/**
@@ -730,6 +730,6 @@ class Cron extends Module implements Bootable {
 
 		// The same conversion as Plugin::get_loaded_hook(): a slug's only
 		// separator is a single dash.
-		return (bool) \apply_filters( \str_replace( '-', '_', $this->get_plugin()->get_slug() ) . '_cron_check_schedules', $default );
+		return (bool) \apply_filters( \str_replace( '-', '_', $this->get_plugin()->get_slug() ) . '_cron_check_schedules', $default ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 	}
 }

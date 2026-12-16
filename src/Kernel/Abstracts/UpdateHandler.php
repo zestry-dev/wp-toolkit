@@ -560,7 +560,7 @@ abstract class UpdateHandler extends Module implements Bootable {
 			return;
 		}
 
-		\do_action( $hook, 'error', $message, array( 'code' => $error->get_error_code() ) );
+		\do_action( $hook, 'error', $message, array( 'code' => $error->get_error_code() ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 	}
 
 	/**

@@ -1204,7 +1204,7 @@ class Queue extends Module implements Bootable {
 		}
 
 		\do_action(
-			$hook,
+			$hook, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 			'error',
 			$message,
 			array(
