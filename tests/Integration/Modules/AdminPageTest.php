@@ -131,7 +131,7 @@ final class AdminPageTest extends TestCase {
 		$this->page()->nonce_field();
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( 'name="_wpnonce"', $html );
+		$this->assertStringContainsString( 'name="zestry-test_page_nonce"', $html );
 	}
 
 	public function test_page_slug_delegates_to_the_module_for_this_and_other_pages(): void {

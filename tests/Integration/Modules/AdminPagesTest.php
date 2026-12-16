@@ -27,7 +27,7 @@ final class AdminPagesTest extends TestCase {
 
 	public function tear_down(): void {
 		$GLOBALS['admin_page_hooks'] = array();
-		unset( $_GET['page'], $_POST['_wpnonce'], $_REQUEST['_wpnonce'] );
+		unset( $_GET['page'], $_REQUEST['_wpnonce'], $_REQUEST['zestry-test_page_nonce'] );
 		$_POST = array();
 		set_current_screen( 'front' );
 		parent::tear_down();
@@ -546,7 +546,7 @@ final class AdminPagesTest extends TestCase {
 		$_POST        = array( 'field' => 'value' );
 
 		$page_instance        = $pages->get_pages()[ $slug ];
-		$_REQUEST['_wpnonce'] = wp_create_nonce( $page_instance->get_nonce_action() );
+		$_REQUEST['zestry-test_page_nonce'] = wp_create_nonce( $page_instance->get_nonce_action() );
 
 		$redirected_to = null;
 
@@ -603,7 +603,7 @@ final class AdminPagesTest extends TestCase {
 
 		$_SERVER['REQUEST_METHOD'] = 'POST';
 
-		$_REQUEST['_wpnonce'] = wp_create_nonce( $pages->get_pages()[ $slug ]->get_nonce_action() );
+		$_REQUEST['zestry-test_page_nonce'] = wp_create_nonce( $pages->get_pages()[ $slug ]->get_nonce_action() );
 
 		try {
 			$pages->handle_submit();
@@ -785,7 +785,7 @@ final class AdminPagesTest extends TestCase {
 		$_GET['page'] = $slug;
 		$_POST        = array( 'anything' => '1' );
 
-		$_REQUEST['_wpnonce'] = wp_create_nonce( $pages->get_pages()[ $slug ]->get_nonce_action() );
+		$_REQUEST['zestry-test_page_nonce'] = wp_create_nonce( $pages->get_pages()[ $slug ]->get_nonce_action() );
 
 		try {
 			$pages->handle_submit();
@@ -887,7 +887,7 @@ final class AdminPagesTest extends TestCase {
 
 		// A valid nonce for this page's action.
 		$page_instance        = $pages->get_pages()[ $slug ];
-		$_REQUEST['_wpnonce'] = wp_create_nonce( $page_instance->get_nonce_action() );
+		$_REQUEST['zestry-test_page_nonce'] = wp_create_nonce( $page_instance->get_nonce_action() );
 
 		$pages->handle_submit();
 
@@ -937,8 +937,33 @@ final class AdminPagesTest extends TestCase {
 
 		$_GET['page']         = 'zestry-test_guarded-form';
 		$_POST                = array( 'field' => 'x' );
-		$_REQUEST['_wpnonce'] = 'invalid-nonce';
+		$_REQUEST['zestry-test_page_nonce'] = 'invalid-nonce';
 
+		$this->expectException( \WPDieException::class );
+		$pages->handle_submit();
+	}
+
+	public function test_the_nonce_is_read_from_its_own_field_not_wpnonce(): void {
+		$this->write_page( 'listed-form', $this->top_level_page( 'Listed' ) );
+		$pages = $this->admin_pages();
+		do_action( 'admin_menu' );
+
+		$slug         = 'zestry-test_listed-form';
+		$_GET['page'] = $slug;
+		$_POST        = array( 'field' => 'x' );
+		$nonce        = wp_create_nonce( $pages->get_pages()[ $slug ]->get_nonce_action() );
+
+		$this->assertSame( 'zestry-test_page_nonce', $pages->get_nonce_field_name() );
+
+		// A list table's own nonce sits in _wpnonce; the page's is in its field.
+		$_REQUEST['_wpnonce']               = wp_create_nonce( 'bulk-items' );
+		$_REQUEST['zestry-test_page_nonce'] = $nonce;
+		add_filter( 'wp_redirect', '__return_false' );
+		$pages->handle_submit();
+
+		// The page's nonce under _wpnonce alone is not accepted.
+		unset( $_REQUEST['zestry-test_page_nonce'] );
+		$_REQUEST['_wpnonce'] = $nonce;
 		$this->expectException( \WPDieException::class );
 		$pages->handle_submit();
 	}

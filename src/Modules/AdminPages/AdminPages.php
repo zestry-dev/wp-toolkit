@@ -54,10 +54,11 @@ use Zestry\WPToolkit\Modules\Path;
  *         $this->view(
  *             'admin-pages/settings',
  *             array(
- *                 'title'  => $this->title(),
- *                 'action' => $this->get_page_url(),
- *                 'nonce'  => $this->get_nonce_action(),
- *                 'notice' => $this->get_flash( '' ),
+ *                 'title'      => $this->title(),
+ *                 'action'     => $this->get_page_url(),
+ *                 'nonce'      => $this->get_nonce_action(),
+ *                 'nonce_name' => $this->get_nonce_field_name(),
+ *                 'notice'     => $this->get_flash( '' ),
  *             )
  *         );
  *     }
@@ -84,7 +85,7 @@ use Zestry\WPToolkit\Modules\Path;
  *         <div class="notice notice-success"><p><?php echo esc_html( $notice ); ?></p></div>
  *     <?php endif; ?>
  *     <form method="post" action="<?php echo esc_url( $action ); ?>">
- *         <?php wp_nonce_field( $nonce ); ?>
+ *         <?php wp_nonce_field( $nonce, $nonce_name ); ?>
  *         <?php $this->render( 'admin-pages/-fields' ); ?>
  *         <?php submit_button(); ?>
  *     </form>
@@ -254,6 +255,19 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
+	 * The name of the field every page's nonce travels in.
+	 *
+	 * Not WordPress's `_wpnonce`: a `WP_List_Table` on the page posts its own
+	 * nonce under that name, and whichever field comes last in the form would
+	 * win, so one of the two checks always failed.
+	 *
+	 * @return string `{plugin-slug}_page_nonce`.
+	 */
+	public function get_nonce_field_name(): string {
+		return $this->get_plugin()->get_namespaced_name( 'page_nonce' );
+	}
+
+	/**
 	 * Discover page files, wire them, and add them to the admin menu.
 	 *
 	 * @return void
@@ -378,7 +392,8 @@ class AdminPages extends Module implements Bootable {
 			\wp_die( \esc_html__( 'You are not allowed to access this page.', 'zestry-toolkit' ), '', array( 'response' => 403 ) );
 		}
 
-		$nonce = isset( $_REQUEST['_wpnonce'] ) ? \sanitize_text_field( \wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
+		$field = $this->get_nonce_field_name();
+		$nonce = isset( $_REQUEST[ $field ] ) ? \sanitize_text_field( \wp_unslash( $_REQUEST[ $field ] ) ) : '';
 
 		if ( ! \wp_verify_nonce( $nonce, $page->get_nonce_action() ) ) {
 			\wp_nonce_ays( $page->get_nonce_action() );

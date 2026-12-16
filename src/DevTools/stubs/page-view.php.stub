@@ -15,10 +15,11 @@
  * nothing else tells your editor what `$this` is here.
  *
  * @var \{{copied_namespace}}\Modules\Views $this
- * @var string $title  The page title.
- * @var string $action Where this page's form posts to.
- * @var string $nonce  The nonce action scoping it.
- * @var string $notice What the request before this one left to say, if anything.
+ * @var string $title      The page title.
+ * @var string $action     Where this page's form posts to.
+ * @var string $nonce      The nonce action scoping it.
+ * @var string $nonce_name The field the nonce travels in.
+ * @var string $notice     What the request before this one left to say, if anything.
  */
 
 declare( strict_types=1 );
@@ -39,7 +40,7 @@ defined( 'ABSPATH' ) || exit;
 	<?php endif; ?>
 
 	<form method="post" action="<?php echo esc_url( $action ); ?>">
-		<?php wp_nonce_field( $nonce ); ?>
+		<?php wp_nonce_field( $nonce, $nonce_name ); ?>
 
 		<table class="form-table" role="presentation">
 			<tr>

@@ -203,6 +203,16 @@ The default `can_edit()` asked whether the current user could edit the user the 
   ```
 - **A `can_edit()` that already added `&& current_user_can( 'edit_users' )` to the parent's** keeps working, and the extra condition can go.
 
+### An admin page's nonce has its own field
+
+An admin page now reads its nonce from `{slug}_page_nonce` instead of `_wpnonce`; a form that calls `wp_nonce_field( $nonce )` must pass the field name as well, or every submit is refused.
+
+A list table on the page posts its own nonce as `_wpnonce`, and the two refused each other: whichever field came last in the form won. The page's nonce now travels in a field of its own, named by `get_nonce_field_name()`. What to change:
+
+- **Pass the field name to your template** in each page's `render()`: `'nonce_name' => $this->get_nonce_field_name(),`.
+- **Pass it to `wp_nonce_field()`** in the template: `wp_nonce_field( $nonce, $nonce_name );`.
+- **A form that calls `$this->nonce_field()`** already writes the new field and needs no change.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

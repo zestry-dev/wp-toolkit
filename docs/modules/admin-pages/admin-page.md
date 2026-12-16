@@ -139,13 +139,14 @@ return new class() extends AdminPage {
 		$this->view(
 			'admin-pages/example',
 			array(
-				'title'  => $this->title(),
-				'action' => $this->get_page_url(),
-				'nonce'  => $this->get_nonce_action(),
+				'title'      => $this->title(),
+				'action'     => $this->get_page_url(),
+				'nonce'      => $this->get_nonce_action(),
+				'nonce_name' => $this->get_nonce_field_name(),
 				// Left by handle_submit() before it redirected. Reads once,
 				// so a refresh shows no notice for a save that already
 				// happened.
-				'notice' => $this->get_flash( '' ),
+				'notice'     => $this->get_flash( '' ),
 			)
 		);
 	}
@@ -399,10 +400,11 @@ public function render(): void {
     $this->view(
         'admin-pages/settings',
         array(
-            'title'  => $this->title(),
-            'action' => $this->get_page_url(),
-            'nonce'  => $this->get_nonce_action(),
-            'items'  => $this->items,
+            'title'      => $this->title(),
+            'action'     => $this->get_page_url(),
+            'nonce'      => $this->get_nonce_action(),
+            'nonce_name' => $this->get_nonce_field_name(),
+            'items'      => $this->items,
         )
     );
 }
@@ -481,6 +483,24 @@ final public function get_nonce_action(): string
 | **Parameters** | — |
 | **Return** | `string` |
 | **Throws** | — |
+
+<br>
+
+### `get_nonce_field_name()`
+
+The name of the field this page's nonce travels in.
+
+```php
+final public function get_nonce_field_name(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `{slug}_page_nonce` |
+| **Throws** | — |
+
+Not WordPress's `_wpnonce`: a list table on the page posts its own nonce under that name, and the two would refuse each other. A form you write yourself passes it as `wp_nonce_field()`'s second argument.
 
 <br>
 

@@ -203,6 +203,15 @@ return array(
 			'modules' => array( 'fields' ),
 		),
 		array(
+			'title'   => 'An admin page\'s nonce has its own field',
+			'summary' => 'An admin page now reads its nonce from `{slug}_page_nonce` instead of `_wpnonce`; a form that calls `wp_nonce_field( $nonce )` must pass the field name as well, or every submit is refused.',
+			'body'    => 'A list table on the page posts its own nonce as `_wpnonce`, and the two refused each other: whichever field came last in the form won. The page\'s nonce now travels in a field of its own, named by `get_nonce_field_name()`. What to change:' . "\n\n"
+				. '- **Pass the field name to your template** in each page\'s `render()`: `\'nonce_name\' => $this->get_nonce_field_name(),`.' . "\n"
+				. '- **Pass it to `wp_nonce_field()`** in the template: `wp_nonce_field( $nonce, $nonce_name );`.' . "\n"
+				. '- **A form that calls `$this->nonce_field()`** already writes the new field and needs no change.',
+			'modules' => array( 'admin-pages' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"

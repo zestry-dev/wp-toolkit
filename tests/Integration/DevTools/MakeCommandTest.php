@@ -808,7 +808,7 @@ final class MakeCommandTest extends TestCase {
 		$view = (string) file_get_contents( $this->target_plugin_dir . '/resources/views/admin-pages/settings.php' );
 		$page = (string) file_get_contents( $this->target_plugin_dir . '/resources/admin-pages/settings.php' );
 
-		$this->assertStringContainsString( 'wp_nonce_field( $nonce )', $view );
+		$this->assertStringContainsString( 'wp_nonce_field( $nonce, $nonce_name )', $view );
 		$this->assertStringContainsString( 'esc_url( $action )', $view );
 		$this->assertStringNotContainsString( '$page', $view, 'The page itself is not in template scope.' );
 
@@ -817,6 +817,7 @@ final class MakeCommandTest extends TestCase {
 		// which shifts whenever a longer key joins the array.
 		$this->assertMatchesRegularExpression( "/'nonce'\s+=> \\\$this->get_nonce_action\(\)/", $page );
 		$this->assertMatchesRegularExpression( "/'action'\s+=> \\\$this->get_page_url\(\)/", $page );
+		$this->assertMatchesRegularExpression( "/'nonce_name'\s+=> \\\$this->get_nonce_field_name\(\)/", $page );
 	}
 
 	/**

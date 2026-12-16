@@ -278,10 +278,11 @@ abstract class AdminPage implements PluginAware {
 	 *     $this->view(
 	 *         'admin-pages/settings',
 	 *         array(
-	 *             'title'  => $this->title(),
-	 *             'action' => $this->get_page_url(),
-	 *             'nonce'  => $this->get_nonce_action(),
-	 *             'items'  => $this->items,
+	 *             'title'      => $this->title(),
+	 *             'action'     => $this->get_page_url(),
+	 *             'nonce'      => $this->get_nonce_action(),
+	 *             'nonce_name' => $this->get_nonce_field_name(),
+	 *             'items'      => $this->items,
 	 *         )
 	 *     );
 	 * }
@@ -368,12 +369,25 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
+	 * The name of the field this page's nonce travels in.
+	 *
+	 * Not WordPress's `_wpnonce`: a list table on the page posts its own nonce
+	 * under that name, and the two would refuse each other. A form you write
+	 * yourself passes it as `wp_nonce_field()`'s second argument.
+	 *
+	 * @return string `{slug}_page_nonce`.
+	 */
+	final public function get_nonce_field_name(): string {
+		return $this->admin_pages()->get_nonce_field_name();
+	}
+
+	/**
 	 * Output a hidden nonce field for this page's forms.
 	 *
 	 * @return void
 	 */
 	final public function nonce_field(): void {
-		\wp_nonce_field( $this->get_nonce_action() );
+		\wp_nonce_field( $this->get_nonce_action(), $this->get_nonce_field_name() );
 	}
 
 	/**

@@ -50,10 +50,11 @@ return new class() extends AdminPage {
         $this->view(
             'admin-pages/settings',
             array(
-                'title'  => $this->title(),
-                'action' => $this->get_page_url(),
-                'nonce'  => $this->get_nonce_action(),
-                'notice' => $this->get_flash( '' ),
+                'title'      => $this->title(),
+                'action'     => $this->get_page_url(),
+                'nonce'      => $this->get_nonce_action(),
+                'nonce_name' => $this->get_nonce_field_name(),
+                'notice'     => $this->get_flash( '' ),
             )
         );
     }
@@ -75,7 +76,7 @@ A page's markup belongs in a template, and `wp zt make page` writes one alongsid
         <div class="notice notice-success"><p><?php echo esc_html( $notice ); ?></p></div>
     <?php endif; ?>
     <form method="post" action="<?php echo esc_url( $action ); ?>">
-        <?php wp_nonce_field( $nonce ); ?>
+        <?php wp_nonce_field( $nonce, $nonce_name ); ?>
         <?php $this->render( 'admin-pages/-fields' ); ?>
         <?php submit_button(); ?>
     </form>
@@ -201,6 +202,24 @@ public function get_slug_of( AdminPage $page ): string
 | **Throws** | — |
 
 Resolved from the discovery registry, so a page never needs to store its own slug. Because discovery runs on every admin request (admin_menu), the page is in the registry during render() too. A page that is not discovered (for example one constructed directly in a test) falls back to its file's own name.
+
+<br>
+
+### `get_nonce_field_name()`
+
+The name of the field every page's nonce travels in.
+
+```php
+public function get_nonce_field_name(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `{plugin-slug}_page_nonce` |
+| **Throws** | — |
+
+Not WordPress's `_wpnonce`: a `WP_List_Table` on the page posts its own nonce under that name, and whichever field comes last in the form would win, so one of the two checks always failed.
 
 <br>
 
