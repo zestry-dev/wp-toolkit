@@ -694,6 +694,56 @@ final class RestApiTest extends TestCase {
 	}
 
 	/**
+	 * Security and logging plugins wrap a route's permission callback through
+	 * `rest_endpoints`. The route is still the one WordPress validated the
+	 * request for, so its permission check sees the cleaned values handle()
+	 * acts on, not a second, partial build.
+	 */
+	public function test_a_wrapped_permission_callback_still_sees_the_cleaned_values(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"#[Property( 'A name.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: 'strtolower' )]\npublic string \$name = '';\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { \$GLOBALS['zestry_seen'] = \$this->name; return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'name' => \$this->name ] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+
+		$wrap = static function ( array $endpoints ): array {
+			foreach ( $endpoints['/zestry-test/v1/widgets'] ?? array() as $index => $handler ) {
+				if ( ! is_array( $handler ) || ! isset( $handler['permission_callback'] ) ) {
+					continue;
+				}
+
+				$inner = $handler['permission_callback'];
+
+				$endpoints['/zestry-test/v1/widgets'][ $index ]['permission_callback'] = static function ( $request ) use ( $inner ) {
+					return $inner( $request );
+				};
+			}
+
+			return $endpoints;
+		};
+		add_filter( 'rest_endpoints', $wrap );
+
+		try {
+			$this->boot_and_discover();
+
+			$request = new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' );
+			$request->set_query_params( array( 'name' => 'ABC' ) );
+			$response = $GLOBALS['wp_rest_server']->dispatch( $request );
+		} finally {
+			remove_filter( 'rest_endpoints', $wrap );
+		}
+
+		$this->assertSame( 'abc', $GLOBALS['zestry_seen'] );
+		$this->assertSame( array( 'name' => 'abc' ), $response->get_data() );
+		unset( $GLOBALS['zestry_seen'] );
+	}
+
+	/**
 	 * Answering one method, WordPress asks every handler on the path for the
 	 * `Allow` header, with values it validated for none of the others. One that
 	 * is no date used to be built anyway, and the exception was a 500 anyone

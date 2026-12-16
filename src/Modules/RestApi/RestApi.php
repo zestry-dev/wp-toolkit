@@ -182,6 +182,13 @@ class RestApi extends Module implements Bootable {
 	private const OPEN_TOKEN = '[^/]+';
 
 	/**
+	 * The handler key each registered route is kept under, so the module knows
+	 * its route by the handler WordPress matched rather than by a callback
+	 * another plugin may have wrapped.
+	 */
+	private const HANDLER_KEY = 'zestry_route';
+
+	/**
 	 * What each request in flight has built, by request, then by route.
 	 *
 	 * @var \WeakMap<\WP_REST_Request, array<string, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>|null
@@ -189,8 +196,8 @@ class RestApi extends Module implements Bootable {
 	private ?\WeakMap $held_rules = null;
 
 	/**
-	 * The permission callback of the handler WordPress validated each request
-	 * in flight for, by request.
+	 * The route of the handler WordPress validated each request in flight
+	 * for, by request.
 	 *
 	 * @var \WeakMap<\WP_REST_Request, mixed>|null
 	 */
@@ -255,6 +262,9 @@ class RestApi extends Module implements Bootable {
 				'methods'             => $definition->method,
 				'callback'            => $this->get_handle_callback( $instance ),
 				'permission_callback' => $this->get_permission_callback( $instance ),
+				// Kept with the handler, which a plugin wrapping the permission
+				// callback through `rest_endpoints` leaves as it is.
+				self::HANDLER_KEY     => $instance,
 				// A URL token is always present on a matching request -- there is
 				// no optional path segment -- so it is required whatever its
 				// property declares. And args() states whatever the attribute
@@ -357,7 +367,7 @@ class RestApi extends Module implements Bootable {
 				if ( \is_wp_error( $response ) ) {
 					unset( $this->validated_for[ $request ] );
 				} else {
-					$this->validated_for[ $request ] = $handler['permission_callback'] ?? null;
+					$this->validated_for[ $request ] = $handler[ self::HANDLER_KEY ] ?? null;
 				}
 
 				return $response;
@@ -469,17 +479,16 @@ class RestApi extends Module implements Bootable {
 	 * parameters too. Built unchecked, such a request's values threw -- a date
 	 * that is no date, a case no enum has -- and anyone could make that a 500.
 	 * So unless WordPress passed `rest_request_before_callbacks` for this very
-	 * handler without an error, the values are checked against this route's
+	 * route without an error -- known by the handler, so a plugin wrapping this
+	 * callback changes nothing -- the values are checked against this route's
 	 * schema first, and a refusal leaves the method out.
 	 *
 	 * @param RestRoute $route The wired route instance.
 	 * @return \Closure(\WP_REST_Request): (bool|\WP_Error) The callback to register.
 	 */
 	private function get_permission_callback( RestRoute $route ): \Closure {
-		$callback = null;
-
-		$callback = function ( \WP_REST_Request $request ) use ( $route, &$callback ) {
-			$validated = ( $this->validated_for[ $request ] ?? null ) === $callback;
+		return function ( \WP_REST_Request $request ) use ( $route ) {
+			$validated = ( $this->validated_for[ $request ] ?? null ) === $route;
 			$built     = $this->get_prepared( $route, $request, ! $validated )[0];
 
 			// Bound even when nothing is, so the last call's values are gone.
@@ -505,8 +514,6 @@ class RestApi extends Module implements Bootable {
 				return false;
 			}
 		};
-
-		return $callback;
 	}
 
 	/**
