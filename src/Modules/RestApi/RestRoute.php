@@ -206,8 +206,10 @@ abstract class RestRoute implements PluginAware {
 	 * Since the property is built from what yours lets through, refuse
 	 * anything its type cannot hold. A `sanitize_callback` changes what
 	 * `$request` holds, and what the property is built from.
-	 * An argument with no declaration behind it is published and validated like
-	 * any other, but nothing binds it — read that one off `$request`.
+	 * An argument with no declaration behind it is published, and WordPress
+	 * checks it as it checks any `register_rest_route()` argument: only when it
+	 * states a `type` and no `sanitize_callback` of its own. Nothing binds it —
+	 * read that one off `$request`.
 	 *
 	 * @return array<string, array<string, mixed>> Partial schemas, keyed by argument name.
 	 */

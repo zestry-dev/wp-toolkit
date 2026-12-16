@@ -46,8 +46,10 @@ class Request extends Module {
 	 * them, keyed by where they are.
 	 *
 	 * `$overrides` is keyed by parameter name, matching the flat shape it is
-	 * stated over. A name no property declares is added rather than dropped:
-	 * still a parameter WordPress checks, read off the request.
+	 * stated over. A name no property declares is added rather than dropped,
+	 * and read off the request. WordPress checks it as it checks any
+	 * `register_rest_route()` argument: only when it states a `type` and no
+	 * `sanitize_callback` of its own.
 	 *
 	 * @param object                              $target    The wired route.
 	 * @param string[]                            $required  Names required regardless of their default -- a route's URL tokens.
@@ -74,7 +76,9 @@ class Request extends Module {
 
 		foreach ( $schema['properties'] ?? array() as $name => $property ) {
 			if ( ! isset( $declared[ $name ] ) ) {
-				// Nothing declares it, so WordPress checks it as it was stated.
+				// Nothing declares it, so WordPress checks it as stated -- which
+				// it does only with a `type` and no `sanitize_callback` (core's
+				// fallback to rest_parse_request_arg() in sanitize_params()).
 				$args[ $name ] = $property;
 
 				continue;

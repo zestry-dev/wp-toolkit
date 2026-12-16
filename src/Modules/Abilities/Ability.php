@@ -221,8 +221,8 @@ abstract class Ability implements PluginAware {
 	 *
 	 * A keyed map is merged into, so the rest of that property is left alone; a
 	 * list — `required`, an `enum` — is replaced whole. Describe a property you
-	 * never declared and it is published and validated like any other, but
-	 * nothing binds it, so read that one from `$input`.
+	 * never declared and it is published, and checked when it states a `type`,
+	 * but nothing binds it, so read that one from `$input`.
 	 *
 	 * Declare no properties at all and what you return here is the entire schema,
 	 * written by hand. An ability that declares nothing and returns nothing takes
