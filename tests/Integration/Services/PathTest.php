@@ -352,6 +352,25 @@ final class PathTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Sodium keys its hash with 16 to 64 bytes; the salt is hashed to a fixed
+	 * length first, so a very short one still gives a key.
+	 */
+	public function test_a_short_salt_still_seals_and_opens_a_private_file(): void {
+		$path  = $this->path();
+		$short = static fn(): string => 'ab';
+		add_filter( 'salt', $short );
+
+		try {
+			$path->put_private_file( 'note.txt', 'secret' );
+
+			$this->assertSame( 'secret', $path->get_private_file( 'note.txt' ) );
+		} finally {
+			remove_filter( 'salt', $short );
+			$this->remove_dir( $path->get_plugin_uploads_dir() );
+		}
+	}
+
 	public function test_a_private_file_that_is_missing_or_tampered_with_reads_as_null(): void {
 		$path = $this->path();
 

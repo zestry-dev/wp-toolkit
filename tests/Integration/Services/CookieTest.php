@@ -93,6 +93,27 @@ final class CookieTest extends TestCase {
 	}
 
 	/**
+	 * Sodium keys its hash with 16 to 64 bytes, so a site whose secure-auth key
+	 * and salt are very short used to fail every cookie call. The salt is
+	 * hashed to a fixed length first.
+	 *
+	 * @return void
+	 */
+	public function test_a_short_salt_still_seals_and_opens(): void {
+		$short = static fn(): string => 'ab';
+		add_filter( 'salt', $short );
+
+		try {
+			$cookies = $this->writing_cookies();
+			$cookies->set( 'seen_tour', '1' );
+
+			$this->assertSame( '1', $cookies->get( 'seen_tour' ) );
+		} finally {
+			remove_filter( 'salt', $short );
+		}
+	}
+
+	/**
 	 * `setcookie()` does not populate `$_COOKIE`, so a value written and read in
 	 * one request would otherwise be missing -- the classic half hour lost to this.
 	 *

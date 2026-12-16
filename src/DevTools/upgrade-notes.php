@@ -77,6 +77,14 @@ return array(
 			'modules' => array( 'transients', 'file-transients' ),
 		),
 		array(
+			'title'   => 'Cookies and private files are sealed with a new key',
+			'summary' => 'The key that seals cookies, flashes, private files and file transients is now derived from a SHA-256 of the `secure_auth` salt, so a site with a very short salt works; everything sealed before reads as absent once.',
+			'body'    => 'Sodium needs a key of 16 to 64 bytes, and the key came from the first 64 bytes of `wp_salt( \'secure_auth\' )`: on a site whose `SECURE_AUTH_KEY` and `SECURE_AUTH_SALT` were very short, every cookie and private-file call threw. The salt is now hashed to 32 bytes first, which changes the key on every site. What to check:' . "\n\n"
+				. '- **Cookies and flashes set before the update read as absent**, as after a salt change: a visitor sees a notice once fewer, or is asked again.' . "\n"
+				. '- **Private files written with `Path::put_private_file()` before the update no longer open.** Write again any you cannot rebuild; file transients rebuild themselves.',
+			'modules' => array( 'cookie', 'path' ),
+		),
+		array(
 			'title'   => 'An upload is read from the uploaded files alone',
 			'summary' => 'A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.',
 			'body'    => 'A file property on a route or an AJAX action used to take an ordinary parameter of the same name when no file was uploaded, and an array shaped like an upload became an `UploadedFile` whose `is_ok()` said yes, pointing at any path on the server. A handler reading `tmp_name`, or passing the file to `media_handle_sideload()`, read or moved a file the caller chose. Sent as plain text, the parameter was a fatal error before your permission check. What changes:' . "\n\n"

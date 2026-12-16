@@ -59,6 +59,15 @@ The `$ttl` defaulted to `0`, no expiry. WordPress keeps such a transient as an o
 
 - **Add a `$ttl` to every `set()` and `remember()` call** that left it out. Pick a lifetime; pass `0` only for a small value under a key from a fixed set.
 
+### Cookies and private files are sealed with a new key
+
+The key that seals cookies, flashes, private files and file transients is now derived from a SHA-256 of the `secure_auth` salt, so a site with a very short salt works; everything sealed before reads as absent once.
+
+Sodium needs a key of 16 to 64 bytes, and the key came from the first 64 bytes of `wp_salt( 'secure_auth' )`: on a site whose `SECURE_AUTH_KEY` and `SECURE_AUTH_SALT` were very short, every cookie and private-file call threw. The salt is now hashed to 32 bytes first, which changes the key on every site. What to check:
+
+- **Cookies and flashes set before the update read as absent**, as after a salt change: a visitor sees a notice once fewer, or is asked again.
+- **Private files written with `Path::put_private_file()` before the update no longer open.** Write again any you cannot rebuild; file transients rebuild themselves.
+
 ### An upload is read from the uploaded files alone
 
 A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.

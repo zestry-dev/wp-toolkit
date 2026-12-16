@@ -815,7 +815,9 @@ class Path extends Module {
 	private function get_private_file_key(): string {
 		return \sodium_crypto_generichash(
 			$this->get_plugin()->get_slug() . ':private-files',
-			\substr( \wp_salt( 'secure_auth' ), 0, \SODIUM_CRYPTO_GENERICHASH_KEYBYTES_MAX ),
+			// Hashed first: generichash wants a key of 16 to 64 bytes, and a salt of
+			// any length gives one of 32.
+			\hash( 'sha256', \wp_salt( 'secure_auth' ), true ),
 			\SODIUM_CRYPTO_SECRETBOX_KEYBYTES
 		);
 	}
