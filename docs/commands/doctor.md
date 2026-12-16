@@ -39,7 +39,9 @@ than the one installed;
 - copied files you have changed since they were copied;
 - copied files that are no longer on disk;
 - no `zestry.lock.json`, so an update cannot tell your edits from the
-toolkit's.
+toolkit's;
+- another active plugin whose slug extends this one's with a dash, or
+that this one's extends (`acme` and `acme-pro`), so the names both build by joining their slug to a name with a dash can be the same.
 
 These never change the exit code, and only the `report` format shows them.
 

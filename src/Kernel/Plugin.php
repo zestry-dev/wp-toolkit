@@ -654,7 +654,14 @@ class Plugin {
 	 * hook, a Site Health identifier, a REST namespace, a WP-CLI command, an
 	 * option name. One function, so anything this plugin puts
 	 * into a namespace it shares with every other plugin on the site is prefixed
-	 * the same way and cannot collide.
+	 * the same way.
+	 *
+	 * A slug may contain dashes, so with the default glue `acme` + `pro-sync` and
+	 * `acme-pro` + `sync` are the same name. Where two plugins' slugs differ only
+	 * by a dash and more, as a plugin and its add-on's often do, keep the
+	 * shorter one's local names from starting with the rest: `wp zt doctor`
+	 * points it out. An `_` or `/` glue cannot meet this, since a slug holds
+	 * neither.
 	 *
 	 * ```
 	 * do_action( $plugin->get_namespaced_name( 'import-finished' ), $count );

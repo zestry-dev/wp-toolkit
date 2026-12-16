@@ -56,6 +56,16 @@ An `UpdateHandler` guarded its work with a transient, and `Migrations::run_pendi
 - **`run_pending()` returns a bool.** `false` means another run held the lock and nothing ran here; that run does the work. `wp {slug} migrations run` says so and exits non-zero.
 - **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each one, and a run whose migration outlasts it is taken over and stops with an exception. Raise it above your longest migration.
 
+### Orphaned cron events are only the plugin's own
+
+`Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, so a plugin whose slug extends yours keeps its events; an orphan left before this release needs `wp cron event delete` once.
+
+The orphan check took every event whose hook started with your slug and a dash for your own. A slug may contain dashes, so in `acme` it reported, and `unschedule_orphaned()` cleared, the events of `acme-pro`. The module now records each event it schedules, in the `{slug}_cron_events` option, and considers only those. What to check:
+
+- **An event your plugin scheduled before this release joins the record** the next time the module checks its schedules (in wp-admin, a cron run or WP-CLI), as long as its file is still there.
+- **An event whose file was already gone is not recorded, so it is no longer reported.** List your plugin's events with `wp cron event list` and delete one with nothing listening with `wp cron event delete <hook>`.
+- **`unschedule_all()` also clears every recorded event**, including one whose file is gone.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

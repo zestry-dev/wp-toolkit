@@ -104,6 +104,13 @@ class Cron extends Module implements Bootable {
 	private ?array $discovered = null;
 
 	/**
+	 * The hooks this module has scheduled on this site, as a set, once read.
+	 *
+	 * @var array<string, true>|null
+	 */
+	private ?array $armed = null;
+
+	/**
 	 * Register a custom WP-Cron interval.
 	 *
 	 * WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and
@@ -209,20 +216,26 @@ class Cron extends Module implements Bootable {
 	 *
 	 * Clearing runs over every schedule file, switched off or not: one turned
 	 * off after it was armed still has its event, and deactivating is when that
-	 * has to go.
+	 * has to go. So does every event this module scheduled whose file is gone.
 	 *
 	 * @return void
 	 */
 	public function unschedule_all(): void {
 		$root_dir = $this->with( Path::class )->get_plugin_path( self::SCHEDULES_ROOT );
 
-		if ( ! \is_dir( $root_dir ) ) {
-			return;
+		if ( \is_dir( $root_dir ) ) {
+			foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
+				\wp_clear_scheduled_hook( $this->get_schedule_slug( \basename( $file, '.php' ) ) );
+			}
 		}
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
-			\wp_clear_scheduled_hook( $this->get_schedule_slug( \basename( $file, '.php' ) ) );
+		// And every event it ever scheduled, including one whose file is gone.
+		foreach ( \array_keys( $this->get_armed_hooks() ) as $hook ) {
+			\wp_clear_scheduled_hook( $hook );
 		}
+
+		\delete_option( $this->get_armed_option_name() );
+		$this->armed = array();
 	}
 
 	/**
@@ -237,6 +250,14 @@ class Cron extends Module implements Bootable {
 	 *
 	 * This reports; {@see unschedule_orphaned()} clears.
 	 *
+	 * Only events this module scheduled are considered, since it records each
+	 * one it schedules. Another plugin's event is never reported, even when its
+	 * hook starts with this plugin's slug: `acme` and `acme-pro` both build
+	 * `acme-pro-sync`, from `pro-sync` and `sync`. An event scheduled before
+	 * the module kept that record is recorded the next time its file is checked;
+	 * one whose file was already gone by then is not, and needs
+	 * `wp cron event delete` once.
+	 *
 	 * Every occurrence of a hook is one orphan, so a hook due several times
 	 * reports once, at the first.
 	 *
@@ -250,7 +271,7 @@ class Cron extends Module implements Bootable {
 			$registered[ $this->get_schedule_slug( (string) $name ) ] = true;
 		}
 
-		$prefix   = $this->get_plugin()->get_namespaced_name( '' );
+		$armed    = $this->get_armed_hooks();
 		$orphaned = array();
 
 		foreach ( $this->get_cron_events() as $timestamp => $hooks ) {
@@ -259,7 +280,7 @@ class Cron extends Module implements Bootable {
 
 				// Separate checks: `isset( $a, $b )` is true only when both are,
 				// so combining them skipped nothing a registered hook could hit.
-				if ( ! \str_starts_with( $hook, $prefix ) || isset( $registered[ $hook ] ) || isset( $orphaned[ $hook ] ) ) {
+				if ( ! isset( $armed[ $hook ] ) || isset( $registered[ $hook ] ) || isset( $orphaned[ $hook ] ) ) {
 					continue;
 				}
 
@@ -275,11 +296,10 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Clear every event {@see get_orphaned_events()} reports, and say which.
 	 *
-	 * A separate call, and never made by this module: a `{slug}-` event this
-	 * module did not create is indistinguishable from one it did, so clearing
-	 * automatically could delete an event you scheduled by hand. Run it from
-	 * wherever you decide -- a deploy step, a reviewed admin action, an
-	 * activation handler -- once you have looked at the list.
+	 * A separate call, and never made by this module: an event whose file is
+	 * gone may be one a later release brings back. Run it from wherever you
+	 * decide -- a deploy step, a reviewed admin action, an activation handler --
+	 * once you have looked at the list.
 	 *
 	 * @return string[] The hooks cleared, in the order they would next have fired.
 	 * @throws DiscoveryException When a file returns something other than a Schedule instance.
@@ -290,6 +310,8 @@ class Cron extends Module implements Bootable {
 		foreach ( $orphaned as $hook ) {
 			\wp_clear_scheduled_hook( $hook );
 		}
+
+		$this->forget_armed( $orphaned );
 
 		return $orphaned;
 	}
@@ -634,6 +656,72 @@ class Cron extends Module implements Bootable {
 		if ( false === $scheduled ) {
 			\wp_schedule_event( $instance->initial_run_at(), $recurrence, $slug );
 		}
+
+		// Recorded when already scheduled too, so an event armed before the
+		// record existed joins it.
+		$this->remember_armed( $slug );
+	}
+
+	/**
+	 * The option recording the hooks this module has scheduled.
+	 *
+	 * @return string
+	 */
+	private function get_armed_option_name(): string {
+		// `_`, which a slug cannot contain, so no other plugin builds this name.
+		return $this->get_plugin()->get_namespaced_name( 'cron_events', '_' );
+	}
+
+	/**
+	 * Every hook this module has scheduled on this site.
+	 *
+	 * @return array<string, true>
+	 */
+	private function get_armed_hooks(): array {
+		if ( null === $this->armed ) {
+			$stored      = \get_option( $this->get_armed_option_name(), array() );
+			$this->armed = array();
+
+			foreach ( \is_array( $stored ) ? $stored : array() as $hook ) {
+				if ( \is_string( $hook ) ) {
+					$this->armed[ $hook ] = true;
+				}
+			}
+		}
+
+		return $this->armed;
+	}
+
+	/**
+	 * Record a hook as scheduled by this module, if it is not already.
+	 *
+	 * @param string $hook The hook name.
+	 * @return void
+	 */
+	private function remember_armed( string $hook ): void {
+		$armed = $this->get_armed_hooks();
+
+		if ( isset( $armed[ $hook ] ) ) {
+			return;
+		}
+
+		$this->armed[ $hook ] = true;
+		\update_option( $this->get_armed_option_name(), \array_keys( $this->armed ), false );
+	}
+
+	/**
+	 * Drop hooks from the record.
+	 *
+	 * @param string[] $hooks The hook names.
+	 * @return void
+	 */
+	private function forget_armed( array $hooks ): void {
+		if ( array() === $hooks ) {
+			return;
+		}
+
+		$this->armed = \array_diff_key( $this->get_armed_hooks(), \array_flip( $hooks ) );
+		\update_option( $this->get_armed_option_name(), \array_keys( $this->armed ), false );
 	}
 
 	/**

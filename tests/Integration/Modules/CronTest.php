@@ -36,6 +36,8 @@ final class CronTest extends TestCase {
 			wp_clear_scheduled_hook( 'zestry-test-' . $name );
 			delete_transient( 'zestry-test-' . $name . '-running' );
 		}
+		wp_clear_scheduled_hook( 'zestry-test-sync' );
+		delete_option( 'zestry-test_cron_events' );
 		parent::tear_down();
 	}
 
@@ -690,9 +692,58 @@ final class CronTest extends TestCase {
 	}
 
 	/**
-	 * Reporting, never pruning, and never automatic: a `{slug}_` event this
-	 * module did not create looks exactly like one it did, so clearing on its
-	 * own would mean deleting something a plugin scheduled by hand.
+	 * A plugin whose slug extends this one's builds hook names that start with
+	 * this one's slug and a dash: `zestry-test-pro` + `sync` is
+	 * `zestry-test-pro-sync`, which reads as this plugin's `pro-sync`. Its
+	 * events are not this module's to report, let alone clear.
+	 */
+	public function test_ignores_the_events_of_a_plugin_whose_slug_extends_this_one(): void {
+		$this->write_schedule(
+			'sync',
+			"public function recurrence(): string { return 'daily'; }\n"
+				. 'public function run(): void {}'
+		);
+
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'zestry-test-pro-sync' );
+
+		try {
+			$this->boot_cron_with_root( 'schedules' );
+
+			$this->assertSame( array(), $this->fresh_cron()->get_orphaned_events() );
+			$this->assertSame( array(), $this->fresh_cron()->unschedule_orphaned() );
+			$this->assertNotFalse( wp_next_scheduled( 'zestry-test-pro-sync' ) );
+
+			$this->fresh_cron()->unschedule_all();
+			$this->assertNotFalse( wp_next_scheduled( 'zestry-test-pro-sync' ), 'Nor cleared on deactivation.' );
+		} finally {
+			wp_clear_scheduled_hook( 'zestry-test-pro-sync' );
+		}
+	}
+
+	/**
+	 * Deactivating clears what this module scheduled, including an event whose
+	 * file is gone.
+	 */
+	public function test_unschedule_all_clears_an_event_whose_file_is_gone(): void {
+		$this->write_schedule(
+			'sync',
+			"public function recurrence(): string { return 'daily'; }\n"
+				. 'public function run(): void {}'
+		);
+
+		$cron = $this->boot_cron_with_root( 'schedules' );
+		$hook = $cron->get_schedule_slug( 'sync' );
+		unlink( $this->plugin_dir . '/resources/schedules/sync.php' );
+
+		$this->fresh_cron()->unschedule_all();
+
+		$this->assertFalse( wp_next_scheduled( $hook ) );
+		$this->assertFalse( get_option( 'zestry-test_cron_events' ), 'And the record goes with them.' );
+	}
+
+	/**
+	 * Reporting, never pruning, and never automatic: an event whose file is
+	 * gone may be one a later release brings back.
 	 */
 	public function test_clears_orphaned_events_only_when_asked(): void {
 		$this->write_schedule(

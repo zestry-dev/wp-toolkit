@@ -386,6 +386,41 @@ final class DoctorCommandTest extends TestCase {
 	}
 
 	/**
+	 * `acme-plugin` + `pro-sync` and `acme-plugin-pro` + `sync` are one name.
+	 */
+	public function test_an_active_plugin_whose_slug_extends_this_one_is_hinted(): void {
+		$active = static function (): array {
+			return array( 'acme-plugin-pro/acme-plugin-pro.php', 'unrelated/unrelated.php' );
+		};
+		add_filter( 'pre_option_active_plugins', $active );
+
+		try {
+			$this->run_doctor();
+		} finally {
+			remove_filter( 'pre_option_active_plugins', $active );
+		}
+
+		$this->assertStringContainsString( 'The active plugin acme-plugin-pro has a slug that starts with acme-plugin-', $this->stdout() );
+		$this->assertStringContainsString( 'Start no local name in this plugin with `pro-`.', $this->stdout() );
+		$this->assertStringNotContainsString( 'unrelated', $this->stdout() );
+	}
+
+	public function test_an_active_plugin_whose_slug_this_one_extends_is_hinted(): void {
+		$active = static function (): array {
+			return array( 'acme/acme.php' );
+		};
+		add_filter( 'pre_option_active_plugins', $active );
+
+		try {
+			$this->run_doctor();
+		} finally {
+			remove_filter( 'pre_option_active_plugins', $active );
+		}
+
+		$this->assertStringContainsString( 'This plugin\'s slug starts with acme-, the slug of the active plugin acme', $this->stdout() );
+	}
+
+	/**
 	 * A hint is never a problem: a build gating on doctor must not fail because
 	 * the copied source is old.
 	 */

@@ -169,7 +169,7 @@ public function unschedule_all(): void
 
 Exposed for your own [`ActivationHandler`](../activation-handler.md) subclass to call from `deactivate()` — Cron does not implement `ActivationHandler` itself, so nothing clears scheduled events automatically; a plugin that schedules events is responsible for unscheduling them.
 
-Clearing runs over every schedule file, switched off or not: one turned off after it was armed still has its event, and deactivating is when that has to go.
+Clearing runs over every schedule file, switched off or not: one turned off after it was armed still has its event, and deactivating is when that has to go. So does every event this module scheduled whose file is gone.
 
 <br>
 
@@ -191,6 +191,8 @@ A schedule's hook is its filename — `resources/schedules/sync.php` is `{slug}-
 
 This reports; `unschedule_orphaned()` clears.
 
+Only events this module scheduled are considered, since it records each one it schedules. Another plugin's event is never reported, even when its hook starts with this plugin's slug: `acme` and `acme-pro` both build `acme-pro-sync`, from `pro-sync` and `sync`. An event scheduled before the module kept that record is recorded the next time its file is checked; one whose file was already gone by then is not, and needs `wp cron event delete` once.
+
 Every occurrence of a hook is one orphan, so a hook due several times reports once, at the first.
 
 <br>
@@ -209,7 +211,7 @@ public function unschedule_orphaned(): array
 | **Return** | The hooks cleared, in the order they would next have fired |
 | **Throws** | `DiscoveryException` — When a file returns something other than a Schedule instance |
 
-A separate call, and never made by this module: a `{slug}-` event this module did not create is indistinguishable from one it did, so clearing automatically could delete an event you scheduled by hand. Run it from wherever you decide — a deploy step, a reviewed admin action, an activation handler — once you have looked at the list.
+A separate call, and never made by this module: an event whose file is gone may be one a later release brings back. Run it from wherever you decide — a deploy step, a reviewed admin action, an activation handler — once you have looked at the list.
 
 <br>
 
