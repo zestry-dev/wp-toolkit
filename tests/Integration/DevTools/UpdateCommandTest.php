@@ -329,11 +329,10 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
-	 * A copy that fails halfway has already run over the edited files it was
-	 * keeping. They are put back before the failure is reported, rather than
-	 * left as the toolkit's copy.
+	 * An update that fails halfway never wrote over the edited files it was
+	 * keeping, so there is nothing to put back.
 	 */
-	public function test_a_failed_copy_still_puts_the_kept_files_back(): void {
+	public function test_a_failed_update_leaves_the_kept_files_as_they_were(): void {
 		$this->run_command( 'add.php', array( 'globals' ), array() );
 		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
 
@@ -350,6 +349,25 @@ final class UpdateCommandTest extends TestCase {
 		$this->assertSame( '<?php // hand-edited', (string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' ) );
 		$this->assertStringContainsString( 'The update stopped partway', (string) \WP_CLI::last( 'error' )[0] );
 		$this->assertSame( $before, $this->read_manifest(), 'Nothing was recorded.' );
+	}
+
+	/**
+	 * An update that stopped after writing a file left its old record behind.
+	 * The file already is what the toolkit writes, so the next run counts it as
+	 * up to date and records it, rather than calling it a conflict only
+	 * `--force` clears.
+	 */
+	public function test_a_file_already_updated_is_up_to_date_whatever_the_lock_says(): void {
+		$relative = 'lib/Core/Modules/Path.php';
+		$current  = (string) file_get_contents( $this->target_plugin_dir . '/' . $relative );
+
+		$this->pretend_upstream_changed( $relative );
+		file_put_contents( $this->target_plugin_dir . '/' . $relative, $current );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertSame( 'Already up to date.', (string) \WP_CLI::last( 'success' )[0] );
+		$this->assertSame( hash( 'sha256', $current ), $this->read_manifest()['files'][ $relative ]['hash'], 'The record now describes the copy.' );
 	}
 
 	/**

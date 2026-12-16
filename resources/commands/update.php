@@ -318,67 +318,26 @@ return new class() extends Command {
 		}
 
 		/*
-		 * Copy whole trees, then restore the files being kept. Copying only the
-		 * changed files would mean re-deriving each one's source path from its
-		 * destination, which is the mapping `Copier` already owns -- and getting
-		 * it subtly wrong is how a file ends up written from the wrong module.
+		 * Everything is rendered before anything is written, by the same
+		 * `Copier` mapping a copy uses, and every file is written except the
+		 * ones being kept -- so a kept file is never touched, and an update cut
+		 * short leaves it as it was with nothing to put back.
 		 */
-		$kept = $this->read_kept( $plugin_root, $keep );
+		$target   = Copier::get_target_namespace( $config['namespace'] );
+		$contents = array();
 
-		if ( null === $kept ) {
-			return;
-		}
-
-		$backup = $this->back_up_kept( $kept );
-
-		// Nothing is copied over an edit that exists only in memory: a fatal
-		// error partway through would take it with the process.
-		if ( array() !== $kept && null === $backup ) {
-			$this->error( sprintf( 'Could not write a backup of the %d file%s you edited to %s, so nothing was updated.', count( $kept ), 1 === count( $kept ) ? '' : 's', get_temp_dir() ) );
-			return;
+		foreach ( $sources as $source => $destination ) {
+			$contents += $this->with( Copier::class )->render_contents( $source, $destination, $target, $config['text_domain'] );
 		}
 
 		$written = array();
-		$failure = null;
-
-		/*
-		 * The kept files go back however the copy ends: a copy that throws
-		 * halfway has already run over some of them. A fatal error skips even
-		 * this, which is what the backup is for.
-		 */
-		try {
-			foreach ( $sources as $source => $destination ) {
-				$written += is_dir( $source )
-					? $this->with( Copier::class )->copy_directory( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] )
-					: $this->with( Copier::class )->copy_file( $source, $destination, Copier::get_target_namespace( $config['namespace'] ), $config['text_domain'] );
-			}
-		} catch ( \Throwable $exception ) {
-			$failure = $exception;
-		}
-
-		$unrestored = $this->restore_kept( $plugin_root, $kept );
-
-		if ( array() !== $unrestored ) {
-			$this->error(
-				sprintf(
-					'%sCould not put back %s, which you had edited. Each one\'s contents are in %s, keyed by its path.',
-					null === $failure ? '' : 'The update stopped partway (' . $failure->getMessage() . '). ',
-					implode( ', ', $unrestored ),
-					$backup
-				)
-			);
-			return;
-		}
-
-		if ( null !== $backup ) {
-			wp_delete_file( $backup );
-		}
+		$failure = $this->write_all_but_kept( $plugin_root, $contents, $keep, $written );
 
 		if ( null !== $failure ) {
 			$this->error(
 				sprintf(
-					'The update stopped partway: %s The files you edited are as they were, the rest of %s may be half updated, and nothing was recorded. Fix the cause and run it again.',
-					rtrim( $failure->getMessage(), '.' ) . '.',
+					'The update stopped partway: %s The files you edited are as they were, the rest of %s may be half updated, and nothing was recorded. Fix the cause and run it again: a file already updated is then counted as up to date.',
+					rtrim( $failure, '.' ) . '.',
 					Copier::COPIED_SEGMENT . '/'
 				)
 			);
@@ -390,7 +349,7 @@ return new class() extends Command {
 		// instead made the edit read as the copy, so the next run saw only an
 		// upstream change and replaced the file without asking.
 		$this->with( Manifest::class )->forget( $plugin_root, $gone );
-		$this->with( Manifest::class )->record( $plugin_root, $this->without_kept( $plugin_root, $written, $kept ) );
+		$this->with( Manifest::class )->record( $plugin_root, $written );
 		$this->with( Manifest::class )->stamp( $plugin_root, $current, $rendered );
 		$this->delete_retired( $plugin_root, $delete );
 
@@ -836,36 +795,6 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Read the files an update is keeping, before it overwrites them.
-	 *
-	 * @param string   $plugin_root Absolute path to the plugin root.
-	 * @param string[] $keep        Plugin-relative paths to preserve.
-	 * @return array<string, string>|null Plugin-relative path => its current contents, or null when one could not be read (already reported).
-	 */
-	private function read_kept( string $plugin_root, array $keep ): ?array {
-		$root = rtrim( $plugin_root, '/\\' ) . '/';
-		$kept = array();
-
-		foreach ( $keep as $relative ) {
-			if ( ! is_file( $root . $relative ) ) {
-				continue;
-			}
-
-			$contents = file_get_contents( $root . $relative );
-
-			// Read as empty, it would be put back empty after the copy.
-			if ( false === $contents ) {
-				$this->error( sprintf( 'Could not read %s, which you edited, so nothing was updated.', $relative ) );
-				return null;
-			}
-
-			$kept[ $relative ] = $contents;
-		}
-
-		return $kept;
-	}
-
-	/**
 	 * Move the recorded files the installed toolkit no longer writes into
 	 * groups of their own.
 	 *
@@ -947,62 +876,35 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Put the kept files back after the copy has run over them.
+	 * Write each rendered file but the ones being kept.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
-	 * @param array<string, string> $kept        Plugin-relative path => contents.
-	 * @return string[] The plugin-relative paths that could not be written back.
+	 * @param array<string, string> $contents    Absolute path => what to write there.
+	 * @param string[]              $keep        Plugin-relative paths to leave as they are.
+	 * @param array<string, string> $written     Filled with absolute path => sha256 of what was written.
+	 * @return string|null Why writing stopped, or null when every file was written.
 	 */
-	private function restore_kept( string $plugin_root, array $kept ): array {
-		$root   = rtrim( $plugin_root, '/\\' ) . '/';
-		$failed = array();
-
-		foreach ( $kept as $relative => $contents ) {
-			if ( false === file_put_contents( $root . $relative, $contents ) ) {
-				$failed[] = $relative;
-			}
-		}
-
-		return $failed;
-	}
-
-	/**
-	 * Write the kept files' contents somewhere the copy cannot reach.
-	 *
-	 * Held in memory alone, they would be lost to a fatal error between the
-	 * copy and the restore, and the copy has run over them by then.
-	 *
-	 * @param array<string, string> $kept Plugin-relative path => contents.
-	 * @return string|null The backup's path, or null when there is nothing to back up or it could not be written.
-	 */
-	private function back_up_kept( array $kept ): ?string {
-		if ( array() === $kept ) {
-			return null;
-		}
-
-		$path = trailingslashit( get_temp_dir() ) . 'zestry-update-kept-' . gmdate( 'YmdHis' ) . '-' . wp_generate_password( 6, false ) . '.json';
-
-		return false === file_put_contents( $path, (string) wp_json_encode( $kept, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) ? null : $path;
-	}
-
-	/**
-	 * What the copy wrote, less the files that were put back afterwards.
-	 *
-	 * @param string                $plugin_root Absolute path to the plugin root.
-	 * @param array<string, string> $written     Absolute path => sha256, as the Copier returns it.
-	 * @param array<string, string> $kept        Plugin-relative path => contents.
-	 * @return array<string, string>
-	 */
-	private function without_kept( string $plugin_root, array $written, array $kept ): array {
+	private function write_all_but_kept( string $plugin_root, array $contents, array $keep, array &$written ): ?string {
 		$root = rtrim( wp_normalize_path( $plugin_root ), '/' ) . '/';
+		$keep = array_flip( $keep );
 
-		return array_filter(
-			$written,
-			static function ( string $absolute ) use ( $root, $kept ): bool {
-				return ! array_key_exists( substr( wp_normalize_path( $absolute ), strlen( $root ) ), $kept );
-			},
-			ARRAY_FILTER_USE_KEY
-		);
+		foreach ( $contents as $absolute => $body ) {
+			if ( isset( $keep[ substr( wp_normalize_path( $absolute ), strlen( $root ) ) ] ) ) {
+				continue;
+			}
+
+			if ( ! is_dir( dirname( $absolute ) ) && ! wp_mkdir_p( dirname( $absolute ) ) ) {
+				return sprintf( 'Could not create %s.', dirname( $absolute ) );
+			}
+
+			if ( is_dir( $absolute ) || false === file_put_contents( $absolute, $body ) ) {
+				return sprintf( 'Could not write %s.', $absolute );
+			}
+
+			$written[ $absolute ] = hash( 'sha256', $body );
+		}
+
+		return null;
 	}
 
 	/**

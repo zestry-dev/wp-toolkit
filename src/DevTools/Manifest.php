@@ -261,11 +261,12 @@ class Manifest extends Module {
 	 *
 	 * A path not yet recorded is added with its hash from `$hashes`: a file on
 	 * disk that is exactly what the toolkit writes, but was missing from the
-	 * lock.
+	 * lock. A recorded path whose hash differs from `$hashes` takes the new
+	 * one: an update that stopped after writing the file left the old record.
 	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string[]              $paths       Plugin-relative paths.
-	 * @param array<string, string> $hashes      Plugin-relative path => sha256, for paths not yet recorded.
+	 * @param array<string, string> $hashes      Plugin-relative path => sha256 of what the toolkit writes.
 	 * @return void
 	 * @throws \RuntimeException When the manifest cannot be written.
 	 */
@@ -280,6 +281,16 @@ class Manifest extends Module {
 
 		foreach ( $paths as $relative ) {
 			if ( ! isset( $manifest['files'][ $relative ] ) && isset( $hashes[ $relative ] ) ) {
+				$manifest['files'][ $relative ] = array(
+					'hash' => $hashes[ $relative ],
+					'from' => $from,
+				);
+				$changed                        = true;
+				continue;
+			}
+
+			// Up to date on disk with an older record: the copy is the new one.
+			if ( isset( $manifest['files'][ $relative ], $hashes[ $relative ] ) && $hashes[ $relative ] !== $manifest['files'][ $relative ]['hash'] ) {
 				$manifest['files'][ $relative ] = array(
 					'hash' => $hashes[ $relative ],
 					'from' => $from,
@@ -324,8 +335,16 @@ class Manifest extends Module {
 				continue;
 			}
 
-			$on_disk  = (string) \file_get_contents( $root . $relative );
-			$edited   = \hash( 'sha256', $on_disk ) !== $hash;
+			$on_disk = \hash( 'sha256', (string) \file_get_contents( $root . $relative ) );
+
+			// Already what the toolkit would write, whatever the record says: an
+			// update that stopped after writing it left the record behind.
+			if ( \array_key_exists( $relative, $rendered ) && $rendered[ $relative ] === $on_disk ) {
+				$statuses[ $relative ] = self::UNCHANGED;
+				continue;
+			}
+
+			$edited   = $on_disk !== $hash;
 			$upstream = \array_key_exists( $relative, $rendered ) && $rendered[ $relative ] !== $hash;
 
 			$statuses[ $relative ] = $this->get_status( $edited, $upstream );
