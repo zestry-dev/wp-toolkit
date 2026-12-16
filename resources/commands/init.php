@@ -21,6 +21,7 @@ declare( strict_types=1 );
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\DevTools\AgentInstructions;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
+use Zestry\WPToolkit\DevTools\JsonFile;
 use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\GitIgnore;
 use Zestry\WPToolkit\DevTools\Manifest;
@@ -954,7 +955,7 @@ return new class() extends Command {
 
 		$composer['autoload']['psr-4'][ $target_namespace . '\\' ] = rtrim( $root, '/' ) . '/';
 
-		$encoded = json_encode( $composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		$encoded = JsonFile::encode( $composer, is_file( $composer_path ) ? (string) file_get_contents( $composer_path ) : '' );
 		if ( false === $encoded || false === file_put_contents( $composer_path, $encoded ) ) {
 			$this->warning( 'Failed to update composer.json at ' . $composer_path );
 			return;

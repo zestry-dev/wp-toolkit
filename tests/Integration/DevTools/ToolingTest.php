@@ -42,6 +42,24 @@ final class ToolingTest extends TestCase {
 		$this->assertSame( '{ "useTabs": false }', (string) file_get_contents( $this->plugin_dir . '/.prettierrc' ) );
 	}
 
+	/**
+	 * Decoded to arrays, `{}` and `[]` are the same, and Composer and npm
+	 * refuse `[]` where they expect an object.
+	 */
+	public function test_an_empty_object_stays_an_object(): void {
+		file_put_contents(
+			$this->plugin_dir . '/composer.json',
+			"{\n    \"name\": \"acme/plugin\",\n    \"require\": {},\n    \"extra\": { \"installer-paths\": {} },\n    \"keywords\": []\n}\n"
+		);
+
+		$this->tooling->add_composer_dev_requires( $this->plugin_dir, array( 'wp-coding-standards/wpcs' ) );
+
+		$written = (string) file_get_contents( $this->plugin_dir . '/composer.json' );
+		$this->assertStringContainsString( '"require": {}', $written );
+		$this->assertStringContainsString( '"installer-paths": {}', $written );
+		$this->assertStringContainsString( '"keywords": []', $written, 'A list stays a list.' );
+	}
+
 	public function test_adds_dev_requires_unversioned(): void {
 		$this->write_json( 'composer.json', array( 'name' => 'acme/plugin' ) );
 

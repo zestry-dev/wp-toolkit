@@ -664,8 +664,9 @@ class Tooling extends Module {
 	 * @throws \RuntimeException When encoding or writing fails.
 	 */
 	private function write_json( string $plugin_root, string $name, array $data ): void {
-		$path    = Str::join_path( $plugin_root, $name );
-		$encoded = \json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		$path     = Str::join_path( $plugin_root, $name );
+		$original = \is_file( $path ) ? (string) \file_get_contents( $path ) : '';
+		$encoded  = JsonFile::encode( $data, $original );
 
 		if ( false === $encoded || false === \file_put_contents( $path, $encoded . "\n" ) ) {
 			throw new \RuntimeException( 'Failed to update ' . \esc_html( $path ) );

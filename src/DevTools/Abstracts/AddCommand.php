@@ -17,6 +17,7 @@ namespace Zestry\WPToolkit\DevTools\Abstracts;
 
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\DevTools\Formatter;
+use Zestry\WPToolkit\DevTools\JsonFile;
 use Zestry\WPToolkit\DevTools\StubRenderer;
 use Zestry\WPToolkit\DevTools\Tooling;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
@@ -803,10 +804,11 @@ abstract class AddCommand extends Command {
 			'typescript',
 		);
 
-		$existed = \is_file( $file );
+		$existed  = \is_file( $file );
+		$original = $existed ? (string) \file_get_contents( $file ) : '';
 
 		$package = $existed
-			? (array) \json_decode( (string) \file_get_contents( $file ), true )
+			? (array) \json_decode( $original, true )
 			: array( 'private' => true );
 
 		$skipped = array();
@@ -835,7 +837,7 @@ abstract class AddCommand extends Command {
 
 		\file_put_contents(
 			$file,
-			(string) \json_encode( $package, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n"
+			(string) JsonFile::encode( $package, $original ) . "\n"
 		);
 
 		$this->log( ( $existed ? 'Updated ' : 'Created ' ) . \basename( $file ) );
