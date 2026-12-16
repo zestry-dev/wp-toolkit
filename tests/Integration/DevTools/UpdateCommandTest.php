@@ -119,6 +119,33 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * A lock missing an entry, as after a merge that took one side of it: the
+	 * file on disk is compared rather than taken for a new upstream file.
+	 */
+	public function test_an_edited_file_missing_from_the_lock_is_kept_as_a_conflict(): void {
+		$this->forget_in_lock( 'lib/Core/Modules/Path.php' );
+		file_put_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php', '<?php // hand-edited' );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertStringContainsString( 'conflict  lib/Core/Modules/Path.php', $this->stdout() );
+		$this->assertStringContainsString(
+			'hand-edited',
+			(string) file_get_contents( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' ),
+			'Kept, as any conflict is, without --force.'
+		);
+	}
+
+	public function test_a_matching_file_missing_from_the_lock_is_recorded(): void {
+		$this->forget_in_lock( 'lib/Core/Modules/Path.php' );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertStringContainsString( 'Already up to date', (string) \WP_CLI::last( 'success' )[0] );
+		$this->assertArrayHasKey( 'lib/Core/Modules/Path.php', $this->read_manifest()['files'] );
+	}
+
+	/**
 	 * A kept file has to survive the next run too.
 	 *
 	 * Recording a kept file under its edited hash made the second run read the
@@ -694,6 +721,22 @@ final class UpdateCommandTest extends TestCase {
 
 		// The disk has to match the record, or the file reads as edited too.
 		file_put_contents( $this->target_plugin_dir . '/' . $relative, 'what an earlier release wrote' );
+	}
+
+	/**
+	 * Drop a file's entry from the lock, leaving the file on disk.
+	 *
+	 * @param string $relative Plugin-relative path.
+	 * @return void
+	 */
+	private function forget_in_lock( string $relative ): void {
+		$manifest = $this->read_manifest();
+		unset( $manifest['files'][ $relative ] );
+
+		file_put_contents(
+			$this->target_plugin_dir . '/zestry.lock.json',
+			(string) json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES )
+		);
 	}
 
 	/**

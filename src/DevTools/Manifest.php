@@ -248,12 +248,17 @@ class Manifest extends Module {
 	 * in the previous format back in this one, which is why it runs even when
 	 * nothing else was written.
 	 *
-	 * @param string   $plugin_root Absolute path to the consuming plugin's root.
-	 * @param string[] $paths       Plugin-relative paths, already recorded.
+	 * A path not yet recorded is added with its hash from `$hashes`: a file on
+	 * disk that is exactly what the toolkit writes, but was missing from the
+	 * lock.
+	 *
+	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string[]              $paths       Plugin-relative paths.
+	 * @param array<string, string> $hashes      Plugin-relative path => sha256, for paths not yet recorded.
 	 * @return void
 	 * @throws \RuntimeException When the manifest cannot be written.
 	 */
-	public function stamp( string $plugin_root, array $paths ): void {
+	public function stamp( string $plugin_root, array $paths, array $hashes = array() ): void {
 		if ( ! $this->exists( $plugin_root ) ) {
 			return;
 		}
@@ -263,6 +268,15 @@ class Manifest extends Module {
 		$changed  = self::FORMAT !== $manifest['format'];
 
 		foreach ( $paths as $relative ) {
+			if ( ! isset( $manifest['files'][ $relative ] ) && isset( $hashes[ $relative ] ) ) {
+				$manifest['files'][ $relative ] = array(
+					'hash' => $hashes[ $relative ],
+					'from' => $from,
+				);
+				$changed                        = true;
+				continue;
+			}
+
 			if ( isset( $manifest['files'][ $relative ] ) && $from !== $manifest['files'][ $relative ]['from'] ) {
 				$manifest['files'][ $relative ]['from'] = $from;
 				$changed                                = true;
@@ -307,11 +321,25 @@ class Manifest extends Module {
 		}
 
 		// A file the toolkit would write that was never recorded: new upstream
-		// since this plugin's copy, so an update is what puts it there.
+		// since this plugin's copy, so an update is what puts it there -- unless
+		// it is on disk already, as after a merge that took one side of the
+		// lock. Then it is up to date when it matches, and is otherwise yours
+		// as much as the toolkit's. With no lock at all, nothing is recorded and
+		// every difference is upstream, as the command warns.
+		$has_lock = $this->exists( $plugin_root );
+
 		foreach ( $rendered as $relative => $hash ) {
-			if ( ! \array_key_exists( $relative, $recorded ) ) {
-				$statuses[ $relative ] = self::UPSTREAM;
+			if ( \array_key_exists( $relative, $recorded ) ) {
+				continue;
 			}
+
+			if ( $has_lock && \is_file( $root . $relative ) ) {
+				$on_disk               = \hash( 'sha256', (string) \file_get_contents( $root . $relative ) );
+				$statuses[ $relative ] = $on_disk === $hash ? self::UNCHANGED : self::CONFLICT;
+				continue;
+			}
+
+			$statuses[ $relative ] = self::UPSTREAM;
 		}
 
 		\ksort( $statuses );

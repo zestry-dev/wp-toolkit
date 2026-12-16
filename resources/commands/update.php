@@ -64,7 +64,10 @@ return new class() extends Command {
 	 *   never reintroduces a module you took out.
 	 * - **edited** -- you changed it and upstream has not. Replacing it would
 	 *   discard your work for no gain, so it is **kept as it is**.
-	 * - **conflict** -- both. Only these need a decision.
+	 * - **conflict** -- both. Only these need a decision. A file the toolkit
+	 *   writes that is on disk but missing from `zestry.lock.json`, as after a
+	 *   merge that took one side of it, is a conflict when it differs from what
+	 *   would be written, and unchanged (and recorded) when it matches.
 	 *
 	 * A file a later release no longer ships -- removed or renamed upstream,
 	 * inside a module you still have -- is deleted, and dropped from
@@ -226,7 +229,7 @@ return new class() extends Command {
 			return;
 		}
 
-		$this->apply( $plugin_root, $config, $sources, $grouped, $gone, $assoc_args );
+		$this->apply( $plugin_root, $config, $sources, $grouped, $gone, $assoc_args, $rendered );
 	}
 
 	/**
@@ -238,9 +241,10 @@ return new class() extends Command {
 	 * @param string[]              $gone       Recorded files whose module was deleted, to drop from the lock.
 	 * @param array<string, mixed>  $assoc_args The command's flags.
 	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $rendered   Plugin-relative path => sha256 of what a copy writes now.
 	 * @return void
 	 */
-	private function apply( string $plugin_root, array $config, array $sources, array $grouped, array $gone, array $assoc_args ): void {
+	private function apply( string $plugin_root, array $config, array $sources, array $grouped, array $gone, array $assoc_args, array $rendered ): void {
 		$force = $this->is_flag( $assoc_args, 'force' );
 
 		// The files carrying local work, which --force is the decision to
@@ -271,7 +275,7 @@ return new class() extends Command {
 		 */
 		if ( array() === $change && array() === $delete ) {
 			$this->with( Manifest::class )->forget( $plugin_root, $gone );
-			$this->with( Manifest::class )->stamp( $plugin_root, $current );
+			$this->with( Manifest::class )->stamp( $plugin_root, $current, $rendered );
 			$this->success( 'Already up to date.' );
 			return;
 		}
@@ -284,7 +288,7 @@ return new class() extends Command {
 
 			$this->with( Manifest::class )->forget( $plugin_root, $gone );
 			$this->delete_retired( $plugin_root, $delete );
-			$this->with( Manifest::class )->stamp( $plugin_root, $current );
+			$this->with( Manifest::class )->stamp( $plugin_root, $current, $rendered );
 			$this->success( sprintf( 'Deleted %d file%s.', count( $delete ), 1 === count( $delete ) ? '' : 's' ) );
 			return;
 		}
@@ -378,7 +382,7 @@ return new class() extends Command {
 		// upstream change and replaced the file without asking.
 		$this->with( Manifest::class )->forget( $plugin_root, $gone );
 		$this->with( Manifest::class )->record( $plugin_root, $this->without_kept( $plugin_root, $written, $kept ) );
-		$this->with( Manifest::class )->stamp( $plugin_root, $current );
+		$this->with( Manifest::class )->stamp( $plugin_root, $current, $rendered );
 		$this->delete_retired( $plugin_root, $delete );
 
 		$this->success(

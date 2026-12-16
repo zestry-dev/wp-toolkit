@@ -25,7 +25,8 @@ update; taking it loses nothing.
 along with the upstream changes, without needing `--force`. A file whose whole module you deleted is reported as removed instead, and named with the command that puts it back: this copies what the plugin has, so it never reintroduces a module you took out.
 - **edited** — you changed it and upstream has not. Replacing it would
 discard your work for no gain, so it is **kept as it is**.
-- **conflict** — both. Only these need a decision.
+- **conflict** — both. Only these need a decision. A file the toolkit
+writes that is on disk but missing from `zestry.lock.json`, as after a merge that took one side of it, is a conflict when it differs from what would be written, and unchanged (and recorded) when it matches.
 
 A file a later release no longer ships — removed or renamed upstream, inside a module you still have — is deleted, and dropped from `zestry.lock.json`, as long as you have not edited it. One you have edited is kept and named on every run, until you delete it or `--force` does.
 
