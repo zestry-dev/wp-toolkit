@@ -31,6 +31,18 @@ A slug may contain dashes, so joining it to a name with a dash let two plugins b
 - **The log action is `{slug}_log`.** A listener of your own on `{slug}-log` hears nothing.
 - **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `'-'` as the second argument to keep a name as it was.
 
+### File transients are encrypted files, not PHP files
+
+`FileTransients` now stores each value as an encrypted JSON file (`.bin`) instead of an `include`d PHP file: OPcache is no longer needed or used, and a value JSON cannot hold (`NAN`, `INF`, text that is not UTF-8) is refused like an object.
+
+A PHP file in uploads runs whatever it holds if anything else can write that folder, and it showed its value to anyone who downloaded it. Each value is now sealed with the site's `secure_auth` salt and your plugin slug, through `Path::put_private_file()`. The values already stored are not read, and the first `prune()` or `flush()` deletes them. What to check:
+
+- **Nothing to migrate.** Old `.php` cache files are ignored, and deleted by `prune()` (daily) or `flush()`; the next `get()` is a miss and the value is built again.
+- **The salts are the key.** Changing `SECURE_AUTH_KEY` empties the cache. Do not keep a value in it that you cannot rebuild.
+- **`is_available()` no longer asks about OPcache.** It is true when the cache folder can be written; a filter that forced the files on without OPcache is no longer needed.
+- **A value is refused with a `_doing_it_wrong()` notice** when it holds a `NAN` or `INF`, or text that is not valid UTF-8, as for an object.
+- **Reading decrypts.** It is fast with PHP's sodium extension and much slower for a large value where only WordPress's fallback exists.
+
 ### Debug mode no longer follows the site's address
 
 Without its `{SLUG}_DEBUG` constant, plugin debug mode is now on only where the environment type is `local` or `development`; a site at `localhost` or `*.test` without that type has it off.

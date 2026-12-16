@@ -53,6 +53,17 @@ return array(
 				. '- **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `\'-\'` as the second argument to keep a name as it was.',
 		),
 		array(
+			'title'   => 'File transients are encrypted files, not PHP files',
+			'summary' => '`FileTransients` now stores each value as an encrypted JSON file (`.bin`) instead of an `include`d PHP file: OPcache is no longer needed or used, and a value JSON cannot hold (`NAN`, `INF`, text that is not UTF-8) is refused like an object.',
+			'body'    => 'A PHP file in uploads runs whatever it holds if anything else can write that folder, and it showed its value to anyone who downloaded it. Each value is now sealed with the site\'s `secure_auth` salt and your plugin slug, through `Path::put_private_file()`. The values already stored are not read, and the first `prune()` or `flush()` deletes them. What to check:' . "\n\n"
+				. '- **Nothing to migrate.** Old `.php` cache files are ignored, and deleted by `prune()` (daily) or `flush()`; the next `get()` is a miss and the value is built again.' . "\n"
+				. '- **The salts are the key.** Changing `SECURE_AUTH_KEY` empties the cache. Do not keep a value in it that you cannot rebuild.' . "\n"
+				. '- **`is_available()` no longer asks about OPcache.** It is true when the cache folder can be written; a filter that forced the files on without OPcache is no longer needed.' . "\n"
+				. '- **A value is refused with a `_doing_it_wrong()` notice** when it holds a `NAN` or `INF`, or text that is not valid UTF-8, as for an object.' . "\n"
+				. '- **Reading decrypts.** It is fast with PHP\'s sodium extension and much slower for a large value where only WordPress\'s fallback exists.',
+			'modules' => array( 'file-transients' ),
+		),
+		array(
 			'title'   => 'Debug mode no longer follows the site\'s address',
 			'summary' => 'Without its `{SLUG}_DEBUG` constant, plugin debug mode is now on only where the environment type is `local` or `development`; a site at `localhost` or `*.test` without that type has it off.',
 			'body'    => 'Debug mode used to turn on for a site whose address was `localhost`, `127.0.0.1`, `::1` or under `.localhost` or `.test`. Where `WP_HOME` is built from the request\'s host, as some hosts configure it, a visitor sending one of those names got debug mode on a live site. Only the constant and WordPress\'s environment type decide now. wp-env and Local set the type, so nothing changes there. What to check:' . "\n\n"

@@ -7,17 +7,19 @@
 
 Dependencies [`path`](../path/)
 
-Keeps big, read-often values in PHP files that OPcache holds in memory.
+Keeps big, read-often values in encrypted files, outside the database.
 
-The same four verbs as `Transients` — `get`, `set`, `has`, `delete` — for a value too large to unserialize on every request, such as an index of a remote catalog. Each value is a PHP file returning an array; with OPcache that array already sits in shared memory, so reading it takes a fraction of a millisecond and no memory of the request's own, where a transient of the same size is read from the database and unserialized every time.
+The same four verbs as `Transients` — `get`, `set`, `has`, `delete` — for a value too large to keep in an option, such as an index of a remote catalog. Each value is one file in a folder of the plugin's own, so it costs no database row, is never loaded with the site's options, and is read only when you ask for it.
 
-**Files or nothing.** Without OPcache, each file is compiled again on every request, which is slower than the transient it replaces. So the files are used only when OPcache is on and the folder is writable, and otherwise nothing is stored at all: `set()` does nothing, `get()` returns your fallback, and `has()` is false. Rebuild the value, as for any cache miss. `is_available()` says which case you are in, and `get_unavailable_reason()` says why, in a sentence you can show an administrator. The `{slug}_file_transients_enabled` filter (with the slug's dashes as underscores) gets that answer and can change it: `false` turns the files off, and `true` uses them even without OPcache, which is slower than a transient. It is asked once per request.
+**Files or nothing.** The files are used when the folder can be created and written, and otherwise nothing is stored at all: `set()` does nothing, `get()` returns your fallback, and `has()` is false. Rebuild the value, as for any cache miss. `is_available()` says which case you are in, and `get_unavailable_reason()` says why, in a sentence you can show an administrator. The `{slug}_file_transients_enabled` filter (with the slug's dashes as underscores) gets that answer and can change it: `false` turns the files off. It is asked once per request.
 
-**Values:** arrays, strings, numbers, booleans and null, nested. They come back exactly as stored, `false` and `null` included, and `has()` tells a stored `null` from a missing key. An object, a closure or a resource is refused with a `_doing_it_wrong()` notice and not stored, since a file can only hold what `var_export()` writes. An empty key throws, as it does for `Transients`.
+**Values:** arrays, strings, numbers, booleans and null, nested. They come back exactly as stored, `false` and `null` included, and `has()` tells a stored `null` from a missing key. An object, a closure or a resource is refused with a `_doing_it_wrong()` notice and not stored, and so is text that is not valid UTF-8 and a `NAN` or `INF`, which JSON cannot write. An empty key throws, as it does for `Transients`.
+
+**Encrypted.** Each file is sealed with the site's `secure_auth` salt and the plugin's slug, through `Path::put_private_file()`, so a file somebody downloads is ciphertext. A file this module did not write, or one changed since it was written, does not open: it reads as missing and is deleted, as is a file copied over another key's name. Changing the salts therefore empties the cache, which is a cache's only cost. Reading costs one decryption per `get()`, which is fast with PHP's sodium extension and much slower for a large value where only WordPress's fallback library exists.
 
 **No transient hooks.** `Transients` goes through `set_transient()`, so WordPress's own `pre_transient_{$key}`, `set_transient_{$key}` and the rest fire, and an object-cache plugin sees every call. These never reach that API, so none of those hooks fire and no object cache is involved.
 
-**Where:** a `cache` folder inside `Path::get_plugin_private_dir()`, the plugin's private folder in uploads, which is where wordpress.org lets a plugin write. Each site of a multisite network has its own. A direct request for a file gets nothing: each one exits before its value unless WordPress loaded it. Some security scanners report any PHP file in uploads, so an administrator may ask about these.
+**Where:** a `cache` folder inside `Path::get_plugin_private_dir()`, the plugin's private folder in uploads, which is where wordpress.org lets a plugin write. Each site of a multisite network has its own. The folder's own guards keep requests away from the files, and the encryption covers a server where they fail.
 
 **Keys come from a set you control**, such as a catalog name or a locale, never from what a request sent. A site keeps at most `FileTransients::MAX_FILES` values; past that, a new key is not stored and, with `WP_DEBUG` on, `_doing_it_wrong()` says so.
 
@@ -116,7 +118,7 @@ public function set( string $key, mixed $value, int $ttl ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key<br>`$value` — Arrays, strings, numbers, booleans and null, nested<br>`$ttl` — Seconds to keep it. 0 means no expiry; a negative number is already expired. Nothing is stored where the files are off (`is_available()`), and a write the file system refuses is reported by PHP's own warning |
+| **Parameters** | `$key` — Your own key<br>`$value` — Arrays, strings, numbers, booleans and null, nested<br>`$ttl` — Seconds to keep it. 0 means no expiry; a negative number is already expired. Nothing is stored where the files are off (`is_available()`) or the file system refuses the write: a cache write is advisory, as for `Transients` |
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the key is empty |
 
@@ -202,7 +204,7 @@ public function prune(): int
 | **Return** | How many files were deleted |
 | **Throws** | — |
 
-Reads only the first line of each file, where the expiry is, so a large value is never loaded just to find out it can be deleted. Also deletes a temp file an interrupted write left behind, once it is an hour old.
+Opens each file to read its expiry, so a file that does not open is deleted too. Also deletes a temp file an interrupted write left behind, once it is an hour old, and any PHP value file an earlier version of this module wrote.
 
 <br>
 
@@ -220,7 +222,7 @@ public function is_available(): bool
 | **Return** | True when values can be stored |
 | **Throws** | — |
 
-True when OPcache is on and the folder is writable, unless the `{slug}_file_transients_enabled` filter changed the answer — turned them off, or forced them on. Decided once, on the first call.
+True when the folder can be created and written, unless the `{slug}_file_transients_enabled` filter changed the answer. Decided once, on the first call.
 
 <br>
 

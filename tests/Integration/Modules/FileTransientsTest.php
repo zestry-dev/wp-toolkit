@@ -9,10 +9,9 @@ use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
- * Values stored as PHP files; with the files off there is no storage at all.
+ * Values stored as encrypted files; with the files off there is no storage at all.
  *
- * The test container runs PHP's CLI, where OPcache is usually off, so most
- * tests force the decision through the module's own filter.
+ * Most tests force the availability decision through the module's own filter.
  */
 final class FileTransientsTest extends TestCase {
 
@@ -54,6 +53,15 @@ final class FileTransientsTest extends TestCase {
 			'null'            => array( null ),
 			'empty string'    => array( '' ),
 			'heredoc breaker' => array( "\nEOT;\n" ),
+			'int keys'        => array( array( 1 => 'a', 5 => 'b' ) ),
+			'reversed keys'   => array( array( 1 => 'a', 0 => 'b' ) ),
+			'empty array'     => array( array() ),
+			'list'            => array( array( 'a', 'b' ) ),
+			'float in array'  => array( array( 'x' => 1.0, 'y' => 0.1, 'z' => -0.0 ) ),
+			'big float'       => array( 1.0e25 ),
+			'max int'         => array( PHP_INT_MAX ),
+			'slashes'         => array( 'a/b\\c' ),
+			'empty key'       => array( array( '' => 1 ) ),
 		);
 	}
 
@@ -104,6 +112,7 @@ final class FileTransientsTest extends TestCase {
 		$this->assertFalse( $store->has( 'a' ) );
 		$this->assertFalse( $store->has( 'b' ) );
 		$this->assertSame( array( $store->get_folder() . '/index.php' ), glob( $store->get_folder() . '/*.php' ) );
+		$this->assertSame( array(), glob( $store->get_folder() . '/*.bin' ) );
 	}
 
 	public function test_a_negative_ttl_is_expired_and_reading_it_deletes_the_file(): void {
@@ -121,8 +130,8 @@ final class FileTransientsTest extends TestCase {
 		$store->set( 'soon', 'x', 3600 );
 		$store->set( 'never', 'y', 0 );
 
-		$this->assertEqualsWithDelta( time() + 3600, ( include $store->get_file( 'soon' ) )['expires'], 5 );
-		$this->assertSame( 0, ( include $store->get_file( 'never' ) )['expires'] );
+		$this->assertEqualsWithDelta( time() + 3600, $this->expiry_of( $store->get_file( 'soon' ) ), 5 );
+		$this->assertSame( 0, $this->expiry_of( $store->get_file( 'never' ) ) );
 		$this->assertSame( 'x', $store->get( 'soon' ) );
 	}
 
@@ -140,12 +149,12 @@ final class FileTransientsTest extends TestCase {
 	}
 
 	/**
-	 * A key built from what a request sent would fill the disk and OPcache.
+	 * A key built from what a request sent would fill the disk.
 	 */
 	public function test_a_new_key_past_the_cap_is_not_stored(): void {
 		$store = $this->store( true );
 		$store->set( 'existing', 1, 0 );
-		$this->fill_to_the_cap( $store, 'Expires: 0' );
+		$this->fill_to_the_cap( $store, 0 );
 
 		$this->setExpectedIncorrectUsage( FileTransients::class . '::set' );
 		$store->set( 'one-more', 1, 0 );
@@ -159,34 +168,32 @@ final class FileTransientsTest extends TestCase {
 	public function test_expired_values_make_room_past_the_cap(): void {
 		$store = $this->store( true );
 		$store->set( 'kept', 1, 0 );
-		$this->fill_to_the_cap( $store, 'Expires: 1' );
+		$this->fill_to_the_cap( $store, 1 );
 
 		$store->set( 'one-more', 1, 0 );
 
 		$this->assertSame( 1, $store->get( 'one-more' ) );
 	}
 
-	public function test_prune_reads_the_expiry_without_including_the_file(): void {
+	public function test_prune_deletes_a_file_that_does_not_open(): void {
 		$store = $this->store( true );
-		$store->set( 'big', array( 'x' => 1 ), 3600 );
-		$store->set( 'old', array( 'x' => 1 ), -5 );
-
-		// Bodies that announce being run: prune() must decide from the first line alone.
-		foreach ( array( 'big' => time() + 3600, 'old' => time() - 5 ) as $key => $expires ) {
-			file_put_contents(
-				$store->get_file( $key ),
-				"<?php // Expires: {$expires}\n\$GLOBALS['zestry_ft_included'][] = '{$key}'; return array( 'expires' => {$expires}, 'value' => 1 );\n"
-			);
-		}
-
-		$GLOBALS['zestry_ft_included'] = array();
+		$store->set( 'k', 1, 0 );
+		file_put_contents( $store->get_folder() . '/junk-0123456789abcdef.bin', 'plain text, not sealed' );
 
 		$this->assertSame( 1, $store->prune() );
-		$this->assertSame( array(), $GLOBALS['zestry_ft_included'] );
-		$this->assertFileExists( $store->get_file( 'big' ) );
-		$this->assertFileDoesNotExist( $store->get_file( 'old' ) );
+		$this->assertFileDoesNotExist( $store->get_folder() . '/junk-0123456789abcdef.bin' );
+		$this->assertSame( 1, $store->get( 'k' ) );
+	}
 
-		unset( $GLOBALS['zestry_ft_included'] );
+	public function test_prune_deletes_php_files_left_by_the_old_format_but_keeps_the_guard(): void {
+		$store = $this->store( true );
+		$store->set( 'k', 1, 0 );
+		file_put_contents( $store->get_folder() . '/old-0123456789abcdef.php', "<?php // Expires: 0\nreturn array( 'expires' => 0, 'value' => 1 );\n" );
+
+		$this->assertSame( 1, $store->prune() );
+		$this->assertFileExists( $store->get_folder() . '/index.php' );
+		$this->assertFileDoesNotExist( $store->get_folder() . '/old-0123456789abcdef.php' );
+		$this->assertSame( 1, $store->get( 'k' ) );
 	}
 
 	public function test_prune_deletes_a_temp_file_only_once_it_is_stale(): void {
@@ -233,22 +240,103 @@ final class FileTransientsTest extends TestCase {
 		$this->assertFileDoesNotExist( $store->get_file( 'nested' ) );
 	}
 
-	public function test_a_file_that_does_not_parse_counts_as_missing(): void {
-		$store = $this->store( true );
-		$store->set( 'bad', 'x', 0 );
-		file_put_contents( $store->get_file( 'bad' ), '<?php defined( "ABSPATH" ) || exit; return array( "expires" => ' );
+	public function test_a_non_finite_float_and_bad_utf8_are_refused_with_the_notice(): void {
+		$this->setExpectedIncorrectUsage( FileTransients::class . '::set' );
 
-		$this->assertFalse( $store->has( 'bad' ) );
-		$this->assertSame( 'fb', $store->get( 'bad', 'fb' ) );
+		$store = $this->store( true );
+		$store->set( 'nan', NAN, 0 );
+		$store->set( 'inf', array( 'a' => INF ), 0 );
+		$store->set( 'utf8', "caf\xE9", 0 );
+		$store->set( 'utf8-nested', array( "k\xE9" => 1 ), 0 );
+
+		foreach ( array( 'nan', 'inf', 'utf8', 'utf8-nested' ) as $key ) {
+			$this->assertFalse( $store->has( $key ), $key );
+			$this->assertFileDoesNotExist( $store->get_file( $key ), $key );
+		}
 	}
 
-	public function test_a_file_of_the_wrong_shape_counts_as_missing_and_is_pruned(): void {
+	public function test_the_file_on_disk_does_not_show_the_value(): void {
 		$store = $this->store( true );
-		$store->set( 'odd', 'x', 0 );
-		file_put_contents( $store->get_file( 'odd' ), '<?php return 5;' );
+		$store->set( 'k', 'a-readable-secret-value', 0 );
 
-		$this->assertFalse( $store->has( 'odd' ) );
-		$this->assertSame( 1, $store->prune() );
+		$this->assertStringNotContainsString( 'a-readable-secret-value', (string) file_get_contents( $store->get_file( 'k' ) ) );
+	}
+
+	public function test_a_value_edited_after_writing_is_a_miss_and_is_deleted(): void {
+		$store = $this->store( true );
+		$store->set( 'k', 'original', 0 );
+		$file = $store->get_file( 'k' );
+
+		$body    = (string) file_get_contents( $file );
+		$body[40] = chr( ord( $body[40] ) ^ 1 );
+		file_put_contents( $file, $body );
+
+		$this->assertSame( 'fb', $store->get( 'k', 'fb' ) );
+		$this->assertFileDoesNotExist( $file );
+	}
+
+	public function test_a_file_sealed_for_one_key_copied_to_another_keys_name_is_a_miss(): void {
+		$store = $this->store( true );
+		$store->set( 'a', 'value of a', 0 );
+		$store->set( 'b', 'value of b', 0 );
+
+		copy( $store->get_file( 'a' ), $store->get_file( 'b' ) );
+
+		$this->assertFalse( $store->has( 'b' ) );
+		$this->assertFileDoesNotExist( $store->get_file( 'b' ) );
+		$this->assertSame( 'value of a', $store->get( 'a' ) );
+	}
+
+	public function test_a_file_written_by_another_plugin_is_a_miss(): void {
+		$store = $this->store( true );
+		$store->set( 'k', 'x', 0 );
+
+		$other = ( new \Zestry\WPToolkit\Kernel\Plugin( $this->plugin_dir . '/other-plugin.php', 'other-slug' ) )
+			->declare_multiple( array( Path::class, FileTransients::class ) );
+		$path  = $other->make( Path::class );
+
+		// A perfectly formed payload, sealed with the other plugin's key.
+		$this->put_payload( $other->make( FileTransients::class )->get_file( 'k' ), 'k', 0, 'theirs', $path );
+		copy( $other->make( FileTransients::class )->get_file( 'k' ), $store->get_file( 'k' ) );
+
+		$this->assertFalse( $store->has( 'k' ) );
+		$this->assertFileDoesNotExist( $store->get_file( 'k' ) );
+
+		$this->remove_dir( dirname( $other->make( FileTransients::class )->get_folder(), 2 ) );
+	}
+
+	public function test_an_unsealed_or_misshapen_file_is_a_miss_and_is_deleted(): void {
+		$store = $this->store( true );
+
+		$this->put_payload( $store->get_file( 'wrong-shape' ), 'wrong-shape', 0, 1 );
+		$this->plugin->get( Path::class )->put_private_file( 'cache/' . basename( $store->get_file( 'wrong-shape' ) ), '{"key":"wrong-shape"}' );
+		$this->plugin->get( Path::class )->put_private_file( 'cache/' . basename( $store->get_file( 'not-json' ) ), 'not json' );
+		file_put_contents( $store->get_file( 'plain' ), '{"key":"plain","expires":0,"value":1}' );
+
+		foreach ( array( 'wrong-shape', 'not-json', 'plain' ) as $key ) {
+			$this->assertFalse( $store->has( $key ), $key );
+			$this->assertFileDoesNotExist( $store->get_file( $key ), $key );
+		}
+	}
+
+	public function test_a_php_file_in_the_folder_is_never_included(): void {
+		$store = $this->store( true );
+		$store->set( 'k', 'x', 0 );
+		$GLOBALS['zestry_ft_ran'] = false;
+
+		$bait = "<?php \$GLOBALS['zestry_ft_ran'] = true; return array( 'expires' => 0, 'value' => 'evil' );\n";
+
+		// Where the old format kept it, and under the new name too.
+		file_put_contents( preg_replace( '/\.bin$/', '.php', $store->get_file( 'k' ) ), $bait );
+		file_put_contents( $store->get_file( 'bait' ), $bait );
+
+		$this->assertSame( 'x', $store->get( 'k' ) );
+		$this->assertFalse( $store->has( 'bait' ) );
+		$store->prune();
+		$store->flush();
+
+		$this->assertFalse( $GLOBALS['zestry_ft_ran'] );
+		unset( $GLOBALS['zestry_ft_ran'] );
 	}
 
 	public function test_the_file_name_is_stable_and_keeps_keys_that_read_alike_apart(): void {
@@ -256,8 +344,8 @@ final class FileTransientsTest extends TestCase {
 
 		$this->assertSame( $store->get_file( 'Catalog/en' ), $store->get_file( 'Catalog/en' ) );
 		$this->assertNotSame( $store->get_file( 'a b' ), $store->get_file( 'a-b' ) );
-		$this->assertMatchesRegularExpression( '#/catalog-en-[0-9a-f]{16}\.php$#', $store->get_file( 'Catalog/en' ) );
-		$this->assertMatchesRegularExpression( '#/[0-9a-f]{16}\.php$#', $store->get_file( '日本語' ) );
+		$this->assertMatchesRegularExpression( '#/catalog-en-[0-9a-f]{16}\.bin$#', $store->get_file( 'Catalog/en' ) );
+		$this->assertMatchesRegularExpression( '#/[0-9a-f]{16}\.bin$#', $store->get_file( '日本語' ) );
 		$this->assertSame( dirname( $store->get_file( 'x' ) ), $store->get_folder() );
 
 		$store->set( 'a b', 1, 0 );
@@ -267,15 +355,12 @@ final class FileTransientsTest extends TestCase {
 		$this->assertSame( 2, $store->get( 'a-b' ) );
 	}
 
-	public function test_a_file_starts_with_the_abspath_guard_and_leaves_no_temp_file(): void {
+	public function test_a_set_leaves_no_temp_file(): void {
 		$store = $this->store( true );
-		$store->set( 'g', array( 'x' => 1 ), 0 );
+		$store->set( 'g', array( 'x' => 1.0 ), 0 );
 
-		$this->assertStringStartsWith(
-			"<?php // Expires: 0\ndefined( 'ABSPATH' ) || exit;\nreturn array( 'expires' => 0,",
-			(string) file_get_contents( $store->get_file( 'g' ) )
-		);
 		$this->assertSame( array(), glob( $store->get_folder() . '/.tmp-*' ) );
+		$this->assertSame( array( 'key' => 'g', 'expires' => 0, 'value' => array( 'x' => 1.0 ) ), $this->payload_of( $store->get_file( 'g' ) ) );
 	}
 
 	public function test_the_folder_is_inside_the_plugins_private_folder_in_uploads(): void {
@@ -348,12 +433,6 @@ final class FileTransientsTest extends TestCase {
 	public function test_the_reason_names_the_filter_when_the_filter_turned_them_off(): void {
 		$store = $this->store( false );
 
-		if ( ! $this->opcache_enabled() ) {
-			$this->assertStringContainsString( 'OPcache', $store->get_unavailable_reason() );
-
-			return;
-		}
-
 		$this->assertStringContainsString( self::FILTER, $store->get_unavailable_reason() );
 	}
 
@@ -361,7 +440,7 @@ final class FileTransientsTest extends TestCase {
 		$this->assertSame( '', $this->store( true )->get_unavailable_reason() );
 	}
 
-	public function test_a_write_that_fails_warns_and_leaves_nothing_behind(): void {
+	public function test_a_write_that_fails_stores_nothing_and_leaves_nothing_behind(): void {
 		$store = $this->store( true );
 		$path  = $store->get_file( 'w' );
 
@@ -385,7 +464,7 @@ final class FileTransientsTest extends TestCase {
 			restore_error_handler();
 		}
 
-		$this->assertCount( 1, $warnings );
+		$this->assertNotEmpty( $warnings );
 		$this->assertStringContainsString( 'rename', $warnings[0] );
 		$this->assertFalse( $store->has( 'w' ) );
 		$this->assertFalse( is_file( $path ) );
@@ -433,7 +512,7 @@ final class FileTransientsTest extends TestCase {
 			remove_filter( self::FILTER, $spy );
 		}
 
-		$this->assertSame( $this->opcache_enabled(), $seen );
+		$this->assertTrue( $seen );
 		$this->assertSame( $seen, $available );
 	}
 
@@ -450,14 +529,14 @@ final class FileTransientsTest extends TestCase {
 		$this->assertLessThanOrEqual( 40 + 1 + 16 + 4, strlen( basename( $store->get_file( $prefix . 'en' ) ) ) );
 	}
 
-	public function test_an_expires_line_inside_a_value_does_not_fool_prune(): void {
+	public function test_a_newline_inside_a_value_does_not_fool_prune(): void {
 		$store = $this->store( true );
-		$store->set( 'trap', "first\nExpires: 0\n", -5 );
-		$store->set( 'safe', "first\nExpires: 1\n", 3600 );
+		$store->set( 'trap', "first\n0\n", -5 );
+		$store->set( 'safe', "first\n1\n", 3600 );
 
 		$this->assertSame( 1, $store->prune() );
 		$this->assertFalse( $store->has( 'trap' ) );
-		$this->assertSame( "first\nExpires: 1\n", $store->get( 'safe' ) );
+		$this->assertSame( "first\n1\n", $store->get( 'safe' ) );
 	}
 
 	public function test_a_resource_and_a_deeply_nested_object_are_refused(): void {
@@ -482,11 +561,7 @@ final class FileTransientsTest extends TestCase {
 		$store->set( 'now', 'x', 0 );
 
 		// Rewritten to expire this second: the boundary counts as gone.
-		$now = time();
-		file_put_contents(
-			$store->get_file( 'now' ),
-			"<?php // Expires: {$now}\ndefined( 'ABSPATH' ) || exit;\nreturn array( 'expires' => {$now}, 'value' => 'x' );\n"
-		);
+		$this->put_payload( $store->get_file( 'now' ), 'now', time(), 'x' );
 
 		$this->assertFalse( $store->has( 'now' ) );
 	}
@@ -558,36 +633,6 @@ final class FileTransientsTest extends TestCase {
 		$this->store( false )->set( '', 1, 0 );
 	}
 
-	/**
-	 * Skipped under the container's CLI. It only proves the invalidation with
-	 * OPcache caching a file the moment it is written:
-	 *
-	 *     php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 \
-	 *         -d opcache.validate_timestamps=0 vendor/bin/phpunit --filter FileTransientsTest
-	 *
-	 * With the default two-second protection a fresh file is never cached, so
-	 * the test passes with or without the invalidation.
-	 */
-	public function test_with_opcache_on_a_rewritten_value_is_served_fresh(): void {
-		if ( ! $this->opcache_enabled() ) {
-			$this->markTestSkipped( 'OPcache is off in this PHP, so there is no compiled copy to go stale.' );
-		}
-
-		$store = $this->plugin->make( FileTransients::class );
-
-		$this->assertTrue( $store->is_available() );
-
-		$store->set( 'live', array( 'v' => 1 ), 0 );
-		$this->assertSame( array( 'v' => 1 ), $store->get( 'live' ) );
-
-		// Same request, same second: only the invalidation can make OPcache drop the first copy.
-		$store->set( 'live', array( 'v' => 2 ), 0 );
-		$this->assertSame( array( 'v' => 2 ), $store->get( 'live' ) );
-
-		$store->delete( 'live' );
-		$this->assertFalse( $store->has( 'live' ) );
-	}
-
 	public function test_remember_works_a_value_out_once_and_then_reads_the_file(): void {
 		$store    = $this->store( true );
 		$calls    = 0;
@@ -601,7 +646,7 @@ final class FileTransientsTest extends TestCase {
 		$this->assertSame( array( 'items' => array( 1, 2, 3 ) ), $store->remember( 'index', $callback, 3600 ) );
 		$this->assertSame( 1, $calls );
 		$this->assertFileExists( $store->get_file( 'index' ) );
-		$this->assertEqualsWithDelta( time() + 3600, ( include $store->get_file( 'index' ) )['expires'], 5 );
+		$this->assertEqualsWithDelta( time() + 3600, $this->expiry_of( $store->get_file( 'index' ) ), 5 );
 	}
 
 	public function test_remember_keeps_a_null_answer_rather_than_asking_again(): void {
@@ -702,25 +747,53 @@ final class FileTransientsTest extends TestCase {
 		return $store;
 	}
 
-	private function opcache_enabled(): bool {
-		$status = function_exists( 'opcache_get_status' ) ? opcache_get_status( false ) : false;
+	/**
+	 * The expiry inside a file, read the way the module reads it.
+	 */
+	private function expiry_of( string $file ): int {
+		return $this->payload_of( $file )['expires'];
+	}
 
-		return is_array( $status ) && ! empty( $status['opcache_enabled'] );
+	/**
+	 * What a file holds once opened.
+	 *
+	 * @return array{key: string, expires: int, value: mixed}
+	 */
+	private function payload_of( string $file ): array {
+		$json = $this->plugin->get( Path::class )->get_private_file( 'cache/' . basename( $file ) );
+
+		return json_decode( (string) $json, true );
+	}
+
+	/**
+	 * Write a payload where the module reads it, sealed as the module seals.
+	 */
+	private function put_payload( string $file, string $key, int $expires, mixed $value, ?Path $path = null ): void {
+		( $path ?? $this->plugin->get( Path::class ) )->put_private_file(
+			'cache/' . basename( $file ),
+			(string) wp_json_encode(
+				array(
+					'key'     => $key,
+					'expires' => $expires,
+					'value'   => $value,
+				)
+			)
+		);
 	}
 
 	/**
 	 * Fill the folder with as many value files as it may hold.
 	 *
-	 * @param FileTransients $store  The store.
-	 * @param string         $header The first line's expiry header.
+	 * @param FileTransients $store   The store.
+	 * @param int            $expires Their expiry.
 	 * @return void
 	 */
-	private function fill_to_the_cap( FileTransients $store, string $header ): void {
+	private function fill_to_the_cap( FileTransients $store, int $expires ): void {
 		$folder = $store->get_folder();
-		$have   = count( glob( $folder . '/*.php' ) ) - 1;
+		$have   = count( glob( $folder . '/*.bin' ) );
 
 		for ( $i = $have; $i < FileTransients::MAX_FILES; $i++ ) {
-			file_put_contents( $folder . '/filler-' . $i . '.php', "<?php // {$header}\nreturn array( 'expires' => 0, 'value' => 1 );\n" );
+			$this->put_payload( $folder . '/filler-' . $i . '.bin', 'filler-' . $i, $expires, 1 );
 		}
 	}
 }
