@@ -128,9 +128,10 @@ return Route::get(
 			return \current_user_can( 'manage_options' );
 		}
 
-		// Runs after permission_check() passes and the declared properties are
-		// checked and bound. Read $this->id, not $request->get_param( 'id' ).
-		public function handle( WP_REST_Request $request ): WP_REST_Response {
+		// Runs after permission_check() passes, with the properties bound: read
+		// $this->id, not $request->get_param( 'id' ). An array is sent as JSON with
+		// a 200; a WP_REST_Response sets the status, and a WP_Error refuses.
+		public function handle( WP_REST_Request $request ): mixed {
 			throw new \LogicException( 'GET /books: handle() is not written yet.' );
 		}
 

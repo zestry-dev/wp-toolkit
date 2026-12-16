@@ -125,6 +125,25 @@ final class RestApiTest extends TestCase {
 		$this->assertSame( array( 'widgets' => array() ), $response->get_data() );
 	}
 
+	public function test_a_plain_array_from_handle_is_sent_as_json_with_a_200(): void {
+		$this->write_route(
+			'get',
+			'widgets',
+			'v1',
+			'/widgets',
+			"public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): mixed { return [ 'widgets' => [] ]; }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/zestry-test/v1/widgets' ) );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $response, 'WordPress wraps it; the route need not.' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'widgets' => array() ), $response->get_data() );
+	}
+
 	public function test_permission_check_rejecting_short_circuits_before_handle(): void {
 		$this->write_route(
 			'get',

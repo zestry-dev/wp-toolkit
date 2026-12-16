@@ -89,18 +89,22 @@ you rendered.
 Handle the request.
 
 ```php
-abstract public function handle( WP_REST_Request $request ): WP_REST_Response|\WP_Error
+abstract public function handle( WP_REST_Request $request ): mixed
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$request` — The current REST request |
-| **Return** | The response to send |
+| **Return** | The data to send, a WP_REST_Response or a WP_Error |
 | **Throws** | — |
 
 Runs only after permission_check() has allowed the request. By then every rule on the declared properties (see `Property`) has passed, and the values are bound. Read `$this->id`, not `$request`.
 
-Return a WP_REST_Response or a WP_Error. WordPress turns a WP_Error into an error response with the `status` in its data.
+Return what the caller gets. WordPress passes it through `rest_ensure_response()`:
+
+- An array or a scalar is sent as JSON with a 200.
+- A `WP_REST_Response` sets its own status and headers.
+- A `WP_Error` becomes an error response with the `status` in its data.
 
 ## Methods you can use
 

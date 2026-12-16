@@ -19,7 +19,6 @@ use Zestry\WPToolkit\Kernel\Contracts\PluginAware;
 use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
 use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 use WP_REST_Request;
-use WP_REST_Response;
 
 /**
  * Base class for a file-based REST API route that handles one HTTP method.
@@ -127,13 +126,16 @@ abstract class RestRoute implements PluginAware {
 	 * {@see \Zestry\WPToolkit\Modules\Validation\Property}) has passed, and the
 	 * values are bound. Read `$this->id`, not `$request`.
 	 *
-	 * Return a WP_REST_Response or a WP_Error. WordPress turns a WP_Error into an error
-	 * response with the `status` in its data.
+	 * Return what the caller gets. WordPress passes it through `rest_ensure_response()`:
+	 *
+	 * - An array or a scalar is sent as JSON with a 200.
+	 * - A `WP_REST_Response` sets its own status and headers.
+	 * - A `WP_Error` becomes an error response with the `status` in its data.
 	 *
 	 * @param WP_REST_Request $request The current REST request.
-	 * @return WP_REST_Response|\WP_Error The response to send.
+	 * @return mixed The data to send, a WP_REST_Response or a WP_Error.
 	 */
-	abstract public function handle( WP_REST_Request $request ): WP_REST_Response|\WP_Error;
+	abstract public function handle( WP_REST_Request $request ): mixed;
 
 	/**
 	 * Describe the shape of this route's response, conforming to JSON Schema.

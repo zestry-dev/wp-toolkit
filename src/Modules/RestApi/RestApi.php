@@ -526,7 +526,7 @@ class RestApi extends Module implements Bootable {
 	 * The permission callback has already built and bound the values.
 	 *
 	 * @param RestRoute $route The wired route instance.
-	 * @return callable(\WP_REST_Request): (\WP_REST_Response|\WP_Error) The callback to register.
+	 * @return callable(\WP_REST_Request): mixed The callback to register.
 	 */
 	private function get_handle_callback( RestRoute $route ): callable {
 		return function ( \WP_REST_Request $request ) use ( $route ) {
