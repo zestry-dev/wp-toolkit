@@ -107,6 +107,16 @@ WordPress cleans an ability's input against its published schema, taking the fir
 - **Code that took the first item of such a list back out**, or joined it, now gets the value itself. Remove it.
 - **The published input schema lists the same types in another order.** A client comparing it as text sees a change, and nothing else does.
 
+### A post type with its own capability type checks whose post it is
+
+Post types now register with `map_meta_cap` on (`has_mapped_capabilities()`), so a capability type of your own checks each post's author and status; grant the `_others_`, `_published_` and `_private_` capabilities a role needs.
+
+WordPress turns `map_meta_cap` on by itself only for the `post` and `page` capability types. A post type returning its own name from `capability_type()` had it off, so asking whether a user may edit one book checked the plain `edit_book` capability alone: whoever held it could edit, delete and read every book, other people's and private ones included. The new `has_mapped_capabilities()` returns `true` and becomes `map_meta_cap`. A post type on the default `post` capability type is unaffected. What to check:
+
+- **A role you granted only `edit_book`, `delete_book` or `read_book` loses access** until it gets the capabilities WordPress now checks: `edit_books`, plus `edit_others_books`, `edit_published_books`, `edit_private_books`, `publish_books`, `read_private_books` and the matching `delete_*` ones for what it may do. The list is under `capability_type()`.
+- **A `get_args()` override that only added `'map_meta_cap' => true`** can go.
+- **A post type whose own `map_meta_cap` filter answers these questions** returns `false` from `has_mapped_capabilities()`.
+
 ### The license moved into each copied file's docblock
 
 Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.

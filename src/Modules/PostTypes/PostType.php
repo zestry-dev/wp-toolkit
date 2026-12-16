@@ -255,10 +255,38 @@ abstract class PostType implements PluginAware {
 	 * > a role is granted them, nobody can manage the post type, an administrator
 	 * > included.
 	 *
+	 * For a capability type `book`, the ones to grant are `edit_books`,
+	 * `edit_others_books`, `edit_published_books`, `edit_private_books`,
+	 * `publish_books`, `read_private_books`, `delete_books`,
+	 * `delete_others_books`, `delete_published_books` and
+	 * `delete_private_books`. A role that writes only its own posts gets the
+	 * ones without `others`; WordPress checks each post's author and status
+	 * against them, as {@see has_mapped_capabilities()} describes.
+	 *
 	 * @return string
 	 */
 	public function capability_type(): string {
 		return 'post';
+	}
+
+	/**
+	 * Whether WordPress checks each post's author and status when it asks
+	 * whether a user may edit, delete or read it.
+	 *
+	 * On by default: "may this user edit this book" then needs
+	 * `edit_others_books` for someone else's book and `edit_published_books`
+	 * for a published one. Turned off, every such question is the one plain
+	 * capability `edit_book`, and whoever holds it may edit every post of the
+	 * type, private ones included. WordPress leaves it off for a capability
+	 * type of its own unless asked, which is why this is on here.
+	 *
+	 * Becomes WordPress's `map_meta_cap` argument. Turn it off only when your
+	 * own `map_meta_cap` filter answers those questions.
+	 *
+	 * @return bool
+	 */
+	public function has_mapped_capabilities(): bool {
+		return true;
 	}
 
 	/**
@@ -334,6 +362,7 @@ abstract class PostType implements PluginAware {
 			'show_in_rest'        => $this->is_shown_in_rest(),
 			'supports'            => $this->supports(),
 			'capability_type'     => $this->capability_type(),
+			'map_meta_cap'        => $this->has_mapped_capabilities(),
 			'rewrite'             => $this->rewrite(),
 			'menu_icon'           => $this->menu_icon(),
 			'menu_position'       => $this->menu_position(),

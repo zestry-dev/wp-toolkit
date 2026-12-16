@@ -83,7 +83,9 @@ return new class() extends PostType {
 	// (edit_{type}, delete_{type}s, ...). 'post' reuses the built-in Post
 	// capability set with no extra setup. A distinct name gets its own
 	// capability set, which then needs to be granted to a role explicitly --
-	// otherwise nobody can manage it, an administrator included.
+	// otherwise nobody can manage it, an administrator included. WordPress
+	// checks each post's author and status against it: grant edit_others_{type}s
+	// only to a role that may edit other people's posts.
 	public function capability_type(): string {
 		return 'post';
 	}

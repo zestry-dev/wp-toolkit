@@ -119,6 +119,15 @@ return array(
 			'modules' => array( 'abilities' ),
 		),
 		array(
+			'title'   => 'A post type with its own capability type checks whose post it is',
+			'summary' => 'Post types now register with `map_meta_cap` on (`has_mapped_capabilities()`), so a capability type of your own checks each post\'s author and status; grant the `_others_`, `_published_` and `_private_` capabilities a role needs.',
+			'body'    => 'WordPress turns `map_meta_cap` on by itself only for the `post` and `page` capability types. A post type returning its own name from `capability_type()` had it off, so asking whether a user may edit one book checked the plain `edit_book` capability alone: whoever held it could edit, delete and read every book, other people\'s and private ones included. The new `has_mapped_capabilities()` returns `true` and becomes `map_meta_cap`. A post type on the default `post` capability type is unaffected. What to check:' . "\n\n"
+				. '- **A role you granted only `edit_book`, `delete_book` or `read_book` loses access** until it gets the capabilities WordPress now checks: `edit_books`, plus `edit_others_books`, `edit_published_books`, `edit_private_books`, `publish_books`, `read_private_books` and the matching `delete_*` ones for what it may do. The list is under `capability_type()`.' . "\n"
+				. '- **A `get_args()` override that only added `\'map_meta_cap\' => true`** can go.' . "\n"
+				. '- **A post type whose own `map_meta_cap` filter answers these questions** returns `false` from `has_mapped_capabilities()`.',
+			'modules' => array( 'post-types' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"

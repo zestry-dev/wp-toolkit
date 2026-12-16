@@ -41,6 +41,35 @@ final class PostTypesTest extends TestCase {
 		$this->assertTrue( post_type_exists( 'book' ) );
 	}
 
+	/**
+	 * With a capability type of its own, a post type still has WordPress check
+	 * whose post it is: holding the plain capability is not enough to edit
+	 * someone else's.
+	 */
+	public function test_a_capability_type_of_its_own_still_checks_whose_post_it_is(): void {
+		$this->write_post_type(
+			'book',
+			"public function singular_name(): string { return 'Book'; }\n"
+				. "public function plural_name(): string { return 'Books'; }\n"
+				. "public function capability_type(): string { return 'book'; }"
+		);
+
+		$this->boot_post_types_with_roots();
+
+		$author = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$other  = self::factory()->user->create();
+
+		foreach ( array( 'edit_book', 'edit_books', 'edit_published_books', 'publish_books' ) as $cap ) {
+			$author->add_cap( $cap );
+		}
+
+		$own    = self::factory()->post->create( array( 'post_type' => 'book', 'post_author' => $author->ID ) );
+		$theirs = self::factory()->post->create( array( 'post_type' => 'book', 'post_author' => $other ) );
+
+		$this->assertTrue( user_can( $author, 'edit_post', $own ) );
+		$this->assertFalse( user_can( $author, 'edit_post', $theirs ), 'Editing another author\'s book needs edit_others_books.' );
+	}
+
 	public function test_labels_are_derived_from_singular_and_plural_name(): void {
 		$this->write_post_type(
 			'book',

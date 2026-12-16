@@ -112,7 +112,9 @@ return new class() extends PostType {
 	// (edit_{type}, delete_{type}s, ...). 'post' reuses the built-in Post
 	// capability set with no extra setup. A distinct name gets its own
 	// capability set, which then needs to be granted to a role explicitly --
-	// otherwise nobody can manage it, an administrator included.
+	// otherwise nobody can manage it, an administrator included. WordPress
+	// checks each post's author and status against it: grant edit_others_{type}s
+	// only to a role that may edit other people's posts.
 	public function capability_type(): string {
 		return 'post';
 	}
@@ -399,6 +401,28 @@ Return `'post'` to reuse the built-in Post capabilities, which leaves nothing ex
 
 > [!CAUTION]
 > **A custom capability type has to be granted before anyone can use it.** WordPress derives the capabilities but assigns them to no role, so until a role is granted them, nobody can manage the post type, an administrator included.
+
+For a capability type `book`, the ones to grant are `edit_books`, `edit_others_books`, `edit_published_books`, `edit_private_books`, `publish_books`, `read_private_books`, `delete_books`, `delete_others_books`, `delete_published_books` and `delete_private_books`. A role that writes only its own posts gets the ones without `others`; WordPress checks each post's author and status against them, as `has_mapped_capabilities()` describes.
+
+<br>
+
+### `has_mapped_capabilities()`
+
+Whether WordPress checks each post's author and status when it asks whether a user may edit, delete or read it.
+
+```php
+public function has_mapped_capabilities(): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `bool` |
+| **Throws** | — |
+
+On by default: "may this user edit this book" then needs `edit_others_books` for someone else's book and `edit_published_books` for a published one. Turned off, every such question is the one plain capability `edit_book`, and whoever holds it may edit every post of the type, private ones included. WordPress leaves it off for a capability type of its own unless asked, which is why this is on here.
+
+Becomes WordPress's `map_meta_cap` argument. Turn it off only when your own `map_meta_cap` filter answers those questions.
 
 <br>
 
