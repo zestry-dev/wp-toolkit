@@ -629,8 +629,28 @@ final class ValidationSchemaTest extends TestCase {
 
 		$this->assertInstanceOf( UploadedFile::class, $target->image );
 		$this->assertSame( 'logo.png', $target->image->name );
-		$this->assertTrue( $target->image->is_ok() );
-		$this->assertSame( '', $target->image->get_error_message() );
+
+		// PHP never received /tmp/php123 in this request, so it reads as never
+		// uploaded whatever the entry claims: no test can produce a real one.
+		$this->assertFalse( $target->image->is_ok() );
+		$this->assertSame( 'No file was uploaded.', $target->image->get_error_message() );
+		$this->assertInstanceOf( \WP_Error::class, $target->image->store() );
+	}
+
+	/**
+	 * A file property can only be filled from an upload, which is an array.
+	 * Anything else is refused at its path, never a fatal error.
+	 */
+	public function test_a_file_value_that_is_not_an_upload_is_refused(): void {
+		$target = new class() {
+			#[Property( 'The image to attach.' )]
+			public UploadedFile $image;
+		};
+
+		$built = $this->validation()->resolve( $target, array( 'image' => 'text' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $built );
+		$this->assertSame( array( 'image' => 'image must be an uploaded file.' ), $built->get_error_data()['errors'] );
 	}
 
 	/**

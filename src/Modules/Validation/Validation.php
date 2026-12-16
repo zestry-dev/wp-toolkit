@@ -2093,16 +2093,14 @@ class Validation extends Module {
 				continue;
 			}
 
-			if ( 'file' === $slot['kind'] ) {
-				$built[ $name ] = \is_array( $values[ $name ] ) ? UploadedFile::from_array( $values[ $name ] ) : $values[ $name ];
+			if ( \in_array( $slot['kind'], array( 'file', 'files' ), true ) ) {
+				[ $file_passed, $file_built ] = $this->get_uploaded_value( $slot['kind'], $values[ $name ], $child, $errors );
 
-				continue;
-			}
+				if ( $file_passed ) {
+					$built[ $name ] = $file_built;
+				}
 
-			if ( 'files' === $slot['kind'] ) {
-				// PHP transposes a multi-file field, so this is one entry rather
-				// than a list of them.
-				$built[ $name ] = \is_array( $values[ $name ] ) ? UploadedFile::from_multiple( $values[ $name ] ) : $values[ $name ];
+				$passed = $passed && $file_passed;
 
 				continue;
 			}
@@ -2206,6 +2204,46 @@ class Validation extends Module {
 			\array_flip( self::CONTENT_KEYWORDS ),
 			\array_flip( array( 'validate_callback', 'sanitize_callback', 'arg_options' ) )
 		);
+	}
+
+	/**
+	 * Build the value of a file property from what the uploads hold.
+	 *
+	 * Only an array can be one, as `$_FILES` holds it, and building it asks
+	 * PHP whether the file really arrived ({@see UploadedFile::from_array()}).
+	 * An `UploadedFile` your own code built is taken as it is.
+	 *
+	 * @param string                $kind   `file`, or `files` for a list.
+	 * @param mixed                 $value  The value.
+	 * @param string                $path   Where the value is.
+	 * @param array<string, string> $errors Collects every problem.
+	 * @return array{0: bool, 1: mixed}
+	 */
+	private function get_uploaded_value( string $kind, mixed $value, string $path, array &$errors ): array {
+		if ( 'file' === $kind && $value instanceof UploadedFile ) {
+			return array( true, $value );
+		}
+
+		if ( 'files' === $kind && \is_array( $value ) && array() !== $value && \array_is_list( $value ) ) {
+			$built = true;
+
+			foreach ( $value as $item ) {
+				$built = $built && $item instanceof UploadedFile;
+			}
+
+			if ( $built ) {
+				return array( true, $value );
+			}
+		}
+
+		if ( ! \is_array( $value ) ) {
+			/* translators: %s: where the value is, such as image. */
+			return $this->fail( $errors, $path, \sprintf( \__( '%s must be an uploaded file.', 'zestry-toolkit' ), $path ) );
+		}
+
+		// PHP transposes a multi-file field, so `files` is one entry rather
+		// than a list of them.
+		return array( true, 'file' === $kind ? UploadedFile::from_array( $value ) : UploadedFile::from_multiple( $value ) );
 	}
 
 	/**

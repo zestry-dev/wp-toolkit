@@ -149,4 +149,4 @@ public function to_array(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-`wp_handle_upload()` and `media_handle_sideload()` both take this array.
+`store()` is the way to keep the file: WordPress checks it again there. If you hand this array to `media_handle_sideload()` instead, ask `is_ok()` first, which confirms PHP received the file in this request; the sideload functions do not.

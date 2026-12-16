@@ -39,7 +39,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function tear_down(): void {
 		remove_filter( 'wp_doing_ajax', '__return_true' );
 		unset( $_REQUEST['_wpnonce'], $_POST['_wpnonce'], $_GET['_wpnonce'], $_REQUEST['action'] );
-		unset( $_POST['post_id'], $_POST['name'], $_GET['post_id'], $_COOKIE['post_id'] );
+		unset( $_POST['post_id'], $_POST['name'], $_POST['image'], $_GET['post_id'], $_COOKIE['post_id'] );
 		unset( $_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $GLOBALS['HTTP_RAW_POST_DATA'] );
 		parent::tear_down();
 	}
@@ -151,6 +151,42 @@ final class AjaxDispatchTest extends TestCase {
 		$this->assertTrue( $response['success'] );
 		$this->assertSame( 42, $response['data']['id'], 'A request carries strings; the declaration says what it is.' );
 		$this->assertFalse( $response['data']['notify'], 'An argument left out keeps its default.' );
+	}
+
+	/**
+	 * An upload is read from the uploads alone. A posted field of the same
+	 * name, shaped like an upload and pointing at a file on the server, is not
+	 * one; and posted as plain text it is not a fatal error either.
+	 */
+	public function test_a_posted_field_cannot_stand_in_for_an_upload(): void {
+		$slug = $this->register_action(
+			'attach',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The image.' )]\n"
+				. "public ?\\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image = null;\n"
+				. 'public function permission_check(): bool { return true; }
+			 public function is_nonce_required(): bool { return false; }
+			 public function handle(): mixed { return array( "image" => null === $this->image ? null : $this->image->tmp_name ); }'
+		);
+
+		$_POST['image'] = array(
+			'name'     => 'x.php',
+			'type'     => 'text/plain',
+			'tmp_name' => ABSPATH . 'wp-config.php',
+			'error'    => '0',
+			'size'     => '1',
+		);
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertTrue( $response['success'] );
+		$this->assertNull( $response['data']['image'] );
+
+		$_POST['image'] = 'text';
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertTrue( $response['success'], 'Plain text is not a fatal error.' );
+		$this->assertNull( $response['data']['image'] );
 	}
 
 	/**

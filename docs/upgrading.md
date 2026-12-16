@@ -17,6 +17,17 @@ Releases are newest first. If you are skipping some, work through every section 
 <!-- zestry:include generator="upgrade-notes" -->
 ## 0.5.1
 
+### An upload is read from the uploaded files alone
+
+A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.
+
+A file property on a route or an AJAX action used to take an ordinary parameter of the same name when no file was uploaded, and an array shaped like an upload became an `UploadedFile` whose `is_ok()` said yes, pointing at any path on the server. A handler reading `tmp_name`, or passing the file to `media_handle_sideload()`, read or moved a file the caller chose. Sent as plain text, the parameter was a fatal error before your permission check. What changes:
+
+- **A file property is filled from the uploads only.** A parameter of the same name is ignored on routes and AJAX actions alike.
+- **`is_ok()` asks PHP whether the file arrived in this request.** An entry PHP did not receive reads as `No file was uploaded.`, and `store()` refuses it.
+- **A value that is not an upload is refused at its path** (`image must be an uploaded file.`) rather than ending the request.
+- **Keep a file with `store()`,** which WordPress checks again. If you hand `to_array()` to the sideload functions instead, ask `is_ok()` first.
+
 ### A schema stated below a map or a list is enforced
 
 What `args()`, `input_schema()` or the overrides state inside a map or a list is now checked: a map that states `properties`, `required` or `additionalProperties: false` refuses any other shape.

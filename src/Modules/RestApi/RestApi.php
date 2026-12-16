@@ -597,9 +597,16 @@ class RestApi extends Module implements Bootable {
 		$validation = $this->with( Validation::class );
 		$values     = array();
 
-		$params = $request->get_params();
+		$params  = $request->get_params();
+		$uploads = $validation->get_file_properties( $route );
 
 		foreach ( $validation->get_properties( $route ) as $name => $property ) {
+			// An upload is read from the uploads alone, below: a parameter of
+			// the same name is not one, whatever its shape.
+			if ( isset( $uploads[ $name ] ) ) {
+				continue;
+			}
+
 			/*
 			 * The value WordPress checked: get_param() skips a null and takes
 			 * the next source down, where get_params() lets a null in the
@@ -630,7 +637,7 @@ class RestApi extends Module implements Bootable {
 		 */
 		$files = $request->get_file_params();
 
-		foreach ( $validation->get_file_properties( $route ) as $name => $is_required ) {
+		foreach ( $uploads as $name => $is_required ) {
 			if ( isset( $files[ $name ] ) ) {
 				$values[ $name ] = $files[ $name ];
 				continue;

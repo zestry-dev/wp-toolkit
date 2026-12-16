@@ -89,18 +89,30 @@ final class UploadedFile {
 	/**
 	 * Build one from a `$_FILES` entry.
 	 *
+	 * A file PHP did not receive in this request reads as never uploaded,
+	 * whatever the entry says: {@see is_ok()} is false and {@see store()}
+	 * refuses it, so an array shaped like an upload can never point a handler
+	 * at a file the caller chose.
+	 *
 	 * @param array<string, mixed> $file One entry of `WP_REST_Request::get_file_params()`.
 	 * @return self
 	 *
 	 * @internal
 	 */
 	public static function from_array( array $file ): self {
+		$tmp_name = \is_string( $file['tmp_name'] ?? null ) ? $file['tmp_name'] : '';
+		$error    = \is_numeric( $file['error'] ?? null ) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
+
+		if ( UPLOAD_ERR_OK === $error && ! \is_uploaded_file( $tmp_name ) ) {
+			$error = UPLOAD_ERR_NO_FILE;
+		}
+
 		return new self(
-			(string) ( $file['name'] ?? '' ),
-			(string) ( $file['type'] ?? '' ),
-			(string) ( $file['tmp_name'] ?? '' ),
-			(int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ),
-			(int) ( $file['size'] ?? 0 )
+			\is_string( $file['name'] ?? null ) ? $file['name'] : '',
+			\is_string( $file['type'] ?? null ) ? $file['type'] : '',
+			$tmp_name,
+			$error,
+			\is_numeric( $file['size'] ?? null ) ? (int) $file['size'] : 0
 		);
 	}
 
@@ -213,7 +225,10 @@ final class UploadedFile {
 	/**
 	 * The five keys back in the shape WordPress's own upload handling expects.
 	 *
-	 * `wp_handle_upload()` and `media_handle_sideload()` both take this array.
+	 * {@see store()} is the way to keep the file: WordPress checks it again
+	 * there. If you hand this array to `media_handle_sideload()` instead, ask
+	 * {@see is_ok()} first, which confirms PHP received the file in this
+	 * request; the sideload functions do not.
 	 *
 	 * @return array{name: string, type: string, tmp_name: string, error: int, size: int}
 	 */

@@ -173,15 +173,18 @@ class Request extends Module {
 
 		$request = $this->get_current_request();
 		$files   = $request->get_file_params();
+		$uploads = $validation->get_file_properties( $target );
 		$values  = array();
 
 		foreach ( $names as $name ) {
-			if ( $request->has_param( $name ) ) {
+			// An upload is read from the uploads alone, below: a parameter of
+			// the same name is not one, whatever its shape.
+			if ( ! isset( $uploads[ $name ] ) && $request->has_param( $name ) ) {
 				$values[ $name ] = $request->get_param( $name );
 			}
 		}
 
-		foreach ( \array_keys( $validation->get_file_properties( $target ) ) as $name ) {
+		foreach ( \array_keys( $uploads ) as $name ) {
 			if ( isset( $files[ $name ] ) ) {
 				$values[ $name ] = $files[ $name ];
 			}

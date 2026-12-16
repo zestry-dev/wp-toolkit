@@ -41,6 +41,16 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'0.5.1' => array(
 		array(
+			'title'   => 'An upload is read from the uploaded files alone',
+			'summary' => 'A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.',
+			'body'    => 'A file property on a route or an AJAX action used to take an ordinary parameter of the same name when no file was uploaded, and an array shaped like an upload became an `UploadedFile` whose `is_ok()` said yes, pointing at any path on the server. A handler reading `tmp_name`, or passing the file to `media_handle_sideload()`, read or moved a file the caller chose. Sent as plain text, the parameter was a fatal error before your permission check. What changes:' . "\n\n"
+				. '- **A file property is filled from the uploads only.** A parameter of the same name is ignored on routes and AJAX actions alike.' . "\n"
+				. '- **`is_ok()` asks PHP whether the file arrived in this request.** An entry PHP did not receive reads as `No file was uploaded.`, and `store()` refuses it.' . "\n"
+				. '- **A value that is not an upload is refused at its path** (`image must be an uploaded file.`) rather than ending the request.' . "\n"
+				. '- **Keep a file with `store()`,** which WordPress checks again. If you hand `to_array()` to the sideload functions instead, ask `is_ok()` first.',
+			'modules' => array( 'request', 'rest-api', 'ajax' ),
+		),
+		array(
 			'title'   => 'A schema stated below a map or a list is enforced',
 			'summary' => 'What `args()`, `input_schema()` or the overrides state inside a map or a list is now checked: a map that states `properties`, `required` or `additionalProperties: false` refuses any other shape.',
 			'body'    => 'A [`MapOf`](modules/validation/map-of.md) property used to check only its declared value type. The `properties`, `patternProperties`, `additionalProperties` and `required` you stated over it were published but not checked, and a `\'mixed\'` value ignored any schema stated for it. Both are now enforced the way `rest_validate_value_from_schema()` enforces them, and a wrong shape is a 400 before the permission check. What to check:' . "\n\n"

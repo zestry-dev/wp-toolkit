@@ -1125,7 +1125,40 @@ final class RestApiTest extends TestCase {
 		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( array( 'name' => 'logo.png', 'ok' => true ), $response->get_data() );
+
+		// No test can produce a file PHP really received, so this one reads as
+		// never uploaded: the guard a forged upload meets.
+		$this->assertSame( array( 'name' => 'logo.png', 'ok' => false ), $response->get_data() );
+	}
+
+	/**
+	 * An upload is read from the uploads alone. A parameter of the same name,
+	 * shaped like an upload and pointing at a file on the server, is not one;
+	 * sent as plain text it is not a fatal error before the permission check.
+	 */
+	public function test_a_parameter_cannot_stand_in_for_an_upload(): void {
+		$this->write_route(
+			'post',
+			'uploads',
+			'v1',
+			'/uploads',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The image, if any.' )]\npublic ?\\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image = null;\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'image' => null === \$this->image ? null : \$this->image->tmp_name ] ); }\n"
+				. 'public function schema(): ?array { return null; }'
+		);
+		$this->boot_and_discover();
+
+		foreach ( array( '{"image":{"name":"x.php","type":"text/plain","tmp_name":"' . ABSPATH . 'wp-config.php","error":0,"size":1}}', '{"image":"text"}' ) as $body ) {
+			$request = new WP_REST_Request( 'POST', '/zestry-test/v1/uploads' );
+			$request->set_header( 'Content-Type', 'application/json' );
+			$request->set_body( $body );
+
+			$response = rest_ensure_response( $GLOBALS['wp_rest_server']->dispatch( $request ) );
+
+			$this->assertSame( 200, $response->get_status(), $body );
+			$this->assertSame( array( 'image' => null ), $response->get_data(), $body );
+		}
 	}
 
 	/**
