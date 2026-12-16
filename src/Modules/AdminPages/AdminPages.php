@@ -26,20 +26,27 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * Discovers plugin admin pages and registers them in the WordPress admin menu.
  *
- * A pages directory contains PHP files named after the page, such as
- * `resources/admin-pages/settings.php`, each returning an AdminPage instance. On an
- * admin request the module wires each page, registers it via the appropriate
- * WordPress menu function (top-level, a core submenu chosen by its ParentMenu,
- * or a custom parent), and dispatches to the page's render() when it is viewed
- * — enforcing the page capability first. A POST is handled a step earlier, on
- * `load-{$hook}`, so a page can still redirect after saving.
+ * The pages directory holds PHP files named after the page, such as
+ * `resources/admin-pages/settings.php`. Each file returns an AdminPage
+ * instance. On an admin request the module wires each page and registers it
+ * with the WordPress menu function that fits:
+ *
+ * - top-level,
+ * - a core submenu chosen by its ParentMenu, or
+ * - a custom parent.
+ *
+ * When the page is viewed, the module checks the page capability and then calls
+ * the page's render(). A POST is handled a step earlier, on `load-{$hook}`, so
+ * a page can still redirect after saving.
  *
  * @example A minimal page file
- * The actual authoring surface for most developers is not this class but the
- * page files it discovers. A page such as `resources/admin-pages/settings.php` need
- * only return an AdminPage subclass instance — the module assigns the
- * plugin, so `with()` reaches every module, derives the slug from the
- * file path, and wires up the menu entry.
+ * You mostly write the page files this module discovers, not this class. A page
+ * such as `resources/admin-pages/settings.php` only has to return an AdminPage
+ * subclass instance. The module then:
+ *
+ * - assigns the plugin, so `with()` reaches every module,
+ * - derives the slug from the file path, and
+ * - wires up the menu entry.
  *
  * ```
  * <?php
@@ -66,15 +73,12 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  *
  * @example Where the markup goes
- * A page's markup belongs in a template, and `wp zt make page` writes one
- * alongside the class. An admin page is mostly a form — a table, a notice, a
- * second form further down — and markup assembled by concatenation stops being
- * reviewable long before it stops growing.
+ * Put a page's markup in a template. `wp zt make page` writes one next to the
+ * class. {@see AdminPage::view()} renders it through the
+ * {@see \Zestry\WPToolkit\Modules\Views} module.
  *
- * {@see AdminPage::view()} renders through the {@see \Zestry\WPToolkit\Modules\Views}
- * module, and the template gets what that call passes and nothing else -- it
- * cannot reach the page for anything the call left out. So the call is the list
- * of the template's inputs, readable without opening the template.
+ * The template gets what that call passes and nothing else. The call is the
+ * list of the template's inputs.
  *
  * ```
  * <?php // resources/views/admin-pages/settings.php
@@ -92,11 +96,9 @@ use Zestry\WPToolkit\Modules\Path;
  * </div>
  * ```
  *
- * Every name the template reads is one the `render()` above passes, which is
- * the whole of the rule: add a key there to use it here.
- *
- * `$this` inside a template is the `views` module -- rendering a subview is the
- * same call every other caller makes, and costs no variable name.
+ * To use a new name in the template, add a key to the `render()` call above.
+ * `$this` inside a template is the `views` module, so a subview uses the same
+ * call every other caller makes.
  */
 class AdminPages extends Module implements Bootable {
 
@@ -124,8 +126,9 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Folder-derived parent slug per page, indexed by full plugin page slug.
 	 *
-	 * A value is the full plugin slug of the containing folder's page, or null for
-	 * a top-level page. Used only when a page does not declare its own parent().
+	 * A value is the full plugin slug of the containing folder's page, or null
+	 * for a top-level page. Used only when a page does not declare its own
+	 * parent().
 	 *
 	 * @var array<string, string|null>
 	 */
@@ -151,8 +154,8 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Whether {@see consume_flash()} found one.
 	 *
-	 * Separate from the value, so a page that flashed an empty string (which is
-	 * what `null` comes back as) is told apart from a page that flashed nothing.
+	 * Kept apart from the value. A page that flashed an empty string differs
+	 * from a page that flashed nothing. `null` comes back as an empty string.
 	 *
 	 * @var bool
 	 */
@@ -166,14 +169,14 @@ class AdminPages extends Module implements Bootable {
 	private bool $flash_consumed = false;
 
 	/**
-	 * Build the full, plugin-prefixed slug for a page.
+	 * Build the full slug of a page, with the plugin prefix.
 	 *
-	 * Both halves are read exactly as written, so the name you see in the URL is
-	 * the name you gave the file. An empty local slug (the root index page)
-	 * yields the bare plugin slug, with nothing to join it to.
+	 * Neither half is rewritten, so the name in the URL is the name you gave
+	 * the file. An empty local slug (the root index page) gives the bare plugin
+	 * slug.
 	 *
-	 * A slug a URL could not carry is refused when the page is discovered, rather
-	 * than repaired here -- see {@see DiscoveryException::unsafe_page_slug()}.
+	 * Discovery refuses a slug that a URL could not carry, and this method does
+	 * not repair it. See {@see DiscoveryException::unsafe_page_slug()}.
 	 *
 	 * @param string $name The page's own name.
 	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.
@@ -196,9 +199,10 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Build the admin URL for a page identified by its full, plugin-prefixed slug.
+	 * Build the admin URL for a page identified by its full, plugin-prefixed
+	 * slug.
 	 *
-	 * @param string              $full_slug The full `{plugin}-{page}` slug.
+	 * @param string              $full_slug The full `{plugin-slug}_{page-slug}` slug.
 	 * @param array<string,mixed> $args      Optional query arguments.
 	 * @return string The page URL.
 	 */
@@ -212,10 +216,10 @@ class AdminPages extends Module implements Bootable {
 		$parents = $GLOBALS['_parent_pages'] ?? array();
 		$parent  = $parents[ $full_slug ] ?? null;
 
-		// A page is reached through its parent's admin file, unless that parent is
-		// itself one of ours -- those are all served by admin.php. An unregistered
-		// slug takes the same fallback, and so does the empty parent a hidden page
-		// records: `/wp-admin/?page=x` reaches index.php, which dispatches nothing.
+		// A page is reached through its parent's admin file. If the parent is one of
+		// our own pages, admin.php serves it. An unregistered slug uses admin.php too,
+		// and so does the empty parent a hidden page records, because
+		// `/wp-admin/?page=x` reaches index.php, which dispatches nothing.
 		$file = \is_string( $parent ) && '' !== $parent && ! isset( $parents[ $parent ] ) ? $parent : 'admin.php';
 
 		return \add_query_arg( $args, $menu->get_url( \add_query_arg( 'page', $full_slug, $file ) ) );
@@ -233,10 +237,12 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * The full plugin slug of a given page.
 	 *
-	 * Resolved from the discovery registry, so a page never needs to store its own
-	 * slug. Because discovery runs on every admin request (admin_menu), the page is
-	 * in the registry during render() too. A page that is not discovered (for
-	 * example one constructed directly in a test) falls back to its file's own name.
+	 * Resolved from the discovery registry, so a page never stores its own
+	 * slug. Discovery runs on every admin request (admin_menu), so the page is
+	 * in the registry during render() too.
+	 *
+	 * A page that is not discovered, such as one built in a test, uses its
+	 * file's own name.
 	 *
 	 * @param AdminPage $page The page to identify.
 	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.
@@ -257,9 +263,11 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * The name of the field every page's nonce travels in.
 	 *
-	 * Not WordPress's `_wpnonce`: a `WP_List_Table` on the page posts its own
-	 * nonce under that name, and whichever field comes last in the form would
-	 * win, so one of the two checks always failed.
+	 * This is not WordPress's `_wpnonce`. A `WP_List_Table` on the page posts
+	 * its own nonce under that name.
+	 *
+	 * If both used `_wpnonce`, the field that comes last in the form would win.
+	 * One of the two nonce checks would fail.
 	 *
 	 * @return string `{plugin-slug}_page_nonce`.
 	 */
@@ -276,11 +284,10 @@ class AdminPages extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_pages(): void {
-		// Reset before walking, matching PostTypes: this is a discovery pass, not
-		// an accumulation. register_pages() is hooked by name and is callable
-		// directly, so without this a second invocation would re-run
-		// add_menu_page()/add_submenu_page() for every already-discovered page.
-		// Building a module only once guards on_boot(), not a hook callback.
+		// Reset before walking, like PostTypes: each call is a new discovery pass.
+		// register_pages() is a hook callback and can be called again, and without
+		// the reset it would re-run add_menu_page() and add_submenu_page() for every
+		// page already found. Building a module only once does not guard a callback.
 		$this->pages         = array();
 		$this->registered    = array();
 		$this->folder_parent = array();
@@ -313,31 +320,30 @@ class AdminPages extends Module implements Bootable {
 
 			$this->get_plugin()->wire( $instance );
 
-			// Discovered but switched off: wired first, so is_enabled() can read an
-			// module reached with `with()`, then nothing about it is registered.
+			// A page that is switched off is wired first, so is_enabled() can read a
+			// module reached with `with()`. Nothing else about it is registered.
 			if ( ! $instance->is_enabled() ) {
 				continue;
 			}
 
 			// Derive the slug from the file's path within the pages directory (see
-			// get_slug_from_path()), then plugin-prefix it. Both halves are read
-			// exactly as written -- nothing here rewrites a name.
+			// get_slug_from_path()), then add the plugin prefix. Neither half is
+			// rewritten.
 			$path = $file;
 			$full = $this->get_page_slug( $this->get_slug_from_path( $path ) );
 
-			// Which is why this is checked instead: the slug goes into `?page=`
-			// and onto a hook name, so a character a URL has to encode would take
-			// the page down quietly. Tested with rawurlencode() rather than
-			// sanitize_key() because a capital letter and a dot both survive a
-			// query argument intact, and refusing them would be stricter than the
-			// destination is.
+			// The slug goes into `?page=` and onto a hook name, so a character a URL
+			// must encode would break the page without an error. The check uses
+			// rawurlencode() and not sanitize_key(): a capital letter and a dot both
+			// survive in a query argument, and refusing them would be stricter than
+			// the destination.
 			if ( \rawurlencode( $full ) !== $full ) {
 				throw DiscoveryException::unsafe_page_slug( \esc_html( $file ), \esc_html( $full ) );
 			}
 
-			// Checked on the slug rather than the path, because two different
-			// paths can reach one: `dashboard.php` and `dashboard/index.php` both
-			// mean the dashboard page, and only one of them can be it.
+			// The check is on the slug and not the path, because two paths can give
+			// one slug. `dashboard.php` and `dashboard/index.php` both mean the
+			// dashboard page, and only one of them can be it.
 			if ( isset( $seen[ $full ] ) ) {
 				throw DiscoveryException::name_collision( 'admin pages', \esc_html( $full ), \esc_html( $seen[ $full ] ), \esc_html( $file ) );
 			}
@@ -348,8 +354,7 @@ class AdminPages extends Module implements Bootable {
 		}
 
 		// Every page is discovered, so render() and get_slug_of() can find any of
-		// them, but only the ones belonging to the menu being built are added to
-		// it.
+		// them. Only the pages of the menu being built are added to it.
 		$current = AdminMenu::get_current();
 
 		$this->add_to_menu(
@@ -363,15 +368,15 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Verify a page's POST and hand it to its own `handle_submit()`.
+	 * Check a page's POST and pass it to the page's own `handle_submit()`.
 	 *
-	 * Bound to `load-{$hook}` by {@see bind_before_output()}, so this runs
-	 * before WordPress has emitted a byte -- which is what lets a page redirect
-	 * after saving, the thing `handle_submit()` exists to do.
+	 * {@see bind_before_output()} binds this to `load-{$hook}`, so it runs
+	 * before WordPress has output a byte. That lets a page redirect after
+	 * saving.
 	 *
-	 * The capability is checked here as well as in {@see render()}, because this is
-	 * the earlier of the two entry points and a POST reaching it has not passed the
-	 * other yet.
+	 * This method checks the capability as well as {@see render()}. It is the
+	 * earlier entry point, so a POST reaching it has not passed the check in
+	 * render() yet.
 	 *
 	 * @return void
 	 *
@@ -403,13 +408,15 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Take the flashed value off the cookie, while a header can still be sent.
+	 * Read the flashed value from the cookie while a header can still be sent.
 	 *
-	 * Reading a flash deletes it, and deleting a cookie means sending one -- so
-	 * the read has to happen before output, while a page's own `get_flash()` is
-	 * called from `render()`, which is after. Bound to `load-{$hook}` by
-	 * {@see bind_before_output()}, this does the reading; {@see get_flash()} hands
-	 * the value over as many times as the page asks for it.
+	 * Reading a flash deletes it, and deleting a cookie sends a header. The
+	 * read must happen before output, but a page calls its own `get_flash()`
+	 * from `render()`, after output starts.
+	 *
+	 * {@see bind_before_output()} binds this method to `load-{$hook}`, and it
+	 * does the reading. {@see get_flash()} returns the value every time the
+	 * page asks.
 	 *
 	 * @return void
 	 *
@@ -438,8 +445,8 @@ class AdminPages extends Module implements Bootable {
 	 * @return mixed
 	 */
 	public function get_flash( mixed $fallback = null ): mixed {
-		// Nothing bound `load-{$hook}` for this request -- a page reached outside
-		// the admin dispatch, or a test. Headers are open in that case anyway.
+		// Nothing bound `load-{$hook}` for this request. The page was reached
+		// outside the admin dispatch, or in a test, and headers are open anyway.
 		if ( ! $this->flash_consumed ) {
 			$this->consume_flash();
 		}
@@ -448,10 +455,10 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Dispatch the current admin page: enforce capability, then render.
+	 * Check the capability of the current admin page, then render it.
 	 *
-	 * A POST was already handled on `load-{$hook}`, before any output --
-	 * {@see handle_submit()}.
+	 * {@see handle_submit()} already handled a POST on `load-{$hook}`, before
+	 * any output.
 	 *
 	 * @return void
 	 *
@@ -477,10 +484,9 @@ class AdminPages extends Module implements Bootable {
 		);
 
 		/*
-		 * The page prints straight into the wrapper rather than being buffered
-		 * and printed back: its markup is the page itself, forms and all, which
-		 * no escaping function would leave intact, and what the page prints is
-		 * the page's to escape.
+		 * The page prints straight into the wrapper, with no buffering. Its markup
+		 * is the page itself, forms included, which no escaping function would leave
+		 * intact. The page escapes what it prints.
 		 */
 		\printf( '<div class="%s">', \esc_attr( $page_content_class ) );
 
@@ -501,9 +507,11 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * A BEM modifier class scoping a rule to one page.
 	 *
-	 * An AdminPage instance is identified by its full slug; a plain string is used
-	 * as given (sanitized only, not plugin-prefixed) so a caller may pass an
-	 * arbitrary identifier that is not one of this plugin's registered pages.
+	 * An AdminPage instance is identified by its full slug. A plain string is
+	 * used as given. It is sanitized and not plugin-prefixed.
+	 *
+	 * A caller may pass any identifier, even one that is not a registered page
+	 * of this plugin.
 	 *
 	 * @param AdminPage|string $slug A page instance, or a slug to use verbatim.
 	 * @return string The `{base}--{slug}` class name.
@@ -520,10 +528,10 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Register the WordPress admin_menu hook and page-scoped admin behaviours.
+	 * Hook the menu registration and the page-scoped admin behaviors.
 	 *
-	 * Discovery and registration are deferred to `admin_menu`, and only on admin
-	 * requests, because that is when WordPress builds the menu.
+	 * Discovery and registration wait for `admin_menu`, and run on admin
+	 * requests only, because WordPress builds the menu then.
 	 *
 	 * @return void
 	 *
@@ -534,14 +542,13 @@ class AdminPages extends Module implements Bootable {
 			return;
 		}
 
-		// One hook per menu, and only one of them fires on any given request:
-		// WordPress builds the network menu from network_admin_menu instead of
-		// admin_menu, not as well as.
+		// One hook per menu, and only one of them fires on a request. WordPress
+		// builds the network menu from network_admin_menu instead of admin_menu.
 		foreach ( AdminMenu::cases() as $menu ) {
 			\add_action( $menu->get_menu_hook(), array( $this, 'register_pages' ) );
 
-			// Last, so whatever else nests under a page -- a post type's
-			// `show_in_menu`, another plugin -- has already been added.
+			// Last, so anything else that nests under a page has been added already,
+			// such as a post type's `show_in_menu` or another plugin.
 			\add_action( $menu->get_menu_hook(), array( $this, 'label_first_submenu_items' ), PHP_INT_MAX );
 		}
 
@@ -552,10 +559,12 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Give each top-level page's own submenu entry its `submenu_title()`.
 	 *
-	 * WordPress adds that entry itself, the first time anything is nested under
-	 * the page, copying the menu label -- so it is relabelled where it lies
-	 * rather than registered ahead of time, which would put a one-item submenu
-	 * on a page nothing is nested under.
+	 * WordPress adds that entry when something is first nested under the page.
+	 * It copies the menu label into it. This method relabels the entry where it
+	 * is.
+	 *
+	 * Registering it ahead of time would put a one-item submenu on a page with
+	 * nothing nested under it.
 	 *
 	 * @return void
 	 *
@@ -593,10 +602,9 @@ class AdminPages extends Module implements Bootable {
 			return;
 		}
 
-		// Before the page's own assets, and separately from them: a page whose
-		// styles must beat first paint says so by implementing the contract,
-		// rather than by remembering a `parent::` call inside an
-		// enqueue_assets() it was going to override anyway.
+		// These run before the page's own assets and apart from them. A page whose
+		// styles must arrive before first paint implements the contract, so it needs
+		// no `parent::` call inside an enqueue_assets() it overrides.
 		if ( $page instanceof RendersCriticalStyles ) {
 			$page->enqueue_critical_styles();
 		}
@@ -632,10 +640,13 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Derive a page slug from its path within the pages directory.
 	 *
-	 * `index.php` -> `` (the root landing page is the bare plugin slug);
-	 * `dashboard.php` -> `dashboard`; `dashboard/index.php` -> `dashboard` (the
-	 * folder's landing page takes the folder's name); `dashboard/settings.php` ->
-	 * `dashboard-settings`; deeper paths join their segments with `-`.
+	 * - `index.php` gives an empty slug, because the root landing page is the
+	 *   bare plugin slug.
+	 * - `dashboard.php` gives `dashboard`.
+	 * - `dashboard/index.php` gives `dashboard`, because the landing page of a
+	 *   folder takes the folder's name.
+	 * - `dashboard/settings.php` gives `dashboard-settings`.
+	 * - Deeper paths join their segments with `-`.
 	 *
 	 * @param string $relative_path The page file path relative to the pages root.
 	 * @return string The local slug (empty for the root index page).
@@ -655,10 +666,10 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Derive a page's folder-based parent from its path.
 	 *
-	 * A file in the root, or a folder's own index.php, has no folder parent (null).
-	 * Any other nested file is parented under its top-level folder's page, so
-	 * `dashboard/settings.php` and `dashboard/adv/tuning.php` both nest under
-	 * `dashboard` — WordPress admin menus are only two levels deep.
+	 * A file in the root, or a folder's own index.php, has no folder parent
+	 * (null). Any other nested file has the page of its top-level folder as
+	 * parent. `dashboard/settings.php` and `dashboard/adv/tuning.php` both nest
+	 * under `dashboard`, because WordPress admin menus are two levels deep.
 	 *
 	 * @param string $relative_path The page file path relative to the pages root.
 	 * @return string|null The full plugin slug of the parent page, or null.
@@ -675,8 +686,8 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Add pages to the WordPress admin menu, deferring those whose parent has not
-	 * been registered yet.
+	 * Add pages to the admin menu, deferring a page whose parent is not
+	 * registered.
 	 *
 	 * @param array<string, AdminPage> $pages Pages to add.
 	 * @return void
@@ -686,7 +697,7 @@ class AdminPages extends Module implements Bootable {
 
 		foreach ( $pages as $slug => $page ) {
 			if ( $page->is_hidden() ) {
-				// No menu to be placed in, so nothing to resolve or wait for.
+				// The page sits in no menu, so there is no placement to resolve or wait for.
 				$this->add_single( $slug, $page, null );
 				$this->registered[ $slug ] = $page;
 				continue;
@@ -695,10 +706,10 @@ class AdminPages extends Module implements Bootable {
 			// An explicit parent() wins; otherwise the folder structure decides.
 			$placement = $page->parent() ?? $this->folder_parent[ $slug ] ?? null;
 
-			// A folder with no page of its own leaves nothing to nest under, and
-			// WordPress would register this page as a submenu of a slug no menu
-			// has: reachable by URL, listed nowhere. A parent() naming a slug that
-			// is not ours is left alone, since it may be another plugin's menu.
+			// A folder with no page of its own leaves nothing to nest under. WordPress
+			// would register this page as a submenu of a slug no menu has, so the page
+			// is reachable by URL and listed nowhere. A parent() that names a slug of
+			// another plugin is left alone, because it may be that plugin's menu.
 			if ( null === $page->parent() && \is_string( $placement ) && ! isset( $this->pages[ $placement ] ) ) {
 				throw new DiscoveryException(
 					\sprintf(
@@ -710,9 +721,9 @@ class AdminPages extends Module implements Bootable {
 			}
 
 			if ( \is_string( $placement ) && isset( $this->pages[ $placement ] ) ) {
-				// A hidden parent is on no menu, so WordPress would register this
-				// page as a submenu of nothing -- reachable by URL, listed nowhere,
-				// which is the same failure the cross-menu case below describes.
+				// A hidden parent is on no menu. WordPress would register this page as a
+				// submenu of nothing, reachable by URL and listed nowhere, which is the
+				// failure of the cross-menu case below.
 				if ( $this->pages[ $placement ]->is_hidden() ) {
 					throw new DiscoveryException(
 						\sprintf(
@@ -723,9 +734,9 @@ class AdminPages extends Module implements Bootable {
 					);
 				}
 
-				// A parent in the other admin menu can never appear above this
-				// page, and WordPress would register it under a menu file that is
-				// not there -- reachable by URL, listed nowhere.
+				// A parent in the other admin menu can never appear above this page.
+				// WordPress would register the page under a menu file that is not
+				// there, so the page is reachable by URL and listed nowhere.
 				if ( $this->pages[ $placement ]->menu() !== $page->menu() ) {
 					throw new DiscoveryException(
 						\sprintf(
@@ -738,8 +749,8 @@ class AdminPages extends Module implements Bootable {
 					);
 				}
 
-				// The parent is one of this plugin's pages that is not on the menu
-				// yet: defer this page until a later pass has registered it.
+				// The parent is a page of this plugin that is not on the menu yet. Defer
+				// this page until a later pass has registered the parent.
 				if ( ! isset( $this->registered[ $placement ] ) ) {
 					$deferred[ $slug ] = $page;
 					continue;
@@ -750,15 +761,21 @@ class AdminPages extends Module implements Bootable {
 			$this->registered[ $slug ] = $page;
 		}
 
-		// Retry deferred pages only if this pass registered at least one new page,
-		// otherwise an unresolvable parent would loop forever.
+		// Retry the deferred pages only if this pass registered a new page. Without
+		// that condition an unresolvable parent would loop forever.
 		if ( array() !== $deferred && \count( $deferred ) < \count( $pages ) ) {
 			$this->add_to_menu( $deferred );
 		}
 	}
 
 	/**
-	 * Register a single page with the correct WordPress menu function.
+	 * Register one page with the WordPress menu function that fits.
+	 *
+	 * @rationale
+	 * A hidden page has an empty parent and is registered in `$submenu['']`. No
+	 * top-level menu claims that bucket, so nothing renders it. The placement
+	 * worked out before this call is discarded, because there is no menu to
+	 * describe.
 	 *
 	 * @param string                 $slug   The full plugin page slug.
 	 * @param AdminPage              $page   The page instance.
@@ -770,16 +787,11 @@ class AdminPages extends Module implements Bootable {
 
 		if ( $page->is_hidden() ) {
 			/*
-			 * An empty parent is WordPress's own way to register a page that no menu
-			 * lists: the hook lands in $_registered_pages, which is what admin.php
-			 * checks before serving `?page=`, while the menu entry goes into
-			 * $submenu[''] -- a bucket no top-level menu claims, so nothing renders
-			 * it. Whatever placement was worked out above is discarded; there is no
-			 * menu for it to describe.
-			 *
-			 * Written as '' rather than the null this idiom is usually spelled with,
-			 * because plugin_basename() turns one into the other -- via str_replace()
-			 * calls that a null argument deprecates on PHP 8.1.
+			 * An empty parent registers a page that no menu lists. The hook lands in
+			 * $_registered_pages, which admin.php checks before it serves `?page=`, and
+			 * the menu entry goes into $submenu[''], which no top-level menu claims.
+			 * The parent is '' and not null: plugin_basename() converts one into the
+			 * other with str_replace(), and a null argument is deprecated on PHP 8.1.
 			 */
 			$hook = \add_submenu_page(
 				'',
@@ -814,8 +826,8 @@ class AdminPages extends Module implements Bootable {
 		}
 
 		// A ParentMenu names a core section, whose admin file differs between the
-		// two menus; a string is a custom parent slug, either one of this plugin's
-		// page slugs or an existing WordPress menu slug used verbatim.
+		// two menus. A string is a custom parent slug, used as given: a page slug of
+		// this plugin or an existing WordPress menu slug.
 		$hook = \add_submenu_page(
 			$placement instanceof ParentMenu ? $placement->get_parent_file( $page->menu() ) : $placement,
 			$page->title(),
@@ -830,32 +842,33 @@ class AdminPages extends Module implements Bootable {
 	}
 
 	/**
-	 * Bind everything a page needs done before a byte is output.
+	 * Bind what a page needs done before any output.
 	 *
-	 * WordPress calls a page's own callback from `wp-admin/admin.php` *after* it
-	 * has required `admin-header.php`, so by the time {@see render()} runs the
-	 * response body has already begun -- and anything that writes a header is out
-	 * of time. `load-{$hook}` is the hook immediately before that require
-	 * (`admin.php` fires it, then includes the header, then calls the page), which
-	 * is the last moment three separate things can still happen:
+	 * WordPress calls a page's own callback from `wp-admin/admin.php` after it
+	 * requires `admin-header.php`. By the time {@see render()} runs, the
+	 * response body has begun, and a header can no longer be written.
 	 *
-	 * - **the submit pass**, so a `handle_submit()` that redirects -- which is
-	 *   what it is for -- reaches `wp_safe_redirect()` with headers still open,
-	 *   rather than two PHP warnings, no `Location`, and `exit` truncating the
-	 *   page it had just saved;
-	 * - **the flash**, whose read deletes a cookie, and a cookie is a header;
-	 * - **a hidden page's screen title**, which core cannot find for itself.
+	 * `admin.php` fires `load-{$hook}` immediately before it includes the
+	 * header. That is the last moment for three things:
 	 *
-	 * A page needs no knowledge of any of it: the hook suffix comes back from the
-	 * `add_*_page()` call that registered it.
+	 * - **The submit pass.** A `handle_submit()` that redirects reaches
+	 *   `wp_safe_redirect()` with headers still open. After the header is
+	 *   included, the redirect gives two PHP warnings and no `Location` header,
+	 *   and `exit` truncates the page.
+	 * - **The flash.** Reading it deletes a cookie, and a cookie is a header.
+	 * - **The screen title of a hidden page,** which core cannot find for
+	 *   itself.
+	 *
+	 * A page needs no knowledge of any of this. The hook suffix comes from the
+	 * `add_*_page()` call that registered the page.
 	 *
 	 * @param string|false $hook_suffix Whatever `add_menu_page()`/`add_submenu_page()` returned.
 	 * @param AdminPage    $page        The page it registered.
 	 * @return void
 	 */
 	private function bind_before_output( string|false $hook_suffix, AdminPage $page ): void {
-		// False when the current user lacks the capability, in which case
-		// WordPress registered no page and there is nothing to prepare for.
+		// False when the current user lacks the capability. WordPress then
+		// registered no page, so there is nothing to prepare.
 		if ( ! \is_string( $hook_suffix ) || '' === $hook_suffix ) {
 			return;
 		}
@@ -870,12 +883,10 @@ class AdminPages extends Module implements Bootable {
 		}
 
 		/*
-		 * `get_admin_page_title()` looks in $menu when a page's parent is empty and
-		 * in $submenu[$parent] otherwise. A hidden page is registered with the empty
-		 * parent that keeps it off every menu, so it takes the first branch and is
-		 * searched for in the one place it is guaranteed not to be -- it is in
-		 * $submenu[''], which that branch never reads. The global stays null, and
-		 * wp-admin/admin-header.php passes it to strip_tags().
+		 * `get_admin_page_title()` searches $menu for a page with an empty parent, and
+		 * a hidden page has one. The hidden page is in $submenu[''], which that branch
+		 * never reads, so the global stays null. wp-admin/admin-header.php passes it to
+		 * strip_tags().
 		 */
 		\add_action(
 			$hook,

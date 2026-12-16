@@ -15,25 +15,25 @@ use {{copied_namespace}}\Modules\Validation\Property;
 
 return new class() extends Ability {
 
-	// The ability's name is this file's name -- {plugin-slug}/{{name}}. Rename
-	// the file and this is a different ability: an agent's saved tool call, and
-	// any run( '...' ) of your own, stop finding it.
-
-	// Each input, described once. The property says the type and whether it is
-	// required -- no default means required -- and the value is bound before
-	// the methods below run, so read $this->id, not $input['id'].
+	// The ability's name is this file's name: {plugin-slug}/{{name}}.
 	//
-	// A rule narrows it. Prefer one that says it in the schema, like OneOf:
-	// that is a limit the caller can read and meet before calling.
+	// If you rename the file, it becomes a different ability. Saved agent tool
+	// calls and your own run( '...' ) calls stop finding the old one.
+
+	// Declare each input as a property. The type is the schema type, and a
+	// property with no default is required. The value is bound before the
+	// methods below run, so read $this->id, not $input['id'].
+	//
+	// A rule narrows a property. A rule such as OneOf states its limit in the
+	// schema, so the caller can read the limit before calling:
 	//
 	// #[OneOf( 'date', 'title' )]
 	// public string $order_by = 'date';
 	//
-	// `__()` cannot go inside an attribute -- PHP allows only constant
-	// expressions there. Say a translated description in input_schema()
-	// instead, which is stated over the schema these declarations already give,
-	// so the property keeps its type, its rules and its required-ness. Drop
-	// the description from the attribute when you do, so it stays in one place:
+	// An attribute cannot contain `__()`, because PHP allows only constant
+	// expressions there. To translate a description, drop it from the attribute
+	// and return it from input_schema(). That method adds to the declarations,
+	// so the property keeps its type, rules and required state:
 	//
 	// #[Property]
 	// public int $id;
@@ -53,34 +53,33 @@ return new class() extends Ability {
 		return \__( '{{title}}', '{{text_domain}}' );
 	}
 
-	// The whole brief an AI agent gets for deciding whether to call this. Say
-	// what it does, what it does not do, and anything a reader would guess
-	// wrong from the label alone.
+	// The text an AI agent reads to decide whether to call this ability. Say
+	// what it does and what it does not do. Add anything the label alone would
+	// lead a reader to guess wrong.
 	public function description(): string {
 		return \__( 'Describe what this does, and what it deliberately does not.', '{{text_domain}}' );
 	}
 
 	// What running this does to the site. WordPress turns it into the HTTP
-	// method the REST endpoint demands, so an inaccurate answer here is a 405
-	// for whoever calls you: Read -> GET, Create and Update -> POST,
-	// Delete -> DELETE.
+	// method of the REST endpoint, and answers any other method with a 405.
+	// Read is GET, Create and Update are POST, Delete is DELETE.
 	public function effect(): Effect {
 		return Effect::Read;
 	}
 
-	// Whether anything outside your own PHP may call this. Registering an
-	// ability is useful either way -- run() reaches it from your own code --
-	// and true is what puts it on the REST API and offers it to an MCP adapter.
+	// Whether code outside your own PHP may call this. True puts the ability on
+	// the REST API and offers it to an MCP adapter. False keeps it for
+	// run() calls from your own code.
 	//
-	// Turn it on once permission_check() below is right for a stranger:
-	// WordPress's run endpoint has no authentication of its own, so that check
-	// is the only thing between an anonymous request and handle().
+	// Return true only when permission_check() below is right for a stranger.
+	// WordPress's run endpoint has no authentication of its own. That check is
+	// all that stands between an anonymous request and handle().
 	public function is_public(): bool {
 		return false;
 	}
 
-	// What this returns. Validated after handle(), so a result that does not
-	// match is an error rather than something the caller has to guess at.
+	// The shape of what handle() returns. WordPress checks the result against
+	// it, and a result that does not match is an error.
 	public function output_schema(): array {
 		return array(
 			'type'       => 'object',
@@ -93,29 +92,28 @@ return new class() extends Ability {
 		);
 	}
 
-	// The gate, checked on every way in -- REST, MCP and your own PHP. Returns
-	// a plain bool: WordPress replaces a refusal with a message of its own, so
-	// that a check cannot leak why it said no.
+	// The gate. It runs on every way in (REST, MCP and your own PHP) and
+	// returns only a bool: WordPress replaces a refusal with its own message.
 	//
-	// Ask about the one being acted on, not only the kind: 'edit_posts' lets
-	// any author through to every post, including another author's, by
-	// changing the id. $this->id is already bound here. If yours is not a
-	// post, check that the row belongs to the current user before handle().
+	// Ask about the item being acted on, not only the kind. 'edit_posts' lets
+	// any author edit any post by changing the id.
+	//
+	// $this->id is already bound here. If the item is not a post, check that it
+	// belongs to the current user.
 	public function permission_check( mixed $input ): bool {
 		return \current_user_can( 'edit_post', $this->id );
 	}
 
-	// Reached only once the input validated and the check above passed. Return
-	// a WP_Error for a failure the caller should see; its message is what they
-	// read.
+	// Runs after the input is checked and permission_check() passes. Return a
+	// WP_Error for a failure the caller should see. The caller reads its message.
 	public function handle( mixed $input ): mixed {
 		throw new \LogicException( '{{name}}: handle() is not written yet.' );
 	}
 
 	// Reach any declared module with `$this->with( Options::class )`.
 
-	// File this under a category other than your plugin's own -- one of
-	// WordPress's ('site', 'user'), or one you declared with
+	// File this ability under a category other than your plugin's own: a
+	// WordPress one ('site', 'user'), or one you declared with
 	// $abilities->add_categories() in bootstrap.php.
 	//
 	// public function category(): string {

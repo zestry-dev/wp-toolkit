@@ -9,11 +9,11 @@
 
 One panel on the post or comment edit screen.
 
-A file in `resources/meta-boxes/` returns one of these. You write the markup and decide what to store; everything between the two is handled — the nonce, and the guards that decide whether a `save_post` is even a save worth acting on.
+A file in `resources/meta-boxes/` returns one of these. You write the markup and decide what to store. The module handles the nonce and the checks that decide whether a `save_post` is a save worth acting on.
 
 ## A box
 
-`render()` writes the form. A nonce field is already printed, so the only escaping to think about is your own.
+`render()` writes the form. The module already prints a nonce field, so the only escaping to think about is your own.
 
 ```php
 use Acme\Plugin\Core\Modules\Fields\Fields;
@@ -73,9 +73,10 @@ use Acme\Plugin\Core\Modules\MetaBoxes\MetaBox;
 
 return new class() extends MetaBox {
 
-	// The box id is this file's name -- {plugin-slug}_example. WordPress
-	// stores each user's collapsed and hidden preferences against that id, so
-	// renaming the file quietly resets them for everyone.
+	// The box id is this file's name: {plugin-slug}_example. WordPress stores
+	// each user's collapsed and hidden choices under that id.
+	//
+	// If you rename the file, every user's choices are lost.
 
 	// Reach any declared module with `$this->with( Fields::class )`.
 
@@ -83,21 +84,21 @@ return new class() extends MetaBox {
 		return \__( 'Example', 'acme-plugin' );
 	}
 
-	// The post types this panel appears on. Defaults to the built-in 'post',
-	// and a comment box needs none -- there is only one comment screen.
+	// The post types this box appears on. The default is the built-in 'post'. A
+	// comment box needs none, because WordPress has one comment screen.
 	public function screens(): array {
 		return array( 'post' );
 	}
 
-	// Post or Comment -- the only two screens WordPress renders boxes on.
+	// Post or Comment. WordPress draws boxes on those two screens only.
 	//
 	// public function object_type(): MetaBoxType {
 	//     return MetaBoxType::Comment;
 	// }
 
-	// Your markup. Everything you print is yours to escape -- esc_attr() for a
-	// value in an attribute, esc_html() for one in text. The nonce field is
-	// already printed before this runs.
+	// Your markup. Escape everything you print: esc_attr() for a value in an
+	// attribute, esc_html() for a value in text. The nonce field is already
+	// printed before this method runs.
 	public function render( object $post ): void {
 		\printf(
 			'<input type="text" name="example" value="%s" class="widefat">',
@@ -105,22 +106,22 @@ return new class() extends MetaBox {
 		);
 	}
 
-	// Meta keys this form submits, named after your resources/fields/ files. Each one
-	// present in the request is read, unslashed and written through the Fields
-	// module, so its validate() and sanitize() apply.
+	// The meta keys this form submits, named after your resources/fields/ files.
+	// The Fields module reads, unslashes and writes each key present in the
+	// request, so the field's validate() and sanitize() apply.
 	//
 	// public function fields(): array {
 	//     return array( 'example' );
 	// }
 
-	// Reached only on a real save: past autosave, past revisions, with a valid
-	// nonce and a user allowed to edit this post. Runs after the keys above are
-	// stored, so this is for anything that list cannot express.
+	// Runs only on a real save: not an autosave or a revision, with a valid nonce
+	// and a user who may edit this post. It runs after the keys above are
+	// stored, so it can do what that list cannot express.
 	public function save( object $post ): void {
 	}
 
-	// Which column, and where in it. Both are closed sets: a box registered
-	// under anything else is registered and then never drawn.
+	// The column and the position in it. Only the listed cases work. A box
+	// registered under any other value is never drawn.
 	//
 	// public function context(): Context   { return Context::Side; }
 	// public function priority(): Priority { return Priority::High; }
@@ -161,7 +162,7 @@ abstract public function render( object $edited ): void
 | **Return** | — |
 | **Throws** | — |
 
-Everything you print is your own to escape — `esc_attr()` around a value in an attribute, `esc_html()` around one in text. The nonce field is printed for you before this runs.
+You escape everything you print: `esc_attr()` for a value in an attribute and `esc_html()` for a value in text. The module prints the nonce field before this method runs.
 
 <br>
 
@@ -179,13 +180,17 @@ abstract public function save( object $edited ): void
 | **Return** | — |
 | **Throws** | — |
 
-**Reached only when this is a real save by a permitted user.** For a post, `save_post` fires for autosaves and for revisions as well, and an autosave carries none of your fields — so a handler that does not check would read them as empty and wipe what was stored. A comment has neither, and arrives on `edit_comment`. Whichever applies, plus the nonce and `can_edit()`, is checked before this runs.
+**This runs only for a real save by a permitted user.** For a post, `save_post` also fires for autosaves and revisions. An autosave carries none of your fields.
+
+A handler without a check would read them as empty and erase what is stored. A comment has neither case and arrives on `edit_comment`.
+
+Before this method runs, the module checks the nonce and `can_edit()`. For a post it also skips autosaves and revisions.
 
 `$edited` is the `WP_Post` or `WP_Comment` being saved, matching `object_type()`.
 
-Runs after every key named by `fields()` has been stored, so this is for whatever that list cannot express. Leave it empty when the list covers everything.
+This method runs after every key named by `fields()` has been stored. It handles what that list cannot store. Leave it empty when the list covers everything.
 
-What arrives in `$_POST` is raw and unslashed by nothing. Writing through `Fields::set()` applies the field's `validate()`; WordPress applies its `sanitize()` on any write, including a bare `update_post_meta()`.
+`$_POST` holds raw values that nothing has unslashed. Writing through `Fields::set()` applies the field's `validate()`. WordPress applies its `sanitize()` on any write, including a bare `update_post_meta()`.
 
 ## Methods you can use
 
@@ -203,9 +208,9 @@ public function screens(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Post type names for a post box — override this for a custom type, since the default is the built-in `post`.
+Return post type names for a post box. Override this for a custom post type, because the default is the built-in `post`.
 
-A comment box needs nothing here. WordPress renders one comment edit screen and offers no way to target a single comment type, so `comment` is both the default and the only value that draws anything.
+A comment box needs nothing here. WordPress renders one comment edit screen and cannot target a comment type. `comment` is the default and the only value that draws a box.
 
 <br>
 
@@ -239,7 +244,11 @@ public function fields(): array
 | **Return** | Meta keys declared by your `resources/fields/` files |
 | **Throws** | — |
 
-Name them and the module does the reading: for each key present in the request it unslashes the value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply. A key the form did not submit is left alone rather than written empty. A field the current user may not write is skipped too, silently: the field's own `can_edit()` applies, so listing a field here is not a way around it.
+Name the keys and the module reads them. It unslashes each submitted value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply.
+
+- A key the form did not submit is left alone and not written empty.
+- A field the current user may not write is skipped without a message.
+The field's own `can_edit()` applies, so listing a field here does not bypass it.
 
 ```php
 public function fields(): array {
@@ -247,7 +256,7 @@ public function fields(): array {
 }
 ```
 
-This covers a form whose inputs are named after the fields they edit. `save()` runs afterwards for anything else — a value assembled from several inputs, a taxonomy term, something that is not meta at all.
+This covers a form whose inputs are named after the fields they edit. `save()` runs afterwards for anything else. A value assembled from several inputs, a taxonomy term and non-meta data are examples.
 
 <br>
 
@@ -285,7 +294,7 @@ public function priority(): Priority
 
 ### `can_edit( $object_id, $user_id )`
 
-Whether a user may save this box on a given post.
+Whether a user may save this box on a given object.
 
 ```php
 public function can_edit( int $object_id, int $user_id ): bool
@@ -297,7 +306,12 @@ public function can_edit( int $object_id, int $user_id ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked before `save()`, on top of the nonce. The default asks whether they can edit the object, which is what the screen itself required to show them the box. To narrow it, keep the default and add your condition: `parent::can_edit( $object_id, $user_id ) && ...`, asking about `$user_id` with `user_can()`. Each field listed in `fields()` is checked again on its own, and skipped when the user may not write it.
+This is checked before `save()`, on top of the nonce. The default asks whether the user can edit the object, which the screen required to show them the box.
+
+- To narrow it, call the default and add your condition:
+`parent::can_edit( $object_id, $user_id ) && ...`. Ask about `$user_id` with `user_can()`.
+- Each field listed in `fields()` is checked again on its own. The
+module skips it when the user may not write it.
 
 <br>
 
@@ -315,7 +329,7 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since a box's id is an element id on a screen every plugin can add to. `resources/meta-boxes/details.php` gives `{plugin-slug}_details`.
+It is your filename with the plugin slug prefixed. A box's id is an element id on a screen that every plugin can add to. `resources/meta-boxes/details.php` gives `{plugin-slug}_details`.
 
 <br>
 
@@ -375,7 +389,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

@@ -20,24 +20,24 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 /**
  * WP-CLI command: drain queued jobs.
  *
- * Registered directly by {@see Queue::on_boot()} via
- * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()} -- not discovered from a
- * file in your own `resources/commands/` directory, since this command exists
- * the moment the Queue module is added, with nothing to generate or maintain.
+ * {@see Queue::on_boot()} registers this command through
+ * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()}. It is not
+ * discovered from a file in your `resources/commands/` directory. The command
+ * exists as soon as you add the Queue module, with nothing to generate or
+ * maintain.
  */
 class WorkQueueCommand extends Command {
 
 	/**
 	 * Claim and run queued jobs until the queue is empty or a budget runs out.
 	 *
-	 * The command a real crontab runs, and the reason a queue does not have to
-	 * depend on WP-Cron noticing anything. One invocation is one batch: it
-	 * reports why it stopped, and `empty` is the only reason that means there
-	 * is nothing more to do.
+	 * One invocation is one batch. The command reports why it stopped, and
+	 * `empty` is the only reason that means nothing more is waiting. A crontab
+	 * can run it, so draining does not depend on WP-Cron.
 	 *
-	 * Running two of these at once is safe. Jobs are claimed one row at a time
-	 * with a conditional update, so a second worker takes the next job rather
-	 * than the same one.
+	 * Running two of these at once is safe. Each job is claimed with a
+	 * conditional update on its own row. A second worker takes the next job,
+	 * never the same one.
 	 *
 	 * ## OPTIONS
 	 *
@@ -46,7 +46,7 @@ class WorkQueueCommand extends Command {
 	 * is right until one kind of work starts holding up another.
 	 *
 	 * [--batch=<jobs>]
-	 * : Run at most this many jobs, overriding the module's configured batch
+	 * : Run at most this many jobs. This overrides the module's configured batch
 	 * size. 0 drains until the queue is empty or another budget stops it.
 	 *
 	 * [--max-seconds=<seconds>]
@@ -62,7 +62,7 @@ class WorkQueueCommand extends Command {
 	 *
 	 *     # Drain one queue, from a crontab that runs every minute.
 	 *     $ wp acme-plugin queue work --queue=mail --max-seconds=50
-	 *     Success: Ran 40 jobs, 1 failed for good. Stopped on the time limit -- more is waiting.
+	 *     Success: Ran 40 jobs, 1 failed for good. Stopped on the time limit, with more waiting.
 	 *
 	 * @param array $args
 	 * @param array $assoc_args
@@ -103,7 +103,7 @@ class WorkQueueCommand extends Command {
 	}
 
 	/**
-	 * One sentence saying what the run did and whether more is waiting.
+	 * Describe what the run did and whether more is waiting.
 	 *
 	 * @param array{processed: int, retried: int, failed: int, released: int, stopped: string} $result What process() returned.
 	 * @return string
@@ -119,9 +119,9 @@ class WorkQueueCommand extends Command {
 			1 === $result['processed'] ? '' : 's'
 		);
 
-		// Attempts rather than rows, and worth saying apart: a job put back for
-		// another try is not a job that failed, and reporting it as one makes a
-		// healthy queue look broken.
+		// Report retried and failed separately. A job put back for another try
+		// has not failed, and counting it as failed makes a healthy queue look
+		// broken.
 		if ( 0 < $result['retried'] ) {
 			$ran .= \sprintf( ', %d put back to retry', $result['retried'] );
 		}
@@ -132,9 +132,9 @@ class WorkQueueCommand extends Command {
 
 		$reasons = array(
 			'empty'  => 'Queue empty.',
-			'batch'  => 'Stopped on the batch size -- more is waiting.',
-			'time'   => 'Stopped on the time limit -- more is waiting.',
-			'memory' => 'Stopped on the memory limit -- more is waiting.',
+			'batch'  => 'Stopped on the batch size, with more waiting.',
+			'time'   => 'Stopped on the time limit, with more waiting.',
+			'memory' => 'Stopped on the memory limit, with more waiting.',
 		);
 
 		return $ran . '. ' . ( $reasons[ $result['stopped'] ] ?? 'Stopped.' );
@@ -143,8 +143,8 @@ class WorkQueueCommand extends Command {
 	/**
 	 * The module that registered this command.
 	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name.
+	 * It is a method and not a property, because building a module boots it. A
+	 * property declaration would hide that behind a type name.
 	 *
 	 * @return Queue
 	 */

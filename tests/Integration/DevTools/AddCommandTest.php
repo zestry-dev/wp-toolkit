@@ -415,7 +415,7 @@ final class AddCommandTest extends TestCase {
 
 		$bootstrap = (string) file_get_contents( $this->target_plugin_dir . '/bootstrap.php' );
 
-		// RestApi acts on its own, so the kernel refuses an entry that does not
+		// RestApi is Bootable, so the kernel refuses an entry that does not
 		// say when it boots -- `add` writes the plugin's own loaded action,
 		// which is what makes the entry complete without a hand-edit.
 		$this->assertStringContainsString(

@@ -25,8 +25,8 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public string $channel = 'web';
  * ```
  *
- * For a set your code also switches on, type the property as an enum instead:
- * you get the case back rather than a string.
+ * To switch on the value in your code, type the property as an enum instead.
+ * You then get the case back, not a string.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class OneOf extends Rule {

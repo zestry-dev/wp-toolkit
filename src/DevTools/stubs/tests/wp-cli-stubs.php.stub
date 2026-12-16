@@ -3,28 +3,26 @@
 /**
  * Minimal WP-CLI doubles for the PHPUnit context.
  *
- * PHPUnit runs without the WP-CLI phar, so `WP_CLI_Command` -- which the Command
- * base extends -- and the static `WP_CLI` facade do not exist. Any test touching
- * a command file fatals without stand-ins.
+ * PHPUnit runs without the WP-CLI phar. `WP_CLI_Command` and the `WP_CLI`
+ * facade do not exist, so a test that loads a command file fatals.
  *
- * Every call is recorded rather than performed, which is what a test asserts
- * against: `\WP_CLI::last( 'success' )` instead of captured output. `error()`
- * and `halt()` record too rather than terminating, so a failure path can be
- * tested rather than losing the process to it.
+ * The doubles record every call and perform nothing. A test asserts on the
+ * record: `\WP_CLI::last( 'success' )` replaces captured output.
  *
- * Bracketed namespace syntax, since this declares both a global-namespace class
- * and functions under `WP_CLI\Utils`. Cover whatever methods your own commands
- * call -- `error_box()` reaches `error_multi_line()`, `run_command()` reaches
- * `runcommand()`, or `WP_CLI::run_command()` with a list -- and call `\WP_CLI::reset()` in `set_up()` so one test's
- * recorded calls do not leak into the next.
+ * `error()` and `halt()` record and do not terminate, so a test can reach a
+ * failure path.
  *
- * The five sniffs below cannot be satisfied by a file of doubles, so they are
- * turned off here rather than worked around. Two namespaces and two classes in
- * one file is what the doubles have to be -- WP_CLI and WP_CLI_Command are
- * global, get_flag_value() is not -- and splitting them apart would mean three
- * files that each have to be required in the right order. The parameter names
- * are WP-CLI's own; a double that renames them is documenting a signature
- * nobody has.
+ * The file uses bracketed namespace syntax, because it declares a global class
+ * and functions under `WP_CLI\Utils`.
+ *
+ * - Add the methods your own commands call. For example, `error_box()` reaches
+ *   `error_multi_line()`, and `run_command()` reaches `runcommand()`.
+ * - Call `\WP_CLI::reset()` in `set_up()`, so recorded calls do not reach the
+ *   next test.
+ *
+ * The five sniffs disabled below cannot pass for a file of doubles. WP_CLI and
+ * WP_CLI_Command are global and get_flag_value() is not, so the file needs two
+ * namespaces and two classes. The parameter names are WP-CLI's own.
  */
 
 // phpcs:disable Universal.Namespaces.DisallowCurlyBraceSyntax.Forbidden
@@ -142,8 +140,7 @@ namespace WP_CLI\Utils {
 
 	if ( ! \function_exists( __NAMESPACE__ . '\format_items' ) ) {
 		/**
-		 * Records the call instead of rendering, so a test can assert on the
-		 * items, fields and format a command asked to be displayed.
+		 * Records the items, fields and format instead of rendering them.
 		 */
 		function format_items( $format, $items, $fields ): void {
 			\WP_CLI::$calls[] = array( 'format_items', $format, $items, $fields );

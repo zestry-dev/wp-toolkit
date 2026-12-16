@@ -24,15 +24,14 @@
 	</coverage>
 
 	<!--
-		tests/php/Support/ is deliberately outside the suite: the base test case
-		is not a test, and a `suffix` narrow enough to exclude it there is one
-		more thing to keep in step with a file name.
+		tests/php/Support/ is outside the suite because the base test case is not
+		a test.
 
-		Only tests/php/ is PHPUnit's. tests/js/ is Jest's and tests/e2e/ is
-		Playwright's, so each runner collects one directory.
+		PHPUnit collects tests/php/ only. Jest collects tests/js/ and Playwright
+		collects tests/e2e/.
 
-		The WordPress test suite is located by tests/php/bootstrap.php: the
-		WP_TESTS_DIR environment variable, which wp-env sets, then the default
-		/wordpress-phpunit mount. No path is hard-coded here.
+		tests/php/bootstrap.php locates the WordPress test suite. It reads the
+		WP_TESTS_DIR environment variable that wp-env sets, then the
+		/wordpress-phpunit mount.
 	-->
 </phpunit>

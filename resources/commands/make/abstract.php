@@ -24,31 +24,32 @@ return new class() extends MakeCommand {
 	 * Generate an intermediate abstract of your own.
 	 *
 	 * Requires `wp zt init` to have already run in this plugin. The file
-	 * lands in `{zestry.json root}/Abstracts/`, which is the first place
-	 * `--extends=` looks -- so `make field acme-rating --extends=EntityField`
-	 * finds it by the bare name afterwards.
+	 * lands in `{zestry.json root}/Abstracts/`, the first place `--extends=`
+	 * looks. Afterwards `make field acme-rating --extends=EntityField` finds the
+	 * abstract by its bare name.
 	 *
 	 * ## WHAT TO EXTEND
 	 *
-	 * `--for=<type>` extends that `make` type's own base, so an abstract for
-	 * fields is written `--for=field` rather than by naming
-	 * `Core\Modules\Fields\Field` -- the `Core` segment is the toolkit's to
-	 * know, not yours to type.
+	 * `--for=<type>` extends the base class of that `make` type. An abstract for
+	 * fields is `--for=field`, and you do not name `Core\Modules\Fields\Field`.
+	 * The toolkit knows the `Core` segment.
 	 *
-	 * `--extends=<class>` extends one of your own classes instead, which is how
-	 * a second abstract is layered onto the first.
+	 * `--extends=<class>` extends one of your own classes, which layers a second
+	 * abstract onto the first.
 	 *
-	 * Neither one extends nothing, which is a plain abstract class: useful for
-	 * something shared that is not a discovered file at all.
+	 * With neither flag, the abstract extends nothing and is a plain abstract
+	 * class. It can hold something shared that is not a discovered file.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The class name, e.g. 'EntityField'. Becomes both the filename
-	 * (`{name}.php`) and the class name -- give it exactly as it should appear
+	 * : The class name, e.g. 'EntityField'. It becomes the filename
+	 * (`{name}.php`) and the class name, so give it exactly as it should appear
 	 * after `abstract class`. Qualify it to group: `Fields/EntityField` writes
-	 * `Abstracts/Fields/EntityField.php`. The destination is fixed, since PSR-4 ties
-	 * a namespace to one directory and the name decides both.
+	 * `Abstracts/Fields/EntityField.php`.
+	 *
+	 * The destination is fixed, because PSR-4 ties a namespace to one directory
+	 * and the name decides both.
 	 *
 	 * [--for=<type>]
 	 * : Extend the base class files of this `make` type return, e.g. `field`,
@@ -86,8 +87,8 @@ return new class() extends MakeCommand {
 	/**
 	 * An abstract extends whatever it is told to, so there is no fixed base.
 	 *
-	 * Null also keeps `ensure_base_installed()` quiet, which is right: what this
-	 * file needs installed depends on `--for`, and that is checked there instead.
+	 * Null also keeps `ensure_base_installed()` quiet. What this file needs
+	 * installed depends on `--for`, and the command checks that there instead.
 	 *
 	 * @return string|null
 	 */
@@ -123,8 +124,8 @@ return new class() extends MakeCommand {
 	/**
 	 * The project's own `Abstracts` directory, read from zestry.json.
 	 *
-	 * The same place `--extends=` looks first, so a generated abstract is found
-	 * by its bare name without anyone being told where to put it.
+	 * This is the first place `--extends=` looks. A generated abstract is
+	 * found by its bare name without anyone being told where to put it.
 	 *
 	 * @param array{namespace: string, root: string} $config The project's zestry.json.
 	 * @return string
@@ -136,9 +137,9 @@ return new class() extends MakeCommand {
 	/**
 	 * `--extends` means something of this command's own here.
 	 *
-	 * Everywhere else it points a discovered file at a subclass of that type's
-	 * base, and the shared `extends.php.stub` renders the result. An abstract
-	 * may extend anything and is a named class, so it reads the flag itself in
+	 * Everywhere else, `--extends` points a discovered file at a subclass of its
+	 * type's base, and the shared `extends.php.stub` renders it. An abstract may
+	 * extend anything and is a named class. It reads the flag itself in
 	 * {@see get_extra_values()}.
 	 *
 	 * @return bool
@@ -164,10 +165,10 @@ return new class() extends MakeCommand {
 	/**
 	 * What this abstract extends, as the import line and the `extends` clause.
 	 *
-	 * `--for` names a `make` type and asks that command for its own base, so the
-	 * type-to-base map stays where it already is rather than being copied here.
-	 * `--extends` names a class directly and goes through the same resolution
-	 * every other type's `--extends` uses.
+	 * `--for` names a `make` type and asks that command for its own base. The
+	 * type-to-base map stays where it is and is not copied here. `--extends`
+	 * names a class directly and goes through the resolution that every other
+	 * type's `--extends` uses.
 	 *
 	 * @param array $assoc_args WP-CLI's named arguments.
 	 * @return array<string, string>
@@ -244,8 +245,8 @@ return new class() extends MakeCommand {
 		try {
 			$parent = $this->with( ParentClass::class )->resolve( $requested, $root );
 
-			// No base to hold it to -- an abstract may extend anything -- so this
-			// checks only what would be a fatal in the file about to be written.
+			// An abstract may extend anything, so there is no base to hold it to.
+			// This checks only what would be a fatal in the file about to be written.
 			$this->with( ParentClass::class )->assert_usable( $parent, $parent );
 		} catch ( \InvalidArgumentException $exception ) {
 			$this->error( $exception->getMessage() );

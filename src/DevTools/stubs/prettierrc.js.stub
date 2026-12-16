@@ -1,9 +1,8 @@
 /**
  * Prettier configuration.
  *
- * Re-exports WordPress's own formatting rules, so this file stays a one-liner
- * and tracks the package rather than duplicating its options. Spread it to
- * override one:
+ * Re-exports WordPress's formatting rules, so this file follows the package.
+ * Spread it to override one option:
  *
  * ```js
  * module.exports = {
@@ -12,9 +11,11 @@
  * };
  * ```
  *
- * `module.exports` means this file is CommonJS. If package.json ever declares
- * `"type": "module"`, rename this to `.prettierrc.cjs` -- Node reads a plain
- * `.js` as ESM under that setting, and Prettier then fails to load it.
+ * This file is CommonJS. If package.json declares `"type": "module"`, rename
+ * it to `.prettierrc.cjs`.
+ *
+ * Under that setting Node reads a plain `.js` as ESM, and Prettier fails to
+ * load it.
  */
 
 module.exports = require( '@wordpress/prettier-config' );

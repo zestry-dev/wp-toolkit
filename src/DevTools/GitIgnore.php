@@ -24,9 +24,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * directory exists to ignore. Both go through here so the two never disagree
  * about what an entry looks like.
  *
- * Always additive, and never rewrites: a plugin's `.gitignore` is its own, and
- * an entry already present -- however it was worded -- is left alone rather than
- * duplicated. Nothing is ever removed.
+ * The class only adds and never rewrites, because a plugin's `.gitignore` is its own.
+ * An entry already present, however it is worded, is left alone and not
+ * duplicated. The class never removes an entry.
  */
 class GitIgnore extends Module {
 
@@ -34,8 +34,8 @@ class GitIgnore extends Module {
 	 * What a generated plugin ignores before it has anything else to say.
 	 *
 	 * `vendor/` and `node_modules/` are installed from a lockfile, and `build/`
-	 * is `wp-scripts` output -- committing any of them puts a copy of something
-	 * reproducible into history. The rest is per-machine noise.
+	 * is `wp-scripts` output. Committing any of them puts a copy of reproducible
+	 * files into history. The rest is per-machine noise.
 	 *
 	 * @var array<int, string>
 	 */
@@ -52,13 +52,13 @@ class GitIgnore extends Module {
 	/**
 	 * Add entries to a plugin's `.gitignore`, creating it when absent.
 	 *
-	 * A blank string is a spacer and a `#` line a comment: both are written only
-	 * when the file is being created, since appending them to a file someone
-	 * else laid out would just be noise between their entries.
+	 * A blank string is a spacer and a `#` line is a comment. The method writes
+	 * both only when it creates the file. Appending them to an existing file
+	 * adds noise between the entries someone else laid out.
 	 *
 	 * @param string        $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<string> $entries     Patterns to ensure are present, in order.
-	 * @return string[] The patterns actually written, empty when everything was already there.
+	 * @return string[] The patterns written, empty when everything was already there.
 	 */
 	public function add_entries( string $plugin_root, array $entries = self::DEFAULT_ENTRIES ): array {
 		$file     = \rtrim( $plugin_root, '/\\' ) . '/.gitignore';

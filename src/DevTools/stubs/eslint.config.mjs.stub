@@ -1,10 +1,10 @@
 /**
  * ESLint configuration.
  *
- * Flat config (`eslint.config.mjs`), which is the only format ESLint 9+
- * reads -- a `.eslintrc.json` is ignored entirely by the version
- * `@wordpress/scripts` bundles. `.mjs` rather than `.js` so this stays ESM
- * whatever `"type"` package.json declares.
+ * This is flat config, the only format ESLint 9+ reads. The ESLint that
+ * `@wordpress/scripts` bundles ignores a `.eslintrc.json`.
+ *
+ * The `.mjs` extension keeps this file ESM whatever `"type"` package.json declares.
  */
 
 import wordpress from '@wordpress/eslint-plugin';
@@ -17,12 +17,10 @@ export default [
 	{
 		rules: {
 			/*
-			 * The recommended preset turns this on but names no domain, which
-			 * only catches a missing one. Naming yours is what catches a wrong
-			 * one -- a call left on another plugin's domain, or on `default`,
-			 * silently ships untranslatable. With exactly one domain allowed
-			 * the rule can also autofix, so `--fix` corrects the call rather
-			 * than only reporting it.
+			 * The recommended preset names no text domain, so it catches only a
+			 * missing one. Naming your domain also catches a call left on another
+			 * plugin's domain or on `default`, which ships untranslatable.
+			 * With one allowed domain, `--fix` corrects the call.
 			 */
 			'@wordpress/i18n-text-domain': [
 				'error',

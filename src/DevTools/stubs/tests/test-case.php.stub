@@ -14,24 +14,22 @@ use Yoast\WPTestUtils\WPIntegration\TestCase as WPTestCase;
 /**
  * Gives every test a throwaway plugin directory and a Plugin pointed at it.
  *
- * A Plugin derives everything from its entry file -- the plugin directory, the
- * roots every module walks, the URLs Path and Assets produce. Pointed at a
- * temporary directory, it becomes a private filesystem to write fixtures into,
- * while the WordPress test suite provides real hooks, options and nonces.
+ * A Plugin derives its directory, its module roots and its URLs from its entry
+ * file. Pointed at a temporary directory, it gives each test a private
+ * filesystem for fixtures. The WordPress test suite provides real hooks,
+ * options and nonces.
  *
- * The slug is `{{test_slug}}` rather than the real one. Every name a module
- * registers carries it -- option rows, hook names, AJAX actions, `wp {slug} ...`
- * commands -- so nothing a test stores can collide with what the plugin itself
- * stores.
+ * The slug is `{{test_slug}}`, not the real one. Every name a module registers
+ * starts with the slug: option rows, hook names, AJAX actions and `wp {slug} ...`
+ * commands.
  *
- * `WP_UnitTestCase` ships with the WordPress test suite rather than with a
- * Composer package, so the class this chain reaches is not in `vendor/` and
- * your editor can resolve nothing above it -- not `assertNotWPError()`, not
- * PHPUnit's own assertions. `php-stubs/wordpress-tests-stubs` is in
- * `require-dev` to close that: it declares the whole chain up to
- * `Yoast\PHPUnitPolyfills\TestCases\TestCase`, which is in `vendor/`. It
- * carries no autoloader, so nothing loads it at run time -- the real suite is
- * still what your tests run against.
+ * Nothing a test stores can collide with what the plugin stores.
+ *
+ * `WP_UnitTestCase` ships with the WordPress test suite, not with a Composer
+ * package, so your editor cannot resolve it from `vendor/`.
+ * `php-stubs/wordpress-tests-stubs` in `require-dev` declares the classes up to
+ * `Yoast\PHPUnitPolyfills\TestCases\TestCase`. Nothing loads those stubs at run
+ * time, so your tests still run against the real suite.
  */
 abstract class TestCase extends WPTestCase {
 
@@ -71,14 +69,9 @@ abstract class TestCase extends WPTestCase {
 		$this->get_filesystem()->put_contents( $this->entry_file, "<?php\n/* Plugin Name: {{title}} Test */\n" );
 
 		/*
-		 * Nothing is built that is not declared, so this lists what tests may
-		 * reach for -- the modules this plugin had installed when `wp zt init`
-		 * wrote this file. Add to it as you add modules.
-		 *
-		 * A module that acts on its own goes under a heading, because one left
-		 * at the top level throws at run(). The heading is nominal for a test
-		 * that calls get() directly: get() builds and boots on the spot, and
-		 * only run() waits on the hook.
+		 * Only declared modules can be built, so add each module you install.
+		 * A module implementing Bootable goes under a hook heading, or run() throws.
+		 * A test that calls get() builds the module at once and ignores the heading.
 		 */
 		$this->plugin = ( new Plugin( $this->entry_file, '{{test_slug}}' ) )->declare_multiple(
 			array(
@@ -89,8 +82,8 @@ abstract class TestCase extends WPTestCase {
 	/**
 	 * Throw the temporary directory away.
 	 *
-	 * The database is rolled back after each test and the filesystem is not, so
-	 * without this a long run fills the temp directory.
+	 * The database is rolled back after each test and the filesystem is not.
+	 * Without this, a long run fills the temp directory.
 	 *
 	 * @return void
 	 */
@@ -103,10 +96,9 @@ abstract class TestCase extends WPTestCase {
 	/**
 	 * Write a file, and its parent directories, inside the throwaway plugin.
 	 *
-	 * The standard way to give a module something to discover. Write the
-	 * fixture first and resolve the module second: a discovery module walks its
-	 * directory inside on_boot(), and on_boot() runs inside the get() call, so
-	 * a file written afterwards is never seen.
+	 * Write the fixture first and resolve the module second. A discovery module
+	 * walks its directory inside on_boot(), which runs inside get(). A file
+	 * written after get() is never seen.
 	 *
 	 * @param string $relative_path Path relative to the throwaway plugin directory.
 	 * @param string $contents      What to write.
@@ -124,9 +116,9 @@ abstract class TestCase extends WPTestCase {
 	/**
 	 * WordPress's own filesystem abstraction, initialized on first use.
 	 *
-	 * Used rather than mkdir()/rmdir()/file_put_contents() so these helpers pass
-	 * the same `composer lint` as the rest of the plugin -- and because its
-	 * rmdir() takes a `$recursive` flag, which is the whole of tear_down().
+	 * Use this instead of mkdir(), rmdir() and file_put_contents(), which
+	 * `composer lint` refuses. Its rmdir() takes a `$recursive` flag, which
+	 * tear_down() needs.
 	 *
 	 * @return \WP_Filesystem_Base
 	 */
@@ -144,14 +136,14 @@ abstract class TestCase extends WPTestCase {
 	/**
 	 * Absolute path to a file this plugin ships, as opposed to a fixture.
 	 *
-	 * For a test that exercises one real file -- require a command, wire() it --
-	 * without counting how many directories deep the test itself sits.
+	 * Use this in a test that loads one real file, such as a command to require
+	 * and wire(). The test does not count its own directory depth.
 	 *
 	 * @param string $relative_path Path relative to the plugin's root.
 	 * @return string
 	 */
 	protected static function get_shipped_path( string $relative_path = '' ): string {
-		// This file sits in tests/php/Support/, three levels below the root.
+		// This file is in tests/php/Support/, three levels below the plugin root.
 		return \rtrim( \dirname( __DIR__, 3 ) . '/' . \ltrim( $relative_path, '/' ), '/' );
 	}
 }

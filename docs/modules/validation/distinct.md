@@ -12,7 +12,7 @@ No item of a list may appear twice.
 public array $post_ids = array();
 ```
 
-It compares the items with one another, never with anything stored. "Not already registered" needs a lookup, which is a rule of your own with a `check()`:
+It compares the items with one another, never with anything stored. A lookup such as "not already registered" is a rule of your own with a `check()`:
 
 ```php
 #[Rule( check: array( self::class, 'is_free' ) )]
@@ -73,7 +73,12 @@ public function check( mixed $value ): string|\WP_Error|null
 | **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-`$value` is what `handle()` gets: it has passed the schema, an `int`, `float` or `bool` has been cast, and every rule's `sanitize()` has cleaned it. For an object, a list or a map, it is what was built from it.
+`$value` is what `handle()` gets:
+
+- It has passed the schema.
+- An `int`, `float` or `bool` has been cast.
+- Every rule's `sanitize()` has cleaned it.
+- For an object, a list or a map, it is what was built from it.
 
 Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
@@ -93,4 +98,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-It runs before `check()`, which sees what it returns, and on a route, an ability or an AJAX action before the permission check too. Keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes a check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

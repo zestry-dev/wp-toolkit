@@ -7,7 +7,9 @@
 
 Gives a class the plugin, and `with()` to reach every module through it.
 
-Satisfies the PluginAware contract. `Module` already uses it, so a module has this for free; a class the plugin did not build — a `Command`, an `AjaxAction`, an `AdminPage`, anything a discovered file returns — uses it directly and is passed through `$plugin->wire( $object )`. It must also `implements PluginAware`: `wire()` refuses an object that does not.
+Implements the PluginAware contract. `Module` already uses it, so every module has it.
+
+A class the plugin did not build uses the trait itself and is passed to `$plugin->wire( $object )`. Such classes are a `Command`, an `AjaxAction`, an `AdminPage` or anything else a discovered file returns. The class must also declare `implements PluginAware`, because `wire()` refuses an object that does not.
 
 ```php
 class MyAction implements PluginAware {
@@ -19,7 +21,7 @@ class MyAction implements PluginAware {
 }
 ```
 
-One way to reach a dependency, and it reads the same in a module, a command and a template helper.
+`with()` is the one way to reach a dependency. The call is the same in a module, a command and a template helper.
 
 ## Methods
 
@@ -37,7 +39,7 @@ final public function get_plugin(): Plugin
 | **Return** | The plugin instance |
 | **Throws** | — |
 
-For the plugin's own answers — its slug, its entry file, the headers it declares. To reach another module, `with()` is shorter and says what it is doing.
+The plugin knows its slug, its entry file and its headers. To reach another module, use `with()`.
 
 <br>
 
@@ -55,12 +57,14 @@ final public function with( string $name ): object
 | **Return** | The shared instance |
 | **Throws** | `ModuleException` — If it is not declared, or has not booted yet |
 
-The one way anything in a plugin reaches anything else. Returns the same instance every time, so two callers asking for `Options` share its state:
+Returns the shared instance of a module. Two callers that ask for `Options` receive the same instance and share its state:
 
 ```php
 $this->with( Options::class )->get( 'api_key' );
 ```
 
-**The module has to be listed in `bootstrap.php`.** Asking for one that is not throws, naming the class and the file to add it to — nothing is built because something asked for it, so that file stays the whole inventory of what the plugin is made of.
+**List the module in `bootstrap.php` first.** Asking for a module that is not listed throws, and nothing is built because something asked for it.
 
-A module listed under a heading also throws when asked for before that hook has fired, since building it early would bind it on the wrong side of whatever it was declared to follow.
+The message names the class and the file to add it to. `bootstrap.php` is therefore the whole list of what the plugin is made of.
+
+A module listed under a hook heading also throws when asked for before that hook has fired. Building it early would bind it before the hook it is declared to follow.

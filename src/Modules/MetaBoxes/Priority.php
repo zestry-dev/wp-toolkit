@@ -18,9 +18,9 @@ namespace Zestry\WPToolkit\Modules\MetaBoxes;
 /**
  * Where a box sits among the others sharing its context.
  *
- * WordPress walks these four in order. A box registered under any other
- * priority is never reached, so it is registered and never drawn — which is why
- * this is a closed set rather than a string.
+ * WordPress walks these four priorities in order. A box registered under any
+ * other priority is never reached: it registers without an error and is never
+ * drawn. For that reason the priorities are a closed set and not a string.
  */
 enum Priority: string {
 

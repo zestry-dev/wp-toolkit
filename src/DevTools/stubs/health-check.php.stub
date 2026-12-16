@@ -13,34 +13,35 @@ use {{copied_namespace}}\Modules\SiteHealth\HealthCheck;
 
 return new class() extends HealthCheck {
 
-	// The test id is this file's name -- {plugin-slug}_{{name}}. Renaming the
-	// file registers a different test, so a filter or mu-plugin that removed
-	// the old one silently stops removing anything.
+	// The test id is this file's name: {plugin-slug}_{{name}}. If you rename the
+	// file, it registers a different test.
+	//
+	// A filter or mu-plugin that removed the old test no longer removes
+	// anything.
 
 	// The name shown for this check on the Site Health screen.
 	public function label(): string {
 		return \__( '{{title}}', '{{text_domain}}' );
 	}
 
-	// The check itself. Return good(), recommended() or critical() -- each
-	// takes a sentence explaining what it found, and optionally some HTML
-	// linking to wherever the problem is fixed.
+	// The check itself. Return good(), recommended() or critical(). Each takes a
+	// sentence that says what the check found. It can also take some HTML that
+	// links to where the problem is fixed.
 	//
-	// Both are printed as HTML on the administrator's screen: escape anything
-	// you did not write yourself (a stored setting, a remote response, an
-	// error message) with esc_html(), and a link's address with esc_url().
+	// Both are printed as HTML on the administrator's screen. Escape anything you
+	// did not write with esc_html(), such as a stored setting, a remote response
+	// or an error message. Escape a link's address with esc_url().
 	//
-	// This runs on the Site Health screen and on the weekly cron behind it,
-	// so keep it quick and free of side effects. Reach any declared module
-	// with `$this->with( Options::class )` and report real state rather than
-	// guessing.
+	// This runs on the Site Health screen and on the weekly cron behind it. Keep
+	// it fast and free of side effects. Reach any declared module with
+	// `$this->with( Options::class )`.
 	public function run(): array {
 		return $this->good( \__( 'Everything looks fine.', '{{text_domain}}' ) );
 	}
 
-	// Which category this check is filed under, and the colour beside it.
-	// Defaults to your plugin's name, which groups your checks together.
-	// Override to use one of WordPress's own, e.g. 'Performance'.
+	// The category this check is filed under, and the colour beside it. The
+	// default is your plugin's name, which groups your checks together. Return one
+	// of WordPress's own categories instead, such as 'Performance'.
 	//
 	// public function badge_label(): string {
 	//     return \__( 'Performance', '{{text_domain}}' );

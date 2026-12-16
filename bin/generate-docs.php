@@ -155,6 +155,28 @@ if ( array() !== $problems ) {
 
 echo "Every page links somewhere real and reads as consumer documentation.\n";
 
+$writing = zestry_verify_writing( $root );
+
+if ( array() !== $writing['warnings'] ) {
+	fwrite( STDERR, "\nLong sentences in rewritten text (warnings, rule 1):\n" );
+
+	foreach ( $writing['warnings'] as $warning ) {
+		fwrite( STDERR, '  ' . $warning . "\n" );
+	}
+}
+
+if ( array() !== $writing['errors'] ) {
+	fwrite( STDERR, "\nRewritten text that breaks the writing rules (.claude/references/docs-writing-rules.md):\n" );
+
+	foreach ( $writing['errors'] as $problem ) {
+		fwrite( STDERR, '  ' . $problem . "\n" );
+	}
+
+	exit( 1 );
+}
+
+printf( "Rewritten text follows the writing rules (%d files in scope).\n", count( zestry_writing_rules_files( $root, zestry_writing_rules_scope() ) ) );
+
 $problems = zestry_verify_consistency( $root );
 
 if ( array() !== $problems ) {

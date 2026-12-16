@@ -7,26 +7,26 @@
 
 Generate a meta field: post, term, user or comment meta.
 
-Writes a file into the plugin's `resources/fields/` directory, where the Fields module discovers it. The name becomes the meta key, which you should prefix if the field attaches to a post type you do not own.
+Writes a file into the plugin's `resources/fields/` directory, where the Fields module discovers it. The name becomes the meta key. Prefix it if the field attaches to a post type you do not own.
 
-The file is filed under `{object-type}/{subtype}/`, so `resources/fields/` reads as an index of what is stored where. Folders are organization only — the module reads the filename and `subtypes()`, never the path — so move one whenever the grouping stops helping.
+The command files the file under `{object-type}/{subtype}/`, so `resources/fields/` reads as an index of what is stored where. Folders are organization only: the module reads the filename and `subtypes()`, never the path. Move a file whenever the grouping stops helping.
 
 ## Options
 
 - **`<name>`**  
-  The meta key, e.g. `acme-rating`. Written exactly as given — a meta key is the `meta_key` column and appears in your REST responses, so nothing respells it. To mark the field protected whatever it is called, uncomment `is_protected()` in the generated file and return true.
+  The meta key, e.g. `acme-rating`, written exactly as given. A meta key is the `meta_key` column and appears in your REST responses, so nothing respells it. To protect the field whatever its name, uncomment `is_protected()` in the generated file and return true.
 
 - **`[--object-type=<object-type>]`**  
   Which meta table the key lives in: post, term, user or comment. Prompted for when not given. Post meta is the common case and the default.
 
 - **`[--subtypes=<subtypes>]`**  
-  What the field attaches to within that table, comma-separated — post type names for post meta, taxonomy names for term meta. Prompted for when not given. Naming them is what makes the field own its key: `Fields::set()` refuses this key on anything else, where nothing would sanitize or validate the value. An empty answer takes the default for post meta, `post`, and attaches a term field to every taxonomy. User and comment meta have no subtypes — WordPress answers `user` and `comment` for every one of them — so this is refused there rather than registering meta nothing can ever match.
+  What the field attaches to within that table, comma-separated. Prompted for when not given. - Post meta takes post type names. An empty answer means `post`. - Term meta takes taxonomy names. An empty answer attaches the field to every taxonomy. - User and comment meta have no subtypes, because WordPress answers `user` and `comment` for all of them. The command refuses `--subtypes` there instead of registering meta that nothing can match. Naming subtypes makes the field own its key. `Fields::set()` refuses the key on any other subtype, where nothing would sanitize or check the value.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace; the generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
 
 - **`[--yes]`**  
-  Answer every prompt without reading input: take the default for the object type and subtypes, overwrite an existing file, and add the `fields` module when this plugin has none.
+  Skip every prompt. Use the default object type and subtypes, overwrite an existing file, and add the `fields` module if it is missing.
 
 > [!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.

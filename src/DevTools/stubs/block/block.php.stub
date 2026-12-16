@@ -13,23 +13,24 @@ use {{copied_namespace}}\Modules\Blocks\Block;
 return new class() extends Block {
 
 	// Reach any declared module with `$this->with( Views::class )`, and render
-	// through it, e.g. `return $this->with( Views::class )->get( 'blocks/{{name}}',
-	// array( 'title' => $attributes['title'] ?? '' ) );` -- after a
-	// `use {{copied_namespace}}\Modules\Views;` above, as for any class.
+	// through it. Add `use {{copied_namespace}}\Modules\Views;` above, as for
+	// any class:
+	//
+	// return $this->with( Views::class )->get( 'blocks/{{name}}', array( 'title' => $attributes['title'] ?? '' ) );
 
 	/**
 	 * Return this block's front-end markup.
 	 *
-	 * Returns rather than echoes: anything echoed here lands ahead of the
+	 * Return the markup, do not echo it. Anything echoed here lands ahead of the
 	 * block, outside its own output.
 	 *
 	 * @param array     $attributes Parsed and defaulted against block.json, so a
 	 *                              declared attribute is always present.
-	 * @param string    $content    This block's children, already rendered and
-	 *                              ready to place -- return it somewhere to wrap
-	 *                              them, ignore it to render without them.
-	 * @param \WP_Block $block      ->context for values an ancestor passes down,
-	 *                              ->inner_blocks to reach the children directly.
+	 * @param string    $content    This block's children, already rendered. Return
+	 *                              it inside a wrapper, or ignore it to render
+	 *                              without the children.
+	 * @param \WP_Block $block      ->context holds values an ancestor passes down,
+	 *                              and ->inner_blocks reaches the children directly.
 	 * @return string The markup, which WordPress outputs unchanged.
 	 */
 	public function render( array $attributes, string $content, \WP_Block $block ): string {
@@ -40,9 +41,9 @@ return new class() extends Block {
 		);
 	}
 
-	// Override to render this block's children yourself -- once per item in a
-	// loop, say, or wrapped individually. WordPress then leaves $content empty
-	// and $this->render_inner_blocks( $block ) produces them on demand.
+	// Override to render this block's children yourself, for example once per item
+	// in a loop. WordPress then leaves $content empty, and
+	// $this->render_inner_blocks( $block ) renders the children on demand.
 	public static function skips_inner_blocks(): bool {
 		return false;
 	}
@@ -50,16 +51,18 @@ return new class() extends Block {
 	/**
 	 * Enqueue a third-party dependency this block needs.
 	 *
-	 * Optional. Runs once, the first time this block renders on the page, so a
-	 * library (a slider, a charting script) loads only where the block is used.
+	 * Optional. It runs once, the first time the block renders on a page. A
+	 * library such as a slider then loads only where the block is used.
 	 *
-	 * The handle must already be registered: a built entry is registered
-	 * for you on `init`, anything else with Assets::register_script() on `init`.
-	 * Enqueue it by name here: this runs mid-render, which is too late to be
-	 * declaring dependencies and versions.
+	 * Register the handle before this method runs. The plugin registers a built
+	 * entry on `init`. Register anything else with Assets::register_script() on
+	 * `init`.
 	 *
-	 * This block's own scripts and styles belong in block.json instead, which
-	 * WordPress both registers and enqueues wherever the block appears.
+	 * Enqueue the handle by name here. Rendering is too late to declare
+	 * dependencies and versions.
+	 *
+	 * Put this block's own scripts and styles in block.json. WordPress registers
+	 * and enqueues them wherever the block appears.
 	 *
 	 * @param \{{copied_namespace}}\Kernel\Plugin $plugin
 	 * @return void

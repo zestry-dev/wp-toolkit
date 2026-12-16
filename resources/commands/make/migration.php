@@ -16,11 +16,14 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a new database migration.
 	 *
-	 * The Migrations module discovers it, but like a queued job, and unlike most
-	 * discovered files, it does not run itself. The module reads your `resources/migrations/`
-	 * directory in filename order and runs each `Migration` at most once per
-	 * site, when something asks it to: `wp {slug} migrations run`, or a
-	 * `run_pending()` call from whatever trigger fits your release process.
+	 * The Migrations module discovers it. Unlike most discovered files, and like
+	 * a queued job, a migration does not run itself.
+	 *
+	 * The module reads your `resources/migrations/` directory in filename order.
+	 * It runs each `Migration` at most once per site, when something asks it to:
+	 *
+	 * - `wp {slug} migrations run`;
+	 * - a `run_pending()` call from the trigger your release process uses.
 	 *
 	 * Needs the `migrations` module, so run `wp zt add migrations` first
 	 * if you have not already.
@@ -28,12 +31,13 @@ return new class() extends MakeCommand {
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The local description, e.g. 'create-books-table'. The file is written
-	 * to `resources/migrations/{timestamp}-{name}.php`, and that timestamp prefix is
-	 * what makes migrations run in the order they were created. Never rename
-	 * a migration that may already have run somewhere -- the whole filename is
-	 * its identity, so a renamed one reads as never having run. `migrations
-	 * run` refuses when it spots that, but only once it has already happened.
+	 * : The local description, e.g. 'create-books-table'. The command writes
+	 * `resources/migrations/{timestamp}-{name}.php`. The timestamp prefix makes
+	 * migrations run in the order they were created.
+	 *
+	 * Never rename a migration that may already have run somewhere. The whole
+	 * filename is its identity, so a renamed migration reads as never having run.
+	 * `migrations run` refuses when it spots a rename, but only after the rename.
 	 *
 	 *
 	 * [--yes]
@@ -41,7 +45,7 @@ return new class() extends MakeCommand {
 	 *
 	 * [--extends=<class>]
 	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace; the generated file stubs the
+	 * is looked for under your Abstracts\ namespace. The generated file stubs the
 	 * methods that class leaves abstract, and nothing it has already settled.
 	 *
 	 * ## EXAMPLES
@@ -65,10 +69,9 @@ return new class() extends MakeCommand {
 	 * Prefix the filename with the current timestamp so migrations sort and
 	 * run in generation order.
 	 *
-	 * Uses the same `YmdHis` fixed-width format {@see \Zestry\WPToolkit\Modules\Migrations\Migrations}
-	 * documents as the required prefix shape, so a generated file's ordering
-	 * is always correct relative to any other migration, regardless of
-	 * whichever second it happens to be created.
+	 * The prefix uses the fixed-width `YmdHis` format that
+	 * {@see \Zestry\WPToolkit\Modules\Migrations\Migrations} documents. A
+	 * generated file therefore sorts correctly against any other migration.
 	 *
 	 * @param string $dir  The resolved destination directory.
 	 * @param string $name The local description given on the command line.

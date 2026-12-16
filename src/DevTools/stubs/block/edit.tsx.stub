@@ -4,9 +4,8 @@ import { __ } from '@wordpress/i18n';
 
 import type { {{pascal}}Attributes } from './index';
 
-// WordPress's own props type, so `setAttributes` and everything the editor passes
-// is typed the way the editor passes it. A hand-written shape here is what
-// `registerBlockType()` then refuses.
+// WordPress's own props type, so `setAttributes` and every other prop have the
+// types the editor passes. `registerBlockType()` refuses a hand-written shape.
 type EditProps = BlockEditProps< {{pascal}}Attributes >;
 
 export default function Edit( { attributes }: EditProps ) {

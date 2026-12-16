@@ -21,34 +21,33 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Sets a consuming plugin up with the linters the toolkit itself is written to.
  *
- * `wp zt init` offers each of phpcs, ESLint and Prettier, and this writes
- * whatever the consumer accepts: a config file, the dev dependencies it needs,
- * and a script to run it with.
+ * `wp zt init` offers phpcs, ESLint and Prettier. For each one you accept, the
+ * class writes a config file, the dev dependencies it needs and a script. The
+ * script runs the tool.
  *
- * Always additive, like {@see GitIgnore}. A config file already on disk is left
- * exactly as it is rather than replaced, a dependency already required keeps
- * whatever constraint it was given, and a script already defined is never
- * rewritten -- so running `init` again in a configured plugin changes nothing.
+ * The class only adds, like {@see GitIgnore}. It keeps a config file already on disk,
+ * a dependency already required with its constraint, and a script already defined.
+ * Running `init` again in a configured plugin changes nothing.
  *
- * Dependencies are added unversioned (`*` for Composer, `*` for npm) rather
- * than pinned. The pin belongs in the consumer's own lock file, which is
- * written the first time they install; baking a range in here would freeze
- * their tooling to whatever was current when this toolkit was released.
+ * Dependencies are added unversioned (`*` for Composer and for npm), not pinned.
+ * The pin belongs in your lock file, which your first install writes.
+ * A range written here would freeze your tooling at the release current when the toolkit shipped.
  *
- * Two exceptions. `prettier` is installed as an npm alias of `wp-prettier`,
- * and an alias has to name a range; see {@see PRETTIER_PACKAGES} for what
- * plain prettier does instead. And two test packages carry a major version,
- * because the files `init` generates are written for it; see
- * {@see PHPUNIT_PACKAGES}.
+ * Two exceptions apply:
+ *
+ * - `prettier` is installed as an npm alias of `wp-prettier`, and an alias has to name a range.
+ *   See {@see PRETTIER_PACKAGES}.
+ * - Two test packages carry a major version, because the files `init` generates are written for it.
+ *   See {@see PHPUNIT_PACKAGES}.
  */
 class Tooling extends Module {
 
 	/**
 	 * Composer packages the generated `phpcs.xml` needs to run.
 	 *
-	 * The same three this toolkit requires for its own ruleset -- the copied
-	 * source in a consumer's tree is written to that standard, so a thinner
-	 * set would flag the code they were just handed.
+	 * These are the three packages the toolkit requires for its own ruleset.
+	 * The copy in your tree is written to that standard. A smaller set would flag
+	 * the code the toolkit gave you.
 	 *
 	 * @var array<int, string>
 	 */
@@ -75,28 +74,9 @@ class Tooling extends Module {
 	 */
 	public const PRETTIER_PACKAGES = array(
 		/*
-		 * The WordPress fork, under the name everything looks for. Plain
-		 * prettier fails two ways, and only the first one says so:
-		 * `wp-scripts format` refuses to run against it -- "Incompatible
-		 * version of Prettier was found in your project".
-		 *
-		 * The quiet one is worse. `@wordpress/prettier-config` peers on
-		 * `prettier >=3`, so it loads either way -- and then decides what to
-		 * configure by reading the installed package's *name*:
-		 *
-		 *     const isWPPrettier = prettierPackage.name === 'wp-prettier';
-		 *     const customOptions = isWPPrettier ? { parenSpacing: true } : {};
-		 *
-		 * `parenSpacing` exists only in the fork, and it is what puts the
-		 * spaces in `( $collection )`. With plain prettier it is dropped, the
-		 * config still loads, and every correctly formatted file in the plugin
-		 * is reported as wrong by `prettier/prettier` -- "Replace
-		 * ` collection: Collection ` with `collection: Collection`".
-		 *
-		 * Versioned where the rest are not, and the pin is not the point: an
-		 * alias has to name a range, and this is the one `@wordpress/scripts`
-		 * asks for, so npm resolves the two to a single copy rather than
-		 * installing a second beside it.
+		 * The WordPress fork, under the name tools look for. Plain prettier makes
+		 * `wp-scripts format` refuse to run. It also drops `parenSpacing`, the spaces
+		 * in `( $x )`, so `prettier/prettier` flags every correctly formatted file.
 		 */
 		'prettier' => 'npm:wp-prettier@^3.0.3',
 		'@wordpress/prettier-config',
@@ -105,14 +85,15 @@ class Tooling extends Module {
 	/**
 	 * The file names Prettier looks for, in the order it resolves them.
 	 *
-	 * Prettier reads the first one it finds and ignores the rest, so writing a
-	 * second under a different name does not add a configuration -- it adds a
-	 * file that never applies. Asking about the whole set is what keeps two
-	 * commands from each writing their own: `wp zt init` writes
-	 * `.prettierrc.js`, and anything writing later finds it here.
+	 * Prettier reads the first file it finds and ignores the rest. A second
+	 * file under a different name never applies.
 	 *
-	 * The `prettier` key in `package.json` is checked separately, since it is
-	 * a key rather than a file, but resolves ahead of all of these.
+	 * A command checks the whole set, so two commands do not each write their
+	 * own. `wp zt init` writes `.prettierrc.js`, and a later command finds it
+	 * here.
+	 *
+	 * The `prettier` key in `package.json` is a key and not a file, so a command checks it
+	 * separately. It resolves ahead of all of these files.
 	 *
 	 * @var array<int, string>
 	 */
@@ -134,17 +115,18 @@ class Tooling extends Module {
 	/**
 	 * npm packages the generated `webpack.config.js` requires.
 	 *
-	 * The extraction plugin is a direct dependency here rather than one reached
-	 * through `@wordpress/scripts`: the config imports it by name to replace the
-	 * instance the default configuration installs, and importing a package
-	 * nothing declares works only until npm hoists differently.
+	 * The extraction plugin is a direct dependency and is not reached through
+	 * `@wordpress/scripts`. The config imports it by name to replace the instance
+	 * the default configuration installs. An undeclared package works only
+	 * until npm hoists differently.
 	 *
-	 * `webpack-remove-empty-scripts` deletes the JavaScript webpack generates
-	 * for an entry that is only a stylesheet -- a file of pure runtime, and a
-	 * `<script>` tag for nothing. It recognises the case by every source file
-	 * reachable from the entry being a stylesheet, which is why a style-only
-	 * entry is built from its stylesheet rather than from an index that imports
-	 * one.
+	 * `webpack-remove-empty-scripts` deletes the JavaScript that webpack
+	 * generates for an entry that is only a stylesheet. That file holds only
+	 * runtime code and would load a `<script>` tag for nothing.
+	 *
+	 * The plugin detects the case when every source file reachable from the
+	 * entry is a stylesheet. A style-only entry is therefore built from its
+	 * stylesheet, not from an index that imports one.
 	 *
 	 * @var array<int, string>
 	 */
@@ -157,30 +139,31 @@ class Tooling extends Module {
 	/**
 	 * The workspace pattern the generated build configuration reads.
 	 *
-	 * Under `src/`, with the rest of the plugin's JavaScript: that is what
-	 * `@wordpress/scripts` treats as its source directory, and where
-	 * `wp zt make block` already writes.
+	 * The pattern is under `src/` with the rest of the plugin's JavaScript.
+	 * `@wordpress/scripts` treats `src/` as its source directory, and
+	 * `wp zt make block` writes there too.
 	 */
 	public const WORKSPACE_PATTERN = 'src/shared/*';
 
 	/**
 	 * The npm scripts that drive the JavaScript build.
 	 *
-	 * One definition, because two commands write them: `add assets` when it
-	 * sets the build configuration up, and `add blocks` when it lays down a
-	 * block toolchain. A script already defined is never rewritten, so two different
-	 * strings would mean whichever ran first silently decided the flags -- and
-	 * the flags are each load-bearing:
+	 * Two commands write these scripts, and both use this one definition:
 	 *
-	 * - `--webpack-copy-php` so every PHP file under `src/` reaches `build/`,
-	 *   not just the one a block.json's `render` names.
-	 * - `--experimental-modules` so ES module output is built at all. Without
-	 *   it a block's `viewScriptModule` and a `"kind": "module"` package are
-	 *   both skipped, silently, since nothing asked for either.
-	 * - `--blocks-manifest` so the Blocks module can take its one-call
-	 *   registration path.
+	 * - `add assets`, when it sets up the build configuration.
+	 * - `add blocks`, when it writes a block toolchain.
 	 *
-	 * All three are harmless in a plugin that has none of what they are for.
+	 * A script already defined is never rewritten, so two different strings
+	 * would let whichever command ran first decide the flags. Each flag
+	 * matters:
+	 *
+	 * - `--webpack-copy-php` copies every PHP file under `src/` to `build/`,
+	 *   not only the file a block.json's `render` names.
+	 * - `--experimental-modules` builds ES module output. Without it the build skips
+	 *   a block's `viewScriptModule` and a `"kind": "module"` package without a message.
+	 * - `--blocks-manifest` lets the Blocks module register blocks in one call.
+	 *
+	 * All three flags are harmless in a plugin without the features they serve.
 	 *
 	 * @var array<string, string>
 	 */
@@ -192,34 +175,35 @@ class Tooling extends Module {
 	/**
 	 * Composer packages the generated test suite runs on.
 	 *
-	 * The polyfills are not optional and not this toolkit's idea: WordPress's
-	 * own PHPUnit bootstrap looks for `Yoast\PHPUnitPolyfills` and stops with
-	 * "Please run `composer update`" when it is absent, whatever the tests
-	 * themselves use.
+	 * The polyfills are required. WordPress's own PHPUnit bootstrap looks for
+	 * `Yoast\PHPUnitPolyfills` and stops with "Please run `composer update`"
+	 * when it is absent.
 	 *
-	 * The last two are there for an editor rather than for the run, and only
-	 * together do they finish the job. `WP_UnitTestCase` ships with the
-	 * WordPress test suite rather than with any Composer package, so nothing in
-	 * `vendor/` declares the class a test case extends -- and an editor that
-	 * cannot resolve the parent cannot offer a single assertion above it.
-	 * `wp-test-utils` supplies the class the generated base case names, and
+	 * The last two packages serve your editor, not the test run.
+	 * `WP_UnitTestCase` ships with the WordPress test suite, not with a
+	 * Composer package.
+	 *
+	 * Nothing in `vendor/` declares the class a test case extends.
+	 * `wp-test-utils` supplies the class the generated base case names.
+	 *
 	 * `wordpress-tests-stubs` supplies everything from `WP_UnitTestCase` up to
-	 * `Yoast\PHPUnitPolyfills\TestCases\TestCase`, which is in `vendor/`
-	 * again -- so the chain closes and `assertNotWPError()` resolves like
-	 * anything else.
+	 * `Yoast\PHPUnitPolyfills\TestCases\TestCase`. Together they close the
+	 * chain, and `assertNotWPError()` resolves in the editor. The stubs package
+	 * declares no autoloader, so Composer never loads it and the real suite
+	 * runs.
 	 *
-	 * The stubs package declares no autoloader at all, which is what makes it
-	 * safe to ship beside the real suite: Composer never loads the file, so the
-	 * declarations exist for the indexer and for nothing else.
+	 * `phpunit/phpunit` and `yoast/wp-test-utils` carry a major version, the exception to
+	 * adding packages unversioned. The generated `phpunit.xml.dist` names the 9.6 schema and uses
+	 * its `<coverage>` block, which PHPUnit 10 replaced. The base test case
+	 * extends `wp-test-utils` 1.x.
 	 *
-	 * Two carry a major version, the one exception to adding packages
-	 * unversioned, because generated files are written against them: the
-	 * `phpunit.xml.dist` names the 9.6 schema and uses its `<coverage>` block,
-	 * which PHPUnit 10 replaced, and the base test case extends
-	 * `wp-test-utils` 1.x. Unversioned they resolve to exactly these today, but
-	 * only because `wp-test-utils` 1.x happens to cap PHPUnit; its next major
-	 * would hand a new plugin a PHPUnit its own config does not parse. The
-	 * polyfills follow from these two, and the stubs are only read by an editor.
+	 * Unversioned, they resolve to these versions only while `wp-test-utils`
+	 * 1.x caps PHPUnit. The next `wp-test-utils` major would give a new plugin
+	 * a PHPUnit that its own config cannot parse.
+	 *
+	 * `yoast/phpunit-polyfills` is the one bare entry among them.
+	 * `wp-test-utils` requires `^1.1.5`, so the pinned packages decide its
+	 * version.
 	 *
 	 * @var array<int|string, string>
 	 */
@@ -240,23 +224,22 @@ class Tooling extends Module {
 	/**
 	 * The wp-env configuration the test suite is run against.
 	 *
-	 * Its own file rather than the `.wp-env.json` wp-env reads by default, so a
-	 * plugin that already keeps one for development keeps it: this is written
-	 * beside it, on a port of its own, and both can be running at once.
+	 * This is not the `.wp-env.json` that wp-env reads by default. A plugin that already keeps
+	 * one for development keeps it. The test file sits beside it on its own port,
+	 * and both sites can run at once.
 	 *
-	 * That separation is also what lets it declare `testsEnvironment: false`.
-	 * wp-env otherwise provisions two WordPress installs, and the second exists
-	 * to give tests a database they can destroy -- which is what the whole of
-	 * this one already is.
+	 * The separate file also lets it declare `testsEnvironment: false`. Otherwise
+	 * wp-env provisions a second WordPress install, to give tests a database
+	 * they can destroy. The whole test site is already such a database.
 	 */
 	public const WP_ENV_CONFIG = '.wp-env.test.json';
 
 	/**
 	 * The wp-env container the test suite is run in.
 	 *
-	 * The only one {@see WP_ENV_CONFIG} provisions, and it mounts the core
-	 * PHPUnit test suite at `/wordpress-phpunit` with `WP_TESTS_DIR` pointed at
-	 * it -- which is what the generated `tests/bootstrap.php` reads.
+	 * It is the only container {@see WP_ENV_CONFIG} provisions. It mounts the core
+	 * PHPUnit test suite at `/wordpress-phpunit` and points `WP_TESTS_DIR` at
+	 * it. The generated `tests/bootstrap.php` reads that variable.
 	 */
 	public const WP_ENV_CONTAINER = 'wordpress';
 
@@ -296,8 +279,8 @@ class Tooling extends Module {
 	/**
 	 * The npm scripts that run the JavaScript unit tests.
 	 *
-	 * `--passWithNoTests` because a plugin with no JavaScript of its own is
-	 * given no example test, and Jest otherwise fails a run that finds none.
+	 * `--passWithNoTests` is there because a plugin with no JavaScript of its own
+	 * gets no example test. Jest otherwise fails a run that finds none.
 	 *
 	 * @var array<string, string>
 	 */
@@ -309,10 +292,12 @@ class Tooling extends Module {
 	/**
 	 * The npm scripts that run the end-to-end tests.
 	 *
-	 * Playwright's own CLI rather than `wp-scripts test-playwright`, which
-	 * sets `WP_BASE_URL` from `.wp-env.json` before the config is read -- the
-	 * development site's test port, not the port of {@see WP_ENV_CONFIG}. The
-	 * generated config reads that file instead.
+	 * The script runs Playwright's own CLI and not
+	 * `wp-scripts test-playwright`. The `wp-scripts` command sets `WP_BASE_URL`
+	 * from `.wp-env.json` before the config is read.
+	 *
+	 * That is the test port of the development site, not the port of {@see
+	 * WP_ENV_CONFIG}. The generated config reads {@see WP_ENV_CONFIG} instead.
 	 *
 	 * @var array<string, string>
 	 */
@@ -324,9 +309,9 @@ class Tooling extends Module {
 	/**
 	 * Composer plugin phpcs needs allowed to discover installed standards.
 	 *
-	 * Without this, Composer silently declines to run the installer and
+	 * Without this, Composer declines to run the installer without a message.
 	 * `phpcs --standard=phpcs.xml` then fails with "the WordPress standard is
-	 * not installed" despite the package being right there in vendor/.
+	 * not installed", although the package is in vendor/.
 	 */
 	public const PHPCS_COMPOSER_PLUGIN = 'dealerdirect/phpcodesniffer-composer-installer';
 
@@ -357,9 +342,9 @@ class Tooling extends Module {
 	 * Whether the plugin already configures Prettier, under any of its names.
 	 *
 	 * Prettier resolves {@see PRETTIER_CONFIG_FILES} in order and stops at the
-	 * first hit, so "does a config exist" is a question about the whole set
-	 * rather than about one file name -- and a command that asks about only its
-	 * own name writes a file Prettier will never read.
+	 * first hit. The question "does a config exist" is about the whole set,
+	 * not one file name. A command that checks only its own name writes a file
+	 * that Prettier never reads.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return bool
@@ -381,9 +366,9 @@ class Tooling extends Module {
 	/**
 	 * Add packages to composer.json's `require-dev`, unversioned.
 	 *
-	 * The same shape as add_npm_dev_dependencies(): a bare entry is added as
-	 * `*`, and one keyed by name carries its own constraint -- for a package a
-	 * generated file is written against, where any version is not true.
+	 * The shape is the same as add_npm_dev_dependencies(). A bare entry is added as
+	 * `*`. An entry keyed by name carries its own constraint, for a package
+	 * that a generated file is written against.
 	 *
 	 * @param string                    $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<int|string, string> $packages    Package names, or name => constraint.
@@ -486,16 +471,16 @@ class Tooling extends Module {
 	/**
 	 * Add packages to package.json's `devDependencies`, unversioned.
 	 *
-	 * Creates a minimal `package.json` when the plugin has none, since a
-	 * JavaScript linter is unusable without one and refusing to write it would
-	 * leave the consumer with a config file nothing can run.
+	 * The method creates a minimal `package.json` when the plugin has none.
+	 * A JavaScript linter is unusable without one. Refusing to write it would
+	 * leave you with a config file nothing can run.
 	 *
-	 * A bare entry is added unversioned, which is the rule: the pin belongs in
-	 * the consumer's lock file. An entry keyed by name carries its own
-	 * specifier, for the one thing a range is not optional for -- an npm alias,
-	 * where the specifier says which package the name resolves to rather than
-	 * which version of it. Integer key means "no specifier", the same shape
-	 * `bootstrap.php` uses for an entry with no configuration.
+	 * A bare entry is added unversioned, because the pin belongs in your lock
+	 * file. An entry keyed by name carries its own specifier.
+	 *
+	 * An npm alias needs one, because its specifier says which package the name
+	 * resolves to and not which version. An integer key means "no specifier",
+	 * the shape `bootstrap.php` uses for an entry with no configuration.
 	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<int|string, string> $packages Package names, or name => specifier.
@@ -531,15 +516,14 @@ class Tooling extends Module {
 	/**
 	 * Declare a workspace pattern in package.json, leaving any existing one alone.
 	 *
-	 * This is what makes `import { thing } from '@acme-plugin/shared'` resolve --
-	 * npm links each directory matching the pattern into `node_modules/` on the
-	 * next install, so webpack, TypeScript and ESLint all find the package by
-	 * the name it gave itself, with no path aliases to keep in step.
+	 * This makes `import { thing } from '@acme-plugin/shared'` resolve. On the
+	 * next install npm links each directory matching the pattern into `node_modules/`.
+	 * Webpack, TypeScript and ESLint then find the package by its own name,
+	 * with no path aliases to keep in step.
 	 *
-	 * A package.json already declaring workspaces is left exactly as it is,
-	 * even when the pattern is absent: the field is a list the consumer curates,
-	 * and appending to it could pull directories into the install that were
-	 * deliberately left out.
+	 * The method leaves a package.json that already declares workspaces as it is,
+	 * even when the pattern is absent. You curate that list, and appending to it
+	 * could pull directories into the install that you left out on purpose.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $pattern     The glob to declare, e.g. `packages/*`.
@@ -563,13 +547,13 @@ class Tooling extends Module {
 	/**
 	 * Declare a PSR-4 prefix in composer.json's `autoload-dev`.
 	 *
-	 * `autoload-dev` rather than `autoload`, so the test classes stay out of the
-	 * autoloader that ships: `composer install --no-dev` on a production deploy
+	 * The prefix goes in `autoload-dev` and not `autoload`, so the test classes stay out of the
+	 * autoloader that ships. `composer install --no-dev` on a production deploy
 	 * drops them, and nothing in the plugin can reach a test helper by accident.
 	 *
-	 * A prefix already declared is left exactly as it is, like every other
-	 * manifest edit here -- including one pointing somewhere else, since a
-	 * plugin that maps its tests to another directory has said where they are.
+	 * The method keeps a prefix already declared, like every other manifest edit here.
+	 * That includes a prefix pointing somewhere else. A plugin that maps its tests
+	 * to another directory has said where they are.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $prefix      The namespace prefix to declare, without a trailing backslash.
@@ -595,10 +579,9 @@ class Tooling extends Module {
 	/**
 	 * The npm scripts that start the test environment and run the suite.
 	 *
-	 * A method rather than a constant, unlike {@see BUILD_SCRIPTS}: the suite
-	 * runs inside the container at the plugin's own path under
-	 * `wp-content/plugins/`, so the plugin's directory name is part of the
-	 * string and there is nothing constant to state.
+	 * This is a method and not a constant, unlike {@see BUILD_SCRIPTS}. The suite
+	 * runs inside the container at the plugin's own path under `wp-content/plugins/`.
+	 * The plugin's directory name is part of the string, so no constant can state it.
 	 *
 	 * @param string $plugin_directory The consuming plugin's own directory name.
 	 * @return array<string, string> Command keyed by script name.
@@ -621,8 +604,8 @@ class Tooling extends Module {
 	/**
 	 * Read package.json, falling back to the minimal one a plugin would need.
 	 *
-	 * A JavaScript toolchain is unusable without the file, and refusing to
-	 * create it would leave the consumer with a config nothing can run.
+	 * A JavaScript toolchain is unusable without the file. Refusing to create it
+	 * would leave you with a config nothing can run.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return array<string, mixed>

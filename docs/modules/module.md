@@ -5,23 +5,42 @@
 
 # Module
 
-[One that only works when called](#one-that-only-works-when-called) &nbsp;·&nbsp; [One that acts on its own](#one-that-acts-on-its-own) &nbsp;·&nbsp; [One that takes configuration](#one-that-takes-configuration) &nbsp;·&nbsp; [Doing something on `init`](#doing-something-on-init) &nbsp;·&nbsp; [Methods](#methods)
+[One that only works when called](#one-that-only-works-when-called) &nbsp;·&nbsp; [One that runs on a hook](#one-that-runs-on-a-hook) &nbsp;·&nbsp; [One that takes configuration](#one-that-takes-configuration) &nbsp;·&nbsp; [Doing something on `init`](#doing-something-on-init) &nbsp;·&nbsp; [Methods](#methods)
 
 Base class for everything a plugin is made of.
 
-`Path` resolves paths, `Options` stores settings, `Ajax` binds hooks: all three extend this, are listed in `bootstrap.php`, are built by the plugin and are reached the same way.
+`Path` resolves paths, `Options` stores settings and `Ajax` binds hooks. All three extend this class, are listed in `bootstrap.php`, are built by the plugin and are reached the same way.
 
-**Listing it in `bootstrap.php` is what makes it exist.** Nothing else builds a module, and asking for one that is not listed throws rather than quietly constructing it — so that file is the whole inventory of what a plugin is made of, and reading it tells you what the plugin has.
+**List a module in `bootstrap.php` to create it.** Nothing else builds a module, and asking for a module that is not listed throws.
 
 ```php
 $path = $this->with( Path::class );
 ```
 
-`WithPlugin::with()` is how a module reaches another, and how a discovered file reaches any of them. There is nothing to construct and nothing to declare in advance.
+`WithPlugin::with()` reaches another module.
 
-**Implement `Bootable` to do something without being called.** A `Bootable` module binds hooks, registers a post type or walks a directory when the plugin builds it; one without it sits there until something calls it. It is also what decides where the module's `bootstrap.php` entry goes — under the hook it acts on, rather than at the top level.
+**Implement `Bootable` to have `on_boot()` run when a hook fires.** List the module under that hook in `bootstrap.php`, not at the top level. A module without it runs only when your code calls it.
 
-**Your class may not declare a constructor.** `__construct()` is `final` here and takes no arguments, so every module is built as `new YourModule()`. Configuration comes from the callback its `bootstrap.php` entry names, and dependencies from `with()`. A class that genuinely needs constructor arguments is a value object rather than a module: write it as a plain class, and if it also needs the plugin, have it `use WithPlugin` and pass it through `$plugin->wire( $object )`.
+**Your class may not declare a constructor.** `__construct()` is `final` and takes no arguments, so the plugin builds every module as `new YourModule()`.
+
+- Configuration comes from the callback that the `bootstrap.php` entry names.
+- Dependencies come from `with()`.
+- A class with constructor arguments is a value object, not a module. Write a
+plain class, add `use WithPlugin` if it needs the plugin, and pass it to `$plugin->wire( $object )`.
+
+`on_wp_init()` works under either heading. It runs the callback on `init`, or at once when `init` has fired. A plain `add_action( 'init', ... )` never runs once `init` has passed.
+
+It also avoids `_load_textdomain_just_in_time`: a `__()` before `init` asks WordPress for translations before it can give them.
+
+```php
+public function on_boot(): void {
+    $this->on_wp_init( function ( self $module ): void {
+        register_post_type( 'acme_report', array(
+            'label' => __( 'Reports', 'acme-plugin' ),
+        ) );
+    } );
+}
+```
 
 ## One that only works when called
 
@@ -48,9 +67,9 @@ return array(
 );
 ```
 
-## One that acts on its own
+## One that runs on a hook
 
-`on_boot()` runs once, when the plugin builds the module — and a module that acts is listed under the hook it acts on, which is what decides when that is. Left at the top level it throws.
+`on_boot()` runs once, when the hook the module is listed under fires. At the top level of the list, a `Bootable` module throws.
 
 ```php
 use Acme\Plugin\Core\Kernel\Abstracts\Module;
@@ -73,7 +92,7 @@ return array(
 
 ## One that takes configuration
 
-A class entry's value is the callback that configures it, run after the module is built and before `on_boot()` — so `on_boot()` can rely on whatever it set. A module needing no configuration stays bare, as `CLI::class` does here.
+A class entry's value is the callback that configures the module. It runs after the plugin builds the module and before `on_boot()`, so `on_boot()` can rely on what the callback set. A module that needs no configuration stays bare, as `CLI::class` does here.
 
 ```php
 // bootstrap.php
@@ -89,25 +108,20 @@ return array(
 
 ## Doing something on `init`
 
-Almost everything WordPress wants registered — a post type, a block, a taxonomy — has to be registered on `init`, and a module can be built on either side of it: an entry file that runs the plugin as it loads is ahead of `init`, one that runs it from a later hook is behind. `on_wp_init()` behaves the same either way, so a module never has to care which, and a plain `add_action( 'init', ... )` would silently never run in the second case.
+WordPress registers a post type, a block or a taxonomy on `init`. The build time of a module depends on its heading:
 
-It is also the answer to `_load_textdomain_just_in_time`: a `__()` at plugin load asks WordPress for translations before it is ready to give them.
+- Under the plugin's loaded hook, it is built as the plugin file loads, before
 
 ```php
-public function on_boot(): void {
-    $this->on_wp_init( function ( self $module ): void {
-        register_post_type( 'acme_report', array(
-            'label' => __( 'Reports', 'acme-plugin' ),
-        ) );
-    } );
-}
+`init`. This holds if your entry file calls `run()` there.
+- Under `init`, the plugin builds it on `init`.
 ```
 
 ## Methods
 
 ### `on_wp_init( $callback, $priority )`
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -119,7 +133,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 | **Return** | — |
 | **Throws** | — |
 
-Reach for this wherever a plain `add_action( 'init', ... )` would go: that callback never runs once `init` has passed, and a module can be built on either side of it.
+Use it where you would write `add_action( 'init', ... )`. That callback never runs once `init` has passed, and the plugin can build a module before or after `init`.
 
 The callback receives the module, so a closure declared elsewhere needs no `use` to reach it:
 
@@ -131,7 +145,9 @@ public function on_boot(): void {
 }
 ```
 
-`$priority` is WordPress's own, for ordering against something else on `init` — another plugin's registration, or a post type a taxonomy of yours attaches to. **It applies only while `init` is still ahead**: a module built after `init` has fired runs its callback immediately, in registration order, whatever priority it asked for. Ordering that has to hold either way belongs inside one callback.
+`$priority` is the WordPress hook priority. Use it to order your callback against another registration on `init`. Examples are another plugin's registration and the post type that one of your taxonomies attaches to.
+
+**The priority applies only while `init` is still ahead.** A module built after `init` has fired runs its callback immediately, in registration order, whatever priority it asked for. Put ordering that must hold in both cases inside one callback.
 
 <br>
 

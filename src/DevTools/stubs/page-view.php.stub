@@ -2,24 +2,22 @@
 /**
  * Markup for the {{title}} admin page.
  *
- * Rendered by resources/admin-pages/{{name}}.php. Every variable here is one that file
- * passed -- nothing else of the page is in scope, so this template's inputs are
- * exactly what its render() call names.
+ * Rendered by resources/admin-pages/{{name}}.php. The only variables in scope
+ * are the ones its render() call passes.
  *
- * Escape on output, in the right context: esc_html() for text, esc_attr() for an
- * attribute, esc_url() for a URL.
+ * Escape on output: esc_html() for text, esc_attr() for an attribute, esc_url()
+ * for a URL.
  *
  * `$this` is the `views` module, so a subview is
- * `$this->render( 'admin-pages/-fields', array( ... ) )`. The `@var` below is
- * what makes an editor complete it -- a template is included, not called, so
- * nothing else tells your editor what `$this` is here.
+ * `$this->render( 'admin-pages/-fields', array( ... ) )`. The `@var` below lets
+ * your editor complete it, because a template is included, not called.
  *
  * @var \{{copied_namespace}}\Modules\Views $this
  * @var string $title      The page title.
- * @var string $action     Where this page's form posts to.
- * @var string $nonce      The nonce action scoping it.
- * @var string $nonce_name The field the nonce travels in.
- * @var string $notice     What the request before this one left to say, if anything.
+ * @var string $action     The URL this page's form posts to.
+ * @var string $nonce      The nonce action for the form.
+ * @var string $nonce_name The name of the field that carries the nonce.
+ * @var string $notice     The notice the previous request left for this one, or an empty string.
  */
 
 declare( strict_types=1 );
@@ -32,8 +30,8 @@ defined( 'ABSPATH' ) || exit;
 	<h1><?php echo esc_html( $title ); ?></h1>
 
 	<?php if ( '' !== $notice ) : ?>
-		<?php // Left by handle_submit() before it redirected. Keeping the markup ?>
-		<?php // here rather than in the page class keeps it all in one file. ?>
+		<?php // handle_submit() left this notice before it redirected. ?>
+		<?php // The markup stays here, so the whole page is in one file. ?>
 		<div class="notice notice-success is-dismissible">
 			<p><?php echo esc_html( $notice ); ?></p>
 		</div>

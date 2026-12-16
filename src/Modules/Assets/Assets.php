@@ -23,18 +23,23 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * Registers what the JavaScript build produced, and composes plugin asset URLs.
  *
- * On `init` it registers every entry and shared package the build wrote into
- * its manifest, each under the handle the build composed for it -- so
- * `enqueue_entry( 'settings' )` works from anywhere with no registration call
- * first. For an asset the build did not produce, `register_script()` and
- * `register_style()` resolve a URL under the plugin's `assets/` directory and
- * namespace the handle to the plugin slug, so `'app'` becomes
- * `'{plugin-slug}_app'` and cannot collide with core, a theme or another plugin.
+ * On `init`, this module registers each entry and shared package in the build
+ * manifest. It uses the handle the build composed for each one.
  *
- * **Everything that returns a handle returns a real one**, ready to hand
- * straight to WordPress. Attaching inline code or data, adding registration
- * metadata, and enqueueing something registered by hand are WordPress's own
- * functions, called with that handle:
+ * `enqueue_entry( 'settings' )` therefore works from anywhere, with no
+ * registration call first.
+ *
+ * For an asset the build did not produce, `register_script()` and
+ * `register_style()` resolve a URL under the plugin's `assets/` directory. They
+ * prefix the handle with the plugin slug, so `'app'` becomes `'{plugin-slug}_app'`.
+ * The prefix keeps it from colliding with core, a theme or another plugin.
+ *
+ * **Every method that returns a handle returns a real one**, ready to pass to
+ * WordPress. Call WordPress's own functions with that handle to:
+ *
+ * - attach inline code or data;
+ * - add registration metadata;
+ * - enqueue something registered by hand.
  *
  * ```
  * $handle = $assets->enqueue_entry( 'dashboard' );
@@ -46,20 +51,19 @@ use Zestry\WPToolkit\Modules\Path;
  * );
  * ```
  *
- * **Hand the data to the script, rather than leaving it on a global for the
- * script to find.** Both work. This one fails better: printed `after`, it calls
- * a function the bundle defined, so a bundle that did not load throws
- * `initialize is not a function` in the console instead of leaving an unread
- * global and a screen with nothing on it. It is core's own shape --
- * `wp.editWidgets.initialize( ... )`, `wp.editSite.initialize( ... )`.
+ * **Pass data to the script by calling a function the bundle defines, not by
+ * setting a global.** Printed `after`, the call throws `initialize is not a
+ * function` when the bundle did not load.
  *
- * `after` is safe because an entry registers blocking, in the footer. Give a
- * script a `defer` strategy of your own and the inline code needs core's
- * `wp_add_inline_script( $handle, 'wp.domReady( ... )' )` wrapper too.
+ * A global would be left unread, and the screen would show nothing. Core uses the
+ * same shape: `wp.editWidgets.initialize( ... )`.
  *
- * `wp_json_encode()` rather than `wp_localize_script()`, which casts every
- * scalar it passes to a string -- `bindable: false` arrives as `""`, and every
- * field reads as bindable.
+ * `after` is safe because an entry registers blocking, in the footer. If you give
+ * a script a `defer` strategy of your own, the inline code also needs core's
+ * `wp_add_inline_script( $handle, 'wp.domReady( ... )' )` wrapper.
+ *
+ * Encode the data with `wp_json_encode()`, not `wp_localize_script()`, which casts
+ * every scalar to a string: `bindable: false` arrives as `""`.
  *
  * `wp zt add assets` brings the build with it: a `webpack.config.js`
  * that compiles three directories, each with a different owner.
@@ -70,33 +74,33 @@ use Zestry\WPToolkit\Modules\Path;
  * | `src/entries/{name}/` | `{build}/entries/{name}` | this module, as `{plugin-slug}_{name}` |
  * | `src/shared/{name}/` | `{build}/shared/{name}` | this module, as `{plugin-slug}_shared-{name}` |
  *
- * That merge is the reason the config exists: a stock `@wordpress/scripts`
- * setup builds one of the three and silently drops the rest. The
- * [JavaScript](../../javascript.md) guide covers why.
+ * That merge is why the config exists: a stock `@wordpress/scripts` setup builds
+ * one of the three and drops the rest. The [JavaScript](../../javascript.md) guide
+ * covers why.
  *
  * The build composes every handle, and this module reads them. An entry and a
- * shared package can therefore share a name -- `src/entries/collections` and
- * `src/shared/collections` -- without one silently displacing the other.
+ * shared package can therefore share a name, such as `src/entries/collections` and
+ * `src/shared/collections`.
  *
  * @example Your own script, built and registered
- * `wp zt make script settings` writes `src/entries/settings/`. The build
- * compiles it, this module registers it on `init`, and using it is one call --
- * from an admin page, a shortcode, anywhere:
+ * `wp zt make script settings` writes `src/entries/settings/`. The build compiles
+ * it and this module registers it on `init`. Using it takes one call, from an
+ * admin page, a shortcode or anywhere:
  *
  * ```
  * $assets->enqueue_entry( 'settings' );
  * ```
  *
- * The stylesheet the entry imports is registered under that same handle, so it
- * comes along. Nothing derives its filename: `@wordpress/scripts` writes a
- * source file called `style.scss` as `style-{entry}.css` and any other name as
- * `{entry}.css`, so the build records what it actually emitted -- including the
- * RTL variant, which is swapped in the way core does it for block styles.
+ * The stylesheet the entry imports is registered under the same handle, so it
+ * comes along. Nothing derives its filename: `@wordpress/scripts` writes a source
+ * file called `style.scss` as `style-{entry}.css` and any other name as
+ * `{entry}.css`. The build records what it emitted, including the RTL variant,
+ * which WordPress swaps in as it does for block styles.
  *
  * @example An asset the build did not produce
- * `$src` is resolved through `get_asset_url()` -- relative to the plugin's
- * `assets/` directory -- into a full URL via the
- * `path` module, so you never construct asset URLs by hand.
+ * `$src` is relative to the plugin's `assets/` directory. The `path` module
+ * resolves it through `get_asset_url()` into a full URL, so you never build asset
+ * URLs by hand.
  *
  * ```
  * $app = $assets->register_script( 'app', 'app.js' );
@@ -105,18 +109,22 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  *
  * @example Sharing code between entries
- * A directory under `src/shared/` is an npm workspace imported by name, built
- * once into `{build}/shared/` rather than copied into every entry that imports
- * it. There is usually nothing to call: an importer declares the package in its
- * own `.asset.php`, so loading the importer loads the package. A shared
- * package's stylesheet is loaded with whatever imports it, as the importer's
- * own stylesheet's dependency (or enqueued directly, when the importer has none).
+ * A directory under `src/shared/` is an npm workspace imported by name. The build
+ * compiles it once into `{build}/shared/` instead of copying it into every entry
+ * that imports it.
  *
- * A script that imports `@wordpress/i18n` gets its translations pointed at
- * your plugin's text domain and languages folder. A script module cannot yet:
- * WordPress ships no `@wordpress/i18n` module, and the build refuses a module
- * that imports the script. Translate its strings in PHP and hand them over,
- * with `wp_interactivity_state()` or the data the module is given.
+ * - There is usually nothing to call. An importer declares the package in its own
+ *   `.asset.php`, so loading the importer loads the package.
+ * - A shared package's stylesheet loads with whatever imports it. It is a
+ *   dependency of the importer's own stylesheet, or is enqueued directly when the
+ *   importer has none.
+ *
+ * A script that imports `@wordpress/i18n` gets its translations pointed at your
+ * plugin's text domain and languages folder. A script module does not yet.
+ *
+ * WordPress ships no `@wordpress/i18n` module, and the build refuses a module that
+ * imports the script. Translate a module's strings in PHP and pass them with
+ * `wp_interactivity_state()` or the data the module receives.
  *
  * ```
  * // Only for a package nothing imports, or one a hand-registered script needs.
@@ -142,26 +150,29 @@ class Assets extends Module implements Bootable {
 	/**
 	 * The build manifests the generated `webpack.config.js` writes.
 	 *
-	 * One per compilation, since `--experimental-modules` runs two of them into
-	 * the same directory and a single name would leave whichever finished last
-	 * discarding the other's entries. Both are optional: a plugin that has never
-	 * been built has neither, and a hand-rolled build may write neither.
+	 * There is one per compilation. `--experimental-modules` runs two compilations
+	 * into one directory. One shared name would let the last to finish discard the
+	 * other's entries.
 	 *
-	 * Each returns a **handle => fields** map, keyed by the name WordPress will
-	 * know the thing as. Every field registering it needs is on the row:
-	 * `source` (`entry` or `shared`) and `name` for looking it up, `kind` for
-	 * which registry it belongs to, `js`/`css`/`rtl` as build-root-relative
-	 * paths, `dependencies` and `version` from the extraction plugin, and a
-	 * `global` for a shared script.
+	 * Both are optional: a plugin that has never been built has neither.
 	 *
-	 * That the key is the handle is the point: the build has already written
-	 * that name into every importer's own `.asset.php`, so reading it back is
-	 * what keeps the two halves agreeing.
+	 * Each returns a **handle => fields** map, keyed by the name WordPress knows the
+	 * thing as. A row carries every field needed to register it:
+	 *
+	 * - `source` (`entry` or `shared`) and `name`, for looking it up.
+	 * - `kind`, for the registry it belongs to.
+	 * - `js`, `css` and `rtl`, as build-root-relative paths.
+	 * - `dependencies` and `version`, from the extraction plugin.
+	 * - `global`, for a shared script.
+	 *
+	 * The key is the handle the build already wrote into every importer's
+	 * `.asset.php`.
 	 *
 	 * @rationale
-	 * Composing a handle here as well would be a second opinion about a name the
-	 * build already decided, and the two silently disagreeing is how an entry and
-	 * a shared package of the same name ended up claiming one registration.
+	 * This module does not compose a handle itself. A handle composed here could
+	 * differ from the one the build wrote, and nothing would report it. That
+	 * happened when an entry and a shared package of the same name claimed one
+	 * registration.
 	 */
 	const MANIFEST_FILENAMES = array( 'assets-manifest.php', 'assets-module-manifest.php' );
 
@@ -175,12 +186,10 @@ class Assets extends Module implements Bootable {
 	/**
 	 * The plugin-relative directory `@wordpress/scripts` builds into.
 	 *
-	 * The module's `BUILD_ROOT` constant, `build`, which is where the generated
-	 * `webpack.config.js` writes. The manifest every entry and shared package is
-	 * read from lives there too. To build elsewhere, change the constant and the
-	 * output path in `webpack.config.js` together. The constant is in your copy of
-	 * the module, so `wp zt update` keeps your edit and reports the file as
-	 * edited rather than replacing it.
+	 * Returns the `BUILD_ROOT` constant, `build`, where the generated
+	 * `webpack.config.js` writes. To build elsewhere, change the constant and the
+	 * output path in `webpack.config.js` together. `wp zt update` keeps your edit
+	 * and reports the file as edited.
 	 *
 	 * @return string
 	 */
@@ -257,21 +266,23 @@ class Assets extends Module implements Bootable {
 	}
 
 	/**
-	 * Register a `@wordpress/scripts`-built script (and its stylesheet, if
-	 * the build produced one) without enqueueing either.
+	 * Register a built script and its stylesheet without enqueueing either.
 	 *
-	 * Reads `{entry}.asset.php` next to `{entry}.js` in the build
-	 * directory for the script's WordPress dependencies and content-hash
-	 * version, rather than requiring them to be hand-maintained. Any extra
-	 * $deps are merged in after the manifest's own dependencies. When the
-	 * build also produced `{entry}.css` (an entry that imports a stylesheet),
-	 * it is registered too, under the same handle -- scripts and styles are
-	 * separate WordPress registries, so this cannot collide -- versioned from
-	 * the same manifest, since `@wordpress/scripts` does not generate a
-	 * separate one for the stylesheet. Defaults to `in_footer`, since a
-	 * script depending on `wp-element`/`wp-api-fetch`/etc. almost always
-	 * needs to run after the DOM and those dependencies are available;
-	 * pass an explicit $args to opt out.
+	 * Reads `{entry}.asset.php` next to `{entry}.js` in the build directory. It
+	 * takes the script's WordPress dependencies and content-hash version from that
+	 * file, so you do not maintain them by hand. Any `$deps` you pass are merged
+	 * after the manifest's own dependencies.
+	 *
+	 * The build may also produce `{entry}.css`, for an entry that imports a
+	 * stylesheet. That file is registered under the same handle. It is versioned
+	 * from the same manifest, because `@wordpress/scripts` writes no separate one
+	 * for the stylesheet.
+	 *
+	 * Scripts and styles are separate registries, so the handle cannot collide.
+	 *
+	 * The script defaults to `in_footer`, so it runs after the DOM and after
+	 * dependencies such as `wp-element` and `wp-api-fetch`. Pass an explicit `$args`
+	 * to opt out.
 	 *
 	 * @param string     $handle The local script handle.
 	 * @param string     $entry  The build entry name, e.g. 'app' for 'app.js' + 'app.asset.php'.
@@ -297,10 +308,9 @@ class Assets extends Module implements Bootable {
 		$styles = $this->get_entry_styles( $entry );
 
 		if ( array() !== $styles ) {
-			// Scripts and styles are separate WordPress registries, so the
-			// script and its stylesheet can share the same handle -- a caller
-			// enqueues both with the same handle rather than having to remember
-			// a second, differently suffixed name for the style.
+			// Scripts and styles are separate WordPress registries, so the script and
+			// its stylesheet can share a handle. A caller enqueues both with one
+			// handle, not a second, differently suffixed name for the style.
 			\wp_register_style(
 				$slug,
 				$this->get_build_url( $styles['css'] ),
@@ -308,10 +318,9 @@ class Assets extends Module implements Bootable {
 				$manifest['version']
 			);
 
-			// Mirrors WordPress core's own block-style registration
-			// (wp_register_style( ..., 'rtl', 'replace' )): only opt a style
-			// into RTL swapping when RTLCSS actually produced a distinct file
-			// for it, not on every registration.
+			// Mirror core's block-style registration (wp_register_style( ..., 'rtl',
+			// 'replace' )): opt a style into RTL swapping only when RTLCSS produced
+			// a distinct file for it.
 			if ( isset( $styles['rtl'] ) ) {
 				\wp_style_add_data( $slug, 'rtl', 'replace' );
 			}
@@ -323,9 +332,8 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Every built shared package, keyed by its local name.
 	 *
-	 * The local name is the package directory's -- `src/shared/formatting` is
-	 * `formatting` -- not the npm name it publishes itself under. That is the
-	 * name the methods here take, and the one `wp zt make script --shared` was given.
+	 * The local name is the package directory's name: `src/shared/formatting` is
+	 * `formatting`, not the npm name the package publishes itself under.
 	 *
 	 * @return array<string, array<string, mixed>> Each package's build manifest, keyed by local name.
 	 * @throws DiscoveryException When a manifest is present but does not describe entries.
@@ -337,23 +345,22 @@ class Assets extends Module implements Bootable {
 	/**
 	 * This plugin's own script entries, keyed by their local name.
 	 *
-	 * A directory under `src/entries/` -- `src/entries/settings/index.ts` is
+	 * An entry is a directory under `src/entries/`: `src/entries/settings/index.ts` is
 	 * `settings`. Each is registered on `init` under the handle
-	 * {@see get_asset_slug()} returns, so using one is a single call:
+	 * {@see get_asset_slug()} returns, so using one takes a single call:
 	 *
 	 * ```
 	 * $assets->enqueue_entry( 'settings' );
 	 * ```
 	 *
-	 * An entry is a classic script unless a `package.json` beside it declares a
-	 * `kind` of `module`, which builds it as an ES module and registers it with
-	 * `wp_register_script_module()` instead. The two are separate WordPress
-	 * registries, which is why {@see enqueue_entry()} is worth preferring over
-	 * `wp_enqueue_script()` here.
+	 * An entry is a classic script unless a `package.json` beside it declares `kind`
+	 * as `module`. A module entry is built as an ES module and registered with
+	 * `wp_register_script_module()`, a separate registry. Prefer
+	 * {@see enqueue_entry()} to `wp_enqueue_script()`.
 	 *
-	 * Blocks are not here: WordPress registers those from their own
-	 * `block.json`, and registering them again under a second handle would
-	 * load each twice.
+	 * Blocks are not listed here: WordPress registers them from their own
+	 * `block.json`. Registering a block's script again under a second handle would
+	 * load it twice.
 	 *
 	 * @return array<string, array<string, mixed>> Each entry's manifest fields, keyed by local name.
 	 * @throws DiscoveryException When a manifest is present but does not describe entries.
@@ -365,12 +372,12 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Everything the build produced, keyed by the handle it registers under.
 	 *
-	 * Every entry and every shared package -- but no blocks, which WordPress
-	 * registers from their own `block.json` and which a row here would only
-	 * describe a second time.
+	 * It lists every entry and every shared package, and no blocks. WordPress
+	 * registers blocks from their own `block.json`, so a row here would describe a
+	 * block a second time.
 	 *
-	 * Empty when the plugin has never been built, or was built by a
-	 * configuration that writes no manifest.
+	 * Empty when the plugin has never been built, or when the build configuration
+	 * writes no manifest.
 	 *
 	 * @return array<string, array<string, mixed>>
 	 * @throws DiscoveryException When a manifest is present but does not describe entries.
@@ -400,8 +407,8 @@ class Assets extends Module implements Bootable {
 
 			$this->assert_current_manifest( $path, $entries );
 
-			// Merged rather than replaced: the script and module builds each
-			// write one, and both halves belong to the same plugin.
+			// Merge, not replace: the script build and the module build each write
+			// one manifest, and both belong to this plugin.
 			$this->manifest += $entries;
 		}
 
@@ -409,16 +416,18 @@ class Assets extends Module implements Bootable {
 	}
 
 	/**
-	 * What WordPress knows a package as.
+	 * What WordPress knows a package as: a script's handle or a module's id.
 	 *
-	 * A script's handle, or a module's id. Pass it as a dependency of a script
-	 * registered by hand, the way `'wp-element'` would be.
+	 * Pass it as a dependency of a script registered by hand, as you would
+	 * `'wp-element'`.
 	 *
-	 * The build decided it, not this module: for a script it is
-	 * `{plugin-slug}_shared-{name}`, and for a module the package's own npm
-	 * name, because that is the specifier its importers import. Either way it is
-	 * the string already written into every importer's `.asset.php`, which is
-	 * why nothing here composes a second one.
+	 * The build decides it:
+	 *
+	 * - For a script it is `{plugin-slug}_shared-{name}`.
+	 * - For a module it is the package's own npm name, because that is the
+	 *   specifier its importers import.
+	 *
+	 * Either way it is the string in every importer's `.asset.php`.
 	 *
 	 * @param string $name The package's local name, e.g. `formatting`.
 	 * @return string The registered handle or module id.
@@ -429,10 +438,10 @@ class Assets extends Module implements Bootable {
 	}
 
 	/**
-	 * Whether a package is loaded as an ES module rather than a classic script.
+	 * Whether a package is loaded as an ES module instead of a classic script.
 	 *
-	 * The two are separate WordPress registries that cannot depend on each
-	 * other, so this is what decides which one a caller is dealing with.
+	 * The two are separate registries that cannot depend on each other. This tells
+	 * you which registry a package is in.
 	 *
 	 * @param string $name The package's local name.
 	 * @return bool
@@ -448,9 +457,7 @@ class Assets extends Module implements Bootable {
 	 * Enqueue a package, and its stylesheet when the build produced one.
 	 *
 	 * Rarely needed: an entry that imports a package already declares it as a
-	 * dependency, so enqueuing the entry loads both. This is for a package
-	 * nothing imports -- one loaded for its side effects, or shared with a
-	 * script built outside this plugin.
+	 * dependency. For example, call it for a package nothing imports.
 	 *
 	 * @param string $name The package's local name.
 	 * @return string The handle or module id that was enqueued.
@@ -463,11 +470,9 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Register everything the build produced with WordPress.
 	 *
-	 * One loop over the manifest, with nothing to branch on but the `kind` each
-	 * row states. A row carries the handle the build registered it under, so
-	 * there is one way to read it and no name to compose here -- which is what
-	 * lets an entry and a shared package share a local name without one of them
-	 * claiming the other's registration.
+	 * One loop over the manifest branches only on the `kind` each row states. A row
+	 * carries the handle the build registered it under, so no name is composed
+	 * here.
 	 *
 	 * @return void
 	 * @throws DiscoveryException When a manifest is present but does not describe entries.
@@ -490,8 +495,8 @@ class Assets extends Module implements Bootable {
 	 * Enqueue one of this plugin's entries, whichever kind it is.
 	 *
 	 * A classic script and an ES module are separate WordPress registries with
-	 * separate enqueue functions, so this picks the right one -- and changing an
-	 * entry's kind stays a one-line change in its own `package.json`.
+	 * separate enqueue functions. This method picks the right one, so changing an
+	 * entry's kind is a one-line change in its own `package.json`.
 	 *
 	 * @param string $name The entry's local name, e.g. `settings`.
 	 * @return string The handle or module id that was enqueued.
@@ -504,9 +509,10 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Register everything the build produced, on every request.
 	 *
-	 * Deferred to `init` because that is the first point WordPress accepts a
-	 * registration, and it is still before every hook that enqueues one -- front
-	 * end, admin and block editor alike, so one registration serves all three.
+	 * Runs under the `init` heading in `bootstrap.php`. `init` is the first point at
+	 * which WordPress accepts a registration, and it is before every hook that
+	 * enqueues one. Those hooks cover the front end, the admin and the block
+	 * editor, so one registration serves all three.
 	 *
 	 * @return void
 	 *
@@ -520,18 +526,11 @@ class Assets extends Module implements Bootable {
 	 * Resolve the version an asset registers with.
 	 *
 	 * `false` means the plugin's own version, read from its entry file header.
-	 * Passing `false` through to WordPress instead would version the asset with
-	 * *WordPress's* version, so a plugin release that changed a script would
-	 * ship it behind an unchanged cache key -- invisible in development, where
-	 * caches are off, and a support ticket in production.
+	 * Passed through as `false`, WordPress would use its own version. A plugin
+	 * release that changed a script would then keep the old cache key.
 	 *
-	 * A string is used as given, and `null` still means "no version at all".
-	 * Only `false` is reinterpreted, and only because WordPress's own meaning
-	 * for it is of no use to a plugin.
-	 *
-	 * A plugin whose entry file declares no `Version:` header has nothing to
-	 * fall back to, so the asset registers unversioned rather than carrying a
-	 * version that says nothing.
+	 * A string is used as given, and `null` still means "no version". A plugin whose
+	 * entry file declares no `Version:` header registers the asset unversioned.
 	 *
 	 * @param string|bool|null $version The version as the caller gave it.
 	 * @return string|null The version to register with.
@@ -547,10 +546,9 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Everything the build produced from one source, keyed by local name.
 	 *
-	 * The manifest is keyed by handle, which is what registering wants and what
-	 * looking something up by name does not. Each row already says where it came
-	 * from and what it is called, so this is a filter rather than a second
-	 * reading of the key.
+	 * The manifest is keyed by handle, which suits registering and does not suit
+	 * lookup by name. Each row says where it came from and what it is called. This
+	 * method filters the manifest and does not read the key a second time.
 	 *
 	 * @param string $source Which the caller wants: `entry` or `shared`.
 	 * @return array<string, array<string, mixed>> Manifest fields plus `handle`, keyed by local name.
@@ -659,14 +657,14 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Tell WordPress where a registered script module's translations are.
 	 *
-	 * The module counterpart of {@see set_translations()}: WordPress loads a
-	 * module's translations itself only from the `default` text domain, so a
-	 * plugin's own has to be named.
+	 * The module counterpart of {@see set_translations()}. WordPress loads module
+	 * translations itself only from the `default` text domain. The plugin's own
+	 * domain has to be named.
 	 *
-	 * @rationale Unreachable from today's build: WordPress 7.2 registers no
-	 * `@wordpress/i18n` script module, and the dependency-extraction plugin
-	 * throws for a module importing the script. Kept because it costs nothing
-	 * and takes effect the day a build can emit that dependency.
+	 * @rationale This method is unreachable from today's build. WordPress 7.2
+	 * registers no `@wordpress/i18n` script module, and the dependency-extraction
+	 * plugin throws for a module that imports the script. It stays because it costs
+	 * nothing and takes effect once a build can emit that dependency.
 	 *
 	 * @param string            $handle       The registered module id.
 	 * @param array<int, mixed> $dependencies What it imports.
@@ -742,11 +740,12 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Tell WordPress where a registered script's translations are.
 	 *
-	 * Only a script that depends on `wp-i18n` can hold a `@wordpress/i18n`
-	 * string, so only that one is asked about. WordPress looks for the JSON file
-	 * `wp i18n make-json` wrote (`{domain}-{locale}-{md5 of the build path}.json`)
-	 * in the plugin's languages directory when it named one, and in
-	 * `wp-content/languages/plugins` always.
+	 * Only a script that depends on `wp-i18n` can hold a `@wordpress/i18n` string,
+	 * so only that one is asked about. WordPress looks for the JSON file that
+	 * `wp i18n make-json` wrote (`{domain}-{locale}-{md5 of the build path}.json`):
+	 *
+	 * - in the plugin's languages directory, when the plugin names one;
+	 * - in `wp-content/languages/plugins`, always.
 	 *
 	 * @param string   $handle       The registered script handle.
 	 * @param string[] $dependencies The handles it depends on.
@@ -765,13 +764,9 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Register one built row's stylesheet, when the build produced one.
 	 *
-	 * Under the same handle as its script: scripts and styles are separate
-	 * WordPress registries, so the two cannot collide, and a caller enqueues
-	 * both with one name.
-	 *
-	 * A style-only entry has no content hash to version by -- that lives in the
-	 * `.asset.php` written beside a script, and there is no script here to have
-	 * one -- so it falls back to the plugin's own version.
+	 * It uses the same handle as its script, so a caller enqueues both with one name.
+	 * A style-only entry has no `.asset.php` to take a content hash from, so it uses
+	 * the plugin's own version.
 	 *
 	 * @param string               $handle The handle the build assigned it.
 	 * @param array<string, mixed> $fields Its manifest fields.
@@ -792,24 +787,27 @@ class Assets extends Module implements Bootable {
 			$fields['version'] ?? $this->get_plugin()->get_version()
 		);
 
-		// Mirrors WordPress core's own block-style registration
-		// (wp_register_style( ..., 'rtl', 'replace' )): only opt a style into
-		// RTL swapping when RTLCSS actually produced a distinct file for it.
+		// Mirror core's block-style registration (wp_register_style( ..., 'rtl',
+		// 'replace' )): opt a style into RTL swapping only when RTLCSS produced
+		// a distinct file for it.
 		if ( isset( $fields['rtl'] ) ) {
 			\wp_style_add_data( $handle, 'rtl', 'replace' );
 		}
 	}
 
 	/**
-	 * Refuse a manifest an older build configuration wrote.
+	 * Refuse a manifest that an older build configuration wrote.
 	 *
-	 * `wp zt update` refreshes the copied PHP but leaves `webpack.config.js`
-	 * alone -- it is generated once and yours to edit -- so an updated plugin can
-	 * arrive at a manifest written to the shape before this one. Every row now
-	 * says where it came from; a row that does not is from a build that keyed by
-	 * entry path and nested its dependencies under `asset`, and reading it would
-	 * register nothing while looking like a plugin with no JavaScript. An entry
-	 * keyed by any handle but {@see get_asset_slug()}'s is refused the same way.
+	 * `wp zt update` refreshes the copied PHP but leaves `webpack.config.js` alone,
+	 * because it is generated once and yours to edit. An updated plugin can
+	 * therefore meet a manifest in the older shape.
+	 *
+	 * Every row now says where it came from. A row that does not comes from a build
+	 * that keyed by entry path and nested its dependencies under `asset`. Reading it
+	 * would register nothing and look like a plugin with no JavaScript.
+	 *
+	 * An entry keyed by any handle other than {@see get_asset_slug()}'s is refused the
+	 * same way.
 	 *
 	 * @param string               $path    The manifest that was read.
 	 * @param array<string, mixed> $entries What it returned.
@@ -861,17 +859,17 @@ class Assets extends Module implements Bootable {
 	/**
 	 * The stylesheet one entry produced, and whether it has an RTL variant.
 	 *
-	 * Probed rather than read from the manifest, because this serves the one
-	 * path the manifest does not describe: a build entry named by hand through
-	 * {@see register_script_from_manifest()}, which may be a block's script or
-	 * anything else outside `src/entries/`. Everything the manifest *does*
-	 * describe records the stylesheet it actually emitted, and is registered
-	 * from that.
+	 * This method probes the build directory instead of reading the manifest. It
+	 * serves the one path the manifest does not describe: a build entry named by
+	 * hand through {@see register_script_from_manifest()}. Such an entry may be a
+	 * block's script or anything else outside `src/entries/`.
 	 *
-	 * Only `{entry}.css` is looked for. `@wordpress/scripts` splits a source file
-	 * called `style.scss` into a chunk of its own and writes it as
-	 * `style-{entry}.css`, which is not derivable from the entry name -- an entry
-	 * whose stylesheet is named that way needs the manifest, and has it.
+	 * Everything the manifest describes records the stylesheet it emitted and is
+	 * registered from that.
+	 *
+	 * Only `{entry}.css` is looked for. A source file called `style.scss` is written
+	 * as `style-{entry}.css`, which cannot be derived from the entry name. An entry
+	 * with such a stylesheet needs the manifest, and has it.
 	 *
 	 * @param string $entry The build entry name.
 	 * @return array{css?: string, rtl?: string} Build-root-relative paths, empty when there is no stylesheet.
@@ -893,10 +891,8 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Read a `@wordpress/scripts`-generated `{entry}.asset.php` manifest.
 	 *
-	 * The per-entry file, not the build manifest: this serves callers naming a
-	 * build entry by its path, which is the one thing the build manifest no
-	 * longer keys by. Everything it does describe is registered from the row
-	 * itself, which already carries these two fields.
+	 * This is the per-entry file, not the build manifest. It serves callers that name
+	 * a build entry by its path, which the build manifest no longer keys by.
 	 *
 	 * @param string $entry The build entry name, e.g. 'app' for 'app.asset.php'.
 	 * @return array{dependencies: string[], version: string} The manifest's dependencies and version.

@@ -12,17 +12,20 @@ use {{copied_namespace}}\Modules\Migrations\Migration;
 
 return new class() extends Migration {
 
-	// This file's name is the migration's identity, description and all. Rename
-	// it and this becomes a migration your sites have never run, so the next
-	// run runs it again -- harmless for a dbDelta, not for a backfill.
-	// `wp {plugin-slug} migrations run` refuses when it spots that, but only
-	// once it has already happened somewhere.
+	// This file's name, description included, is the migration's identity. If you
+	// rename it, your sites have never run the migration under the new name.
+	// The next run runs it again. That is harmless for a dbDelta and not for a
+	// backfill.
+	//
+	// `wp {plugin-slug} migrations run` refuses when it spots a rename. It spots
+	// it only after the rename has already happened on some site.
 
-	// Runs at most once, ever, per site -- recorded as run immediately after
-	// this returns without throwing, and never called again. Throwing leaves
-	// it unrecorded, so it retries next time (any side effects before the
-	// throw are NOT rolled back automatically). There is no down(): write a
-	// new migration to undo a mistake, don't reverse this one in place.
+	// Runs at most once per site, and is never called again.
+	//
+	// - The migration is recorded as run as soon as this method returns.
+	// - If it throws, nothing is recorded and it runs again next time.
+	// - Side effects before the throw are not rolled back.
+	// - There is no down(). Write a new migration to undo a mistake.
 	//
 	// $this->db_delta( "CREATE TABLE {$this->get_table( 'books' )} (
 	//     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -30,19 +33,17 @@ return new class() extends Migration {
 	//     PRIMARY KEY  (id)
 	// ) {$this->get_charset_collate()};" );
 	//
-	// $this->get_table( 'books' ) -> the plugin-namespaced table name
-	// ({$wpdb->prefix}{plugin_slug}_books), with the slug normalised for SQL.
-	// Always name a table this way rather than composing it: a hyphen is legal
-	// in a plugin slug and illegal in an unquoted SQL identifier, so MySQL
-	// refuses the table and db_delta() throws.
+	// $this->get_table( 'books' ) returns the plugin's table name,
+	// {$wpdb->prefix}{plugin_slug}_books, with the slug made safe for SQL.
+	// Always use it. A slug may contain a hyphen, and an unquoted SQL name may
+	// not. MySQL refuses such a table, and db_delta() throws.
 	//
-	// db_delta() has its own strict formatting rules this does not relax (two
-	// spaces before PRIMARY KEY, each KEY on its own line). It does verify that
-	// a table it reported creating really exists, and throws if not, so a failed
-	// migration stays unrecorded and is retried.
+	// db_delta() keeps its own format rules: two spaces before PRIMARY KEY, and
+	// each KEY on its own line. It checks that a table it reported creating
+	// exists. If not, it throws, so the migration is not recorded and runs again.
 	//
-	// For anything db_delta() can't express -- a data backfill, an index it
-	// can't parse, a one-off UPDATE -- use $wpdb directly instead.
+	// For what db_delta() cannot express, use $wpdb directly. Examples are a
+	// data backfill, an index it cannot parse, or a one-off UPDATE.
 	public function up(): void {
 	}
 };

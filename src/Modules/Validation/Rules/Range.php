@@ -32,7 +32,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * rather than from `min`.
  *
  * Prefer whole numbers for the limits. A fraction is enforced exactly, but
- * WordPress writes the limit into its message as a whole number, so
+ * WordPress writes the limit into its message as a whole number.
  * `Range( min: 0.5 )` refuses `0.2` with "must be greater than or equal to 0".
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]

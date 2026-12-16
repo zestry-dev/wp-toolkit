@@ -78,6 +78,11 @@ public function check( mixed $value ): string|\WP_Error|null
 | **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-`$value` is what `handle()` gets: it has passed the schema, an `int`, `float` or `bool` has been cast, and every rule's `sanitize()` has cleaned it. For an object, a list or a map, it is what was built from it.
+`$value` is what `handle()` gets:
+
+- It has passed the schema.
+- An `int`, `float` or `bool` has been cast.
+- Every rule's `sanitize()` has cleaned it.
+- For an object, a list or a map, it is what was built from it.
 
 Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.

@@ -142,10 +142,10 @@ Everything a plugin is made of is a **[module](modules/)**, and `bootstrap.php` 
 ```php
 // bootstrap.php
 return array(
-    Path::class,      // does nothing until something asks
+    Path::class,      // runs when your code calls it
     Options::class,
 
-    'init' => array(  // acts, and this is when
+    'init' => array(  // on_boot() runs when init fires
         CLI::class,
     ),
 );
@@ -162,7 +162,7 @@ class Shortcode extends Module implements Bootable {
 }
 ```
 
-`Path` resolves a path when you ask it and has no `on_boot()`; `Ajax` binds its hooks when the plugin builds it, on the requests it serves, and does. That is why `Ajax` sits under a heading and `Path` does not — a module that acts on its own has to say when, and the top level throws for one that will not.
+`Path` resolves a path when you ask it and has no `on_boot()`; `Ajax` implements `Bootable`, so the plugin calls its `on_boot()` when its hook fires. That is why `Ajax` sits under a heading and `Path` does not. A `Bootable` module has to name the hook, and the top level throws for one that does not.
 
 **`with()` is how anything reaches anything** — in a module, and in every file a module discovers:
 

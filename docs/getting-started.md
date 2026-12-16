@@ -163,10 +163,10 @@ Six entries for the two modules you asked for: `admin-pages` needs `views` to re
 
 **Everything the plugin is made of is here, and listing one is what builds it.** The key says when.
 
-- **The top level** is for modules that do nothing until something asks — `Path`, `Views`, `DB`. They are built as `run()` reaches them and then wait.
+- **The top level** is for modules without `Bootable`, such as `Path`, `Views` and `DB`. They are built as `run()` reaches them and run only when your code calls them.
 - **A heading** is a hook, and every module under it is built when that hook fires. `acme_plugin_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is WordPress's, and is where anything WordPress will not accept earlier belongs — a post type, a block, a meta key.
 
-A module that acts on its own has to be under a heading. Left at the top level it throws, naming the two above.
+A `Bootable` module has to be under a heading. Left at the top level it throws, naming the two above.
 
 A class entry's value is the callback that configures it, run when the module is built and before it boots:
 

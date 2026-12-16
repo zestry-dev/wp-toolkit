@@ -22,73 +22,65 @@ use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\Path;
 
 /**
- * Registers meta from files, with types, sanitisers and permissions.
+ * Registers meta from files, with types, sanitizers and permissions.
  *
- * A file in `resources/fields/` returns a {@see Field}: post meta by default, or
- * term, user or comment meta when it says so, naming the subtypes (post types
- * or taxonomies) it attaches to. A field on your own post type and a field on
- * core's `post` are written the same way, in the same place. Fields register
- * and protect meta; they render nothing.
+ * A file in `resources/fields/` returns a {@see Field}. It is post meta by
+ * default, or term, user or comment meta when it says so. It names the subtypes
+ * (post types or taxonomies) it attaches to.
  *
- * `wp zt make field` files each one under `{object-type}/{subtype}/`, so the
- * directory reads as an index of what is stored where. **Nothing reads those
- * folders** — the filename is the key and {@see Field::subtypes()} is what the
- * field attaches to — so rearrange them whenever the grouping stops helping.
- * Two folders may hold the same filename, which is how one key holds an integer
- * on `book` and a string on `movie`.
+ * Fields register and protect meta. They render nothing.
  *
- * Registering meta is what turns a bare `update_post_meta()` key into something
- * typed, sanitised, permission-checked and visible to the block editor, which
- * reads and writes meta over REST. The permission check is WordPress's own
- * capability check, which REST and the meta boxes go through. {@see Fields::set()}
- * called directly checks nothing, so check the user yourself first.
+ * `wp zt make field` files each field under `{object-type}/{subtype}/`, so the
+ * directory reads as an index. **Nothing reads those folders.**
  *
- * **A field holds one value per object.** For several, store an array: one row,
- * which is the shape REST and the block editor expect. You never have to ask
- * whether a key holds one value or many, because it always holds one.
+ * - The filename is the key.
+ * - {@see Field::subtypes()} says what the field attaches to.
+ * - Two folders may hold the same filename. That is how one key holds an
+ *   integer on `book` and a string on `movie`.
  *
- * That costs you one thing — querying. `meta_query` matches a single row's
- * value, so a key spread over many rows can be searched by any one of them,
- * while an array in one row can only be matched with `LIKE`, which is neither
- * indexed nor reliable against serialised data. To find posts by one of several
- * values, use a taxonomy: see {@see \Zestry\WPToolkit\Modules\PostTypes\Taxonomy}, which
- * is indexed, cached and built for exactly that.
+ * **A field holds one value per object.** To find posts by one of several
+ * values, use a taxonomy (see
+ * {@see \Zestry\WPToolkit\Modules\PostTypes\Taxonomy}), not an array in a
+ * field.
  *
  * ## Reading and writing
  *
  * {@see get()}, {@see has()}, {@see set()} and {@see delete()} work on **the
- * fields this plugin registers**, and refuse anything else — a key no file
- * declares, a key whose file switched itself off, and a key declared for some
- * other post type than the one you handed them. That refusal is the point: a
- * mistyped key handed to `get_post_meta()` returns `''`, which looks exactly
- * like a field nobody has filled in.
+ * fields this plugin registers** and refuse anything else:
  *
- * **A meta key is owned per subtype**, which is how WordPress registers one and
- * why these take the object rather than the key alone: they ask
- * `get_object_subtype()` what they are holding, and look the key up for *that*.
- * A field naming `book` is simply not found for a movie — where the key may
- * well be another plugin's, and where writing it would store a value nothing
- * here sanitises or validates.
+ * - a key that no file declares,
+ * - a key whose file switched itself off,
+ * - a key declared for a subtype other than the object's (another post type,
+ *   for post meta).
  *
- * To list what a plugin declares rather than what it registers — a settings
- * screen showing which features are available to switch on — use
- * {@see get_all_fields()} or {@see get_fields_of()}, which include the
- * switched-off ones.
+ * A mistyped key passed to `get_post_meta()` returns `''`, which looks like a
+ * field nobody has filled in. The refusal prevents that.
  *
- * They are not a general post-meta helper: reading meta needs to know whether
- * the key holds one value or many, and only a registration says.
+ * **A meta key is owned per subtype,** as WordPress registers it. These methods
+ * therefore take the object and not the key alone. They ask
+ * `get_object_subtype()` what they hold and look the key up for that subtype.
  *
- * So unregistered meta goes through `get_post_meta()`, where you supply that
- * knowledge yourself. WordPress's own classic keys are mostly unregistered and
- * have better functions still — `get_post_thumbnail_id()` rather than
- * `_thumbnail_id`, `get_page_template_slug()` rather than `_wp_page_template`.
+ * A field naming `book` is not found for a movie, where the key may belong to
+ * another plugin.
  *
- * Nothing here renders a form. A registered field is editable in the block
- * editor through its REST exposure, and that is the path that needs no markup.
- * To put one on a classic editor screen instead, add the `meta-boxes` module: a
- * `MetaBox` names the keys its form submits, and each is read, unslashed and
- * written back through this module, so the field's `validate()` and `sanitize()`
- * still apply.
+ * To list what a plugin declares, including switched-off fields, use
+ * {@see get_all_fields()} or {@see get_fields_of()}.
+ *
+ * These methods are not a general post-meta helper. Reading meta needs to know
+ * whether a key holds one value or many, and only a registration says. For
+ * unregistered meta, use `get_post_meta()`.
+ *
+ * WordPress's classic keys have better functions:
+ *
+ * - `get_post_thumbnail_id()` for `_thumbnail_id`,
+ * - `get_page_template_slug()` for `_wp_page_template`.
+ *
+ * This module renders no form. The block editor edits a registered field
+ * through REST. For a classic editor screen, add the `meta-boxes` module.
+ *
+ * A `MetaBox` names the keys its form submits. Each key is read, unslashed and
+ * written back through this module, so the field's `validate()` and
+ * `sanitize()` apply.
  *
  * @example A field
  * ```
@@ -118,10 +110,10 @@ class Fields extends Module implements Bootable {
 	const FIELDS_ROOT = 'resources/fields';
 
 	/**
-	 * Discovered fields keyed by filename, once the directory has been walked.
+	 * Discovered fields, keyed by path below the fields root without `.php`.
 	 *
-	 * Keyed by file rather than by meta key, because a field's key is by default
-	 * read back out of this map — {@see get_key_of()}.
+	 * The key is the file and not the meta key. {@see get_key_of()} reads a
+	 * field's default key from this map.
 	 *
 	 * @var array<string, Field>|null
 	 */
@@ -137,29 +129,25 @@ class Fields extends Module implements Bootable {
 	/**
 	 * Every discovered field, by object type, then subtype, then meta key.
 	 *
-	 * The same three levels WordPress keys its own registry by, and for the same
-	 * reason: a meta key is unique only within one subtype of one object type.
-	 * `acme_note` on a post and on a term are two keys in two tables, and
-	 * `rating` on `book` and on `movie` are two registrations with a type and a
-	 * schema each — which is what WordPress stores, and what this has to be able
-	 * to say.
+	 * WordPress keys its own registry by the same three levels. A meta key is
+	 * unique only within one subtype of one object type. `rating` on `book` and
+	 * `rating` on `movie` are two registrations with a type and a schema each.
 	 *
-	 * A field naming no subtypes sits under the `''` key, which is how WordPress
-	 * spells "every subtype" and the only shape user meta has. A field naming
-	 * several appears under each of them, exactly as it is registered several
-	 * times.
+	 * A field that names no subtypes sits under the `''` key. WordPress spells
+	 * "every subtype" that way, and it is the only shape user meta has. A field
+	 * that names several subtypes appears under each of them.
 	 *
-	 * Reading it directly is rarely what you want — {@see get_fields_of()}
-	 * resolves a subtype against the `''` bucket the way a lookup has to.
+	 * To read one subtype, use {@see get_fields_of()}. It resolves a subtype
+	 * against the `''` bucket.
 	 *
-	 * Everything the directory declares, including a field whose `is_enabled()`
-	 * returns false — so a screen offering to switch features on can list the
-	 * ones currently switched off. Only {@see register_fields()} acts on the
-	 * answer, and the value accessors refuse a key belonging to a field that is
-	 * switched off.
+	 * The list holds every declared field, including a field whose
+	 * `is_enabled()` returns false. Only {@see register_fields()} acts on
+	 * `is_enabled()`. The value accessors refuse a key of a switched-off field.
 	 *
-	 * @return array<string, array<string, array<string, Field>>> Object type => subtype => meta key => instance.
-	 * @throws DiscoveryException When a file returns the wrong value, or two files claim one key on one subtype.
+	 * @return array<string, array<string, array<string, Field>>> Object type =>
+	 *      subtype => meta key => instance.
+	 * @throws DiscoveryException When a file returns the wrong value, or two
+	 *      files claim one key on one subtype.
 	 */
 	public function get_discovered_fields(): array {
 		$fields = array();
@@ -172,8 +160,8 @@ class Fields extends Module implements Bootable {
 
 			$this->assert_subtypes_are_possible( $file, $field, $subtypes );
 
-			// No subtype means every subtype, which is how WordPress reads an
-			// empty `object_subtype` -- and the only shape user meta has.
+			// No subtype means every subtype. WordPress reads an empty
+			// `object_subtype` that way, and it is the only shape user meta has.
 			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
 				$claims[ $type ][ $key ][ $subtype ][] = $file;
 
@@ -187,19 +175,19 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * This field's meta key, taken from the file it was discovered in.
+	 * The meta key of a field, taken from the file it was discovered in.
 	 *
-	 * The same reverse lookup {@see \Zestry\WPToolkit\Modules\PostTypes\PostTypes::get_post_type_of()}
-	 * does, so a field named by its filename never repeats that name inside the
-	 * file.
+	 * This is the reverse lookup of
+	 * {@see \Zestry\WPToolkit\Modules\PostTypes\PostTypes::get_post_type_of()}.
+	 * A field named by its filename never repeats the name inside the file.
 	 *
-	 * The filename alone, never the folders above it: a meta key is a database
-	 * column, so the folder a file sits in cannot decide what its rows are
-	 * stored under.
+	 * Only the filename counts, never the folders above it, because a meta key
+	 * is a database column.
 	 *
 	 * @param Field $field The instance to look up.
 	 * @return string
-	 * @throws \InvalidArgumentException When the instance was not discovered by this module.
+	 * @throws \InvalidArgumentException When the instance was not discovered by
+	 *      this module.
 	 */
 	public function get_key_of( Field $field ): string {
 		$path = \array_search( $field, $this->get_fields_by_file(), true );
@@ -214,23 +202,23 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Read a field's value from a post.
+	 * Read a field's value from an object.
 	 *
-	 * Two things this does that `get_post_meta()` cannot. It always reads a
-	 * single value, because a field here always holds one — with the bare
-	 * function, forgetting its `$single` argument hands back an array where you
-	 * expected a value. And it refuses a key no field declares, rather than
-	 * returning `''` for a typo the way the bare function does.
+	 * Unlike `get_post_meta()`, this always reads a single value, because a
+	 * field holds one. The bare function returns an array when you forget
+	 * `$single`. This method also throws for a key that no field declares,
+	 * where the bare function returns `''` for a typo.
 	 *
-	 * The post comes first, as it does in `get_post_meta()`: the other stores in
-	 * this toolkit take no container because they have one, and this one does.
+	 * The object comes first, as in `get_post_meta()`.
 	 *
-	 * @param int    $object_id The object to read from.
-	 * @param string $key      A meta key one of your fields declares.
-	 * @param mixed  $fallback Returned when the post has no value stored.
-	 * @param MetaType $type     Which meta table the key lives in. Post meta by default.
+	 * @param int      $object_id The object to read from.
+	 * @param string   $key       A meta key one of your fields declares.
+	 * @param mixed    $fallback  Returned when the object has no value stored.
+	 * @param MetaType $type      Which meta table the key lives in. Post meta
+	 *      by default.
 	 * @return mixed The stored value, or `$fallback`.
-	 * @throws \InvalidArgumentException When no field declares that key for this object's subtype.
+	 * @throws \InvalidArgumentException When no field declares that key for
+	 *      this object's subtype.
 	 */
 	public function get( int $object_id, string $key, mixed $fallback = null, MetaType $type = MetaType::Post ): mixed {
 		$this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
@@ -243,16 +231,18 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Whether a post has a value stored for a field.
+	 * Whether an object has a value stored for a field.
 	 *
-	 * Distinct from `null !== get()`, which cannot tell a stored null from a
-	 * post that has never had the field set.
+	 * This differs from `null !== get()`, which cannot tell a stored null from
+	 * a field that was never set.
 	 *
-	 * @param int    $object_id The object to check.
+	 * @param int      $object_id The object to check.
 	 * @param string   $key       A meta key one of your fields declares.
-	 * @param MetaType $type      Which meta table the key lives in. Post meta by default.
+	 * @param MetaType $type      Which meta table the key lives in. Post meta
+	 *      by default.
 	 * @return bool
-	 * @throws \InvalidArgumentException When no field declares that key for this object's subtype.
+	 * @throws \InvalidArgumentException When no field declares that key for
+	 *      this object's subtype.
 	 */
 	public function has( int $object_id, string $key, MetaType $type = MetaType::Post ): bool {
 		$this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
@@ -261,20 +251,21 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Write a field's value to a post.
+	 * Write a field's value to an object.
 	 *
-	 * The field's `sanitize()` shapes the value and its `validate()` may then
-	 * refuse it — WordPress's order for meta, applied from inside the write
-	 * rather than here, so `update_post_meta()` behaves identically.
+	 * The field's `sanitize()` shapes the value, and its `validate()` may then
+	 * refuse it. WordPress applies that order for meta from inside the write,
+	 * not in this method, so `update_post_meta()` behaves the same.
 	 *
-	 * **Returns a `WP_Error` when the field refuses the value**, which is the one
-	 * place this differs from `Options`, `Globals` and `Transients`: those take
-	 * anything, and a field is held to its own schema. Check the return with
-	 * `is_wp_error()` when the value came from a request — the message names the
-	 * key and what was wrong with it, so a form has something to show.
+	 * **Returns a `WP_Error` when the field refuses the value.** `Options`,
+	 * `Globals` and `Transients` take anything, and a field is held to its own
+	 * schema.
 	 *
-	 * A plain `false` means the write did not happen for a reason that is not a
-	 * refusal: storing the value it already had is the usual one.
+	 * - Check the return with `is_wp_error()` when the value came from a
+	 *   request.
+	 * - The message names the key and what was wrong, so a form can show it.
+	 * - A plain `false` means nothing was written, and not because of a
+	 *   refusal. Usually the value is already stored.
 	 *
 	 * **This checks no permission.** Check the current user before calling it,
 	 * as WordPress does before a REST write.
@@ -282,25 +273,28 @@ class Fields extends Module implements Bootable {
 	 * @param int      $object_id The object to write to.
 	 * @param string   $key       A meta key one of your fields declares.
 	 * @param mixed    $value     The value to store.
-	 * @param MetaType $type      Which meta table the key lives in. Post meta by default.
-	 * @return bool|\WP_Error True once written, a `WP_Error` when the field refused the value, false when nothing was written for any other reason.
-	 * @throws \InvalidArgumentException When no field declares that key for this object's subtype.
+	 * @param MetaType $type      Which meta table the key lives in. Post meta
+	 *      by default.
+	 * @return bool|\WP_Error True once written, a `WP_Error` when the field
+	 *      refused the value, false when nothing was written for another
+	 *      reason.
+	 * @throws \InvalidArgumentException When no field declares that key for
+	 *      this object's subtype.
 	 */
 	public function set( int $object_id, string $key, mixed $value, MetaType $type = MetaType::Post ): bool|\WP_Error {
 		$field = $this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
 
-		// The write is what validates, through the filter this module binds, so
-		// the check lives in one place and covers update_post_meta() too.
+		// The write validates, through the filter this module binds. The check
+		// lives in one place and covers update_post_meta() too.
 		if ( false !== \update_metadata( $type->value, $object_id, $key, $value ) ) {
 			return true;
 		}
 
 		/*
-		 * Refused, or simply not written -- and the write cannot say which:
-		 * WordPress casts the filter's return to a bool, so the reason the field
-		 * gave was already thrown away by the time update_metadata() returned.
-		 * Asking the field again is what recovers it, and only happens on the
-		 * path that is about to report a failure anyway.
+		 * The write was refused or not written, and it cannot say which. WordPress
+		 * casts the filter's return to a bool, so the field's reason is lost when
+		 * update_metadata() returns. Asking the field again recovers it, on the
+		 * failure path only.
 		 */
 		$refusal = $field->validate( $field->sanitize( $value ) );
 
@@ -308,15 +302,17 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Remove a field's value from a post.
+	 * Remove a field's value from an object.
 	 *
-	 * Removing something that was never there is not an error.
+	 * Removing a value that was never stored is not an error.
 	 *
-	 * @param int    $object_id The object to remove it from.
+	 * @param int      $object_id The object to remove it from.
 	 * @param string   $key       A meta key one of your fields declares.
-	 * @param MetaType $type      Which meta table the key lives in. Post meta by default.
+	 * @param MetaType $type      Which meta table the key lives in. Post meta
+	 *      by default.
 	 * @return void
-	 * @throws \InvalidArgumentException When no field declares that key for this object's subtype.
+	 * @throws \InvalidArgumentException When no field declares that key for
+	 *      this object's subtype.
 	 */
 	public function delete( int $object_id, string $key, MetaType $type = MetaType::Post ): void {
 		$this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
@@ -325,17 +321,17 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Every declared field, for iterating over all of them.
+	 * Every declared field, as a plain list.
 	 *
-	 * A plain list rather than a map, because a meta key does not identify one
-	 * field: two of them can share a key on different subtypes. Use
-	 * {@see get_fields_of()} when you want them keyed.
+	 * This is a list and not a map. A meta key does not identify one field,
+	 * because two fields can share a key on different subtypes. Use
+	 * {@see get_fields_of()} for a map.
 	 *
-	 * Includes the switched-off ones — this is enumeration, and that is what it
-	 * is for. Ask an instance's `is_enabled()` to tell them apart.
+	 * The list includes switched-off fields. Call an instance's `is_enabled()`
+	 * to tell them apart.
 	 *
-	 * @return array<int, Field> Every instance, once each — a field attached to
-	 *                           several subtypes is not repeated.
+	 * @return array<int, Field> Every instance once, even a field attached to
+	 *      several subtypes.
 	 * @throws DiscoveryException When discovery fails.
 	 */
 	public function get_all_fields(): array {
@@ -351,22 +347,22 @@ class Fields extends Module implements Bootable {
 	/**
 	 * Every field attached to one subtype, by meta key.
 	 *
-	 * The subtype's own fields over the ones attached to every subtype, so a
-	 * `book` field named `rating` wins over a field of that key attached to all
-	 * post types. That is the order WordPress picks a `sanitize_callback` and an
-	 * `auth_callback` in — the subtype's if it has one, the general one
-	 * otherwise. Its own `get_registered_meta_keys()` does not fall back at all,
-	 * and reads one subtype's bucket exactly.
+	 * On a shared key, the field of the subtype wins over the field attached to
+	 * every subtype. A `book` field named `rating` wins over a field with that
+	 * key attached to all post types.
 	 *
-	 * The subtype is a post type name for post meta and a taxonomy name for term
-	 * meta. Users and comments have one apiece, and `get_object_subtype()` is
-	 * what names it for an object you are holding.
+	 * WordPress picks a `sanitize_callback` and an `auth_callback` in the same
+	 * order. Its own `get_registered_meta_keys()` has no fallback and reads one
+	 * subtype's bucket exactly.
 	 *
-	 * Includes the switched-off ones, on the same terms as
-	 * {@see get_all_fields()}.
+	 * The subtype is a post type name for post meta and a taxonomy name for
+	 * term meta. Users and comments have one subtype each, and
+	 * `get_object_subtype()` names it for an object you hold. The list includes
+	 * switched-off fields, like {@see get_all_fields()}.
 	 *
 	 * @param MetaType $type    The object type.
-	 * @param string   $subtype The subtype within it. `''` asks for the fields attached to every subtype and nothing else.
+	 * @param string   $subtype The subtype within it. `''` asks for the fields
+	 *      attached to every subtype and nothing else.
 	 * @return array<string, Field>
 	 * @throws DiscoveryException When discovery fails.
 	 */
@@ -377,26 +373,27 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * The field declaring a key, within one subtype of an object type.
+	 * The field that declares a key, within one subtype of an object type.
 	 *
-	 * **A meta key is owned per subtype, not per plugin.** `rating` on `book` and
-	 * `rating` on `movie` can be two fields with a type and a schema each, so a
-	 * key alone does not say which one you mean — this is why the accessors ask
-	 * `get_object_subtype()` about the object they were handed rather than
-	 * looking the key up on its own. Leaving `$subtype` empty asks only about the
-	 * fields attached to every subtype.
+	 * **A meta key is owned per subtype, not per plugin.** `rating` on `book`
+	 * and `rating` on `movie` can be two fields, so a key alone is ambiguous.
 	 *
-	 * A field that switched itself off is refused too, with its own message: its
-	 * meta was never registered, so reading it would hand back `''` and writing
-	 * it would store a value nothing knows the shape of — the two failures this
-	 * method exists to prevent. Enumerate with {@see get_fields_of()} when you
-	 * want everything declared.
+	 * The accessors therefore ask `get_object_subtype()` about the object they
+	 * receive. An empty `$subtype` asks only about the fields attached to every
+	 * subtype.
+	 *
+	 * A field that switched itself off is refused with its own message. Its
+	 * meta was never registered. A read would return `''`, and a write would
+	 * store a value nothing knows the shape of.
+	 *
+	 * To get everything declared, use {@see get_fields_of()}.
 	 *
 	 * @param string   $key     The meta key.
 	 * @param MetaType $type    The object type it belongs to. Post meta by default.
 	 * @param string   $subtype The subtype it is attached to.
 	 * @return Field
-	 * @throws \InvalidArgumentException When no field of that subtype declares that key, or the field that does is switched off.
+	 * @throws \InvalidArgumentException When no field of that subtype declares
+	 *      that key, or the field that does is switched off.
 	 */
 	public function get_field( string $key, MetaType $type = MetaType::Post, string $subtype = '' ): Field {
 		$fields = $this->get_fields_of( $type, $subtype );
@@ -404,7 +401,7 @@ class Fields extends Module implements Bootable {
 		if ( ! isset( $fields[ $key ] ) ) {
 			throw new \InvalidArgumentException(
 				\sprintf(
-					'No %1$s field declares the meta key "%2$s" for %3$s, so this plugin does not own it there. Declared for %3$s: %4$s. A field attaches to the subtypes its subtypes() names, and owns the key on those alone. Use get_metadata() for meta belonging to WordPress or another plugin.',
+					'No %1$s field declares the meta key "%2$s" for %3$s (declared there: %4$s). Check the field\'s subtypes(), or use get_metadata() for meta of WordPress or another plugin.',
 					\esc_html( $type->value ),
 					\esc_html( $key ),
 					'' === $subtype ? 'every subtype' : '"' . \esc_html( $subtype ) . '"',
@@ -416,7 +413,7 @@ class Fields extends Module implements Bootable {
 		if ( ! $fields[ $key ]->is_enabled() ) {
 			throw new \InvalidArgumentException(
 				\sprintf(
-					'The %1$s field "%2$s" is declared but switched off, so its meta is not registered and reading or writing it would not do what you mean. Check is_enabled() on the file that declares it.',
+					'The %1$s field "%2$s" is switched off, so its meta is not registered. Check is_enabled() in the file that declares it.',
 					\esc_html( $type->value ),
 					\esc_html( $key )
 				)
@@ -427,7 +424,8 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Register every discovered field against each post type it names.
+	 * Register every enabled field with WordPress, once for each subtype it
+	 * names.
 	 *
 	 * @return void
 	 * @throws DiscoveryException When discovery fails.
@@ -435,16 +433,15 @@ class Fields extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_fields(): void {
-		// Before the first register_meta(), because that is where WordPress
-		// reads is_protected_meta() to pick a field's default auth callback --
-		// a filter added afterwards would change what the Custom Fields panel
-		// shows and leave the authorization already decided.
+		// This runs before the first register_meta(), which reads
+		// is_protected_meta() to pick a field's default auth callback. A filter
+		// added afterwards would change the Custom Fields panel and leave the
+		// authorization already decided.
 		$this->filter_protected_meta();
 
 		foreach ( $this->get_all_fields() as $field ) {
-			// Declared but switched off. Discovery lists it either way; this is
-			// where it stops short of a registration, so nothing about it
-			// reaches REST or the block editor.
+			// A switched-off field is listed by discovery and stops here, so nothing
+			// about it reaches REST or the block editor.
 			if ( ! $field->is_enabled() ) {
 				continue;
 			}
@@ -453,25 +450,23 @@ class Fields extends Module implements Bootable {
 			$key      = $field->key();
 			$subtypes = $field->subtypes();
 
-			// No subtype means every subtype, which is how WordPress reads an
-			// empty `object_subtype` -- and the only shape user meta has.
+			// No subtype means every subtype. WordPress reads an empty
+			// `object_subtype` that way, and it is the only shape user meta has.
 			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
-				// The return is deliberately not checked. Every way
-				// `register_meta()` can refuse -- a default whose type does not
-				// match, revisions on an object that has none -- calls
-				// `_doing_it_wrong()` first, so WordPress has already said so in
-				// the reader's own error log. Throwing on top would turn a
-				// notice into a fatal and take the site down for it.
+				// The return is not checked. When `register_meta()` refuses, for
+				// example a default of the wrong type, it calls `_doing_it_wrong()`
+				// first, so the error log already has the notice. Throwing would
+				// turn a notice into a fatal error.
 				\register_meta( $type, $key, $field->get_args() + array( 'object_subtype' => $subtype ) );
 			}
 		}
 	}
 
 	/**
-	 * Register the fields once WordPress is ready for them.
+	 * Register the fields on `init`.
 	 *
-	 * On `init`, which is where post types are registered and the earliest point
-	 * meta registration is read for REST.
+	 * Post types are registered on `init`, and it is the earliest point where
+	 * REST reads meta registration.
 	 *
 	 * @return void
 	 *
@@ -485,32 +480,32 @@ class Fields extends Module implements Bootable {
 	/**
 	 * Refuse a write whose value the field rejects.
 	 *
-	 * Leaves the write alone — returning `$check` untouched — for anything this
-	 * plugin does not own. A meta key is unique only within its object type and
-	 * subtype, so all three have to match before a field's rule is applied:
-	 * `acme_note` on a post and `acme_note` on a term are different keys, and
-	 * governing someone else's write would be worse than governing none.
+	 * Returns `$check` unchanged for anything this plugin does not own. A meta
+	 * key is unique only within its object type and subtype. All three must
+	 * match before a field's rule applies.
 	 *
-	 * The subtype is resolved by the lookup rather than tested afterwards, so a
-	 * field naming `book` governs a book and is simply not found for a movie —
-	 * where the key may well be another plugin's.
+	 * `acme_note` on a post and on a term are different keys.
+	 *
+	 * Governing someone else's write is worse than governing none.
+	 *
+	 * The lookup resolves the subtype. A field naming `book` is not found for a
+	 * movie, where the key may belong to another plugin.
 	 *
 	 * @param MetaType  $type       The object type whose filter fired.
 	 * @param null|bool $check      What an earlier filter decided, if anything.
 	 * @param int       $object_id  The object being written to.
 	 * @param string    $meta_key   The key being written.
 	 * @param mixed     $meta_value The value being written.
-	 * @return null|bool False to block the write, otherwise `$check` untouched.
+	 * @return null|bool False to block the write, otherwise `$check` unchanged.
 	 */
 	private function block_invalid_write( MetaType $type, $check, int $object_id, string $meta_key, $meta_value ) {
 		if ( null !== $check ) {
-			// Something ahead of this already decided; do not overrule it.
+			// An earlier filter already decided, so do not overrule it.
 			return $check;
 		}
 
-		// Most writes are someone else's key -- core's `_edit_lock`, another
-		// plugin's -- and this filter fires for all of them, so those leave
-		// before anything is looked up.
+		// This filter fires for every write, and most are someone else's key, such
+		// as core's `_edit_lock`. Those leave before anything is looked up.
 		if ( ! $this->is_governed_key( $type, $meta_key ) ) {
 			return $check;
 		}
@@ -518,25 +513,27 @@ class Fields extends Module implements Bootable {
 		$subtype = \get_object_subtype( $type->value, $object_id );
 		$field   = $this->get_fields_of( $type, $subtype )[ $meta_key ] ?? null;
 
-		// Nothing this plugin governs -- and a field that switched itself off
-		// registered no meta, so a write to that key is someone else's.
+		// A field that switched itself off registered no meta, so a write to its
+		// key belongs to someone else.
 		if ( null === $field || ! $field->is_enabled() ) {
 			return $check;
 		}
 
-		// Compared against true rather than tested for truth: a refusal carrying
-		// its reason is a WP_Error, and an object is truthy -- so anything looser
-		// here would let every explained refusal through.
+		// Compare with true and do not test truthiness. A refusal with a reason is
+		// a WP_Error object, which is truthy, so a looser test would let every
+		// explained refusal through.
 		return true === $field->validate( $meta_value ) ? $check : false;
 	}
 
 	/**
 	 * Whether any discovered field, on any subtype, declares this key.
 	 *
-	 * Built once from the discovered files and kept, unlike the full index:
-	 * a field's key and object type are fixed, while its `subtypes()` may name
-	 * post types registered after the first write. A key that passes still goes
-	 * through the subtype lookup, so this only answers "certainly not ours".
+	 * The answer is built once from the discovered files and kept. A field's
+	 * key and object type are fixed. Its `subtypes()` may name post types
+	 * registered after the first write, so the full index is not kept.
+	 *
+	 * A key that passes still goes through the subtype lookup. This method only
+	 * answers "certainly not ours".
 	 *
 	 * @param MetaType $type     The object type whose filter fired.
 	 * @param string   $meta_key The key being written.
@@ -559,9 +556,9 @@ class Fields extends Module implements Bootable {
 	 * Every discovered field, keyed by the file it came from.
 	 *
 	 * The key is the path below the root without its extension, not the bare
-	 * filename: directories here are organization, so `books/rating.php` and
-	 * `films/rating.php` are two files and one meta key, which is legal as long
-	 * as they attach to different subtypes.
+	 * filename. Directories are organization only, so `books/rating.php` and
+	 * `films/rating.php` are two files with one meta key. That is legal when
+	 * they attach to different subtypes.
 	 *
 	 * @return array<string, Field>
 	 * @throws DiscoveryException When a file returns the wrong value.
@@ -582,21 +579,14 @@ class Fields extends Module implements Bootable {
 
 		$instances = array();
 
-		// Walked to any depth, and a directory means nothing: a meta key is the
-		// `meta_key` column and appears in your REST responses, so nesting a file
-		// cannot change it the way it changes a command's name or a page's place
-		// in the menu. What a field attaches to is `subtypes()`, in the file.
-		// Folders are yours to organize with -- one per post type is the obvious
-		// way, and the toolkit reads nothing into it.
-		//
-		// The filename is only the *default* key -- `Field::key()` overrides it,
-		// and two fields may share a key across object types or subtypes -- but
-		// the default is spelled the one way, like every other discovered name.
+		// The walk goes to any depth, and a directory means nothing. A meta key is
+		// a database column that appears in REST responses, so nesting a file
+		// cannot change it. The filename is only the default key, because
+		// `Field::key()` can override it.
 		foreach ( $this->walk_folder( $root_dir, array( 'php' ) ) as $file ) {
-			// Wired inside, so is_enabled() can reach a module with `with()` whenever
-			// it is asked. Every file is kept, switched on or off: what a field
-			// declares is readable, and what it *registers* is decided in
-			// register_fields().
+			// Wire the field here, so is_enabled() can reach a module with `with()`.
+			// Every file is kept, switched on or off. register_fields() decides what
+			// is registered.
 			$instance = $this->wire_field_file( $root_dir . '/' . $file );
 
 			$instances[ \substr( $file, 0, -\strlen( '.php' ) ) ] = $instance;
@@ -635,38 +625,40 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Answer `is_protected_meta()` for the fields that decided for themselves.
+	 * Answer `is_protected_meta()` for the fields that decide for themselves.
 	 *
-	 * WordPress decides protection by looking for a leading underscore, which
-	 * makes a security property of a filename: rename `_secret` to `secret` and
-	 * its default auth callback flips from `__return_false` to `__return_true`.
-	 * {@see Field::is_protected()} lets a field say so instead, and this is what
-	 * makes the answer stick.
+	 * WordPress decides protection from a leading underscore. Renaming
+	 * `_secret` to `secret` therefore changes its default auth callback from
+	 * `__return_false` to `__return_true`. {@see Field::is_protected()} lets a
+	 * field state the answer, and this method applies it.
 	 *
-	 * The filter fires for every meta key on the site, so a key this plugin did
-	 * not register is passed through untouched -- and so is one whose field
-	 * returned null, which is the default and means "the name decides".
+	 * The filter fires for every meta key on the site:
 	 *
-	 * Registered once, and left registered: `is_protected_meta()` is asked again
-	 * long after registration, by the capability map, by block bindings, and by
-	 * the Custom Fields panel.
+	 * - A key this plugin did not register passes through unchanged.
+	 * - A key whose field returns null, the default, passes through unchanged.
+	 *   The name decides.
+	 * - The filter stays registered, because the capability map, block bindings
+	 *   and the Custom Fields panel ask `is_protected_meta()` after
+	 *   registration.
 	 *
-	 * **This is the one answer a subtype cannot narrow.** WordPress hands the
-	 * filter an object type and a key and nothing else, so two fields sharing a
-	 * key on two post types have one answer between them. Disagreeing about it
-	 * is refused here rather than silently resolved, since either resolution
-	 * would leave one field's declaration quietly not doing what it says.
+	 * **A subtype cannot narrow this answer.** WordPress passes the filter an
+	 * object type and a key and nothing else. Two fields sharing a key on two
+	 * post types have one answer between them.
+	 *
+	 * This method throws when they disagree, because either choice would leave
+	 * one field's declaration without effect.
 	 *
 	 * @return void
-	 * @throws DiscoveryException When discovery fails, or two fields sharing a key disagree about protection.
+	 * @throws DiscoveryException When discovery fails, or two fields sharing a
+	 *      key disagree about protection.
 	 */
 	private function filter_protected_meta(): void {
 		$decided = array();
 
 		foreach ( $this->get_all_fields() as $field ) {
-			// A field that registers nothing has no business deciding whether a
-			// key it does not own is protected -- this filter answers for every
-			// key on the site.
+			// A field that registers nothing must not decide whether a key it does
+			// not own is protected, because this filter answers for every key on the
+			// site.
 			if ( ! $field->is_enabled() ) {
 				continue;
 			}
@@ -683,7 +675,7 @@ class Fields extends Module implements Bootable {
 			if ( isset( $decided[ $type ][ $key ] ) && $decided[ $type ][ $key ] !== $protected ) {
 				throw new DiscoveryException(
 					\sprintf(
-						'Two %1$s fields share the meta key "%2$s" and disagree about is_protected(). WordPress asks that question per object type, never per subtype, so one key has one answer -- make them agree, or let one return null and leave the key\'s spelling to decide.',
+						'Two %1$s fields share the meta key "%2$s" and disagree about is_protected(). Make them agree, or return null from one so the key\'s spelling decides.',
 						\esc_html( $type ),
 						\esc_html( $key )
 					)
@@ -710,19 +702,20 @@ class Fields extends Module implements Bootable {
 	/**
 	 * Apply each field's `validate()` to every write of its meta key.
 	 *
-	 * Validation belongs in the write, not in one accessor. WordPress lets these
-	 * two filters short-circuit a write of any meta type, so hooking them applies
-	 * a field's `validate()` to `update_post_meta()` and everything else -- not
-	 * only to `set()`. WordPress has no validate callback of its own for meta;
-	 * this is the closest thing to one.
+	 * WordPress lets these two filters short-circuit a write of any meta type.
+	 * A field's `validate()` therefore applies to `update_post_meta()` and
+	 * every other route, not only to `set()`.
+	 *
+	 * WordPress has no validate callback of its own for meta. These filters are
+	 * the closest thing.
 	 *
 	 * @return void
 	 */
 	private function guard_every_write(): void {
 		foreach ( MetaType::cases() as $type ) {
-			// Bound per type, and the type is carried into the check: these
-			// filters fire for every key of their type, and the same key can
-			// exist on a post and a term and mean different things.
+			// Bind one guard per type and pass the type into the check. These filters
+			// fire for every key of their type, and the same key can exist on a post
+			// and a term with different meanings.
 			$guard = function ( $check, $object_id, $meta_key, $meta_value ) use ( $type ) {
 				return $this->block_invalid_write( $type, $check, (int) $object_id, (string) $meta_key, $meta_value );
 			};
@@ -735,19 +728,22 @@ class Fields extends Module implements Bootable {
 	/**
 	 * Refuse a subtype on an object type that has none.
 	 *
-	 * User and comment meta are not divided: `get_object_subtype()` answers with
-	 * the literal `user` and `comment` for every one of them, never a role or a
-	 * `comment_type`. So a field naming a subtype there registers meta against a
-	 * name nothing ever produces — the key is never matched, its `sanitize()`
-	 * never runs, and `update_user_meta()` stores whatever it is given. Nothing
-	 * about that failure is visible, which is why it is refused here rather than
-	 * left to be noticed.
+	 * `get_object_subtype()` returns the literal `user` or `comment` for every
+	 * user and comment, never a role or a `comment_type`. A field naming a
+	 * subtype there registers meta against a name nothing produces:
+	 *
+	 * - The key is never matched.
+	 * - Its `sanitize()` never runs.
+	 * - `update_user_meta()` stores whatever it receives.
+	 *
+	 * Nothing shows the failure, so discovery throws.
 	 *
 	 * @param string   $file     The file the field came from, for the message.
 	 * @param Field    $field    The field being examined.
 	 * @param string[] $subtypes What it says it attaches to.
 	 * @return void
-	 * @throws DiscoveryException When the object type has no subtypes and the field names one.
+	 * @throws DiscoveryException When the object type has no subtypes and the
+	 *      field names one.
 	 */
 	private function assert_subtypes_are_possible( string $file, Field $field, array $subtypes ): void {
 		if ( array() === $subtypes || $field->object_type()->has_subtypes() ) {
@@ -756,7 +752,7 @@ class Fields extends Module implements Bootable {
 
 		throw new DiscoveryException(
 			\sprintf(
-				'%1$s.php declares subtypes( %2$s ) on %3$s meta, which has no subtypes: WordPress answers "%3$s" for every one of them, so meta registered against that name is never matched and the field silently does nothing. Return an empty array to attach it to every %3$s.',
+				'%1$s.php declares subtypes( %2$s ), but every %3$s has the subtype "%3$s", so the field would never apply. Return an empty array to attach the field to every %3$s.',
 				\esc_html( $file ),
 				\esc_html( \implode( ', ', $subtypes ) ),
 				\esc_html( $field->object_type()->value )
@@ -765,18 +761,21 @@ class Fields extends Module implements Bootable {
 	}
 
 	/**
-	 * Refuse two files claiming one meta key where their subtypes meet.
+	 * Refuse two files that claim one meta key on the same subtype.
 	 *
-	 * Sharing a key is legal, and is how `rating` holds an integer on `book` and
-	 * a string on `movie` — WordPress registers those separately, and so does
-	 * this. What is not legal is two files claiming it on the *same* subtype,
-	 * because the second registration replaces the first and leaves a file on
-	 * disk that reads as though it does something.
+	 * Sharing a key is legal. It is how `rating` holds an integer on `book` and
+	 * a string on `movie`, and WordPress registers those separately.
 	 *
-	 * A field attached to every subtype overlaps every other claim on its key,
-	 * which is the case a per-subtype check alone would miss.
+	 * Two files claiming the key on one subtype are not legal. The second
+	 * registration replaces the first and leaves a file that reads as if it
+	 * does something. The check counts switched-off fields too, so switching
+	 * one file off does not remove the clash.
 	 *
-	 * @param array<string, array<string, array<string, string[]>>> $claims Object type => meta key => subtype => the files claiming it.
+	 * A field attached to every subtype overlaps every other claim on its key.
+	 * A per-subtype check alone would miss that.
+	 *
+	 * @param array<string, array<string, array<string, string[]>>> $claims
+	 *      Object type => meta key => subtype => the files claiming it.
 	 * @return void
 	 * @throws DiscoveryException When two files claim one key on one subtype.
 	 */
@@ -784,8 +783,8 @@ class Fields extends Module implements Bootable {
 		foreach ( $claims as $type => $keys ) {
 			foreach ( $keys as $key => $by_subtype ) {
 				foreach ( $by_subtype as $subtype => $files ) {
-					// A named subtype meets the fields attached to every
-					// subtype; `''` meets all of them at once.
+					// A named subtype meets the fields attached to every subtype. `''`
+					// meets all of them.
 					$overlapping = '' === $subtype
 						? \array_merge( ...\array_values( $by_subtype ) )
 						: \array_merge( $files, $by_subtype[''] ?? array() );
@@ -799,7 +798,7 @@ class Fields extends Module implements Bootable {
 
 					throw new DiscoveryException(
 						\sprintf(
-							'Both %1$s.php and %2$s.php declare the %3$s meta key "%4$s" for %5$s. One key, one file per subtype -- switching one of them off does not settle which owns the key. Give them different keys, or narrow subtypes() so they do not overlap.',
+							'Both %1$s.php and %2$s.php declare the %3$s meta key "%4$s" for %5$s, and switched-off fields count. Give them different keys, or narrow subtypes() so they do not overlap.',
 							\esc_html( $overlapping[0] ),
 							\esc_html( $overlapping[1] ),
 							\esc_html( $type ),

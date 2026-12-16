@@ -22,36 +22,38 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * would destroy.
  *
  * Copying is one-way: nothing upstream reaches a plugin that has already run
- * `wp zt init`. That is the trade the copy model makes, and it is a good one
- * -- but only if taking a later release is possible at all, and it is not while
- * the only question anyone can answer is "does this file differ from the current
- * toolkit?". That single comparison conflates the two things a consumer needs
- * kept apart:
+ * `wp zt init`. Taking a later release needs more than the question
+ * "does this file differ from the current toolkit?". That single
+ * comparison mixes two states that you need to tell apart:
  *
- * - **you edited it** -- the file on disk differs from what was copied
- * - **upstream changed it** -- what the toolkit would write now differs from
- *   what it wrote then
+ * - **You edited the file.** The file on disk differs from what was copied.
+ * - **Upstream changed the file.** What the toolkit writes now differs from
+ *   what it wrote then.
  *
- * A file in the first state is work that an overwrite destroys. A file in the
- * second is the update you actually came for. A file in both is the only one
- * that needs a decision, and it is the one a blind re-copy silently resolves
- * against you.
+ * A file in the first state holds your work, and an overwrite destroys it. A
+ * file in the second state is the update you came for.
  *
- * Recording a hash per file is what separates them, because it remembers the
- * third value the comparison needs: not the source and not the disk, but what
- * was written between them.
+ * A file in both states is the only one that needs a decision. A blind re-copy
+ * resolves it against you without a message.
+ *
+ * A hash per file separates the states. The hash records a third value that the
+ * comparison needs.
+ *
+ * It is not the source and not the disk. It is what the copy wrote between
+ * them.
  *
  * ## Why a second file
  *
- * `zestry.json` holds three answers a human typed and may edit again. This holds
- * one line per copied file, generated, and would bury them. Composer draws the
- * same line for the same reason, and the resemblance is worth leaning on: this
- * is committed, like `composer.lock`, since a manifest that is not in the
- * repository cannot tell a colleague's checkout anything.
+ * `zestry.json` holds three answers a person typed and may edit again. The lock
+ * holds one generated line per copied file, which would bury those answers.
+ * Composer keeps `composer.json` and `composer.lock` apart for the same reason.
  *
- * Hashes are of the file **as written**, after the namespace and text-domain
- * rewrites. Hashing this package's own source instead would report every file
- * as changed, since rewriting is precisely what makes a copy differ from it.
+ * Commit the lock like `composer.lock`. A lock that is not in the repository
+ * tells a colleague's checkout nothing.
+ *
+ * Each hash is of the file **as written**, after the namespace and text-domain
+ * rewrites. A hash of this package's own source would report every file as changed.
+ * The rewrites make a copy differ from the source.
  *
  * ## What each entry says
  *
@@ -64,12 +66,13 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * }
  * ```
  *
- * `version` is the format of this file, not a toolkit release. `from` is the
- * toolkit release that wrote the bytes `hash` describes, which is not always
- * what is on disk: a file you edited keeps the hash and the release it started
- * from, because that is the base both comparisons are made against. Null means
- * nobody recorded it, which is every entry of a lock written before the format
- * had the field.
+ * `version` is the format of the lock, not a toolkit release. `from` is the
+ * toolkit release that wrote the bytes `hash` describes. Those bytes are not
+ * always what is on disk.
+ *
+ * A file you edited keeps the hash and the release it started from, because
+ * both comparisons use that base. A null `from` means nobody recorded it. Every
+ * entry of a lock written before the format had the field has a null `from`.
  *
  * @see \Zestry\WPToolkit\DevTools\Copier::render() The rewrite these hashes are taken over.
  */
@@ -91,7 +94,7 @@ class Manifest extends Module {
 	public const UPSTREAM = 'upstream';
 
 	/**
-	 * Both at once -- edited locally, and changed upstream.
+	 * Both at once: edited locally and changed upstream.
 	 */
 	public const CONFLICT = 'conflict';
 
@@ -107,10 +110,10 @@ class Manifest extends Module {
 	public const FORMAT = 2;
 
 	/**
-	 * Whether a project has a manifest at all.
+	 * Whether a project has a lock.
 	 *
-	 * Absent is not an error: every command that reads one has to keep working
-	 * without it, degrading to a plain difference report.
+	 * A missing lock is not an error. Every command that reads one keeps working
+	 * without it and falls back to a plain difference report.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return bool
@@ -120,14 +123,14 @@ class Manifest extends Module {
 	}
 
 	/**
-	 * Read a project's manifest.
+	 * Read a project's lock.
 	 *
 	 * A lock in the previous format is read as this one, each entry with no
 	 * `from`. `format` says which was on disk, so a caller can tell a lock that
 	 * needs writing back.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
-	 * @return array{format: int, files: array<string, array{hash: string, from: string|null}>} Empty `files` when there is no manifest.
+	 * @return array{format: int, files: array<string, array{hash: string, from: string|null}>} Empty `files` when there is no lock.
 	 * @throws \RuntimeException When the file exists but does not decode to an array, was written in a newer format, or records a path outside the plugin.
 	 */
 	public function read( string $plugin_root ): array {
@@ -191,18 +194,20 @@ class Manifest extends Module {
 	/**
 	 * Drop files from the record.
 	 *
-	 * For work the plugin has undone. A module deleted from disk stays in the
-	 * lock otherwise, and `update` reports it as missing on every run from then
-	 * on -- while refusing to write it back, since an update copies what the
-	 * plugin has rather than reintroducing what it removed.
+	 * The method removes entries for files the plugin has deleted. A module
+	 * deleted from disk stays in the lock otherwise, and `update` reports it as
+	 * missing on every run.
 	 *
-	 * Nothing is deleted from disk here. The files are already gone; this is the
-	 * record catching up.
+	 * It does not write the module back. An update copies what the plugin has
+	 * and does not reintroduce what you removed.
+	 *
+	 * The method deletes nothing from disk. The files are already gone, and the method
+	 * updates the record.
 	 *
 	 * @param string   $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string[] $paths       Plugin-relative paths to forget.
 	 * @return void
-	 * @throws \RuntimeException When the manifest cannot be written.
+	 * @throws \RuntimeException When the lock cannot be written.
 	 */
 	public function forget( string $plugin_root, array $paths ): void {
 		if ( array() === $paths || ! $this->exists( $plugin_root ) ) {
@@ -220,21 +225,21 @@ class Manifest extends Module {
 	}
 
 	/**
-	 * Merge newly copied files into a project's manifest.
+	 * Merge newly copied files into a project's lock.
 	 *
-	 * Additive, because `add` copies one module at a time: a run that recorded
-	 * only what it just wrote would drop every module added before it, and the
-	 * next `update` would report those as never copied.
+	 * The method only adds, because `add` copies one module at a time. A run
+	 * that recorded only what it wrote would drop every module added before it.
+	 * The next `update` would report those as never copied.
 	 *
-	 * Each file is recorded as written by the installed toolkit. Leave out a
-	 * file that was put back afterwards, such as one `update` kept: its entry
-	 * still describes what it was copied as, which is what tells the next run
-	 * it was edited.
+	 * The method records each file as written by the installed toolkit. Leave out a
+	 * file that was put back afterwards, such as one `update` kept. Its entry
+	 * still describes what it was copied as, and that tells the next run
+	 * the file was edited.
 	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<string, string> $written     Absolute destination path => sha256, as the Copier returns it.
 	 * @return void
-	 * @throws \RuntimeException When the manifest cannot be written.
+	 * @throws \RuntimeException When the lock cannot be written.
 	 */
 	public function record( string $plugin_root, array $written ): void {
 		$manifest = $this->read( $plugin_root );
@@ -253,22 +258,25 @@ class Manifest extends Module {
 	/**
 	 * Record that the installed toolkit writes these files exactly as they are.
 	 *
-	 * For files an update found unchanged: their bytes are what this release
-	 * writes, so they are as current as a file it has just copied, and saying
-	 * so keeps `from` meaning the same thing for every entry. Also writes a lock
-	 * in the previous format back in this one, which is why it runs even when
-	 * nothing else was written.
+	 * `update` calls it for files it found unchanged. Their bytes are what this
+	 * release writes, so they are as current as a file the release copied.
 	 *
-	 * A path not yet recorded is added with its hash from `$hashes`: a file on
-	 * disk that is exactly what the toolkit writes, but was missing from the
-	 * lock. A recorded path whose hash differs from `$hashes` takes the new
-	 * one: an update that stopped after writing the file left the old record.
+	 * Recording them keeps `from` meaning the same for every entry. The method
+	 * also writes a lock in the previous format back in this format, even when
+	 * `update` wrote nothing else.
+	 *
+	 * Two cases take a hash from `$hashes`:
+	 *
+	 * - A path not yet recorded is added. This is a file on disk that is exactly what
+	 *   the toolkit writes but was missing from the lock.
+	 * - A recorded path whose hash differs from `$hashes` takes the new hash. An update
+	 *   that stopped after writing the file left the old record.
 	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string[]              $paths       Plugin-relative paths.
 	 * @param array<string, string> $hashes      Plugin-relative path => sha256 of what the toolkit writes.
 	 * @return void
-	 * @throws \RuntimeException When the manifest cannot be written.
+	 * @throws \RuntimeException When the lock cannot be written.
 	 */
 	public function stamp( string $plugin_root, array $paths, array $hashes = array() ): void {
 		if ( ! $this->exists( $plugin_root ) ) {
@@ -313,10 +321,10 @@ class Manifest extends Module {
 	/**
 	 * Classify every recorded file against the disk and the current toolkit.
 	 *
-	 * `$rendered` is what the toolkit would write now, keyed the same way the
-	 * manifest is. A caller that cannot render a file (its module is no longer
-	 * in the registry, say) simply leaves it out, and the file is judged on the
-	 * disk comparison alone.
+	 * `$rendered` is what the toolkit would write now, keyed the way the
+	 * lock is. A caller leaves out a file it cannot render, for example because its module
+	 * is no longer in the registry. The method then judges that file by the
+	 * comparison with the disk alone.
 	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<string, string> $rendered    Plugin-relative path => sha256 of what a copy would write now.
@@ -350,12 +358,9 @@ class Manifest extends Module {
 			$statuses[ $relative ] = $this->get_status( $edited, $upstream );
 		}
 
-		// A file the toolkit would write that was never recorded: new upstream
-		// since this plugin's copy, so an update is what puts it there -- unless
-		// it is on disk already, as after a merge that took one side of the
-		// lock. Then it is up to date when it matches, and is otherwise yours
-		// as much as the toolkit's. With no lock at all, nothing is recorded and
-		// every difference is upstream, as the command warns.
+		// A file never recorded is new upstream, so an update puts it there. If it is
+		// already on disk, it is up to date when it matches and a conflict
+		// otherwise. With no lock, every difference is upstream, as the command warns.
 		$has_lock = $this->exists( $plugin_root );
 
 		foreach ( $rendered as $relative => $hash ) {
@@ -378,7 +383,7 @@ class Manifest extends Module {
 	}
 
 	/**
-	 * Write a project's manifest, always in the current format.
+	 * Write a project's lock, always in the current format.
 	 *
 	 * @param string                                                 $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<string, array{hash: string, from: string|null}> $files       Plugin-relative path => entry.
@@ -405,17 +410,17 @@ class Manifest extends Module {
 	/**
 	 * The version of this package the copy is being made from.
 	 *
-	 * Composer knows, and nothing else does: this package declares no `version`
-	 * in its own composer.json, since for a library the tag is the version and
-	 * restating it in the file is how the two drift apart.
+	 * Only Composer knows it. This package declares no `version` in its own
+	 * composer.json, because for a library the tag is the version. A second
+	 * statement in the file would drift from the tag.
 	 *
-	 * Read from the `installed.php` beside this copy of the package, never from
-	 * `Composer\InstalledVersions`: that answers from whichever plugin's
-	 * autoloader registered last, so with two plugins on different releases it
-	 * named the other one's, and the lock recorded the wrong `from`.
+	 * The method reads the `installed.php` beside this copy of the package, never
+	 * `Composer\InstalledVersions`. That class answers from whichever plugin's
+	 * autoloader registered last. With two plugins on different releases it
+	 * named the other plugin's release, and the lock recorded the wrong `from`.
 	 *
-	 * Null when Composer cannot say -- a path repository, or a checkout being
-	 * developed against directly.
+	 * The method returns null when Composer cannot say, for a path repository
+	 * or a checkout being developed against directly.
 	 *
 	 * @return string|null
 	 */
@@ -443,8 +448,8 @@ class Manifest extends Module {
 	 * Whether the copied tree has been brought up to the installed toolkit.
 	 *
 	 * `add` and `update` record or stamp what they write with the installed
-	 * release, so after either, some entry carries it. None does when the
-	 * package was updated and `wp zt update` has not run yet: the copy is still
+	 * release, so after either, some entry carries it. No entry does when the
+	 * package was updated and `wp zt update` has not run yet. The copy is still
 	 * the older release's, and a module copied now would be the newer one's.
 	 *
 	 * True when there is nothing to compare: no lock, nothing recorded, or no
@@ -495,7 +500,7 @@ class Manifest extends Module {
 	}
 
 	/**
-	 * A written file's path relative to the plugin, as the manifest keys it.
+	 * A written file's path relative to the plugin, as the lock keys it.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $absolute    Absolute path to the file.
@@ -509,7 +514,7 @@ class Manifest extends Module {
 	}
 
 	/**
-	 * Build the absolute path to a project's manifest.
+	 * Build the absolute path to a project's lock.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string
@@ -521,9 +526,11 @@ class Manifest extends Module {
 	/**
 	 * Bring a decoded lock up to the current format, one step at a time.
 	 *
-	 * Each step takes the format before it and returns the one after, so a
-	 * lock several formats old passes through every step in order, and adding a
-	 * format means adding one step. Nothing else reads an older format.
+	 * Each step takes the format before it and returns the one after. A lock
+	 * several formats old passes through every step in order.
+	 *
+	 * Adding a format means adding one step. Nothing else reads an older
+	 * format.
 	 *
 	 * @param array<string, mixed> $data The decoded lock, at most the current format.
 	 * @return array{version: int, files: array<string, mixed>}
@@ -543,9 +550,9 @@ class Manifest extends Module {
 	/**
 	 * Format 1 to 2: a bare hash per file becomes `{ hash, from }`.
 	 *
-	 * `from` starts empty. Format 1's top-level `version` held the toolkit
-	 * release of the last write, overwritten by every `add`, so it was never
-	 * true of a file copied earlier, and is not carried into any entry.
+	 * `from` starts empty. The top-level `version` of format 1 held the toolkit
+	 * release of the last write, and every `add` overwrote it. It was never
+	 * true of a file copied earlier, so no entry takes it.
 	 *
 	 * @param array<string, mixed> $data A format 1 lock.
 	 * @return array<string, mixed> The same lock in format 2.
@@ -571,8 +578,8 @@ class Manifest extends Module {
 	/**
 	 * Which format a decoded lock is in.
 	 *
-	 * Format 1 had no integer `version`: it held the toolkit release instead,
-	 * or nothing at all.
+	 * Format 1 had no integer `version`. It held the toolkit release instead,
+	 * or nothing.
 	 *
 	 * @param array<string, mixed> $data The decoded lock.
 	 * @return int

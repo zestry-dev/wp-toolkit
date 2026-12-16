@@ -10,8 +10,8 @@ declare( strict_types=1 );
 
 use {{parent_fqn}};
 
-// Everything {{parent}} settles is settled. What is below is what it leaves
-// for each {{type}} to answer -- see {{parent}} itself for the rest.
+// {{parent}} already answers everything not listed below. The methods below are
+// the ones each {{type}} must answer. See {{parent}} for the rest.
 return new class() extends {{parent}} {
 
 {{abstract_methods}}

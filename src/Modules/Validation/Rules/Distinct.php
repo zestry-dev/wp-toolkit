@@ -25,9 +25,8 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public array $post_ids = array();
  * ```
  *
- * It compares the items with one another, never with anything stored. "Not
- * already registered" needs a lookup, which is a rule of your own with a
- * `check()`:
+ * It compares the items with one another, never with anything stored. A lookup
+ * such as "not already registered" is a rule of your own with a `check()`:
  *
  * ```
  * #[Rule( check: array( self::class, 'is_free' ) )]
@@ -39,9 +38,8 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * ```
  *
  * @rationale
- * Not `Unique`: that name reads as "nobody else has this value", which is
- * Laravel's `unique` and the database rule a plugin is most likely to write
- * itself. `Distinct` is Laravel's word for this check.
+ * The rule is named `Distinct`, not `Unique`. `Unique` reads as "nobody else
+ * has this value", which is a database check a plugin writes itself.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Distinct extends Rule {

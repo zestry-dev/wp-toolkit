@@ -12,38 +12,41 @@ use {{copied_namespace}}\Modules\Cron\Schedule;
 
 return new class() extends Schedule {
 
-	// The hook is this file's name -- {plugin-slug}_{{name}}. Renaming the file
-	// schedules a new event and leaves the old one in WordPress's cron array,
-	// firing on time with nothing listening.
+	// The hook is this file's name: {plugin-slug}_{{name}}.
+	//
+	// If you rename the file, the plugin schedules a new event. The old event
+	// stays in WordPress's cron array and fires on time with nothing listening.
 
-	// How often this event repeats: a WordPress built-in ('hourly',
-	// 'twicedaily', 'daily', 'weekly') or a key from Cron::get_custom_interval_slug()
-	// for an interval registered via Cron::add_custom_interval() elsewhere.
+	// How often this event repeats: a WordPress interval ('hourly', 'twicedaily',
+	// 'daily', 'weekly'), or a key from Cron::get_custom_interval_slug() for an
+	// interval you registered with Cron::add_custom_interval().
 	public function recurrence(): string {
 		return '{{recurrence}}';
 	}
 
-	// Timestamp of this event's FIRST-EVER occurrence only -- every later
-	// occurrence falls at initial_run_at() + N * recurrence(), so anchor this
-	// to a specific time of day (e.g. next 6am) if that matters. Read only
-	// when an occurrence is created (the first time, or when recurrence()
-	// changes): changing this method alone has no effect on a site that
-	// already has the event scheduled.
+	// The timestamp of the first occurrence only. Every later occurrence falls at
+	// initial_run_at() + N * recurrence().
+	//
+	// Anchor it to a time of day, such as the next 6am, when that matters.
+	//
+	// The plugin reads it only when it creates an occurrence: the first time, or
+	// when recurrence() changes. Changing this method alone does not move an
+	// event a site has already scheduled.
 	public function initial_run_at(): int {
 		return \time();
 	}
 
-	// false (default): a lock skips this occurrence if the
-	// previous one is still running, since WP-Cron itself does not prevent
-	// the same hook firing twice at once. Return true only if run() is
-	// genuinely safe to execute concurrently with itself.
+	// False (default): a lock skips this occurrence while the previous one is
+	// still running. WP-Cron does not stop the same hook firing twice at once.
+	//
+	// Return true only if run() is safe to run concurrently with itself.
 	public function allow_concurrent_runs(): bool {
 		return false;
 	}
 
-	// The work to run. A thrown exception here is caught and logged by the
-	// Cron module -- it does not stop other due schedules in the same
-	// request, and does not affect this schedule's next occurrence.
+	// The work to run. The Cron module catches and logs an exception thrown here.
+	// The exception does not stop other due schedules in the same request, and
+	// does not affect this schedule's next occurrence.
 	public function run(): void {
 	}
 };

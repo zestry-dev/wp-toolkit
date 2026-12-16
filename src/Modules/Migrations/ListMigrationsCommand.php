@@ -20,36 +20,33 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 /**
  * WP-CLI command: list every discovered migration and whether it has run.
  *
- * Registered directly by {@see Migrations::on_boot()} via
- * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()} -- not discovered from a
- * file in your own `resources/commands/` directory, since this command exists
- * the moment the Migrations module is added, with nothing to generate or
- * maintain.
+ * {@see Migrations::on_boot()} registers this command. It is not a file in your
+ * `resources/commands/` directory.
  */
 class ListMigrationsCommand extends Command {
 
 	/**
 	 * List every discovered migration and whether it has run.
 	 *
-	 * Three statuses, all answering the same question -- will `migrations run`
-	 * execute this?
+	 * The status says whether `migrations run` will execute the migration:
 	 *
-	 * - `ran` -- recorded as run, and its file is still there.
-	 * - `pending` -- on disk, never recorded. The next run executes it.
-	 * - `orphaned` -- recorded as run, and its file is gone. Nothing will run
-	 *   it, because there is nothing left to run.
+	 * - `ran`: recorded as run, and its file is still there.
+	 * - `pending`: on disk and never recorded. The next run executes it.
+	 * - `orphaned`: recorded as run, and its file is gone. Nothing runs it.
 	 *
-	 * An orphan is either a deleted migration or a renamed one, and this does
-	 * not try to tell them apart. It matters because a rename produces *two*
-	 * rows -- the new filename as `pending`, the recorded name as `orphaned` --
-	 * sharing a timestamp prefix, and that adjacency is the signal. Renaming a
-	 * migration makes it one the site has never run, so the next run runs it
-	 * again; before this reported orphans at all, the recorded identifier
-	 * simply dropped out of the listing and `pending` was the only sign.
+	 * An orphan is a deleted or a renamed migration, and the command does not
+	 * tell them apart. A rename produces two rows with the same timestamp
+	 * prefix:
 	 *
-	 * Orphans come after every on-disk migration, in the order they ran. Exit
-	 * status is 0 either way: this is a report, and an orphan is a normal
-	 * steady state for a plugin that has deliberately deleted an old migration.
+	 * - the new filename as `pending`;
+	 * - the recorded name as `orphaned`.
+	 *
+	 * Renaming a migration makes it one the site has never run, so the next run
+	 * runs it again.
+	 *
+	 * Orphans come after every on-disk migration, in the order they ran. The
+	 * exit status is 0 either way. The command is a report, and an orphan is a
+	 * normal state after a deliberate deletion.
 	 *
 	 * ## OPTIONS
 	 *
@@ -82,9 +79,8 @@ class ListMigrationsCommand extends Command {
 			$this->migrations()->get_discovered_migrations()
 		);
 
-		// Appended rather than merged and re-sorted: an orphan has no file to
-		// sort against, and keeping them in the order they ran is the only
-		// ordering the ran-list can supply.
+		// Append the orphans. An orphan has no file to sort against, so the order
+		// they ran in is the only order available.
 		foreach ( $this->migrations()->get_orphaned_migrations() as $identifier ) {
 			$items[] = array(
 				'identifier' => $identifier,
@@ -100,8 +96,7 @@ class ListMigrationsCommand extends Command {
 	/**
 	 * The module that registered this command.
 	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name.
+	 * A method and not a property, because building a module boots it.
 	 *
 	 * @return Migrations
 	 */

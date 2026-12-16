@@ -15,11 +15,14 @@ namespace Zestry\WPToolkit\DevTools;
 /**
  * Why {@see BootstrapFile::declare_modules()} did or did not write.
  *
- * A boolean cannot carry this: "every module was already declared" and "the
- * file could not be parsed" both mean nothing was written, but the first is
- * the ordinary result of re-running a command and the second is a failure the
- * consumer has to act on. Reported as one value so a caller stays silent for
- * the first and speaks up for the second.
+ * A boolean cannot carry this. Two results both mean nothing was written:
+ *
+ * - Every module was already declared. This is the ordinary result of
+ *   re-running a command.
+ * - The file could not be parsed. This is a failure you have to act on.
+ *
+ * One value reports both, so a caller stays silent for the first and speaks up
+ * for the second.
  */
 enum DeclarationResult {
 
@@ -39,8 +42,8 @@ enum DeclarationResult {
 	case NoFile;
 
 	/**
-	 * The file does not end in the returned array every generated one ends
-	 * with, so appending would have to guess where an entry belongs.
+	 * The file does not end in the returned array that every generated file ends
+	 * with. Appending would have to guess where an entry belongs.
 	 */
 	case Unrecognized;
 

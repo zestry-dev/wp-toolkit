@@ -18,15 +18,16 @@ namespace Zestry\WPToolkit\Modules\MetaBoxes;
 /**
  * What kind of screen a box appears on.
  *
- * Only two screens in WordPress render meta boxes for an editable object: the
- * post edit screen and the comment edit screen. Terms and users have no
- * meta-box concept at all — they take custom fields through action hooks that
- * emit table rows.
+ * WordPress renders meta boxes on two screens only: the post edit screen and
+ * the comment edit screen. Terms and users have no meta boxes. They take custom
+ * fields through action hooks that print table rows.
  *
- * The two differ in what saving them means, which is why this is a choice a box
- * makes rather than something inferred: a post save arrives on `save_post` and
- * may be an autosave or a revision, and a comment save arrives on
- * `edit_comment` and can be neither.
+ * Saving differs between the two, so a box declares its type. The toolkit does
+ * not infer it.
+ *
+ * - A post save arrives on `save_post`, and may be an autosave or a revision.
+ * - A comment save arrives on `edit_comment`, and is never an autosave or a
+ *   revision.
  */
 enum MetaBoxType: string {
 

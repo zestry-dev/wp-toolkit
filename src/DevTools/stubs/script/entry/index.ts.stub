@@ -1,17 +1,17 @@
 /**
  * {{title}}
  *
- * An entry of this plugin's own. The build compiles it to
- * `build/entries/{{name}}`, and the `assets` module registers it on `init` --
- * so loading it anywhere in PHP is one call, with no registration first:
+ * An entry of this plugin. The build compiles it to `build/entries/{{name}}`,
+ * and the `assets` module registers it on `init`. Load it anywhere in PHP with
+ * one call, with no registration first:
  *
  * ```php
  * $this->with( Assets::class )->enqueue_entry( '{{name}}' );
  * ```
  *
  * Whatever this file imports comes with it, including the stylesheet beside it.
- * Import a shared package by name and it is declared as a dependency rather
- * than copied in: `import { greet } from '@{{slug}}/formatting';`
+ * A shared package you import by name becomes a dependency, and the build does
+ * not copy it in: `import { greet } from '@{{slug}}/formatting';`
  */
 
 import './style.scss';
@@ -21,9 +21,9 @@ function start(): void {
 }
 
 /*
- * The script is registered in the footer, so the markup is usually already
- * there -- but a page can move it, and waiting for an event that has fired
- * means never running at all. Asking the document which it is covers both.
+ * The script is registered in the footer, so the markup is usually there
+ * already. A page can move the script. Waiting for an event that has already
+ * fired means the code never runs, so check the document's state.
  */
 if ( 'loading' === document.readyState ) {
 	document.addEventListener( 'DOMContentLoaded', start );

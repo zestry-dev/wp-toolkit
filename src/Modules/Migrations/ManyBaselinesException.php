@@ -20,21 +20,23 @@ use Zestry\WPToolkit\Kernel\Exceptions\ModuleException;
 /**
  * More than one {@see Baseline} is waiting to run.
  *
- * A baseline stands in for every migration before it, so two of them on a fresh
- * install are two different answers to what that install's schema should be, and
- * nothing here can pick. {@see Migrations::run_pending()} throws this instead of
- * running either -- nothing has run when you see it, so the site is exactly as
- * it was.
+ * Each baseline lists the migrations it stands in for. Two pending baselines
+ * are two answers to what the schema should be, and nothing can pick.
  *
- * Almost always a squash whose predecessor was left behind: `wp zt migrations squash`
- * offers to remove the old baseline for you, and declining leaves both. Delete
- * the older of the two -- the newer one subsumes everything the older did, and
- * more.
+ * {@see Migrations::run_pending()} throws this instead of running either.
+ * Nothing has run when you see it, so the site is as it was.
+ *
+ * The usual cause is a squash whose predecessor was left behind:
+ *
+ * - `wp zt migrations squash` offers to remove the old baseline, and declining
+ *   leaves both.
+ * - Delete the older one. The newer one subsumes everything the older one did,
+ *   and more.
  */
 class ManyBaselinesException extends ModuleException {
 
 	/**
-	 * Both baselines, named, with the fix.
+	 * Build the exception, naming the baselines and the fix.
 	 *
 	 * @param string[] $identifiers The baseline identifiers found.
 	 * @return self
@@ -42,8 +44,8 @@ class ManyBaselinesException extends ModuleException {
 	public static function for_identifiers( array $identifiers ): self {
 		return new self(
 			\sprintf(
-				'Found %d baselines, and only one can apply: %s. Each stands in for every migration before it,'
-					. ' so keep the newest -- it subsumes everything the others did -- and delete the rest.',
+				'Found %d baseline migrations, and only one can apply: %s.'
+					. ' Keep the newest, which subsumes everything the others did, and delete the rest.',
 				\count( $identifiers ),
 				\implode( ', ', $identifiers )
 			)

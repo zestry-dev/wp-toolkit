@@ -25,20 +25,20 @@ use Zestry\WPToolkit\Kernel\Exceptions\ModuleNotFoundException;
 /**
  * Builds and holds the modules a `bootstrap.php` declares.
  *
- * Every module the plugin has is declared, and nothing else is ever built:
+ * The plugin declares every module it has, and the repository builds nothing
+ * else. Three methods do the work:
  *
- * ```
- * declare_module() - remember a class name, and its configuration (from bootstrap.php)
- * run()            - build each declared class in order, booting as it goes
- * get()            - hand back a built instance, building it if resolution reached
- *                    it first; refuse anything undeclared
- * ```
+ * - `declare_module()` stores a class name and its configuration, from
+ *   `bootstrap.php`.
+ * - `run()` builds each declared class in order and boots it as it goes.
+ * - `get()` returns a built instance and builds it first when nothing has built
+ *   it yet. It refuses a class that nobody declared.
  *
- * A module reached during another's boot is built then rather than waiting for
- * its turn in the list, so declaration order is not something a plugin has to
- * get right. What order *does* decide is when `on_boot()` runs relative to its
- * neighbours', which is what the hook a module is listed under settles when it
- * matters.
+ * A module that another module's boot reaches is built at that moment. The
+ * declaration order does not have to be right.
+ *
+ * The order does decide when `on_boot()` runs relative to its neighbours. When
+ * that matters, the hook a module is listed under decides it.
  */
 class ModulesRepository {
 
@@ -87,15 +87,15 @@ class ModulesRepository {
 	/**
 	 * Modules waiting for their hook, and the hook each is waiting for.
 	 *
-	 * Read by {@see get()} so asking for one too early says which hook it is
-	 * waiting on rather than quietly building it ahead of time.
+	 * {@see get()} reads it. Asking for such a module too early throws an exception
+	 * that names the hook. The module is not built ahead of time.
 	 *
 	 * @var array<class-string, string>
 	 */
 	private array $deferred = array();
 
 	/**
-	 * Construct the repository for a single plugin.
+	 * Constructs the repository for a single plugin.
 	 *
 	 * @param Plugin $plugin The plugin this repository builds modules for.
 	 */
@@ -104,15 +104,15 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Declare a module, so the plugin may build it.
+	 * Declares a module, so the plugin may build it.
 	 *
-	 * Declaring is what makes a module exist: {@see get()} refuses a class that
-	 * has not been through here. Declaring the same class twice is ignored, so
-	 * two setup paths can name it without configuring it twice.
+	 * {@see get()} refuses a class that was not declared here. A second declaration
+	 * of the same class adds nothing, except that a hook it names replaces the
+	 * earlier hook.
 	 *
-	 * `$hook` is when the plugin builds it, and may carry its own priority as
-	 * `init:20`. Left null the module is built as {@see run()} reaches it, which
-	 * is what a module that does nothing on its own wants.
+	 * `$hook` is the hook the plugin builds the module on. It may carry a priority,
+	 * as in `init:20`. When `$hook` is null, the plugin builds the module as
+	 * {@see run()} reaches it.
 	 *
 	 * @param class-string $name     Module class name.
 	 * @param string|null  $hook     The hook to build it on, optionally `hook:priority`.
@@ -132,10 +132,10 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Remember a callback to run when a module is built.
+	 * Stores a callback to run when a module is built.
 	 *
-	 * Runs after the module is constructed and before `on_boot()`, so it can set
-	 * what boot depends on.
+	 * The callback runs after the module is constructed and before `on_boot()`, so
+	 * it can set what boot depends on.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name         The class name to configure.
@@ -147,12 +147,12 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Name the hook a declared module boots on.
+	 * Sets the hook that a declared module boots on.
 	 *
-	 * Called by {@see declare_module()} for an entry listed under a heading.
+	 * {@see declare_module()} calls it for an entry listed under a heading.
 	 *
 	 * @param class-string $name     Module class name.
-	 * @param string|null  $hook     The hook to boot on, or null to boot as the plugin loads.
+	 * @param string|null  $hook     The hook to boot on, or null to build it as run() reaches it.
 	 * @param int|null     $priority The priority, or null for WordPress's default.
 	 * @return $this
 	 */
@@ -166,7 +166,7 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Get a declared module, building it if this is the first ask.
+	 * Returns a declared module, and builds it on the first request.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name The class name to resolve.
@@ -180,9 +180,8 @@ class ModulesRepository {
 			return $this->built[ $name ];
 		}
 
-		// Before the declaration check, so a name that could never be a module
-		// says so: "not declared" would send you to `bootstrap.php` to add a
-		// class that does not exist, or one that could not be built if it did.
+		// Check the class before the declaration. A name that can never be a module then gets
+		// its own exception, not a "not declared" message that sends you to add the name to `bootstrap.php`.
 		$this->validate_module_class( $name );
 
 		if ( ! isset( $this->declared[ $name ] ) ) {
@@ -190,11 +189,8 @@ class ModulesRepository {
 		}
 
 		/*
-		 * Waiting for a hook that has not fired. Building it now would boot it
-		 * early -- binding on the wrong side of the thing it was declared to
-		 * follow -- so this says which hook it is waiting on instead. `run()`
-		 * clears the entry as the hook fires, and a module reached during its
-		 * own boot is already built above, so this cannot fire on itself.
+		 * The module waits for a hook that has not fired. Building it now would boot it before that hook, so throw and name the hook.
+		 * `run()` clears the entry as the hook fires, and a module reached during its own boot is already built above.
 		 */
 		if ( isset( $this->deferred[ $name ] ) ) {
 			throw ModuleException::not_booted_yet( \esc_html( $name ), \esc_html( $this->deferred[ $name ] ) );
@@ -204,16 +200,16 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Build a fresh, uncached instance of a module class.
+	 * Builds a fresh, uncached instance of a module class.
 	 *
-	 * Never shared, unlike {@see get()}: every call returns a new instance. Use
-	 * it for a second instance of a module, such as a dedicated Options group.
-	 * The configurator runs after construction and before boot(), so it can set
-	 * what boot() depends on.
+	 * Unlike {@see get()}, it never shares the instance: every call returns a new
+	 * one. For example, it builds a second instance of a module, such as a dedicated
+	 * Options group.
 	 *
-	 * Takes any module class, declared or not -- what {@see get()} guards is the
-	 * *shared* instance every other caller sees, and this one is the caller's
-	 * alone.
+	 * - The configurator runs after construction and before boot().
+	 * - It accepts any module class, declared or not. {@see get()} guards the
+	 *   shared instance that every other caller sees, and this instance belongs to
+	 *   the caller alone.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name The class name to construct.
@@ -227,10 +223,10 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Give an object the plugin, so it can reach modules through `with()`.
+	 * Gives an object the plugin, so it can reach modules through `with()`.
 	 *
-	 * How a class the plugin did not build -- a command, an action, a page --
-	 * joins the plugin without being a module itself.
+	 * A class that the plugin did not build joins the plugin this way, without being
+	 * a module. Examples are a command, an action and a page.
 	 *
 	 * @template T of PluginAware
 	 * @param T $instance The object to wire.
@@ -243,11 +239,11 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Build every declared module, in the order they were declared.
+	 * Builds every declared module, in the order they were declared.
 	 *
-	 * Called by `Plugin::run()`, synchronously -- the entry file decides when
-	 * that happens rather than this waiting on a hook of its own. A module listed
-	 * under a heading is held back for that hook instead.
+	 * `Plugin::run()` calls it synchronously. Your entry file decides when that
+	 * happens, and the method does not wait for a hook of its own. A module listed
+	 * under a heading waits for that hook instead.
 	 *
 	 * @return void
 	 */
@@ -259,10 +255,9 @@ class ModulesRepository {
 
 			if ( null === $hook || \did_action( $hook ) ) {
 				/*
-				 * No hook, or one that has been and gone -- an entry file run
-				 * from a late hook, or a test. Deferring to a hook that has
-				 * fired is deferring forever, so this builds now and the
-				 * declaration reads as "not before".
+				 * There is no hook, or the hook has already fired, as when an entry file runs
+				 * from a late hook or a test. Waiting for a hook that has fired waits forever,
+				 * so build the module now. The declaration then means "not before".
 				 */
 				$this->get( $name );
 				continue;
@@ -282,37 +277,34 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Refuse a {@see Bootable} module whose entry never says when it boots.
+	 * Refuses a {@see Bootable} module whose entry does not say when it boots.
 	 *
-	 * A `Bootable` module acts the moment it is built, so *when* it is built is
-	 * the whole of what it does -- and the top level leaves that unanswered. A
-	 * plugin registering post types before `init` looks identical to one
-	 * registering them correctly, right up until something else needs to filter
-	 * them.
+	 * The plugin calls a `Bootable` module's `on_boot()` when the hook it is listed
+	 * under fires. The top level names no hook. A plugin that registers post
+	 * types before `init` looks correct until another plugin needs to filter them.
 	 *
-	 * So the heading says it:
+	 * The heading gives the build time:
 	 *
 	 * ```
 	 * 'acme_plugin_loaded' => array( Shortcodes::class ),
 	 * 'init'               => array( PostTypes::class ),
 	 * ```
 	 *
-	 * A module that is not `Bootable` does nothing when built, so it has nothing
-	 * to declare and a bare top-level entry is the whole of it.
+	 * A module that is not `Bootable` needs no build time, and a bare top-level
+	 * entry is enough.
 	 *
 	 * @param class-string $name The declared class name.
 	 * @return void
 	 * @throws ModuleException When a Bootable module is not listed under a heading.
 	 */
 	private function assert_boot_timing_declared( string $name ): void {
-		// Said something, including `null`. Nothing to enforce.
+		// The entry states a heading, even a null one, so there is nothing to enforce.
 		if ( \array_key_exists( $name, $this->boot_hooks ) ) {
 			return;
 		}
 
-		// Autoloads, which is why this is here and not in `Plugin::declare_multiple()`:
-		// reading `bootstrap.php` compiles none of the classes it names, and
-		// `run()` is about to build every one of them anyway.
+		// This check autoloads the class, so it runs here and not in `Plugin::declare_multiple()`.
+		// Reading `bootstrap.php` compiles none of the classes it names, and `run()` builds every one of them anyway.
 		$this->validate_module_class( $name );
 
 		if ( ! \is_a( $name, Bootable::class, true ) ) {
@@ -327,12 +319,10 @@ class ModulesRepository {
 	}
 
 	/**
-	 * When a declared module boots, and at what priority.
+	 * Returns the hook a declared module boots on, and its priority.
 	 *
-	 * From the bootstrap entry and nowhere else. A module could hold its own
-	 * default in a constant, and then a bare entry would boot on a hook for
-	 * reasons the file never says -- `bootstrap.php` is where a plugin declares
-	 * what it has and when each part starts, so it is the whole answer.
+	 * The answer comes from the bootstrap entry only. A bare entry never boots on a
+	 * hook that the file does not name.
 	 *
 	 * @param class-string $name The declared class name.
 	 * @return array{0: string|null, 1: int}
@@ -348,7 +338,7 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Validate that a class exists and extends Module.
+	 * Checks that a class exists and extends Module.
 	 *
 	 * @param string $name The class name to validate.
 	 * @return void
@@ -371,11 +361,11 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Construct a module, configure it, and boot it if it is {@see Bootable}.
+	 * Constructs a module, configures it, and boots it if it is {@see Bootable}.
 	 *
-	 * Construct -> wire -> share (when $share) -> run the configurator -> boot.
-	 * $share is true on the {@see get()} path and false for {@see make()}, which
-	 * never shares.
+	 * The steps run in this order: construct, wire, share (when `$share` is true),
+	 * run the configurator, boot. `$share` is true on the {@see get()} path and
+	 * false for {@see make()}, which never shares.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name The class name to instantiate.
@@ -387,10 +377,9 @@ class ModulesRepository {
 	private function build( string $name, ?callable $configurator, bool $share ): object {
 		$this->validate_module_class( $name );
 
-		// No dependency graph is ever built: cycle detection rides the PHP call
-		// stack. A module's boot may call with(), which re-enters here, and
-		// $building marks a class for the duration of its own call -- so
-		// re-entry means a cycle rather than a stack overflow.
+		// Cycle detection uses the PHP call stack, and no dependency graph is built.
+		// A module's boot may call with(), which re-enters here. $building marks a class while its call runs,
+		// so a re-entry throws a cycle exception and does not overflow the stack.
 		if ( isset( $this->building[ $name ] ) ) {
 			throw new CircularDependencyException(
 				\sprintf(
@@ -408,14 +397,13 @@ class ModulesRepository {
 			$instance = $this->wire( new $name() );
 
 			if ( $share ) {
-				// Published before boot so a module reached during this one's
-				// boot gets the in-flight instance, not a false cycle.
+				// Store the instance before boot, so a module reached during this boot
+				// receives the instance in progress and not a false cycle.
 				$this->built[ $name ] = $instance;
 			}
 
-			// An explicit configurator (make()) takes precedence over the one
-			// bootstrap.php declared, so a one-off instance can be set up
-			// differently from the shared one.
+			// A configurator passed to make() takes precedence over the one bootstrap.php declared.
+			// A one-off instance can then be set up differently from the shared one.
 			$callback = $configurator ?? $this->configurators[ $name ] ?? null;
 
 			if ( null !== $callback ) {
@@ -423,23 +411,21 @@ class ModulesRepository {
 			}
 
 			/*
-			 * Once the module is fully configured, and once only: the shared
-			 * instance is published above before this runs, so get() never
-			 * reaches here twice for one class. There is no booted flag to keep
-			 * anywhere -- a module holding one would be answering a question the
-			 * repository already knows.
+			 * Boot the module once, after it is fully configured. The shared instance is stored
+			 * before this runs, so get() never reaches here twice for one class.
+			 * No booted flag is needed: the repository already knows.
 			 */
 			if ( $instance instanceof Bootable ) {
 				$instance->on_boot();
 			}
 		} catch ( \Throwable $e ) {
 			if ( $share ) {
-				// Roll back the partial publish so a failed build is retryable.
+				// Remove the stored instance, so a failed build can be retried.
 				unset( $this->built[ $name ] );
 			}
 			throw $e;
 		} finally {
-			// Always clear the guard so a failed build does not poison later calls.
+			// Always clear the guard, so a failed build does not affect later calls.
 			unset( $this->building[ $name ] );
 		}
 
@@ -447,12 +433,12 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Split a hook that carries its own priority.
+	 * Splits a hook that carries its own priority.
 	 *
-	 * `init` is the hook at WordPress's own default; `init:20` is the same hook
-	 * ordered behind everything at 10. A colon cannot appear in a hook name, so
-	 * it is free to mean this -- which lets a `bootstrap.php` heading and a
-	 * {@see \Zestry\WPToolkit\Kernel\Plugin::declare()} call spell the timing the same way.
+	 * `init:20` is the `init` hook ordered behind everything at priority 10. A hook
+	 * name cannot contain a colon, so the colon can carry the priority. A
+	 * `bootstrap.php` heading and a {@see \Zestry\WPToolkit\Kernel\Plugin::declare()}
+	 * call then write the timing the same way.
 	 *
 	 * @param string $hook     The hook, `hook` or `hook:priority`.
 	 * @param int    $priority The priority to use when the hook does not carry one.

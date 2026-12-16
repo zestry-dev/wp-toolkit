@@ -20,24 +20,27 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 /**
  * WP-CLI command: put failed jobs back on their queue.
  *
- * Registered directly by {@see Queue::on_boot()} via
- * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()} -- not discovered from a
- * file in your own `resources/commands/` directory, since this command exists
- * the moment the Queue module is added, with nothing to generate or maintain.
+ * {@see Queue::on_boot()} registers this command through
+ * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()}. It is not
+ * discovered from a file in your `resources/commands/` directory. The command
+ * exists as soon as you add the Queue module, with nothing to generate or
+ * maintain.
  */
 class RetryQueueCommand extends Command {
 
 	/**
 	 * Put failed jobs back on their queue.
 	 *
-	 * A retried job starts over with its full attempt count, and runs at the
-	 * next drain of its queue. Nothing about the failure is undone -- if the
-	 * job got halfway before throwing, it does that half again.
+	 * A retried job starts over with its full attempt count and runs at the
+	 * next drain of its queue. Nothing about the failure is undone: a job that
+	 * got halfway before throwing does that half again.
 	 *
-	 * Retrying everything asks first, since a queue of failures is usually one
-	 * cause, and putting them all back before fixing it just fails them all
-	 * again. With nothing to answer, as from a crontab, it stops with an error
-	 * unless `--yes` is given.
+	 * Retrying every failure asks for confirmation first:
+	 *
+	 * - A queue of failures usually has one cause. Putting all the jobs back before
+	 *   fixing it fails them all again.
+	 * - With no one to answer, as from a crontab, the command stops with an error
+	 *   unless `--yes` is given.
 	 *
 	 * ## OPTIONS
 	 *
@@ -73,8 +76,8 @@ class RetryQueueCommand extends Command {
 		$answer = null === $id && empty( $assoc_args['yes'] ) ? $this->ask_to_retry_all( $queue ) : true;
 
 		if ( null === $answer ) {
-			// Read as a no, the prompt would retry nothing and still exit 0, so a
-			// crontab line missing --yes would look like it worked.
+			// Read as a no, the prompt would retry nothing and still exit 0.
+			// A crontab line missing --yes would then look like it worked.
 			$this->error( 'Retrying every failed job asks first, and nothing answered. Pass --yes to retry them without asking.' );
 
 			return;
@@ -113,9 +116,9 @@ class RetryQueueCommand extends Command {
 	/**
 	 * Ask before retrying every failure.
 	 *
-	 * Not `confirm()`, which reads the end of input as a no: here it means
-	 * nobody was there to answer, which the caller treats as an error. A `y`
-	 * piped in is still an answer.
+	 * This is not `confirm()`, which reads the end of input as a no. Here the
+	 * end of input means nobody was there to answer, and the caller treats that
+	 * as an error. A `y` piped in is still an answer.
 	 *
 	 * @param string|null $queue The queue being retried, or null for all of them.
 	 * @return bool|null Whether the answer was yes, or null at the end of input.
@@ -136,8 +139,8 @@ class RetryQueueCommand extends Command {
 	/**
 	 * The module that registered this command.
 	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name.
+	 * It is a method and not a property, because building a module boots it. A
+	 * property declaration would hide that behind a type name.
 	 *
 	 * @return Queue
 	 */

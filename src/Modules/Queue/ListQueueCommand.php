@@ -20,35 +20,34 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 /**
  * WP-CLI command: show what is on the queue.
  *
- * Registered directly by {@see Queue::on_boot()} via
- * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()} -- not discovered from a
- * file in your own `resources/commands/` directory, since this command exists
- * the moment the Queue module is added, with nothing to generate or maintain.
+ * {@see Queue::on_boot()} registers this command through
+ * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()}. It is not
+ * discovered from a file in your `resources/commands/` directory. The command
+ * exists as soon as you add the Queue module, with nothing to generate or
+ * maintain.
  */
 class ListQueueCommand extends Command {
 
 	/**
 	 * Show queued jobs, newest first.
 	 *
-	 * Three statuses, all answering the same question -- what will happen to
-	 * this row?
+	 * The status says what will happen to the row:
 	 *
-	 * - `pending` -- waiting. The next drain of its queue runs it, once
+	 * - `pending`: waiting. The next drain of its queue runs it once
 	 *   `available_at` has passed.
-	 * - `reserved` -- claimed by a worker right now. One still claimed long
-	 *   after it should have finished belongs to a worker that died; the next
-	 *   drain takes it back.
-	 * - `failed` -- out of attempts. Nothing will run it again until
-	 *   `queue retry` puts it back.
+	 * - `reserved`: claimed by a worker now. A row still claimed long after it
+	 *   should have finished belongs to a dead worker. The next drain takes it
+	 *   back.
+	 * - `failed`: out of attempts. Nothing runs it again until `queue retry`
+	 *   puts it back.
 	 *
-	 * `last_error` is the last exception message, and is filled in on a retry as
-	 * well as a failure -- a `pending` row with one in it has already failed at
-	 * least once.
+	 * `last_error` is the message of the job's last failure. It is set on a
+	 * retry as well as on a final failure. A `pending` row with one has failed
+	 * at least once.
 	 *
-	 * Warns when work is waiting on a job with no handler on disk. A job's
-	 * identity is its filename, so deleting or renaming a job file abandons
-	 * everything already dispatched under the old name: those rows are never
-	 * claimed and never fail, they simply wait.
+	 * The command warns when work is waiting on a job with no handler on disk.
+	 * Deleting or renaming a job file abandons every row dispatched under the
+	 * old name. Those rows are never claimed and never fail: they wait.
 	 *
 	 * ## OPTIONS
 	 *
@@ -87,7 +86,7 @@ class ListQueueCommand extends Command {
 	 *     # Everything waiting or wrong.
 	 *     $ wp acme-plugin queue list
 	 *
-	 *     # Just the failures, with their exception messages.
+	 *     # Only the failures, with their exception messages.
 	 *     $ wp acme-plugin queue list --status=failed
 	 *
 	 *     # How much is waiting on one queue.
@@ -153,8 +152,8 @@ class ListQueueCommand extends Command {
 	/**
 	 * The module that registered this command.
 	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name.
+	 * It is a method and not a property, because building a module boots it. A
+	 * property declaration would hide that behind a type name.
 	 *
 	 * @return Queue
 	 */

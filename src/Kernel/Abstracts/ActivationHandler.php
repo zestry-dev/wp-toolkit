@@ -18,59 +18,52 @@ namespace Zestry\WPToolkit\Kernel\Abstracts;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 
 /**
- * Base class for plugin activation and deactivation lifecycle callbacks.
+ * Base class for plugin activation and deactivation callbacks.
  *
- * Extend this for installation or cleanup work -- creating tables, seeding
- * options, flushing rewrite rules on activation, and their teardown on
- * deactivation -- rather than for ordinary per-request bootstrapping. It is a
- * {@see Module}, so it is declared in `bootstrap.php` like any
- * other, and `on_boot()` is already written: it registers your `activate()` and
- * `deactivate()` with WordPress.
+ * Extend it for installation and cleanup work: creating tables, seeding options,
+ * flushing rewrite rules, and the teardown on deactivation. It is a {@see Module},
+ * so you declare it in `bootstrap.php`. `on_boot()` is already written: it
+ * registers your `activate()` and `deactivate()` with WordPress.
  *
- * **The timing constraint is about `run()`, not about how you declare it.**
- * WordPress fires `activate_{plugin}` during the activation request, right after
- * the plugin file loads. `register_activation_hook()` has to have been called by
- * then, and WordPress does not re-fire a past action for a late subscriber -- so
- * a plugin whose entry file defers `run()` to `plugins_loaded` or `init` has
- * already missed the window, and `activate()` can never run for that request.
+ * **Call `run()` as the entry file loads.** WordPress fires `activate_{plugin}`
+ * right after the plugin file loads. It does not fire a past action again for a
+ * late subscriber.
  *
- * There is no error to notice, so `on_boot()` detects the late boot and emits
- * `_doing_it_wrong()` rather than binding a hook that will silently never fire.
- * Deactivation is still registered, since that hook fires on a later request.
+ * - If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()`
+ *   never runs for that request.
+ * - `on_boot()` detects the late boot and emits `_doing_it_wrong()`.
+ * - Deactivation is still registered, because that hook fires on a later request.
  *
- * The fix is always the same: call `run()` as the entry file loads.
+ * **On a network, activation sets up the site it runs on. Every other site sets
+ * itself up on its first request afterwards.** No loop runs over the sites, so a
+ * network of any size activates without a timeout.
  *
- * **On a network, activation sets up the site it runs on, and every other site
- * sets itself up on its first request afterwards.** There is no loop over the
- * sites, so a network of any size activates without a timeout and none is
- * skipped. The consequence for your code: `activate()` can run on a front-end
- * request, so it must not redirect, and must not assume wp-admin is loaded.
+ * `activate()` can therefore run on a front-end request. It must not redirect or
+ * assume that wp-admin is loaded.
  *
- * Deactivation has no such form, since the plugin no longer loads. A network
- * deactivation runs `deactivate()` for every site, except on a network large
- * enough for `wp_is_large_network()` (more than 10,000 sites), where it runs for
- * none. Do not rely on it to clean up there.
+ * Activating the network again runs `activate()` again on every site, so make it
+ * safe to repeat.
+ *
+ * A network deactivation runs `deactivate()` for every site. On a large network
+ * (`wp_is_large_network()`, more than 10,000 sites) it runs for none. Do not rely
+ * on it to clean up there.
  *
  * @rationale
- * Looping every site in the activation request timed out part-way on a big
- * network and left no record of where it stopped, and the earlier guard against
- * that skipped large networks without a word. The network stores a generation
- * (`{slug}_network_activated`, a UUID, since `time()` repeats within a second)
- * on each network activation, and a site stores the generation it was set up for
- * (`{slug}_activated`, autoloaded, so the common request costs no query). A
- * differing generation, on a site where the plugin is network-active, claims the
- * site with `add_option()` so that of two concurrent first requests only one
- * runs `activate()`. A claim older than ten minutes is taken to belong to a
- * request that died, which is also how a failed `activate()` is retried: its
- * claim is kept, and the exception is reported as a warning rather than thrown,
- * since a broken activation on a visitor's request would fatal every page of
- * the site. Activating again writes a new generation, so every site
- * runs `activate()` again, as one site does on every reactivation. A plain
- * single-site activation writes no marker: nothing reads it there.
+ * - Each network activation stores a generation (`{slug}_network_activated`, a
+ *   UUID, because `time()` repeats within a second).
+ * - A site stores the generation it was set up for (`{slug}_activated`,
+ *   autoloaded, so the common request costs no query).
+ * - A site whose generation differs claims itself with `add_option()`, so only one
+ *   of two concurrent first requests runs `activate()`.
+ * - A claim older than ten minutes belongs to a request that died.
+ * - A failed `activate()` keeps its claim and is retried when the claim expires.
+ *   The exception is reported as a warning, because an exception thrown on a
+ *   visitor's request would fatal every page.
+ * - A single-site activation writes no marker, because nothing reads it there.
  *
  * @example Writing one
- * `activate()` and `deactivate()` are both abstract, so neither can be
- * forgotten. Declare it like any other module.
+ * `activate()` and `deactivate()` are both abstract, so you cannot forget either.
+ * Declare the class like any other module.
  *
  * ```
  * namespace Acme\Plugin\Modules;
@@ -100,8 +93,8 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * ```
  *
  * @example Getting the timing right
- * The entry file has to run the plugin as it loads. This is the shape
- * `wp zt init` documents, and the only one that works for activation:
+ * The entry file must run the plugin as it loads. `wp zt init` documents this
+ * shape, and it is the only one that works for activation:
  *
  * ```
  * // acme-plugin.php
@@ -127,12 +120,14 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * ```
  *
  * @example Deactivation must not drop data
- * Deactivation runs whenever someone switches the plugin off, so anything it
- * removes is removed from a site that may carry on running without it. (An
- * update does not count: WordPress deactivates the plugin silently while it
- * replaces the files, and no deactivation hook fires.) Undo what costs nothing
- * to rebuild; leave anything a user would miss. Deleting a plugin for good is a separate WordPress
- * lifecycle, and not this class's.
+ * Deactivation runs whenever someone switches the plugin off, so the site may
+ * carry on running without what you remove. Undo what costs nothing to rebuild,
+ * and leave anything a user would miss.
+ *
+ * - An update is not a deactivation. WordPress deactivates the plugin silently
+ *   while it replaces the files, and no deactivation hook fires.
+ * - Deleting the plugin is a separate WordPress lifecycle that this class does
+ *   not handle.
  *
  * ```
  * public function deactivate( bool $network_wide ): void {
@@ -144,21 +139,25 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 abstract class ActivationHandler extends Module implements Bootable {
 
 	/**
-	 * Run plugin activation tasks for one site.
+	 * Runs the plugin's activation tasks for one site.
 	 *
-	 * Always called with one site active, so it never has to think about
-	 * networks: create your tables, seed your options, and this toolkit sees
-	 * that it happens everywhere it should. On a network activation it runs for
-	 * the site the activation happens on; every other site is set up on its first
-	 * request after the activation, and a site created later when it is created.
-	 * So it can run on a front-end request: no redirects, and nothing that
-	 * assumes wp-admin is loaded. If it throws on a site's first request, the
-	 * page still loads: the failure is reported as a PHP warning under
-	 * `WP_DEBUG` and the site is tried again about ten minutes later.
+	 * One site is always active when it is called, so it never has to think about
+	 * networks. On a network activation it runs for these sites:
 	 *
-	 * `$network_wide` is context, not instruction: it says the plugin was
-	 * activated for the whole network. Use it to seed something once rather than
-	 * per site. The per-site work is the same either way.
+	 * - the site where the activation happens
+	 * - every other site, on its first request afterwards
+	 * - a site created later, when the site is created
+	 *
+	 * It can run on a front-end request, so
+	 * do not redirect and do not assume that wp-admin is loaded.
+	 *
+	 * If it throws on a site's first request, the page still loads. The failure is
+	 * reported as a PHP warning under `WP_DEBUG`, and the site is tried again about
+	 * ten minutes later.
+	 *
+	 * `$network_wide` says that the plugin was activated for the whole network. Use it
+	 * to seed something once and not per site. The per-site work is the same either
+	 * way.
 	 *
 	 * @param bool $network_wide Whether the plugin was activated network-wide.
 	 * @return void
@@ -166,12 +165,12 @@ abstract class ActivationHandler extends Module implements Bootable {
 	abstract public function activate( bool $network_wide ): void;
 
 	/**
-	 * Run plugin deactivation tasks for one site.
+	 * Runs the plugin's deactivation tasks for one site.
 	 *
-	 * Called with one site active, once per site on a network deactivation. A
-	 * network too large for `wp_is_large_network()` is skipped: the request would
-	 * time out part-way, and a site cannot do this later, since the plugin no
-	 * longer loads there.
+	 * One site is active when it is called, and it is called once per site on a
+	 * network deactivation. A network too large for `wp_is_large_network()` is
+	 * skipped, because the request would time out part-way. A site cannot do the work
+	 * later, because the plugin no longer loads there.
 	 *
 	 * @param bool $network_wide Whether the plugin was deactivated network-wide.
 	 * @return void
@@ -179,11 +178,11 @@ abstract class ActivationHandler extends Module implements Bootable {
 	abstract public function deactivate( bool $network_wide ): void;
 
 	/**
-	 * Run activation for one site by ID.
+	 * Runs activation for one site, by ID.
 	 *
-	 * What a WP-CLI command would call to set a site up by hand. Switches into
-	 * the site, runs {@see activate()}, records that the site is set up for the
-	 * current network activation, and switches back.
+	 * A WP-CLI command calls it to set a site up by hand. It switches into the
+	 * site, runs {@see activate()}, records the current network activation for the
+	 * site, and switches back.
 	 *
 	 * @param int $site_id The site to set up.
 	 * @return void
@@ -200,14 +199,11 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Register this module's activation and deactivation callbacks.
+	 * Registers this module's activation and deactivation callbacks.
 	 *
-	 * WordPress associates both callbacks with the entry file held by the
-	 * plugin, ensuring the hooks run only for this plugin. If this runs after
-	 * the plugin's `activate_{plugin}` hook has already fired, the activation
-	 * callback cannot bind in time, so a developer warning is emitted instead of
-	 * failing silently. Deactivation is still registered because that hook fires on
-	 * a later request.
+	 * After `activate_{plugin}` has fired, the activation callback cannot bind, and
+	 * the method emits a developer warning. Deactivation is still registered,
+	 * because that hook fires on a later request.
 	 *
 	 * @return void
 	 *
@@ -224,25 +220,25 @@ abstract class ActivationHandler extends Module implements Bootable {
 
 		\register_deactivation_hook( $entry_file, $this->run_deactivation( ... ) );
 
-		// A site created later has to be set up too, or it is the only site on
-		// the network without the plugin's tables. Late, so core has finished
-		// populating the new site before anything is written into it.
+		// Set up a site created later too, or it is the only site on the network without the plugin's tables.
+		// Use a late priority, so core finishes populating the new site before anything is written into it.
 		\add_action( 'wp_initialize_site', $this->initialize_new_site( ... ), 100, 1 );
 
-		// A site other than the one the network was activated on finishes its
-		// own setup here, on its first request.
+		// A site other than the one where the network was activated finishes its own setup here, on its first request.
 		if ( \is_multisite() ) {
 			$this->on_wp_init( $this->finish_activation( ... ) );
 		}
 	}
 
 	/**
-	 * Run activation for the site it happened on, and start it for the rest.
+	 * Runs activation for the site it happened on, and starts it for the rest.
 	 *
 	 * WordPress fires the activation hook **once**, on whichever site the network
-	 * admin happened to be on. This sets that site up and stores a new network
-	 * generation, which every other site compares with its own on its first
-	 * request ({@see finish_activation()}). Nothing loops over the sites.
+	 * admin was on. This method sets that site up and stores a new network
+	 * generation.
+	 *
+	 * Every other site compares the generation with its own on its first request
+	 * ({@see finish_activation()}). Nothing loops over the sites.
 	 *
 	 * @param bool $network_wide Whether the plugin was activated network-wide.
 	 * @return void
@@ -263,7 +259,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Run deactivation for every site it applies to.
+	 * Runs deactivation for every site it applies to.
 	 *
 	 * @param bool $network_wide Whether the plugin was deactivated network-wide.
 	 * @return void
@@ -293,11 +289,11 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Set this site up if the network was activated since it last was.
+	 * Sets this site up if the network was activated since the site last was.
 	 *
-	 * Runs on `init`. The marker is read first, since it is autoloaded; only a
-	 * site that differs from the network pays for anything more. Claiming the
-	 * site first means two simultaneous first requests run `activate()` once.
+	 * It runs on `init`. It reads the autoloaded marker first, so only a site that
+	 * differs from the network pays for more. It claims the site before it runs
+	 * `activate()`, so two simultaneous first requests run it once.
 	 *
 	 * @return void
 	 *
@@ -326,10 +322,8 @@ abstract class ActivationHandler extends Module implements Bootable {
 		try {
 			$this->activate( true );
 		} catch ( \Throwable $e ) {
-			// Nothing propagates: this runs on a visitor's request, and one
-			// broken activation would otherwise fatal every page of the site.
-			// The claim stays, so the next try is when it expires, not every
-			// request.
+			// Let nothing propagate: this runs on a visitor's request, and a broken activation would fatal every page.
+			// Keep the claim, so the next try happens when the claim expires and not on every request.
 			\wp_trigger_error(
 				static::class . '::activate',
 				\esc_html(
@@ -350,7 +344,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Set up a site created after the plugin was network-activated.
+	 * Sets up a site created after the plugin was network-activated.
 	 *
 	 * @param \WP_Site $site The new site.
 	 * @return void
@@ -366,9 +360,9 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Record that the current site is set up for the network's generation.
+	 * Records that the current site is set up for the network's generation.
 	 *
-	 * Writes nothing when the plugin was never network-activated.
+	 * It writes nothing when the plugin was never network-activated.
 	 *
 	 * @return void
 	 */
@@ -381,7 +375,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Whether this plugin is active across the whole network.
+	 * Returns whether this plugin is active across the whole network.
 	 *
 	 * @return bool
 	 */
@@ -398,10 +392,11 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Take the right to set the current site up, or find it already taken.
+	 * Takes the right to set the current site up, or finds it already taken.
 	 *
-	 * `add_option()` fails when the option exists, so only one request wins. A
-	 * claim older than ten minutes belongs to a request that died and is replaced.
+	 * `add_option()` fails when the option exists, so only one request wins. A claim
+	 * older than ten minutes belongs to a request that died, and the method replaces
+	 * it.
 	 *
 	 * @return bool Whether this request holds the claim.
 	 */
@@ -424,7 +419,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * The network option holding the current network activation's generation.
+	 * Returns the name of the network option that holds the current generation.
 	 *
 	 * @return string
 	 */
@@ -433,7 +428,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * The site option holding the generation this site was set up for.
+	 * Returns the site option that holds the generation this site was set up for.
 	 *
 	 * @return string
 	 */
@@ -442,7 +437,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * The site option held while one request sets the site up.
+	 * Returns the site option that one request holds while it sets the site up.
 	 *
 	 * @return string
 	 */
@@ -451,7 +446,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Every site ID on the current network.
+	 * Returns every site ID on the current network.
 	 *
 	 * @return int[]
 	 */
@@ -469,22 +464,21 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Say that activation was missed, since nothing else will.
+	 * Reports that activation was missed.
 	 *
-	 * `register_activation_hook()` reports nothing when it binds too late, so
-	 * without this an entry file that defers `run()` looks like it worked.
+	 * `register_activation_hook()` reports nothing when it binds too late. Without
+	 * this report, an entry file that defers `run()` looks as if it worked.
 	 *
 	 * @return void
 	 */
 	private function report_late_boot(): void {
 		\_doing_it_wrong(
-			// Named for what ran late, not for the method reporting it.
+			// Name what ran late and not the method that reports it.
 			__CLASS__ . '::on_boot',
 			\esc_html(
 				\sprintf(
-					// Deliberately not translated: this runs at plugin load,
-					// before `init`, where a __() call would itself trigger
-					// _load_textdomain_just_in_time.
+					// Do not translate: the Kernel is copied into your plugin
+					// and has no text domain of its own.
 					'%s was booted after the plugin activation hook already fired. Declare ActivationHandler subclasses in bootstrap.php and call run() as the entry file loads, so activate() can run.',
 					static::class
 				)

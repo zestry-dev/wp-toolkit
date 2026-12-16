@@ -21,35 +21,37 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
 /**
  * Reads a request into the properties a route or an action declares.
  *
- * The declarations themselves are {@see Validation}'s: a typed property with
- * {@see \Zestry\WPToolkit\Modules\Validation\Property} or a rule. This module is
- * the part only an HTTP request has -- the parameters WordPress registers for a
- * route, the order a value is looked up in, and uploads.
+ * {@see Validation} owns the declarations: a typed property with
+ * {@see \Zestry\WPToolkit\Modules\Validation\Property} or a rule. This module
+ * adds what only an HTTP request has:
  *
- * You rarely call this. Declare the properties, and the module that discovered
- * your route or action does the rest.
+ * - the parameters WordPress registers for a route;
+ * - the order a value is looked up in;
+ * - uploads.
+ *
+ * You rarely call it. The module that discovered your route or action does.
  */
 class Request extends Module {
 
 	/**
-	 * The keys of a REST arg that say how to process it, rather than describe it.
+	 * The REST arg keys that say how to process an arg, not describe it.
 	 */
 	private const ARG_KEYS = array( 'validate_callback', 'sanitize_callback', 'arg_options' );
 
 	/**
-	 * The per-parameter `args` array `register_rest_route()` takes.
+	 * Return the per-parameter `args` array that `register_rest_route()` takes.
 	 *
-	 * Flat rather than nested: WordPress reads each entry as the schema for one
-	 * parameter, so a class becomes one entry of `type => object`. Each one is
-	 * checked by {@see Validation} in WordPress's own `validate_callback` slot,
-	 * so a route's failures are reported the way every other route reports
-	 * them, keyed by where they are.
+	 * The array is flat. WordPress reads each entry as the schema for one
+	 * parameter, so a class becomes one entry of `type => object`.
 	 *
-	 * `$overrides` is keyed by parameter name, matching the flat shape it is
-	 * stated over. A name no property declares is added rather than dropped,
-	 * and read off the request. WordPress checks it as it checks any
-	 * `register_rest_route()` argument: only when it states a `type` and no
-	 * `sanitize_callback` of its own.
+	 * {@see Validation} checks each entry in WordPress's own `validate_callback`
+	 * slot. Failures are reported as on any other route, keyed by where they are.
+	 *
+	 * `$overrides` is keyed by parameter name. A name no property declares is
+	 * added, not dropped, and is read off the request.
+	 *
+	 * WordPress checks such a name like any `register_rest_route()` argument.
+	 * It does so only when the name states a `type` and no `sanitize_callback`.
 	 *
 	 * @param object                              $target    The wired route.
 	 * @param string[]                            $required  Names required regardless of their default -- a route's URL tokens.
@@ -64,9 +66,10 @@ class Request extends Module {
 		$declared   = $validation->get_properties( $target );
 
 		/*
-		 * Stated before anything is derived from it, so the check and what is
-		 * published both use the final schema -- a translated description
-		 * changes nothing, an `enum` worked out at runtime is enforced.
+		 * Apply the overrides before anything is derived from the schema. The
+		 * check and the published schema then both use the final one: a
+		 * translated description changes nothing, and an `enum` worked out at
+		 * runtime is enforced.
 		 */
 		$schema   = $validation->get_schema( $target, array( 'properties' => $overrides ) );
 		$required = \array_merge( $schema['required'] ?? array(), $required );
@@ -76,8 +79,8 @@ class Request extends Module {
 
 		foreach ( $schema['properties'] ?? array() as $name => $property ) {
 			if ( ! isset( $declared[ $name ] ) ) {
-				// Nothing declares it, so WordPress checks it as stated -- which
-				// it does only with a `type` and no `sanitize_callback` (core's
+				// Nothing declares it, so WordPress checks it as stated. It does
+				// that only with a `type` and no `sanitize_callback` (core's
 				// fallback to rest_parse_request_arg() in sanitize_params()).
 				$args[ $name ] = $property;
 
@@ -100,15 +103,11 @@ class Request extends Module {
 			}
 
 			/*
-			 * A validate_callback replaces WordPress's own schema check, and
-			 * Validation's walk runs that same check at every level -- so every
-			 * problem is reported, not just the first. It walks the schema as
-			 * Validation states it, not as reshaped for WordPress.
-			 *
-			 * The schema only: WordPress validates arguments before it asks the
-			 * route's permission_check(), and a rule's check() is the plugin's
-			 * own code, which may look something up. The route runs the rules
-			 * once the caller is allowed in.
+			 * A validate_callback replaces WordPress's own schema check and reports
+			 * every problem, not only the first. It checks the schema as Validation
+			 * states it, not as reshaped for WordPress. WordPress validates before
+			 * permission_check(), and a rule's check() may look something up, so the
+			 * route runs the rules later, after permission_check().
 			 */
 			$args[ $name ]['validate_callback'] = $handlers['validate_callback'] ?? function ( $value ) use ( $validation, $target, $name, $property ) {
 				$errors = $validation->get_property_errors( $target, $name, $value, $property, false );
@@ -136,32 +135,33 @@ class Request extends Module {
 	/**
 	 * Read an object's declared properties out of the current request.
 	 *
-	 * For a caller whose platform hands it no parameters of its own. A route gets
-	 * them from {@see \WP_REST_Request::get_param()} and an ability is passed them
-	 * outright; an AJAX action is a plain hook, so this is the equivalent for it,
-	 * resolving each name the same way a route does:
+	 * A route gets its parameters from {@see \WP_REST_Request::get_param()}, and
+	 * an ability is passed them. An AJAX action is a plain hook. This method
+	 * resolves each name for it as a route does, from the first source that
+	 * holds the name:
 	 *
-	 * 1. the **JSON body**, when the `Content-Type` says the body is one
-	 * 2. the **form body** -- `$_POST`, on a method that carries one
-	 * 3. the **query string** -- `$_GET`
+	 * 1. the **JSON body**, when the `Content-Type` says the body is one;
+	 * 2. the **form body**, `$_POST`, on a method that carries one;
+	 * 3. the **query string**, `$_GET`.
 	 *
-	 * An upload is read from `$_FILES`. First source holding the name wins, and a
-	 * name no source holds is left out, so the property keeps its default. A
-	 * **cookie and a header are never parameters**.
+	 * An upload is read from `$_FILES`. A name no source holds is left out, so the
+	 * property keeps its default. A **cookie and a header are never parameters**.
 	 *
 	 * @rationale
-	 * That list is not reimplemented here -- the values are loaded into a
-	 * {@see \WP_REST_Request} exactly the way {@see \WP_REST_Server::serve_request()}
-	 * loads them, and {@see \WP_REST_Request::get_param()} is what resolves each
-	 * name. So the order *is* `get_parameter_order()` rather than a copy of it
-	 * that can fall behind, and the JSON body is parsed by the parser core
-	 * already ships.
+	 * The method loads the values into a {@see \WP_REST_Request} as
+	 * {@see \WP_REST_Server::serve_request()} does. Then
+	 * {@see \WP_REST_Request::get_param()} resolves each name.
 	 *
-	 * `$_REQUEST` was the obvious way to write this, and is why none of it reads
-	 * one. What that superglobal merges is set by PHP's `request_order`, empty on
-	 * a stock build and falling back to `variables_order` -- `EGPCS`, cookies
-	 * included and merged last, so a cookie beats the posted value of the same
-	 * name, silently, on a configuration the plugin does not control.
+	 * - The order is core's `get_parameter_order()` and cannot drift from it.
+	 * - Core's own parser reads the JSON body.
+	 *
+	 * The method does not read `$_REQUEST`:
+	 *
+	 * - PHP builds it from `request_order`, empty on a stock build.
+	 * - It then falls back to `variables_order` (`EGPCS`).
+	 * - Cookies are merged last, so a cookie beats a posted value of the same name.
+	 * - The server's PHP configuration sets `request_order`. The plugin does not
+	 *   control it.
 	 *
 	 * @param object $target The object declaring the properties.
 	 * @return array<string,mixed> The values present, unslashed and otherwise raw.
@@ -200,13 +200,14 @@ class Request extends Module {
 	/**
 	 * The current request, loaded into the object a route would have been given.
 	 *
-	 * The same four `set_*()` calls {@see \WP_REST_Server::serve_request()} makes,
-	 * so `get_param()` resolves a name here exactly as it would on a route.
+	 * It makes the same four `set_*()` calls as
+	 * {@see \WP_REST_Server::serve_request()}. `get_param()` then resolves a name
+	 * as on a route.
 	 *
-	 * Only `Content-Type` is set, where the server sets every header, because it
-	 * is the one header parameter resolution consults -- and reaching the server's
-	 * own `get_headers()` means `rest_get_server()`, which fires `rest_api_init`
-	 * and registers every route on the site to read one string.
+	 * Only `Content-Type` is set, where the server sets every header. It is the
+	 * one header that parameter resolution reads. The server's own
+	 * `get_headers()` needs `rest_get_server()`, which fires `rest_api_init` and
+	 * registers every route on the site to read one string.
 	 *
 	 * @return \WP_REST_Request The request, ready to be asked for a parameter.
 	 */
@@ -233,12 +234,12 @@ class Request extends Module {
 	}
 
 	/**
-	 * A schema, with each list of required properties moved onto the properties.
+	 * Move each list of required properties onto the properties themselves.
 	 *
-	 * A REST arg's own `required` says whether the parameter must be sent, so it
-	 * has no room for a class's list. Each property says so itself instead --
-	 * `required: true`, which WordPress reads at any depth -- all the way down,
-	 * since a property marked that way has no room for its own list either.
+	 * A REST arg's own `required` says whether the parameter is sent, so it
+	 * has no room for a class's list. Each property carries `required: true`
+	 * instead, which WordPress reads at any depth. The move repeats at every
+	 * level, because a property marked that way has no list of its own.
 	 *
 	 * @param array<string, mixed> $schema The schema, as Validation states it.
 	 * @return array<string, mixed>

@@ -20,21 +20,21 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Locates the plugin `wp zt` should operate on.
  *
- * `wp zt init`/`wp zt add` run inside the DevTools plugin's own,
- * independent Plugin instance (see devtool.php), whose own install location
- * is this package's directory — not necessarily the plugin the developer is
- * actually working in. This resolves the intended target from the current
- * working directory WP-CLI was invoked from instead: a developer runs
- * `wp zt init`/`add` from inside (or below) the plugin they are working on,
- * exactly as they would run `composer require` there, so the nearest
- * ancestor directory of the CWD that sits directly under `WP_PLUGIN_DIR` is
- * the plugin to target.
+ * `wp zt init` and `wp zt add` run inside the DevTools plugin's own,
+ * independent Plugin instance (see devtool.php). That instance is installed in
+ * this package's directory, which is not necessarily the plugin the developer
+ * works on. This class resolves the target from the working directory WP-CLI
+ * was started in.
  *
- * This is also what makes `wp zt` work correctly when more than one active
- * plugin has installed `wp-toolkit`: {@see devtool-autoload.php} already
- * resolves and requires the specific `devtool.php` belonging to whichever
- * plugin the CWD is inside, so this class only ever runs in the context of
- * that one plugin's own DevTools instance to begin with.
+ * A developer runs `wp zt init` or `wp zt add` from inside (or below) their
+ * plugin, as they would run `composer require` there. The target is the nearest
+ * ancestor directory of the working directory that sits directly under
+ * `WP_PLUGIN_DIR`.
+ *
+ * This also makes `wp zt` work when more than one active
+ * plugin has installed `wp-toolkit`. {@see devtool-autoload.php} already
+ * resolves and requires the `devtool.php` of the plugin the CWD is inside.
+ * This class therefore only runs in the DevTools instance of that one plugin.
  */
 class ConsumerPlugin extends Module {
 
@@ -51,9 +51,8 @@ class ConsumerPlugin extends Module {
 	/**
 	 * Resolve the absolute root directory of the plugin a given path is inside.
 	 *
-	 * Split out from get_plugin_root() so the CWD-dependent behavior itself
-	 * stays a one-line seam, testable by passing an arbitrary path rather
-	 * than needing to chdir() the whole test process.
+	 * The CWD-dependent part stays a one-line call in get_plugin_root().
+	 * A test passes any path here instead of calling chdir() for the whole test process.
 	 *
 	 * @param string $cwd The directory to resolve a plugin root from.
 	 * @return string Absolute path to the target plugin's root directory.
@@ -68,9 +67,9 @@ class ConsumerPlugin extends Module {
 			: '';
 		$plugin_folder = \explode( '/', $relative )[0];
 
-		// Either $cwd sits outside the plugins directory entirely, or it is
-		// the plugins directory itself (empty $relative) -- neither is
-		// inside any one plugin, so there is nothing valid to resolve.
+		// $cwd is either outside the plugins directory or the plugins directory
+		// itself (empty $relative). Neither is inside one plugin, so there is
+		// nothing valid to resolve.
 		if ( '' === $plugin_folder ) {
 			throw new \RuntimeException(
 				\sprintf(
@@ -85,11 +84,11 @@ class ConsumerPlugin extends Module {
 	}
 
 	/**
-	 * The plugin's own entry file -- the one carrying its `Plugin Name:` header.
+	 * Return the plugin's entry file, the one carrying its `Plugin Name:` header.
 	 *
-	 * Found the way WordPress finds it: each top-level PHP file is read in turn,
-	 * and the first one declaring a name is the plugin. Subdirectories are not
-	 * searched, because WordPress does not search them either.
+	 * The method finds it the way WordPress does. It reads each top-level PHP file in turn,
+	 * and the first file declaring a name is the plugin. It does not search
+	 * subdirectories, because WordPress does not either.
 	 *
 	 * @param string $plugin_root Absolute path to the plugin's root directory.
 	 * @return string|null Absolute path, or null when nothing there declares a plugin.
@@ -109,14 +108,15 @@ class ConsumerPlugin extends Module {
 	/**
 	 * The oldest WordPress this plugin says it runs on.
 	 *
-	 * Its `Requires at least:` header, which is the number WordPress itself
-	 * enforces: it refuses to activate the plugin on an older site and says why.
-	 * That makes it the only statement about versions the toolkit can trust --
-	 * the WordPress a developer happens to be running is a fact about one machine,
-	 * while this is a promise the plugin makes to every site it reaches.
+	 * This is the plugin's `Requires at least:` header. WordPress enforces it:
+	 * it refuses to activate the plugin on an older site and shows the reason.
 	 *
-	 * Null when nothing is declared, which is a plugin WordPress will activate
-	 * anywhere at all.
+	 * The toolkit trusts this number over the WordPress version on the
+	 * developer's machine. The header is a promise the plugin makes to every
+	 * site it reaches.
+	 *
+	 * Returns null when no version is declared. WordPress then activates the plugin
+	 * on any version.
 	 *
 	 * @param string $plugin_root Absolute path to the plugin's root directory.
 	 * @return string|null The declared version, or null when none is declared.

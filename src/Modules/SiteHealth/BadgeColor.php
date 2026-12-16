@@ -18,10 +18,9 @@ namespace Zestry\WPToolkit\Modules\SiteHealth;
 /**
  * The colour of the category badge beside a check's label.
  *
- * WordPress renders it as a class name — `<span class="badge {color}">` — and
- * styles exactly these six. Any other string produces an unstyled badge, which
- * looks like a bug in your plugin rather than a typo, and nothing warns you.
- * A closed set is the fix.
+ * WordPress renders it as a class name, `<span class="badge {color}">`, and
+ * styles exactly these six. Any other string gives an unstyled badge, and
+ * nothing warns you. This enum limits the choice to the six.
  */
 enum BadgeColor: string {
 

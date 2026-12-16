@@ -20,12 +20,14 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Reads and writes a consuming project's `zestry.json`.
  *
- * `wp zt init` writes this file once, recording the namespace the copied
- * source was rewritten to, the directory it was copied into (both relative
- * to the consuming plugin's root), and the text domain its translation calls
- * were rewritten to; `wp zt add` reads it back to know where, under what
- * namespace, and under what text domain a further module should be copied,
- * without asking again.
+ * `wp zt init` writes this file once. It records three values:
+ *
+ * - The namespace the copied source was rewritten to.
+ * - The directory the source was copied into. Both are relative to the plugin's root.
+ * - The text domain the translation calls were rewritten to.
+ *
+ * `wp zt add` reads the file back to learn where to copy a further module,
+ * and under which namespace and text domain. It does not ask again.
  *
  * ```
  * {
@@ -35,19 +37,21 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * }
  * ```
  *
- * `text_domain` is optional on read. A missing value comes back as `null`,
- * which `Copier` treats as "leave text-domain strings untouched" rather than as
- * a malformed file.
+ * `text_domain` is optional on read. A missing value comes back as `null`.
+ * `Copier` then leaves text-domain strings untouched and does not treat the
+ * file as malformed.
  */
 class ZestryConfig extends Module {
 
 	/**
 	 * The directory a plugin's PHP classes live in.
 	 *
-	 * A fixed convention rather than a question `wp zt init` asks: `lib/` holds
-	 * classes, reached by namespace, and `resources/` holds the files that *are*
-	 * features, reached by being there. One answer means the PSR-4 entry, the
-	 * copy destination and every generated `use` line cannot disagree.
+	 * This is a fixed convention and `wp zt init` does not ask for it. `lib/`
+	 * holds classes, reached by namespace.
+	 *
+	 * `resources/` holds the files that *are* features, reached by being there.
+	 * One answer means the PSR-4 entry, the copy destination and every
+	 * generated `use` line cannot disagree.
 	 *
 	 * @var string
 	 */
@@ -69,8 +73,8 @@ class ZestryConfig extends Module {
 	public const ROOT_PATTERN = '/^(?!\.{1,2}(?:\/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/';
 
 	/**
-	 * A text domain read back: letters, digits, `_`, `.` and `-`, so an older
-	 * plugin's domain still reads, and nothing that ends a PHP string.
+	 * A text domain read back: letters, digits, `_`, `.` and `-`.
+	 * It accepts an older plugin's domain and rejects anything that ends a PHP string.
 	 */
 	private const SAFE_TEXT_DOMAIN_PATTERN = '/^[A-Za-z0-9_.-]+$/';
 

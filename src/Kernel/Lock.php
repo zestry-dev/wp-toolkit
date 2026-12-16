@@ -16,11 +16,11 @@ namespace Zestry\WPToolkit\Kernel;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * A lock one request holds at a time, for work that must not run twice at once.
+ * A lock that one request holds at a time, for work that must not run twice at once.
  *
- * You get one through {@see Plugin::with_lock()}, which takes it, runs your
- * callback and lets it go. The callback is handed the lock, so a long run can
- * {@see renew()} it between steps:
+ * You get a lock through {@see Plugin::with_lock()}. It takes the lock, runs your
+ * callback and releases the lock. The callback receives the lock, so a long run
+ * can {@see renew()} it between steps:
  *
  * ```
  * $plugin->with_lock(
@@ -39,24 +39,28 @@ namespace Zestry\WPToolkit\Kernel;
  * );
  * ```
  *
- * A lock that outlives its time -- the request holding it was killed, or ran
- * past it without renewing -- is taken over by the next request that asks.
- * Choose a time longer than the work takes, or renew it as you go.
+ * A lock that outlives its time is taken over by the next request that asks. Choose
+ * a time longer than the work takes, or renew the lock as you go.
  *
- * The lock is a row in the options table, written in one statement that the
- * database refuses when the row exists, so two requests arriving together
- * cannot both get it. It is per site on a multisite network.
+ * The lock is a row in the options table. One statement writes it, and the
+ * database refuses that statement when the row exists. Two requests that arrive
+ * together cannot both get the lock.
+ *
+ * On multisite the lock is per site.
  *
  * @rationale
- * `add_option()` is not usable here: it is `INSERT ... ON DUPLICATE KEY UPDATE`,
- * so a second request overwrites the row instead of failing. This follows
- * `WP_Upgrader::create_lock()`, which uses `INSERT IGNORE`, and goes further in
- * two places core does not: a stale lock is taken over by a compare-and-swap
- * `UPDATE` on the exact value read, so two requests that both saw it stale
- * cannot both take it; and every value carries an owner token, so a request
- * whose lock was taken over cannot release or renew the new owner's. Reads go
- * to the database, never to the option cache, which a request fills before
- * another one changes the row.
+ * `add_option()` cannot serve here. It is `INSERT ... ON DUPLICATE KEY UPDATE`, so
+ * a second request overwrites the row and does not fail. The class follows
+ * `WP_Upgrader::create_lock()`, which uses `INSERT IGNORE`, and adds two things
+ * that core does not:
+ *
+ * - A compare-and-swap `UPDATE` on the exact value read takes over a stale lock.
+ *   Two requests that both saw the lock stale cannot both take it.
+ * - Every value carries an owner token. A request whose lock was taken over cannot
+ *   release or renew the new owner's lock.
+ *
+ * Reads go to the database and never to the option cache. A request fills that
+ * cache before another request changes the row.
  */
 final class Lock {
 
@@ -71,9 +75,10 @@ final class Lock {
 	private string $token;
 
 	/**
-	 * How many values this request has written, so a renewal within the same
-	 * second still changes the row: MySQL counts an `UPDATE` that writes the
-	 * value already there as matching nothing.
+	 * The number of values this request has written.
+	 *
+	 * A renewal within the same second must still change the row. MySQL counts an
+	 * `UPDATE` that writes the value already there as matching nothing.
 	 */
 	private int $writes = 0;
 
@@ -91,7 +96,7 @@ final class Lock {
 	}
 
 	/**
-	 * Take the lock, unless another request holds it.
+	 * Takes the lock, unless another request holds it.
 	 *
 	 * @return bool Whether this request holds it now.
 	 *
@@ -116,7 +121,7 @@ final class Lock {
 		$current = $this->read();
 
 		if ( null === $current ) {
-			// Released between the two statements: try once more.
+			// Another request released the lock between the two statements, so try once more.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO `{$wpdb->options}` ( `option_name`, `option_value`, `autoload` ) VALUES ( %s, %s, 'off' )", $this->option_name, $value ) );
 
@@ -127,16 +132,15 @@ final class Lock {
 			return false;
 		}
 
-		// Stale. Only the request whose UPDATE still finds the value it read
-		// takes it over.
+		// The lock is stale. Only the request whose UPDATE still finds the value it read takes it over.
 		return $this->swap( $current, $value ) && $this->hold( $value );
 	}
 
 	/**
-	 * Extend the lock by its full time again, from now.
+	 * Extends the lock by its full time, counted from now.
 	 *
-	 * @return bool False when this request no longer holds it: it went stale and
-	 *              another request took it over. Stop the work if so.
+	 * @return bool False when this request no longer holds the lock, because it
+	 *              went stale and another request took it over. Stop the work then.
 	 */
 	public function renew(): bool {
 		if ( null === $this->value ) {
@@ -157,7 +161,7 @@ final class Lock {
 	}
 
 	/**
-	 * Whether this request holds the lock.
+	 * Returns whether this request holds the lock.
 	 *
 	 * @return bool
 	 */
@@ -166,7 +170,7 @@ final class Lock {
 	}
 
 	/**
-	 * Let the lock go, if this request still holds it.
+	 * Releases the lock, if this request still holds it.
 	 *
 	 * @return void
 	 *
@@ -187,7 +191,7 @@ final class Lock {
 	}
 
 	/**
-	 * The value a lock taken now carries: when it expires, and whose it is.
+	 * Returns the value a lock taken now carries: its expiry time and its owner.
 	 *
 	 * @return string
 	 */
@@ -198,7 +202,7 @@ final class Lock {
 	}
 
 	/**
-	 * Replace the stored value, only if it is still the one given.
+	 * Replaces the stored value, only if it still equals the one given.
 	 *
 	 * @param string $expected The value it must still hold.
 	 * @param string $value    The value to write.
@@ -216,7 +220,7 @@ final class Lock {
 	}
 
 	/**
-	 * Record that this request holds the lock.
+	 * Records that this request holds the lock.
 	 *
 	 * @param string $value The value it wrote.
 	 * @return bool Always true.
@@ -229,7 +233,7 @@ final class Lock {
 	}
 
 	/**
-	 * The stored value, read from the database rather than the option cache.
+	 * Returns the stored value, read from the database and not the option cache.
 	 *
 	 * @return string|null Null when there is no lock.
 	 */
@@ -243,8 +247,9 @@ final class Lock {
 	}
 
 	/**
-	 * Drop any copy of the row the option cache holds, so `get_option()` on it
-	 * reads what the database now has.
+	 * Drops the option cache's copy of the row.
+	 *
+	 * After this, `get_option()` reads what the database holds.
 	 *
 	 * @return void
 	 */
@@ -260,7 +265,7 @@ final class Lock {
 	}
 
 	/**
-	 * When a stored lock expires.
+	 * Returns when a stored lock expires.
 	 *
 	 * @param string $value A stored value.
 	 * @return int A Unix time; 0 for a value this class did not write, which is stale.

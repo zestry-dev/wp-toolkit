@@ -9,28 +9,33 @@
 
 An AdminPage that gives a custom UI the whole admin canvas.
 
-Extend this instead of `AdminPage` when a page renders its own full-width application shell — a JS-driven interface, a custom dashboard — rather than the usual WordPress `.wrap` layout. Everything `AdminPage` offers is unchanged: title, capability, menu placement, nonce-verified POST handling, wiring, and discovery from the same `resources/admin-pages/` directory. Adopting it is a one-word edit to an existing page's `extends` clause.
+Extend this instead of `AdminPage` for a page that renders its own full-width application shell. Such a page does not use the usual WordPress `.wrap` layout.
 
-The difference is a CSS reset, inlined before first paint so the page never renders in the default layout and then jumps. It applies only while one of this plugin's own pages is displayed, and no other screen in wp-admin is touched. What it changes:
+Everything `AdminPage` offers is unchanged: title, capability, menu placement, nonce-verified POST handling, wiring, and discovery from the same `resources/admin-pages/` directory. Moving an existing page here is a one-word edit to its `extends` clause.
 
-- `#wpcontent` and `#wpbody-content` lose their padding, so the page starts
-at the viewport edge and gets the full width, collapsed sidebar included.
+The difference is a CSS reset, inlined before first paint. The page never renders in the default layout and then jumps.
+
+The reset applies only on this plugin's own pages. No other wp-admin screen is touched. It changes:
+
+- `#wpcontent` and `#wpbody-content` lose their padding. The page starts at
+the viewport edge and gets the full width, collapsed sidebar included.
 - The background is white, and a short page still fills the screen rather
 than ending in grey.
 - `.wrap` and the content wrapper lose their margins, and everything inside
 them is `border-box`.
 - `#wpfooter` is hidden.
-- `#wpwrap` scrolls on its own below 782px, which stops a mobile layout
-trapping content.
+- `#wpwrap` scrolls on its own below 782px, so a mobile layout does not trap
+content.
 
-Write no wrapper markup of your own: `AdminPages` already wraps whatever `render()` echoes in a `.{plugin-slug}-admin-page-content` div, which is the one element the reset spares.
+Write no wrapper markup of your own. `AdminPages` wraps whatever `render()` echoes in a `.{plugin-slug}-admin-page-content` div, the one element the reset spares.
 
 > [!IMPORTANT]
-> **Admin notices are hidden where WordPress prints them.** Everything `#wpbody-content` holds except your content and `#screen-meta` is hidden, and that is where `add_settings_error()` and anything hooked to `admin_notices` print. WordPress's own script moves a notice into the page, after `<hr class="wp-header-end">` or the first `h1` or `h2` in a `.wrap`, so one shows only if your markup has such an element. A page that reports success or failure should render that itself, in `render()`.
+> **Admin notices are hidden, so render your own success and failure messages.** The reset hides everything in `#wpbody-content` except your content and `#screen-meta`, and `add_settings_error()` and `admin_notices` print there. WordPress's own script moves a notice after `<hr class="wp-header-end">` or the
+first `h1` or `h2` in a `.wrap`. A notice shows only if your markup has one of these elements.
 
 ## Taking the full canvas
 
-`wp zt make page <name>` generates a file extending `AdminPage`. Changing that one word is the entire migration — every other method behaves exactly as it did.
+`wp zt make page <name>` generates a file extending `AdminPage`. Changing that one word is the entire migration. Every other method behaves exactly as it did.
 
 ```php
 <?php
@@ -125,7 +130,7 @@ public function menu_title(): string
 
 ### `submenu_title()`
 
-The label of this page's own entry at the top of its submenu. Defaults to the menu label.
+The label of this page's own first entry in its submenu.
 
 ```php
 public function submenu_title(): string
@@ -137,7 +142,9 @@ public function submenu_title(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-WordPress lists a top-level page again as the first item of its own submenu, under the menu's label — so a menu called "Acme" opens onto an "Acme" item above "Settings". Return what that item should say instead:
+Defaults to the menu label. WordPress lists a top-level page again as the first item of its own submenu, under the menu's label. A menu called "Acme" opens onto an "Acme" item above "Settings".
+
+Return what that item should say instead:
 
 ```php
 public function submenu_title(): string {
@@ -145,7 +152,7 @@ public function submenu_title(): string {
 }
 ```
 
-Read only for a top-level page, and shown only once something is nested under it: a page of yours, a post type whose `show_in_menu` names this page, or another plugin's.
+Only a top-level page reads this label. It shows once something is nested under the page. A page of yours, another plugin's page or a post type whose `show_in_menu` names this page can nest there.
 
 <br>
 
@@ -163,11 +170,21 @@ public function parent(): ParentMenu|string|null
 | **Return** | `ParentMenu\|string\|null` |
 | **Throws** | — |
 
-Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified page slug — build a sibling's with `$this->get_page_slug( 'dashboard' )` rather than writing the prefix — or an existing WordPress menu slug such as `edit.php`, to nest under that; or null to use the folder-based placement (a nested file nests under its top-level folder's page — WordPress admin menus are only two levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a top-level menu at the root.
+Return one of these:
 
-A page nested by its folder needs the folder's own page to exist: an `index.php` inside the folder, or `<folder>.php` beside it. Without one, discovery throws, unless the page returns a `parent()` of its own.
+- A ParentMenu case, to nest the page under a core WordPress menu.
+- A fully-qualified page slug, or an existing WordPress menu slug such as
+`edit.php`, to nest the page under that. Build a sibling's slug with `$this->get_page_slug( 'dashboard' )`.
+- Null, to use the folder-based placement. A nested file nests under the
+page of its top-level folder. A file at the root becomes a top-level menu.
 
-An explicit non-null return here always overrides the folder-based placement.
+Admin menus are two levels deep, so `dashboard/adv/tuning.php` lands under `dashboard`.
+
+A page nested by its folder needs the folder's own page: an `index.php` inside the folder, or `<folder>.php` beside it.
+
+- Without one, discovery throws, unless the page returns a `parent()` of
+its own.
+- A non-null return here always overrides the folder-based placement.
 
 <br>
 
@@ -185,7 +202,9 @@ public function is_hidden(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-For a screen nobody browses to: a confirmation step, a per-item editor reached from a row action, the far side of a redirect. Return true and the page registers exactly as any other — `get_page_url()` still builds its address, `capability()` is still enforced, `handle_submit()` still runs — but nothing lists it.
+Return true and the page registers like any other. `get_page_url()` builds its address, `capability()` is enforced and `handle_submit()` runs. Only the menu listing is missing.
+
+A confirmation step, a per-item editor reached from a row action, and the far side of a redirect are examples.
 
 ```php
 public function is_hidden(): bool {
@@ -193,7 +212,7 @@ public function is_hidden(): bool {
 }
 ```
 
-`parent()` and `position()` stop meaning anything, since there is no menu to sit in, and no other page may nest under this one.
+`parent()` and `position()` have no effect, and no other page may nest under this one.
 
 <br>
 
@@ -211,7 +230,7 @@ public function menu(): AdminMenu
 | **Return** | `AdminMenu` |
 | **Throws** | — |
 
-The default is the ordinary per-site admin. Return `AdminMenu::Network` for a page that belongs to the network administrator on a multisite install — settings that apply to every site, and are not a single site's to change:
+The default is the ordinary per-site admin. Return `AdminMenu::Network` for a page of the network administrator on a multisite install. A setting that applies to every site is an example:
 
 ```php
 public function menu(): AdminMenu {
@@ -223,9 +242,9 @@ public function capability(): string {
 }
 ```
 
-Pick the capability to match — `manage_options` is a site administrator's, and every site has one. A network page is inert on a single-site install.
+Pick a matching capability. `manage_options` belongs to a site administrator, and every site has one. A network page does nothing on a single-site install.
 
-The two menus hold different sections, so a network page's `parent()` is limited to those the network menu has.
+The `parent()` of a network page is limited to the sections the network menu has.
 
 <br>
 
@@ -243,7 +262,7 @@ public function position(): ?int
 | **Return** | `?int` |
 | **Throws** | — |
 
-This is the mechanism for controlling where this page sits in the admin menu: the value is passed straight through as WordPress's own `$position` argument to `add_menu_page()`/`add_submenu_page()`. The module registers on `admin_menu` at WordPress's default priority and exposes no hook-priority knob, because shifting *when* registration runs is a far blunter and less predictable way to reach the same goal than declaring the position outright, per page, here.
+The module passes this value unchanged as the `$position` argument of `add_menu_page()` and `add_submenu_page()`. It registers on `admin_menu` at WordPress's default priority and offers no hook priority setting.
 
 <br>
 
@@ -281,7 +300,9 @@ Handle a POST submission, once its nonce and capability have passed.
 public function handle_submit(): void
 ```
 
-Runs on `load-{$hook}`, before WordPress has emitted anything, so a redirect from here works — which is what it is for. Falling through to `render()` instead leaves the browser's current request a POST, so a refresh resubmits.
+Runs on `load-{$hook}`, before WordPress outputs anything, so a redirect works here. Redirect after saving.
+
+If the handler falls through to `render()`, the current request is still the POST. A refresh then submits the form again.
 
 <br>
 
@@ -299,7 +320,7 @@ public function view( string $view, array $data = array() ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the views root or the view is missing |
 
-The markup belongs in `resources/views/`, not in a PHP string. An admin page is mostly a form — tables, fields, notices, a second form further down — and markup assembled by concatenation stops being reviewable long before it stops growing. `wp zt make page` writes the template alongside the class, so there is one to render from the start.
+Put the markup in `resources/views/`, not in a PHP string. Markup built by concatenation becomes hard to review long before it stops growing. `wp zt make page` writes the template next to the class.
 
 ```php
 public function render(): void {
@@ -316,15 +337,13 @@ public function render(): void {
 }
 ```
 
-The template gets what this call passes and nothing else — it cannot reach the page for anything the call left out. So this call *is* the list of the template's inputs, and you can read it without opening the template.
-
-`Views` puts one thing of its own in scope: `$this`, the module itself, so a subview is `$this->render( 'admin-pages/-fields', array( ... ) )`.
+The template gets what this call passes and nothing else, so the call is the list of the template's inputs. `Views` adds one variable: `$this`, the module itself. A subview is `$this->render( 'admin-pages/-fields', array( ... ) )`.
 
 <br>
 
 ### `set_flash( $value )`
 
-Keep something for the page you are about to redirect to.
+Keep a value for the page you are about to redirect to.
 
 ```php
 final public function set_flash( mixed $value ): bool
@@ -336,7 +355,7 @@ final public function set_flash( mixed $value ): bool
 | **Return** | Whether it was stored; false once output has begun |
 | **Throws** | — |
 
-`handle_submit()` redirects, because the browser's current request is still the POST and a refresh would resubmit it — and the redirect throws away everything the handler knew. This is what survives it, without going in the URL where a bookmark would replay it:
+`handle_submit()` redirects, because a refresh of the POST would submit it again, and the redirect discards what the handler knew. A flash value survives it without going in the URL, where a bookmark would replay it:
 
 ```php
 public function handle_submit(): void {
@@ -352,13 +371,13 @@ public function render(): void {
 }
 ```
 
-An array or object comes back as itself, so one carries a notice and a count together. Anything else comes back as text: `5` as `'5'`, `true` as `'1'`, and `null` or `false` as `''`. Encrypted on the way out by `Cookie`, so nothing of it is readable in the browser.
+An array or object comes back as itself. Anything else comes back as text: `5` as `'5'`, `true` as `'1'`, and `null` or `false` as `''`. `Cookie` encrypts the value, so the browser cannot read it.
 
 <br>
 
 ### `get_flash( $fallback )`
 
-Take what the request before this one left, which reads only once.
+Return the value the previous request flashed.
 
 ```php
 final public function get_flash( mixed $fallback = null ): mixed
@@ -370,15 +389,15 @@ final public function get_flash( mixed $fallback = null ): mixed
 | **Return** | `mixed` |
 | **Throws** | — |
 
-A refresh shows no notice for a save that already happened — the thing `?updated=1` in the URL gets wrong. The value is gone from the next request on; within this one it can be read again.
+The value is gone from the next request on, and can be read again within this one. A refresh shows no notice for a save that already happened. `?updated=1` in the URL cannot do that.
 
-Safe to call from `render()`, which is where a page wants it: the module took the value on `load-{$hook}`, while a cookie could still be sent to clear it.
+Call it from `render()`. The module took the value on `load-{$hook}`, while a cookie could still be sent to clear it.
 
 <br>
 
 ### `get_nonce_action()`
 
-The nonce action string scoping this page's forms.
+The nonce action string for this page's forms.
 
 ```php
 final public function get_nonce_action(): string
@@ -403,10 +422,12 @@ final public function get_nonce_field_name(): string
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | `{slug}_page_nonce` |
+| **Return** | `{plugin-slug}_page_nonce`, the same for every page of the plugin |
 | **Throws** | — |
 
-Not WordPress's `_wpnonce`: a list table on the page posts its own nonce under that name, and the two would refuse each other. A form you write yourself passes it as `wp_nonce_field()`'s second argument.
+This is not WordPress's `_wpnonce`. A list table on the page posts its own nonce under that name. The two nonces would refuse each other.
+
+In a form you write yourself, pass the name as the second argument of `wp_nonce_field()`.
 
 <br>
 
@@ -422,7 +443,7 @@ final public function nonce_field(): void
 
 ### `get_page_slug( $page )`
 
-Full, plugin-prefixed slug for a page identified by its short name.
+The slug, with the plugin prefix, of a page identified by its short name.
 
 ```php
 final public function get_page_slug( ?string $page = null ): string
@@ -434,15 +455,13 @@ final public function get_page_slug( ?string $page = null ): string
 | **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
-Delegates to the AdminPages module so a page never writes the plugin prefix. Pass no argument for this page's own (already-prefixed) slug, which the module resolves from its registry by deriving it from the page's path within the pages directory — `dashboard/settings.php` becomes `{plugin}-dashboard-settings` and `dashboard/index.php` becomes `{plugin}-dashboard`. The page itself stores no slug state.
-
-This is the single spelling for a page's own identity, matching `PostType::get_post_type()` and `Taxonomy::get_taxonomy()` for the same concept.
+The AdminPages module adds the prefix, so a page never writes it. Pass no argument for this page's own slug. It comes from the page's path in the pages directory: `dashboard/settings.php` becomes `{plugin-slug}_dashboard-settings` and `dashboard/index.php` becomes `{plugin-slug}_dashboard`.
 
 <br>
 
 ### `get_page_url( $page, $args )`
 
-Admin URL for a page identified by its short name.
+The admin URL of a page identified by its short name.
 
 ```php
 final public function get_page_url( ?string $page = null, array $args = array() ): string
@@ -454,7 +473,7 @@ final public function get_page_url( ?string $page = null, array $args = array() 
 | **Return** | The page URL |
 | **Throws** | — |
 
-Delegates to the AdminPages module. Pass no page for this page's own URL.
+Pass no page for this page's own URL.
 
 <br>
 
@@ -488,7 +507,7 @@ final protected function views(): Views
 | **Return** | `Views` |
 | **Throws** | — |
 
-An accessor rather than a public property, matching `admin_pages()`: a property would put it on every page's own surface, which is not where it belongs when `view()` is the thing to call.
+This is an accessor and not a public property, like `admin_pages()`. A public property would be part of every page's own interface, and `view()` is the method to call.
 
 <br>
 
@@ -510,7 +529,7 @@ final protected function cookies(): Cookie
 
 ### `get_page_css_classname( $page )`
 
-A BEM modifier class scoping a rule to one page: the class the module adds to `<body>` on that page.
+The BEM modifier class that scopes a rule to one page.
 
 ```php
 final protected function get_page_css_classname( ?string $page = null ): string
@@ -521,6 +540,8 @@ final protected function get_page_css_classname( ?string $page = null ): string
 | **Parameters** | `$page` — A page's own short slug (e.g. `settings`), or null for this page |
 | **Return** | The `{base}--{plugin-slug}_{page-slug}` class name |
 | **Throws** | — |
+
+The module adds this class to `<body>` on that page.
 
 <br>
 
@@ -580,7 +601,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

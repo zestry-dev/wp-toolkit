@@ -20,59 +20,80 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 
 /**
- * Keeps big, read-often values in PHP files that OPcache holds in memory.
+ * Stores values in PHP files that OPcache holds in memory.
  *
- * The same four verbs as {@see Transients} — `get`, `set`, `has`, `delete` —
- * for a value too large to unserialize on every request, such as an index of
- * a remote catalog. Each value is a PHP file returning an array; with OPcache
- * that array already sits in shared memory, so reading it takes a fraction of
- * a millisecond and no memory of the request's own, where a transient of the
- * same size is read from the database and unserialized every time.
+ * It has the same four methods as {@see Transients}: `get`, `set`, `has` and
+ * `delete`. Each value is a PHP file that returns an array:
+ *
+ * - With OPcache, the array already sits in shared memory.
+ * - A transient of the same size is read from the database and unserialized
+ *   every time.
+ * - An example is an index of a remote catalog: large, and read often.
  *
  * **Files or nothing.** Without OPcache, each file is compiled again on every
- * request, which is slower than the transient it replaces. So the files are
- * used only when OPcache is on and the folder is writable, and otherwise
- * nothing is stored at all: {@see set()} does nothing, {@see get()} returns
- * your fallback, and {@see has()} is false. Rebuild the value, as for any
- * cache miss. {@see is_available()} says which case you are in, and
- * {@see get_unavailable_reason()} says why, in a sentence you can show an
- * administrator. The `{slug}_file_transients_enabled` filter (with the slug's
- * dashes as underscores) gets that answer and can change it: `false` turns the
- * files off, and `true` uses them even without OPcache, which is slower than
- * a transient. It is asked once per request.
+ * request. That is slower than the transient it replaces.
  *
- * **Values:** arrays, strings, numbers, booleans and null, nested. They come
- * back exactly as stored, `false` and `null` included, and {@see has()} tells
- * a stored `null` from a missing key. An object, a closure or a resource is
- * refused with a `_doing_it_wrong()` notice and not stored, since a file can
- * only hold what `var_export()` writes. An empty key throws, as it does for
- * {@see Transients}.
+ * The files are used only when OPcache is on and the folder is writable.
+ * Otherwise nothing is stored:
  *
- * **No transient hooks.** {@see Transients} goes through `set_transient()`, so
- * WordPress's own `pre_transient_{$key}`, `set_transient_{$key}` and the rest
- * fire, and an object-cache plugin sees every call. These never reach that
- * API, so none of those hooks fire and no object cache is involved.
+ * - {@see set()} does nothing.
+ * - {@see get()} returns your fallback.
+ * - {@see has()} is false.
  *
- * **Where:** a `cache` folder inside {@see Path::get_plugin_protected_dir()},
- * `wp-content/<slug>/protected`. Each site of a multisite network has its own.
- * A direct request for a file gets nothing: each one exits before its value
- * unless WordPress loaded it. The values are not encrypted, so anyone who can
- * read the server's files can read them, and anything else that can write the
- * folder can run code through it: keep secrets out of it.
+ * Rebuild the value, as for any cache miss.
+ *
+ * {@see is_available()} says which case you are in. {@see get_unavailable_reason()}
+ * says why, in a sentence you can show an administrator.
+ *
+ * The `{slug}_file_transients_enabled` filter (with the slug's dashes as
+ * underscores) receives that answer and can change it:
+ *
+ * - `false` turns the files off.
+ * - `true` uses them even without OPcache, which is slower than a transient.
+ *
+ * The module asks once per request.
+ *
+ * **Values:** arrays, strings, numbers, booleans and null, nested.
+ *
+ * - They come back exactly as stored, `false` and `null` included. {@see has()}
+ *   tells a stored `null` from a missing key.
+ * - An object, a closure or a resource is not stored, because a file can only
+ *   hold what `var_export()` writes. `_doing_it_wrong()` reports it.
+ * - An empty key throws, as it does for {@see Transients}.
+ *
+ * **No transient hooks.** {@see Transients} calls `set_transient()`.
+ * WordPress's own `pre_transient_{$key}`, `set_transient_{$key}` and the other
+ * hooks fire, and an object-cache plugin sees every call.
+ *
+ * This module never calls that API. None of those hooks fire, and no object
+ * cache is involved.
+ *
+ * **Where:** the files are in a `cache` folder inside
+ * {@see Path::get_plugin_protected_dir()}, which is `wp-content/<slug>/protected`.
+ * Each site of a multisite network has its own folder. A direct request for a
+ * file gets nothing, because each file exits before its value unless WordPress
+ * loaded it.
  *
  * > [!CAUTION]
- * > **wordpress.org accepts a plugin writing to wp-content outside uploads only
- * > when it needs to,** such as a caching, backup or migration plugin, and its
- * > review may refuse any other plugin that uses this module.
+ * > **Keep secrets out of the FileTransients cache folder.** The values are not
+ * > encrypted, so anyone who can read the server's files can read them.
+ * > Anything that can write to the folder can run code through it, so never let
+ * > another tool write there.
  *
- * **Keys come from a set you control**, such as a catalog name or a locale,
- * never from what a request sent. A site keeps at most
- * {@see FileTransients::MAX_FILES} values; past that, a new key is not stored
- * and, with `WP_DEBUG` on, `_doing_it_wrong()` says so.
+ * > [!IMPORTANT]
+ * > **wordpress.org accepts writes to wp-content outside uploads only from
+ * > plugins that need them.** Caching, backup and migration plugins qualify, and
+ * > its review may refuse any other plugin that uses this module.
  *
- * **Treat every value as optional**, as with any transient: {@see flush()} or
- * a deploy can remove it. Expired files are deleted by {@see prune()}, which
- * runs with WordPress's own daily cleanup of expired transients.
+ * **Keys come from a set you control**, such as a catalog name or a locale.
+ * Never build a key from what a request sent.
+ *
+ * A site keeps at most {@see FileTransients::MAX_FILES} values. A new key past
+ * that is not stored, and with `WP_DEBUG` on, `_doing_it_wrong()` reports it.
+ *
+ * **Treat every value as optional**, as with any transient: {@see flush()} or a
+ * deploy can remove it. {@see prune()} deletes expired files, and runs with
+ * WordPress's daily cleanup of expired transients.
  *
  * @example Caching a large index
  * ```
@@ -84,26 +105,35 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * );
  * ```
  *
- * @rationale Measured on PHP 8.3 / Apache with a 1,000-item array: 0.07–0.17 ms
- * and 0 MB per request with OPcache warm, against 2–6 ms and 2.1 MB for a
- * regular transient. Without OPcache the same file costs about 17 ms to compile,
- * which is why there is no fallback to files without it -- and none to the
- * database either, since a caller that wanted a transient has one. A full
- * `opcache.interned_strings_buffer` makes OPcache copy the array per request
- * (+2 MB, ~7 ms), still no worse than a transient. A file's source is only ever
- * `var_export()` of the value, never a concatenation of it, written to a temp
- * file and renamed into place so a reader never sees half a file. A lock would
- * not do: `include` ignores flock(), and OPcache may not open the file at all.
- * The expiry is repeated in the first line so prune() never includes a file,
- * which from WP-CLI (OPcache usually off) would compile and build every value
- * in one process. Not the file's mtime: OPcache refuses to cache a file
- * modified within `opcache.file_update_protection` seconds of now, and a
- * future mtime would never leave that window.
+ * @rationale
+ * Measured on PHP 8.3 and Apache with a 1,000-item array:
  *
- * The folder was in uploads until 0.6.0. Encrypting each value instead, as
- * JSON, was built and dropped: it tied every value to the site's salts, and
- * decrypting gave up the OPcache speed this module exists for. A protected
- * folder in wp-content, holding included PHP, depends on neither.
+ * - With OPcache warm, a read costs 0.07 to 0.17 ms and 0 MB per request.
+ * - A regular transient costs 2 to 6 ms and 2.1 MB.
+ * - Without OPcache, the same file costs about 17 ms to compile.
+ *
+ * That is why there is no fallback to files without OPcache, and none to the
+ * database. A caller that wanted a transient has one.
+ *
+ * A full `opcache.interned_strings_buffer` makes OPcache copy the array on
+ * every request (+2 MB, about 7 ms). That is still no worse than a transient.
+ *
+ * A file's source is only ever `var_export()` of the value. It is written to a
+ * temp file and renamed into place, so a reader never sees half a file. A lock
+ * would not help: `include` ignores `flock()`, and OPcache may not open the
+ * file.
+ *
+ * The expiry is repeated in the first line so `prune()` never includes a file.
+ * From WP-CLI, where OPcache is usually off, including every file would compile
+ * and build every value in one process.
+ *
+ * The file's mtime is not used. OPcache refuses to cache a file modified within
+ * `opcache.file_update_protection` seconds of now. A future mtime would never
+ * leave that window.
+ *
+ * The values are not encrypted. Encryption would tie every value to the site's
+ * salts, and decrypting gives up the OPcache speed this module exists for. A
+ * protected folder in wp-content, holding included PHP, depends on neither.
  */
 class FileTransients extends Module implements Bootable {
 
@@ -115,22 +145,24 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * The most values one site keeps. A new key past it is not stored.
 	 *
-	 * Every file is held in OPcache's shared memory, and a key built from what
-	 * a request sent would otherwise fill the disk and that memory. Raise it
-	 * here if your keys are many and still bounded.
+	 * Every file takes space in OPcache's shared memory. Without a limit, keys
+	 * built from request input would fill the disk and that memory. Raise the
+	 * constant if your keys are many and still bounded.
 	 */
 	public const MAX_FILES = 1000;
 
 	/**
 	 * The header on a file's first line that repeats its expiry.
 	 *
-	 * The expiry is in the file's header as well as in its array, so prune()
-	 * can read it without loading the value.
+	 * The header repeats the expiry in the file's array, so prune() can read it
+	 * without loading the value.
 	 */
 	private const EXPIRES_HEADER = 'Expires';
 
 	/**
-	 * How old a temp file has to be before prune() takes it for one a crashed write left behind.
+	 * The age after which prune() deletes a temp file.
+	 *
+	 * An older temp file is taken for one that a crashed write left behind.
 	 */
 	private const STALE_TEMP_SECONDS = HOUR_IN_SECONDS;
 
@@ -172,13 +204,12 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Store a value.
 	 *
+	 * Nothing is stored where the files are off ({@see is_available()}). When the
+	 * file system refuses a write, PHP raises its own warning.
+	 *
 	 * @param string $key   Your own key.
 	 * @param mixed  $value Arrays, strings, numbers, booleans and null, nested.
 	 * @param int    $ttl   Seconds to keep it. 0 means no expiry; a negative number is already expired.
-	 *
-	 * Nothing is stored where the files are off ({@see is_available()}), and a
-	 * write the file system refuses is reported by PHP's own warning.
-	 *
 	 * @return void
 	 * @throws \InvalidArgumentException When the key is empty.
 	 */
@@ -188,7 +219,13 @@ class FileTransients extends Module implements Bootable {
 		if ( ! $this->is_storable( $value ) ) {
 			\_doing_it_wrong(
 				__METHOD__,
-				\esc_html__( 'File transients hold arrays, strings, numbers, booleans and null only. The value was not stored.', 'zestry-toolkit' ),
+				\esc_html(
+					\sprintf(
+						/* translators: %s: the key of the value. */
+						\__( 'The file transient "%s" was not stored, because its value contains an object, a closure or a resource. Store only arrays, strings, numbers, booleans and null.', 'zestry-toolkit' ),
+						$key
+					)
+				),
 				'1.0.0'
 			);
 
@@ -203,8 +240,7 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Whether a value is stored under this key.
 	 *
-	 * Distinct from `null !== get()`, which cannot tell a stored `null` from a
-	 * missing key.
+	 * Unlike `null !== get()`, it tells a stored `null` from a missing key.
 	 *
 	 * @param string $key Your own key.
 	 * @return bool True when something is stored and has not expired, whatever its value.
@@ -235,14 +271,15 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Read a value, or work it out, store it and return it.
 	 *
-	 * The callback runs only on a miss, and whatever it returns is stored, `null`
-	 * and `false` included, so "there was nothing" is remembered too.
+	 * The callback runs only on a miss. Whatever it returns is stored, `null` and
+	 * `false` included, so "there was nothing" is remembered too.
 	 *
-	 * Where the files are off it runs every time and stores nothing: the value
-	 * is still right, only the saving is lost. A value the files cannot hold, a
-	 * `WP_Error` among them, is returned and not stored, with the
-	 * `_doing_it_wrong()` notice {@see set()} gives. To skip storing on failure,
-	 * throw from the callback.
+	 * Where the files are off, the callback runs every time and nothing is
+	 * stored. The returned value is still correct.
+	 *
+	 * A value the files cannot hold, a `WP_Error` among them, is returned and not
+	 * stored. {@see set()} gives its `_doing_it_wrong()` notice. To skip storing
+	 * on failure, throw from the callback.
 	 *
 	 * @param string   $key      Your own key.
 	 * @param callable $callback Works the value out. Called with no arguments.
@@ -267,8 +304,8 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Delete every value of the current site.
 	 *
-	 * Unlike {@see Transients}, this one can: the files are in a folder of
-	 * their own, so nothing of another plugin's is anywhere near them.
+	 * Unlike {@see Transients}, this class can delete everything. Its files are
+	 * in a folder of their own that holds no other plugin's data.
 	 *
 	 * @return void
 	 */
@@ -279,12 +316,14 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * Delete the expired values of the current site, and any file that is not one of them.
+	 * Delete the expired values of the current site.
 	 *
-	 * Reads only the first line of each file, where the expiry is, so a
-	 * large value is never loaded just to find out it can be deleted. Also
-	 * deletes a temp file an interrupted write left behind, once it is an
-	 * hour old.
+	 * It also deletes any other `.php` file in the folder whose first line holds
+	 * no expiry. `index.php` is kept. A `.tmp-` file that an interrupted write
+	 * left behind is deleted once it is an hour old.
+	 *
+	 * It reads only the first line of each file, where the expiry is. A large
+	 * value is never loaded to find out that it can be deleted.
 	 *
 	 * @return int How many files were deleted.
 	 */
@@ -316,9 +355,9 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Whether the files are used on this request.
 	 *
-	 * True when OPcache is on and the folder is writable, unless the
-	 * `{slug}_file_transients_enabled` filter changed the answer -- turned them
-	 * off, or forced them on. Decided once, on the first call.
+	 * True when OPcache is on and the folder is writable. The
+	 * `{slug}_file_transients_enabled` filter can change the answer by turning the
+	 * files off or forcing them on. The first call decides.
 	 *
 	 * @return bool True when values can be stored.
 	 */
@@ -334,7 +373,9 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * Why the files are off, as a sentence for an administrator; empty when they are on.
+	 * Why the files are off, as a sentence for an administrator.
+	 *
+	 * The string is empty when the files are on.
 	 *
 	 * @return string The reason, or an empty string.
 	 */
@@ -389,7 +430,9 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * The file a key is stored in: the MD5 of the key, so any key makes a safe file name.
+	 * The file a key is stored in, named by the MD5 of the key.
+	 *
+	 * The hash makes any key a safe file name.
 	 *
 	 * @param string $key Your own key.
 	 * @return string Absolute path.
@@ -405,8 +448,8 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Whether a value is stored, handing it back through `$value` when it is.
 	 *
-	 * The answer and the value are kept apart so a stored `null` is a hit like
-	 * any other, and the file is included once for both.
+	 * The answer and the value are kept apart, so a stored `null` is a hit like
+	 * any other. The file is included once for both.
 	 *
 	 * @param string $key   Your own key.
 	 * @param mixed  $value Set to the stored value on a hit; left alone on a miss.
@@ -494,7 +537,9 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * Write a value's file: a temp file in the same folder, then a rename over the real one.
+	 * Write a value's file through a temp file and a rename.
+	 *
+	 * The temp file is in the same folder, and the rename replaces the real file.
 	 *
 	 * @param string $key   Your own key.
 	 * @param mixed  $value A storable value.
@@ -533,9 +578,10 @@ class FileTransients extends Module implements Bootable {
 				__CLASS__ . '::set',
 				\esc_html(
 					\sprintf(
-						/* translators: %d: the most values a site keeps. */
-						\__( 'File transients already hold %d values, so a new key was not stored. Build keys from a set you control, not from what a request sent.', 'zestry-toolkit' ),
-						self::MAX_FILES
+						/* translators: 1: the most values a site keeps, 2: the key of the value. */
+						\__( 'File transients already hold %1$d values, so the key "%2$s" was not stored. Build keys from a set you control, not from what a request sent.', 'zestry-toolkit' ),
+						self::MAX_FILES,
+						$key
 					)
 				),
 				'1.0.0'
@@ -639,7 +685,9 @@ class FileTransients extends Module implements Bootable {
 	}
 
 	/**
-	 * Create the folder with a comment-only `index.php` in it and its parent, and say whether it is writable.
+	 * Create the cache folder and its guards, and say whether it is writable.
+	 *
+	 * The guards are a comment-only `index.php` in the folder and in its parent.
 	 *
 	 * @return bool True when the folder exists and can be written to.
 	 */
@@ -683,9 +731,9 @@ class FileTransients extends Module implements Bootable {
 	/**
 	 * Whether this script may call OPcache's functions.
 	 *
-	 * `opcache.restrict_api` limits them to scripts under one path, and any
-	 * other script that calls one gets a warning. That is the same test PHP
-	 * makes, asked first so the warning never happens.
+	 * `opcache.restrict_api` limits them to scripts under one path, and any other
+	 * script that calls one gets a warning. This method makes PHP's own test
+	 * first, so the warning never happens.
 	 *
 	 * @return bool True when the API is unrestricted, or this script is under the allowed path.
 	 */

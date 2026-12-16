@@ -23,21 +23,21 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\Path;
 
 /**
- * Writes the test suites a plugin built on this toolkit needs, one directory
- * per runner under `tests/`: PHPUnit in `tests/php/`, Jest in `tests/js/`,
- * Playwright in `tests/e2e/`, plus a `.wp-env.test.json` providing the
- * WordPress to run them against. Additive throughout: anything already on disk
- * is left exactly as it is.
+ * Writes the test suites a plugin needs, one directory per runner under
+ * `tests/`. PHPUnit goes in `tests/php/`, Jest in `tests/js/` and Playwright in
+ * `tests/e2e/`.
  *
- * A step of `wp zt init` rather than a command of its own. It is a `Command`
- * because it reports as one -- each file it writes, each package it adds --
- * and `init` runs it the way `make` runs `add`: built, wired, handed the flags.
+ * It also writes a `.wp-env.test.json` with the WordPress to run them against.
+ * The class only adds files and leaves anything already on disk as it is.
+ *
+ * This is a step of `wp zt init` and not a command of its own. It is a `Command`
+ * because it reports each file it writes and each package it adds.
+ * `init` runs it the way `make` runs `add`: it builds the class, wires it and passes the flags.
  */
 final class TestSuite extends Command {
 
 	/**
-	 * Where a plugin's own JavaScript packages live, searched in this order
-	 * for one to write the example unit test against.
+	 * The directories searched, in order, for a package to test.
 	 *
 	 * @var array<int, string>
 	 */
@@ -46,102 +46,91 @@ final class TestSuite extends Command {
 	/**
 	 * Set the plugin up to run PHP, JavaScript and end-to-end tests.
 	 *
-	 * Every test lives under `tests/`, in one directory per runner, so each
-	 * runner collects its own directory and nothing else:
+	 * Each runner collects its own directory under `tests/`:
 	 *
-	 * - `tests/php/` -- PHPUnit, against WordPress's own test suite. Your
-	 * features are files in a directory, and the module that discovers them
-	 * needs real files, real hooks and a real database, so each test builds a
-	 * throwaway `Plugin` pointed at a temporary directory it can write
-	 * fixtures into.
+	 * - `tests/php/`: PHPUnit, against WordPress's own test suite. Each test builds a
+	 *   throwaway `Plugin` pointed at a temporary directory it can write fixtures into.
+	 * - `tests/js/`: Jest, through `wp-scripts test-unit-js`, for the JavaScript
+	 *   under `src/`. The tree mirrors `src/`.
+	 * - `tests/e2e/`: Playwright, on the config `@wordpress/scripts` ships,
+	 *   driving a real browser against a real WordPress.
 	 *
-	 * - `tests/js/` -- Jest, through `wp-scripts test-unit-js`, for the
-	 * JavaScript under `src/`. Its tree mirrors `src/`.
+	 * Run `wp zt init` first. The generated files use your namespace and your
+	 * copy of `Plugin`.
 	 *
-	 * - `tests/e2e/` -- Playwright, on the config `@wordpress/scripts` ships,
-	 * driving a real browser against a real WordPress.
-	 *
-	 * Requires `wp zt init` to have already run, since the generated files are
-	 * written under your namespace and import your copy of `Plugin`.
+	 * The command changes nothing that is already on disk. An existing file is
+	 * kept, a dependency already required keeps its constraint, and an existing
+	 * script stays.
 	 *
 	 * ## WHAT IT WRITES
 	 *
 	 * For PHPUnit:
 	 *
-	 * - `phpunit.xml.dist`, collecting `tests/php/`. Support code lives in
-	 * `tests/php/Support/` and is excluded from the suite, so the base test
-	 * case is never collected as a test.
-	 *
+	 * - `phpunit.xml.dist`, collecting `tests/php/`. It excludes `tests/php/Support/`,
+	 *   so the base test case is not collected as a test.
 	 * - `tests/php/bootstrap.php`, which locates WordPress's test suite through
-	 * `WP_TESTS_DIR` and then the `/wordpress-phpunit` mount, and loads your
-	 * autoloader before it. It never loads your plugin's entry file: that
-	 * builds and runs the real `Plugin` against the directories you ship, and
-	 * your autoloader already provides every class without it.
+	 *   `WP_TESTS_DIR` and then the `/wordpress-phpunit` mount, and loads your
+	 *   autoloader first. It never loads your plugin's entry file, because that
+	 *   file builds and runs the real `Plugin`.
+	 * - `tests/php/Support/TestCase.php`, the base every test extends. It declares
+	 *   the modules you have installed, because a module that is not declared is
+	 *   not built. Add to the list as you add modules.
 	 *
-	 * - `tests/php/Support/TestCase.php`, the base every test extends. It
-	 * declares the modules you have installed, since nothing is built that is
-	 * not declared, and gives each test `$this->plugin`, `$this->plugin_dir`,
-	 * `write_plugin_file()` and `get_shipped_path()`. The declarations are a
-	 * list in your own file -- add to it as you add modules.
+	 *   It gives each test `$this->plugin`, `$this->plugin_dir`,
+	 *   `write_plugin_file()` and `get_shipped_path()`.
+	 * - `tests/php/Support/PluginTestCase.php`, for tests about what you ship.
+	 *   It adds a second `Plugin` pointed at your real entry file, so every module
+	 *   walks `resources/` itself. It still uses the test slug, so the tests never write
+	 *   the rows the real plugin reads.
+	 * - `tests/php/Support/wp-cli-stubs.php`, doubles for `WP_CLI` and
+	 *   `WP_CLI_Command`. PHPUnit runs without the WP-CLI phar, so a test
+	 *   touching a command file needs them.
+	 * - `tests/php/ExampleTest.php`, one passing test that proves the suite runs.
+	 *   Delete it once you have written your own.
 	 *
-	 * - `tests/php/Support/PluginTestCase.php`, for the tests that are about
-	 * what you ship rather than about a fixture. It extends the base and adds a
-	 * second `Plugin` pointed at your real entry file, so every module walks
-	 * `resources/` itself -- still under the test slug, so what it writes is
-	 * never the row the real plugin reads.
+	 * For Jest, the command writes one example test when there is something to
+	 * test. It takes the first package under `src/shared/` or `src/entries/`
+	 * whose entry is one file.
 	 *
-	 * - `tests/php/Support/wp-cli-stubs.php`, recording doubles for `WP_CLI` and
-	 * `WP_CLI_Command`. PHPUnit runs without the WP-CLI phar, so any test
-	 * touching a command file fatals without them.
-	 *
-	 * - `tests/php/ExampleTest.php`, one passing test to prove the suite runs.
-	 * Delete it once you have written your own.
-	 *
-	 * For Jest, one example test, and only if there is something to test: the
-	 * first package under `src/shared/` or `src/entries/` whose entry is one
-	 * file -- its `package.json` `main`, or its single `index` script. A plugin
-	 * with no JavaScript of its own gets the scripts and no test.
+	 * That file is the `main` of its `package.json`, or its single `index`
+	 * script. A plugin with no JavaScript of its own gets the scripts and no
+	 * test.
 	 *
 	 * For Playwright:
 	 *
-	 * - `tests/e2e/playwright.config.js`, which extends the one in
-	 * `@wordpress/scripts` and points it at `.wp-env.test.json`: that file's
-	 * port, and `npm run env:start` to start it. The default would run
-	 * `npm run wp-env start`, your development site.
-	 *
+	 * - `tests/e2e/playwright.config.js`, which extends the config in
+	 *   `@wordpress/scripts` and points it at the port of `.wp-env.test.json`. It starts that
+	 *   site with `npm run env:start`. The default config would start your development site.
 	 * - `tests/e2e/specs/plugin.spec.js`, one spec that activates the plugin and
-	 * finds it active on the Plugins screen.
+	 *   finds it active on the Plugins screen.
 	 *
-	 * And `.wp-env.test.json`, the WordPress the PHP and end-to-end tests run
-	 * against. Its own file rather than `.wp-env.json`, on a port of its own,
-	 * so a plugin already keeping one for development keeps it and both can
-	 * run at once.
+	 * `.wp-env.test.json` is the WordPress that the PHP and end-to-end tests run
+	 * against. It has its own port and is not `.wp-env.json`. A plugin that keeps a
+	 * development file keeps it, and both sites run at once.
 	 *
-	 * Then the manifests. For PHPUnit, PHPUnit and three packages your editor
-	 * needs go into `composer.json`, with an `autoload-dev` PSR-4 entry mapping
-	 * `Tests\` to `tests/php/`. `package.json` gains `@wordpress/env` and the
-	 * `env:start` / `env:stop` / `test:php` scripts, `@wordpress/scripts` and
-	 * `test:unit` for Jest, and the two Playwright packages with `test:e2e`.
-	 * `.gitignore` gains `.phpunit.result.cache` and Playwright's `artifacts/`.
+	 * The manifests change too:
 	 *
-	 * The three editor packages are worth naming, because between them they
-	 * are what makes a test file resolve. `WP_UnitTestCase` ships with the
-	 * WordPress test suite rather than with a Composer package, so nothing in
-	 * `vendor/` declares the class a test extends -- and an editor that cannot
-	 * resolve the parent offers no assertion above it, which is why
-	 * `assertNotWPError()` reads as undefined in a hand-rolled suite.
-	 * `wp-test-utils` gives the base case a real class to name,
-	 * `phpunit-polyfills` sits above it, and `wordpress-tests-stubs` fills the
-	 * gap between them. It declares no autoloader, so nothing loads it at run
-	 * time: your tests still run against the real suite.
+	 * - `composer.json` gains PHPUnit, three editor packages and an `autoload-dev`
+	 *   PSR-4 entry mapping `Tests\` to `tests/php/`.
+	 * - `package.json` gains three groups:
+	 *   - `@wordpress/env` with the `env:start`, `env:stop` and `test:php` scripts.
+	 *   - `@wordpress/scripts` with `test:unit` for Jest.
+	 *   - The two Playwright packages with `test:e2e`.
+	 * - `.gitignore` gains `.phpunit.result.cache` and the Playwright `artifacts/` folder.
 	 *
-	 * Nothing here is overwritten. A file already on disk is left exactly as it
-	 * is, a dependency already required keeps whatever constraint it has, and an
-	 * existing script is never rewritten.
+	 * The three editor packages make a test file resolve in your editor.
+	 * `WP_UnitTestCase` ships with the WordPress test suite, not with a
+	 * Composer package. An editor then cannot find the parent class and shows
+	 * `assertNotWPError()` as undefined.
+	 *
+	 * `wp-test-utils` gives the base case a real class to name. `phpunit-polyfills`
+	 * sits above it, and `wordpress-tests-stubs` fills the gap between them.
+	 * `wordpress-tests-stubs` declares no autoloader, so nothing loads it at
+	 * run time and your tests still run against the real suite.
 	 *
 	 * ## RUNNING IT
 	 *
-	 * Install what was just added, start the WordPress, run the suites:
+	 * Install the new packages, start WordPress, and run the suites:
 	 *
 	 *     composer update && npm install
 	 *     npx playwright install chromium
@@ -150,19 +139,19 @@ final class TestSuite extends Command {
 	 *     npm run test:unit
 	 *     npm run test:e2e
 	 *
-	 * `npx playwright install` is a one-time browser download, which is why it
-	 * is left to you. `test:e2e` starts the WordPress itself when nothing is
-	 * answering yet.
+	 * `npx playwright install` downloads a browser once, so run it yourself.
+	 * `test:e2e` starts WordPress when nothing is answering yet.
 	 *
-	 * Docker is what `wp-env` needs, and nothing else is. Without it, install
-	 * WordPress's test suite locally with `install-wp-tests.sh` and export
-	 * `WP_TESTS_DIR` for PHPUnit, and point `WP_BASE_URL` at any WordPress for
-	 * Playwright.
+	 * `wp-env` needs Docker. Without Docker, take three steps:
+	 *
+	 * - Install WordPress's test suite locally with `install-wp-tests.sh`.
+	 * - Export `WP_TESTS_DIR` for PHPUnit.
+	 * - Point `WP_BASE_URL` at any WordPress for Playwright.
 	 *
 	 * ## FLAGS
 	 *
-	 * `wp zt init`'s own, passed through: `--no-php-tests`, `--no-js-tests`,
-	 * `--no-e2e-tests` and `--no-wp-env-test` each skip what they name, and
+	 * The flags of `wp zt init`, passed through: `--no-php-tests`, `--no-js-tests`,
+	 * `--no-e2e-tests` and `--no-wp-env-test` each skip what they name.
 	 * `--yes` answers any prompt.
 	 *
 	 * @param array $args
@@ -202,17 +191,15 @@ final class TestSuite extends Command {
 			'title'               => $this->with( StubRenderer::class )->to_title( $slug ),
 			'plugin_dir'          => $directory,
 			/*
-			 * A slug of its own, because every name a module registers is
-			 * composed from it -- option rows, hook names, AJAX actions, `wp
-			 * {slug} ...` commands. Sharing the real plugin's would put a
-			 * test's writes exactly where the real plugin reads.
+			 * A module composes every name it registers from the slug: option
+			 * rows, hook names, AJAX actions and `wp {slug} ...` commands. The tests
+			 * use their own slug, so their writes never land where the real plugin reads.
 			 */
 			'test_slug'           => $slug . '-test',
 			/*
-			 * The entry file by name, so PluginTestCase can point a Plugin at
-			 * it. A plugin that has not written one yet cannot be asked, and
-			 * the directory name is the same answer get_slug_or_default()
-			 * gives -- the generated file is the consumer's to correct.
+			 * The entry file by name, so PluginTestCase can point a Plugin at it.
+			 * A plugin without an entry file cannot be asked, so the directory name
+			 * is the answer, as in get_slug_or_default(). You correct the generated file.
 			 */
 			'entry_file'          => $entry_file,
 			// How WordPress identifies the plugin, which the example spec activates.
@@ -284,8 +271,8 @@ final class TestSuite extends Command {
 	/**
 	 * Write one unit test against the plugin's own JavaScript, if it has any.
 	 *
-	 * The same test `wp zt make test` writes for that package, through the same
-	 * mapping, so the example sits exactly where a second one would.
+	 * It is the same test that `wp zt make test` writes for that package, through
+	 * the same mapping. The example sits where a second test would.
 	 *
 	 * @param string                $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<string, string> $values      Placeholder values for the stubs.
@@ -318,8 +305,8 @@ final class TestSuite extends Command {
 	/**
 	 * The first package whose entry resolves to exactly one script.
 	 *
-	 * A package that is ambiguous or empty is passed over rather than reported:
-	 * this is an example, and `wp zt make test` is where the reason gets said.
+	 * The method passes over an ambiguous or empty package and does not report it.
+	 * The test is only an example, and `wp zt make test` reports the reason.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string|null The script, relative to the plugin root.
@@ -423,9 +410,8 @@ final class TestSuite extends Command {
 	/**
 	 * The entry file's own name, for the Plugin PluginTestCase builds.
 	 *
-	 * Only the basename is written into the generated file, which reaches the
-	 * root through `get_shipped_path()` rather than an absolute path that would
-	 * break on another machine.
+	 * The generated file holds only the basename. It reaches the root through
+	 * `get_shipped_path()`, because an absolute path would break on another machine.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $directory   The plugin's own directory name, used when there is no entry file yet.
@@ -440,18 +426,18 @@ final class TestSuite extends Command {
 	/**
 	 * The `use` lines and bootstrap entries for the modules this plugin has.
 	 *
-	 * Nothing is built that is not declared, so the generated base case has to
-	 * name what a test may reach for. Read from disk the way `wp zt doctor`
-	 * reads it -- every registry entry whose file exists under the plugin's own
-	 * namespace -- rather than from the plugin's `bootstrap.php`: that file's
-	 * configurators point at the real directories and its headings name the real
-	 * slug, and the throwaway plugin is a temporary directory under a slug of
-	 * its own precisely so it shares neither.
+	 * A module that is not declared is not built. The generated base case has to
+	 * name every module a test may use. The method finds them the way
+	 * `wp zt doctor` does: every registry entry whose file exists under the
+	 * plugin's own namespace.
 	 *
-	 * Written into the file rather than re-read at run time. It becomes the
-	 * consumer's own file the moment it is written, and a list they can edit is
-	 * the point: a test that wants one module configured differently says so
-	 * there.
+	 * It does not read the plugin's `bootstrap.php`. Its configurators point at
+	 * the real directories and its headings name the real slug. The throwaway
+	 * plugin is a temporary directory under its own slug.
+	 *
+	 * The list is written into the file and not read at run time. The file is yours
+	 * once written, and a test that needs one module configured differently edits
+	 * the list.
 	 *
 	 * @param string                                 $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array{namespace: string, root: string} $config      The project's zestry.json.
@@ -488,7 +474,7 @@ final class TestSuite extends Command {
 			$imports[] = 'use ' . $class_name . ';';
 			$short     = \substr( (string) \strrchr( $class_name, '\\' ), 1 );
 
-			// A module that acts on its own has to sit under a heading: one left
+			// A Bootable module has to sit under a heading: one left
 			// at the top level throws at run().
 			if ( \is_a( $entry['source'], Bootable::class, true ) ) {
 				$acting[] = "\t\t\t\t" . $short . '::class,';
@@ -515,8 +501,8 @@ final class TestSuite extends Command {
 	/**
 	 * The body of the generated `declare_multiple()` array.
 	 *
-	 * @param string[] $plain     Entries for modules that do nothing until asked.
-	 * @param string[] $acting    Entries for modules that act on their own.
+	 * @param string[] $plain     Entries for modules without Bootable.
+	 * @param string[] $acting    Entries for `Bootable` modules.
 	 * @param string   $test_slug The throwaway plugin's slug, whose loaded hook heads the second group.
 	 * @return string
 	 */

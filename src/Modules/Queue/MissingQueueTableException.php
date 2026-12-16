@@ -21,28 +21,27 @@ use Zestry\WPToolkit\Kernel\Exceptions\ModuleException;
  * The queue table does not exist yet.
  *
  * `wp zt add queue` writes a migration into your `resources/migrations/`
- * directory, and that migration creates the table -- but migrations never run
- * themselves, so until you run yours there is nowhere to put a job.
+ * directory, and that migration creates the table. Migrations never run
+ * themselves, so until you run yours there is no table to put a job in.
  *
- * Thrown rather than repaired: creating a table is a schema change, and this
- * toolkit does not make one on a request that only wanted to queue an email.
- * Run your migrations, from wherever you normally run them:
+ * The queue throws this exception instead of creating the table. A table is a
+ * schema change, and a request that only queues an email must not make one. Run
+ * your migrations from wherever you normally run them:
  *
  * ```
  * wp acme-plugin migrations run
  * ```
  *
- * Worth catching where a queued job is a nicety rather than the point -- a
- * dispatch from a contact form, say, on a site that has just updated and not yet
- * migrated.
+ * Catch it where a queued job is optional. An example is a dispatch from a
+ * contact form on a site that has updated and not yet migrated.
  */
 class MissingQueueTableException extends ModuleException {
 
 	/**
-	 * The table is missing, and the message says which and what to run.
+	 * Builds the exception, naming the missing table and the command to run.
 	 *
 	 * @param string $table The full table name that was expected.
-	 * @param string $slug  The plugin's slug, which is what its commands are namespaced under.
+	 * @param string $slug  The plugin's slug, which its commands are namespaced under.
 	 * @return self
 	 */
 	public static function for_table( string $table, string $slug ): self {

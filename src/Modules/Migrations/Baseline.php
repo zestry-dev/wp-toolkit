@@ -19,88 +19,78 @@ namespace Zestry\WPToolkit\Modules\Migrations;
  * A migration that stands in for the migrations it lists, on a site that has
  * never run any of them.
  *
- * A plugin two years old has forty migrations, and a fresh install runs all
- * forty in a row -- each one introspecting and diffing the same tables through
- * `dbDelta()` to arrive at a schema the last one could have created outright.
- * On an activation hook that is slow enough to hit a timeout, and none of the
- * work was ever needed: there was no old schema to migrate.
+ * A fresh install of an old plugin runs every migration in a row. Each one
+ * diffs the same tables, which can time out an activation hook. None of the
+ * work is needed, because there is no old schema to migrate.
  *
- * A baseline is that last step, written down. `wp zt migrations squash`
- * generates one from the schema your migrations have actually produced, so what
- * it creates and what they build cannot disagree.
+ * A baseline creates the final schema in one step. `wp zt migrations squash`
+ * generates one from the schema your migrations produced, so the baseline and
+ * the migrations cannot disagree.
  *
  * ## When it runs, and when it does not
  *
- * **Only on a site where no migration has ever run.** That is the whole rule,
- * and it is what makes a baseline safe: a site with a history has some of these
- * migrations behind it and the rest genuinely pending, and only running them
- * one by one gets it to the same place.
+ * **A baseline runs only on a site where no migration has ever run.** A site
+ * with a history has run some of these migrations, and the rest are pending.
+ * Only running the pending ones one by one gets it to the same schema.
  *
  * - **Fresh install.** The baseline runs. Every migration {@see subsumes()}
- *   names is recorded as run without being executed, and anything else runs as
- *   normal.
+ *   names is recorded as run without being executed, and anything else runs
+ *   as normal.
  * - **Existing install.** The baseline is recorded as run *without* being
- *   executed -- the schema it describes is already here -- and the migrations
- *   it would have subsumed run individually, exactly as they did before it
- *   existed.
+ *   executed, because the schema it describes is already here. The migrations it
+ *   would have subsumed run individually, as they did before it existed.
  *
- * Nothing changes at the call site either way: {@see Migrations::run_pending()}
- * is still the one entry point, and your activation handler does not learn that
- * baselines exist.
+ * {@see Migrations::run_pending()} stays the one entry point either way.
  *
- * > [!WARNING]
- * > **A baseline carries schema, and only schema.** If a migration it subsumes
- * > also seeded a default option, inserted a row or registered a term, a fresh
- * > install now never does that -- the migration is recorded as run without
- * > running. `wp zt migrations squash` lists everything it is about to subsume for
- * > exactly this reason: read that list, and carry anything non-schema into the
- * > baseline's own `up()` by hand.
+ * > [!IMPORTANT]
+ * > **A baseline carries schema and nothing else.** A fresh install never runs
+ * > the seeding a subsumed migration did, such as an option, a row or a term.
+ * > Carry anything that is not schema into the baseline's `up()` by hand, using
+ * > the list `wp zt migrations squash` prints.
  *
  * ## What it stands in for
  *
- * {@see subsumes()} names them, one identifier per migration, and nothing else
- * decides. Every other file here takes its place in the run order from its
- * filename; a baseline is not a step in that order but a replacement for a
- * stretch of it, so what it covers is a list. Which is why the file is simply
- * `baseline.php`, with no timestamp to carry: one file, rewritten in place each
- * time you squash, so a squash reads as a diff.
+ * {@see subsumes()} lists the migrations, one identifier each, and nothing else
+ * decides. The file is `baseline.php`, with no timestamp. Each squash rewrites
+ * it in place, so a squash reads as a diff.
  *
- * The list being explicit is what makes it exact. A migration added later with a
- * backdated filename is not in it, so it still runs; a subsumed migration that
- * has since been deleted is simply skipped.
+ * The explicit list makes the replacement exact:
  *
- * There is at most one baseline. Squashing again rewrites it; two on disk is a
- * {@see ManyBaselinesException}, since nothing could say which of them a fresh
- * install should believe.
+ * - A migration added later with a backdated filename is not in the list, so it
+ *   still runs.
+ * - A subsumed migration that has since been deleted is skipped.
  *
- * @rationale Subsumption was positional first -- everything sorting before this
- * file -- and got both of those cases wrong, quietly.
+ * There is at most one baseline. Two on disk throw a
+ * {@see ManyBaselinesException}.
+ *
+ * @rationale The list is explicit because "every migration sorting before this file":
+ *
+ * - swallows a later migration with a backdated filename, without running it;
+ * - leaves an orphan in the record after each squash.
  */
 abstract class Baseline extends Migration {
 
 	/**
 	 * The name `wp zt migrations squash` writes this under, without `.php`.
 	 *
-	 * Only ever used to decide where that command writes. Nothing reads it to
-	 * find a baseline -- discovery does that by class, so renaming the file
-	 * changes nothing except where the next squash lands.
+	 * Only that command uses it, to decide where to write. Nothing reads it to
+	 * find a baseline. Discovery finds a baseline by its class, so renaming the
+	 * file changes only where the next squash writes.
 	 */
 	const FILENAME = 'baseline';
 
 	/**
 	 * Every migration this baseline stands in for.
 	 *
-	 * Identifiers, exactly as `migrations list` prints them: a filename without
-	 * its `.php`. Each is recorded as run, without running, on the fresh install
-	 * this baseline serves.
+	 * Identifiers as `migrations list` prints them: a filename without `.php`.
+	 * Each is recorded as run, without running, on a fresh install.
 	 *
-	 * Abstract rather than defaulting to none, because a baseline that stands in
-	 * for nothing is not a smaller baseline -- it is one that runs and then lets
-	 * every migration run as well, which is the slow path it was written to
-	 * replace. Saying so has to be deliberate.
+	 * The method is abstract, so an empty list is deliberate. A baseline that
+	 * stands in for nothing runs and then lets every migration run too. That is
+	 * the slow path it replaces.
 	 *
-	 * An identifier here with no file on disk is skipped rather than recorded,
-	 * so deleting an old migration does not leave a phantom in the ledger.
+	 * An identifier with no file on disk is skipped, not recorded. Deleting an
+	 * old migration therefore leaves no phantom in the ledger.
 	 *
 	 * @return string[]
 	 */

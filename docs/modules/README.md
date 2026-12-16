@@ -5,7 +5,7 @@
 
 # Modules
 
-A module is anything a plugin is made of, and `bootstrap.php` lists every one. Some act on their own — binding a hook, registering a post type, walking a directory — and some only work when you call them. Listing one is what builds it, and nothing outside that file is ever built.
+A module is anything a plugin is made of, and `bootstrap.php` lists every one. Some implement `Bootable`, and the plugin calls their `on_boot()` when a hook fires. The rest run only when your code calls them. Listing one is what builds it, and nothing outside that file is ever built.
 
 ## What your files are named
 
@@ -18,7 +18,7 @@ Whether your plugin slug is prefixed onto that name depends on where the name la
 
 A block is its own case. The folder is only the second half of its name; the namespace is set in its `block.json`, and it must be exactly your plugin slug, not just a prefix of it. A block namespaced anything else still registers and works in the editor, but its PHP render never runs.
 
-All of them extend [`Module`](module.md). One that acts on its own also implements [`Bootable`](../kernel/bootable.md), whose `on_boot()` runs when the plugin builds it; a module without it works only when you call it.
+All of them extend [`Module`](module.md). One that implements [`Bootable`](../kernel/bootable.md) has its `on_boot()` run when the hook it is listed under fires; a module without it runs only when your code calls it.
 
 Everything here is optional. `wp zt add <name>` copies one into your plugin, along with anything it depends on.
 

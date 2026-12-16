@@ -21,27 +21,36 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * Renders the `AGENTS.md` that `wp zt init` leaves in a consuming plugin.
  *
- * An agent opening a plugin built this way sees a `lib/Core/` it did not write,
- * a `bootstrap.php` whose entries look optional, and a `resources/commands/` directory
- * that registers nothing visible. Every convention that explains those is in
- * this toolkit's documentation, which is not in that repository -- so the
- * choice is to infer them or to go looking, and inference gets the load-bearing
- * ones wrong: that listing a module is what builds it, that a dependency is
- * reached with `with()` and nothing else, that a filename is an identifier.
+ * An agent opening a plugin built this way sees three things:
  *
- * So the invariants travel with the plugin. What is written is
- * {@see \Zestry\WPToolkit\DevTools\AgentInstructions::RULES_PAGE} rendered, not summarised
- * and not restated: the same rules a person reads on the
- * documentation site, with their citations stripped because the pages they
- * cite are not there either. A second wording would be a second thing to keep
- * true, which is the failure this whole file exists to avoid.
+ * - A `lib/Core/` it did not write.
+ * - A `bootstrap.php` whose entries look optional.
+ * - A `resources/commands/` directory that registers nothing visible.
  *
- * **What is deliberately not written is a description of the plugin.** Which
- * modules are installed, which are declared, what each directory holds -- all
- * of that changes every time someone runs `wp zt add`, and a file written once
- * at `init` would start drifting immediately. `wp zt describe --format=json`
- * answers it from the plugin itself, so the instructions point at the command
- * rather than snapshotting its output.
+ * The conventions that explain these are in this toolkit's documentation, which
+ * is not in that repository. An agent then has to infer them or go looking, and
+ * inference gets the load-bearing ones wrong:
+ *
+ * - Listing a module is what builds it.
+ * - A dependency is reached with `with()` and nothing else.
+ * - A filename is an identifier.
+ *
+ * So the rules travel with the plugin. The file holds {@see
+ * \Zestry\WPToolkit\DevTools\AgentInstructions::RULES_PAGE} as written, not
+ * summarised and not restated.
+ *
+ * They are the rules a person reads on the documentation site. The file strips
+ * their citations, because the cited pages are not in your plugin either.
+ *
+ * A second wording would be a second text to keep true. That is the failure
+ * this file exists to avoid.
+ *
+ * **The file does not describe the plugin.** Which modules are installed or
+ * declared, and what each directory holds, change every time someone runs
+ * `wp zt add`. A file written once at `init` would drift at once.
+ *
+ * The file points at `wp zt describe --format=json`, which answers from the
+ * plugin itself, instead of copying its output.
  */
 class AgentInstructions extends Module {
 
@@ -113,9 +122,9 @@ class AgentInstructions extends Module {
 	/**
 	 * The `.claude/CLAUDE.md` for a plugin.
 	 *
-	 * A pointer rather than a copy. Claude Code reads `CLAUDE.md`; most other
-	 * tools read `AGENTS.md`; and two files saying the same thing is the drift
-	 * this whole approach exists to remove, so one of them is three lines long.
+	 * A pointer, not a copy. Claude Code reads `CLAUDE.md` and most other
+	 * tools read `AGENTS.md`. Two files with the same text would drift, so
+	 * this one is three lines long.
 	 *
 	 * @return string
 	 */
@@ -135,15 +144,16 @@ class AgentInstructions extends Module {
 	/**
 	 * Every rule on the rules page as a bulleted list, stripped of its citations.
 	 *
-	 * The page's shape is a contract, checked by `zestry_check_rules_page()` in the
-	 * docs build: a rule is a numbered list item, its statement is the leading
-	 * `**bold**`, and a trailing run of markdown links after an em dash is the
-	 * citation list. Those links point at pages that do not exist in a
-	 * consuming plugin, so they come off -- and the regex anchors to the end of
-	 * the line, which is what makes the em dashes *inside* several rules safe.
+	 * The page's shape is a contract, checked by `zestry_check_rules_page()` in
+	 * the docs build. A rule is a numbered list item and its statement is the
+	 * leading `**bold**`. A trailing run of markdown links after an em dash is
+	 * the citation list.
 	 *
-	 * Section headings come across as-is: they group the rules into
-	 * something a reader can hold, and losing them would leave a wall.
+	 * Those links point at pages that do not exist in a consuming plugin, so
+	 * the method removes them. The regex anchors to the end of the line, so an
+	 * em dash inside a rule stays.
+	 *
+	 * Section headings are kept, because they group the rules.
 	 *
 	 * @return string[]
 	 * @throws \RuntimeException When the rules page cannot be read.
@@ -191,15 +201,15 @@ class AgentInstructions extends Module {
 	 * A rule with nothing left in it that points at a page.
 	 *
 	 * Two passes, because the links come in two shapes. The trailing run after
-	 * an em dash is the citation list and goes entirely -- anchored to the end
-	 * of the line, which is what keeps an em dash *inside* a rule's own sentence
-	 * safe. What is left can still hold a link mid-sentence, the way the rule
-	 * about the copied tree names `wp zt update` and `wp zt add --force`. Those
-	 * are flattened to their text rather than dropped, since the words are the
-	 * rule.
+	 * an em dash is the citation list, and the method removes all of it. The regex
+	 * anchors to the end of the line, so an em dash inside a rule's own sentence stays.
+	 *
+	 * A link can also sit mid-sentence, as in the rule about the copied tree that
+	 * names `wp zt update` and `wp zt add --force`. The method keeps the text of
+	 * such a link and drops the target, since the words are the rule.
 	 *
 	 * Every target is a documentation page, and a consuming plugin has none of
-	 * them. A link to nowhere reads as something worth following and is not.
+	 * them. A link to a missing page looks worth following and is not.
 	 *
 	 * @param string $rule One rule's text.
 	 * @return string

@@ -32,26 +32,31 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * MakeCommand class.
  *
- * Shared flow behind every `wp zt make <type> <name>` subcommand (see the
- * concrete classes under `resources/commands/make/`): read the project's zestry.json for
- * its namespace, render the type's stub with the name/title plus whatever
- * {@see get_extra_values()} contributes, and write it into the type's
- * conventional directory, refusing to overwrite an
- * existing file without confirmation.
+ * The flow shared by every `wp zt make <type> <name>` subcommand (see the
+ * concrete classes under `resources/commands/make/`).
  *
- * A concrete subcommand supplies only what makes it different from the
- * others: its stub filename, its default destination directory, and,
- * optionally, extra placeholder values gathered from flags or prompts.
- * Unlike `wp zt add`, none of this touches the module registry or copies
- * any toolkit source -- it only writes one new file with the project's own
- * namespace already filled in.
+ * The command does these steps:
+ *
+ * - Read the project's zestry.json for its namespace.
+ * - Render the type's stub with the name and title, plus the values {@see get_extra_values()} adds.
+ * - Write the file into the type's conventional directory.
+ * - Ask before it overwrites an existing file.
+ *
+ * A concrete subcommand supplies what makes it different:
+ *
+ * - Its stub filename.
+ * - Its default destination directory.
+ * - Optionally, extra placeholder values from flags or prompts.
+ * Unlike `wp zt add`, the command does not touch the
+ * module registry or copy toolkit source. It writes one new file with your
+ * namespace filled in.
  */
 abstract class MakeCommand extends Command {
 
 	use WithFolderWalker;
 
 	/**
-	 * Parse errors in the files just written, keyed by absolute path.
+	 * Parse errors in the files the command wrote, keyed by absolute path.
 	 *
 	 * @var array<string, string>
 	 */
@@ -60,8 +65,8 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Generate a new file from this type's stub.
 	 *
-	 * Requires `wp zt init` to have already run in this plugin (it reads
-	 * zestry.json for the namespace to fill into the generated file).
+	 * Run `wp zt init` in this plugin first. The command reads zestry.json for the
+	 * namespace to fill into the generated file.
 	 *
 	 * ## OPTIONS
 	 *
@@ -86,7 +91,7 @@ abstract class MakeCommand extends Command {
 			return;
 		}
 
-		// Accept a trailing ".php" on the command line without doubling it up.
+		// Accept a trailing ".php" on the command line and do not double it.
 		$given = (string) \preg_replace( '/\.php$/', '', (string) $args[0] );
 		$name  = $this->normalize_name( $given );
 
@@ -102,9 +107,9 @@ abstract class MakeCommand extends Command {
 			return;
 		}
 
-		// Said out loud, with the reason, because the file that lands is not the
+		// The command warns with the reason, because the file that lands is not the
 		// one that was asked for. Only the few types whose destination refuses a
-		// name outright reach this -- everywhere else the name is written as given.
+		// name outright reach this. Everywhere else the name is written as given.
 		if ( $name !== $given ) {
 			$this->warning(
 				\sprintf(
@@ -126,11 +131,9 @@ abstract class MakeCommand extends Command {
 		}
 
 		/*
-		 * Two namespaces, and a stub has to pick the right one for every import.
-		 * `namespace` is the plugin's own, where generated code lives; `copied`
-		 * is the same name plus the `Core/` segment, where toolkit source landed.
-		 * Deriving the second from `Copier` rather than spelling `\Core\` into
-		 * eleven stubs keeps the segment in the one place that already owns it.
+		 * A stub imports from two namespaces. `namespace` is the plugin's own, and `copied`
+		 * adds the `Core/` segment where toolkit source landed. `Copier` owns that segment,
+		 * so no stub spells it out.
 		 */
 		$namespace = \rtrim( $config['namespace'], '\\' );
 
@@ -153,9 +156,8 @@ abstract class MakeCommand extends Command {
 		if ( null !== $extends ) {
 			$parent = $this->get_parent_values( $extends, $namespace );
 
-			// Said and stopped in get_parent_values(): a bad parent is worth
-			// refusing before a file exists, since every way it is wrong is one
-			// that only shows up at boot, on every request.
+			// get_parent_values() reports the problem and stops. A bad parent is refused
+			// before a file exists, because every way it is wrong shows up only at boot.
 			if ( null === $parent ) {
 				return;
 			}
@@ -166,10 +168,10 @@ abstract class MakeCommand extends Command {
 		$dir = $this->get_default_dir( $config );
 
 		/*
-		 * One shared stub for every type once a parent is named. The type's own
-		 * stub explains the base class it extends -- which methods to override,
-		 * what each default means -- and none of that is true of someone else's
-		 * abstract, whose whole purpose is to have settled those already.
+		 * Once a parent is named, every type uses one shared stub. The type's own
+		 * stub explains the base class it extends: which methods to override and what
+		 * each default means. None of that is true of your own abstract class, which
+		 * has already settled those.
 		 */
 		$stub = $this->with( Path::class )->get_plugin_path(
 			'src/DevTools/stubs/' . ( null === $parent ? $this->get_stub() : 'extends.php.stub' )
@@ -186,9 +188,8 @@ abstract class MakeCommand extends Command {
 		}
 
 		/*
-		 * A stub is either one file or a directory of them. The single-file case
-		 * is every type but `block`, and resolves to an empty relative path so
-		 * the loop below writes exactly the one destination it always did.
+		 * A stub is one file or a directory of files. Every type but `block` has one file,
+		 * which resolves to an empty relative path, so the loop below writes the one destination.
 		 */
 		$files = \is_dir( $stub ) ? $this->get_stub_files( $stub, $assoc_args ) : array( '' );
 
@@ -222,9 +223,9 @@ abstract class MakeCommand extends Command {
 		}
 
 		/*
-		 * Before after_write(), so a generated module is formatted before it is
-		 * declared -- and so declare_generated_module() can format bootstrap.php
-		 * knowing nothing else will touch it afterwards.
+		 * This runs before after_write(), so a generated module is formatted before it is
+		 * declared. declare_generated_module() can then format bootstrap.php knowing
+		 * nothing else will touch it afterwards.
 		 */
 		$this->with( Formatter::class )->format( $plugin_root, $written );
 
@@ -238,16 +239,17 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * The toolkit base a file of this type has to extend, or null for a type
-	 * that extends nothing.
+	 * The toolkit base class a file of this type extends, or null.
 	 *
-	 * Given relative to the copied namespace, the way a stub's own import
-	 * writes it -- `Modules\Fields\Field` -- since the plugin's copy is what a
-	 * generated file extends and what its own abstract extends in turn.
+	 * The class name is relative to the copied namespace, as a stub's own import
+	 * writes it, for example `Modules\Fields\Field`. A generated file extends your copy,
+	 * and your own abstract class extends it in turn.
 	 *
-	 * **Returning null is what makes `--extends` unavailable**, and three types
-	 * mean it: a `route` is built by `Route::get()` rather than by extending
-	 * anything, and a `view` and a `page-view` are templates.
+	 * **Returning null makes `--extends` unavailable.** Three types return null:
+	 *
+	 * - `route`, which `Route::get()` builds and which extends nothing.
+	 * - `view`, a template.
+	 * - `page-view`, a template.
 	 *
 	 * @return string|null
 	 */
@@ -258,11 +260,14 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Do anything the generated file needs beyond existing.
 	 *
-	 * Runs once, after every file is written and before the success message.
-	 * Does nothing by default: a discovered file -- an action, a route, a
-	 * schedule -- is found by its module the moment it exists, so nothing more
-	 * is needed. Only `module` overrides this, since a plain module is
-	 * discovered by nothing and has to be declared to be reachable.
+	 * The method runs once, after every file is written and before the success
+	 * message. By default it does nothing.
+	 *
+	 * The module finds a discovered file as soon as it exists. Examples are an
+	 * action, a route and a schedule.
+	 *
+	 * Only `module` overrides this. Nothing discovers a plain module, so it has
+	 * to be declared.
 	 *
 	 * @param string                                                          $name        The local name given on the command line.
 	 * @param string                                                          $plugin_root Absolute path to the consuming plugin's root.
@@ -273,55 +278,47 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * Declare a generated class in the consumer's bootstrap.php.
+	 * Declare a generated class in your bootstrap.php.
 	 *
-	 * Shared by the `make` types that produce a Module (`module`, `activation`,
-	 * `update-handler`): being listed is the only thing that builds one, so
-	 * generating the file without declaring it would leave a class that never
-	 * runs.
+	 * The `make` types that produce a Module call this: `module`, `activation` and
+	 * `update-handler`. Only a declaration builds a module, so a generated file
+	 * that is not declared never runs.
 	 *
-	 * @param string $name        The name given on the command line.
-	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string      $name        The name given on the command line.
+	 * @param string      $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string|null $hook        The hook heading to declare the class under, or null for a bare entry.
 	 * @return void
 	 */
 	protected function declare_generated_module( string $name, string $plugin_root, ?string $hook = null ): void {
 		$segments   = $this->get_name_segments( $name );
 		$class_name = (string) \array_pop( $segments );
 
-		// Built from the same split the file was stamped with, so a nested
-		// module is declared under the namespace it actually declares.
+		// The class name uses the same split as the file's namespace, so a nested
+		// module is declared under the namespace it declares.
 		$class = $this->get_generated_namespace( $segments ) . '\\' . $class_name;
 
 		if ( ! $this->with( BootstrapFile::class )->exists( $plugin_root ) ) {
-			$this->log( 'No bootstrap.php found. Declare it in bootstrap.php to have the plugin build it.' );
+			$this->log( \sprintf( 'No bootstrap.php found. Declare `%s` in bootstrap.php so the plugin builds it.', $class ) );
 
 			return;
 		}
 
 		/*
-		 * A file that does not compile must not be built on every request:
-		 * doing so would take the site down until it is fixed. So nothing is
-		 * written to bootstrap.php at all, and the reason is logged where the
-		 * consumer will look -- declaring it is one edit away once it parses.
+		 * The plugin builds a declared module on every request, so a file that does not
+		 * compile would take the site down. The method writes nothing to bootstrap.php
+		 * and logs the reason. Declaring the class is one edit once the file parses.
 		 */
 		if ( array() !== $this->get_parse_errors() ) {
-			$this->log( 'Not declared: the generated file does not parse yet. Fix it, then add it in bootstrap.php.' );
+			$this->log( \sprintf( '`%s` is not declared: the generated file does not parse yet. Fix the file, then declare the class in bootstrap.php.', $class ) );
 
 			return;
 		}
 
 		/*
-		 * A module given no hook is written bare, with the other shape shown
-		 * above it: it boots as the plugin loads unless the entry says
-		 * otherwise, and nothing else would tell you that line exists. One that
-		 * names a hook is written in full, since that is the only place the
-		 * timing lives.
-		 */
-		/*
-		 * A module with no heading is written bare, with the other shape shown
-		 * above it: nothing else would tell you that a heading is where timing
-		 * goes. One that names a heading is written under it, since that is the
-		 * only place the timing lives.
+		 * A module with no heading is written bare, with the heading shape commented
+		 * above it, because nothing else shows that a heading is where timing goes.
+		 * A module that names a hook is written under its heading, which is the only
+		 * place the timing lives.
 		 */
 		$hint = null === $hook
 			? "\t// '" . $this->with( RuntimePlugin::class )->get_loaded_hook( $plugin_root ) . "' => array( " . $class_name . "::class ),\n"
@@ -333,23 +330,22 @@ abstract class MakeCommand extends Command {
 			return;
 		}
 
-		// An edited file is worth formatting for the same reason a generated
-		// one is: the appended entry lands in someone else's file, and should
-		// not be the line that makes their lint fail.
+		// Format the edited file for the reason a generated file is formatted. The
+		// appended entry lands in your file and must not make your lint fail.
 		$this->with( Formatter::class )->format( $plugin_root, array( \rtrim( $plugin_root, '/\\' ) . '/bootstrap.php' ) );
 
 		$this->log(
 			null === $hook
-				? 'Declared in bootstrap.php, so the plugin builds it.'
-				: \sprintf( 'Declared in bootstrap.php under `%s`.', $hook )
+				? \sprintf( 'Declared `%s` in bootstrap.php, so the plugin builds it.', $class )
+				: \sprintf( 'Declared `%s` in bootstrap.php under `%s`.', $class, $hook )
 		);
 	}
 
 	/**
 	 * Split a name into its namespace segments and class name.
 	 *
-	 * Either separator is accepted: a path is what gets typed, a namespace is
-	 * what it means, and both name the same thing here.
+	 * The method accepts either separator. You type a path, a namespace is what it means,
+	 * and both name the same thing here.
 	 *
 	 * @param string $name The name given on the command line.
 	 * @return string[] Namespace segments, the class name last.
@@ -363,11 +359,10 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The namespace a generated module belongs to, given its leading segments.
 	 *
-	 * Always under `{namespace}\Modules`, since PSR-4 ties a namespace to one
+	 * The namespace is always under `{namespace}\Modules`, because PSR-4 ties a namespace to one
 	 * directory and every module lives in one. `make module Services/Mailer`
-	 * writes `{root}/Modules/Services/Mailer.php` declaring
-	 * `{namespace}\Modules\Services` -- the directory and the namespace derived
-	 * from the same name, so the two cannot disagree.
+	 * writes `{root}/Modules/Services/Mailer.php` declaring `{namespace}\Modules\Services`.
+	 * Both come from the same name, so they cannot disagree.
 	 *
 	 * @param string[] $segments Leading segments of the given name, without the class name.
 	 * @return string
@@ -390,11 +385,10 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * Parse errors in the files this command just wrote, keyed by path.
+	 * Parse errors in the files this command wrote, keyed by path.
 	 *
-	 * Consulted by {@see after_write()}, which runs once every file is on disk:
-	 * a type that registers what it generated can then decline to, rather than
-	 * wiring up something the next request will die on.
+	 * {@see after_write()} reads them once every file is on disk. A type that registers
+	 * what it generated can then decline, and the next request does not run a broken file.
 	 *
 	 * @return array<string, string>
 	 */
@@ -413,11 +407,9 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The plugin-relative directory this type writes into by default.
 	 *
-	 * Read from zestry.json where the type needs it, since zestry.json
-	 * does not track per-module discovery roots; for one that does not, it is
-	 * the only destination. `$config` is the already-read zestry.json, used by the
-	 * `module` type alone (its destination is `{$config['root']}/Modules`);
-	 * every other type ignores it.
+	 * `$config` is the already-read zestry.json. Only the `module` type uses it, because
+	 * its destination is `{$config['root']}/Modules`. Every other type ignores it,
+	 * because zestry.json does not track per-module discovery roots.
 	 *
 	 * @param array{namespace: string, root: string} $config The project's zestry.json.
 	 * @return string
@@ -425,18 +417,20 @@ abstract class MakeCommand extends Command {
 	abstract protected function get_default_dir( array $config ): string;
 
 	/**
-	 * The name this type will actually write, given the one asked for.
+	 * The name this type writes, given the name asked for.
 	 *
-	 * Defaults to the name as typed, because for most types the filename *is* the
-	 * identifier and respelling it would register something other than what was
-	 * asked for -- a `post_type`, a taxonomy and a `meta_key` are database columns
-	 * and are left alone.
+	 * By default the name is the name as typed. For most types the filename *is* the
+	 * identifier, and respelling it would register something other than what you asked for.
+	 * A `post_type`, a taxonomy and a `meta_key` are database columns and stay as typed.
 	 *
-	 * Overridden only by a type whose destination refuses a name outright: an
-	 * ability and a block name are matched against `^[a-z0-9-]+$` by WordPress, an
-	 * admin page slug has to survive a URL, and a shared package is an npm
-	 * workspace. Writing the name as given there produces a file that fails at
-	 * boot or at install, so those four canonicalise it and say so.
+	 * Four types override this, because their destination refuses a name outright:
+	 *
+	 * - An ability and a block name are matched against `^[a-z0-9-]+$` by WordPress.
+	 * - An admin page slug has to survive a URL.
+	 * - A shared package is an npm workspace.
+	 *
+	 * A file written under the name as given fails at boot or at install. These
+	 * types canonicalise the name and warn.
 	 *
 	 * @param string $name The local name given on the command line.
 	 * @return string The name to write.
@@ -446,10 +440,10 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * Why this type respelled the name, for the warning that says it did.
+	 * Why this type respelled the name, for the warning.
 	 *
-	 * Only reached when {@see normalize_name()} changed something, so only a type
-	 * that overrides that needs one.
+	 * {@see normalize_name()} calls this only when it changed the name, so only a type
+	 * that overrides it needs one.
 	 *
 	 * @return string One clause, naming what refuses the original.
 	 */
@@ -460,10 +454,12 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Build the plugin-relative destination path for the generated file.
 	 *
-	 * Defaults to `{$dir}/{$name}.php`. Only `migration` overrides it, to prefix
-	 * the filename with a timestamp so migrations run in authoring order; the
-	 * stub placeholders still use the plain `$name`. A type whose stub is a
-	 * directory returns a directory here instead, since that is what it writes.
+	 * The default is `{$dir}/{$name}.php`. Only `migration` overrides it, to
+	 * prefix the filename with a timestamp so migrations run in authoring
+	 * order.
+	 *
+	 * The stub placeholders still use the plain `$name`. A type whose stub is a
+	 * directory returns a directory here.
 	 *
 	 * @param string $dir  The type's own destination directory.
 	 * @param string $name The local name given on the command line.
@@ -476,10 +472,12 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Whether one file of a directory stub should be written.
 	 *
-	 * Called once per file, with its path relative to the stub directory. True
-	 * for everything by default; an override skips the files its flags did not
-	 * ask for -- `block` leaves out `render.php.stub` unless `--dynamic` was
-	 * given, so a block never declares a file that was not written.
+	 * The method is called once per file, with its path relative to the stub
+	 * directory. It returns true for everything by default.
+	 *
+	 * An override skips the files its flags did not ask for. `block` leaves out
+	 * `render.php.stub` unless `--dynamic` was given, so a block never declares
+	 * a file that was not written.
 	 *
 	 * @param string $relative_stub The stub file's path relative to the stub directory, e.g. `render.php.stub`.
 	 * @param array  $assoc_args    WP-CLI's named arguments.
@@ -492,10 +490,9 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The filename a stub is written under, with its `.stub` suffix removed.
 	 *
-	 * Stubs carry the extension so they stay out of the consuming toolchain: a
-	 * bare `index.tsx` under `stubs/` would be type-checked and linted by
-	 * anything walking this package, and `{{placeholder}}` tokens are not valid
-	 * in most of the languages a stub is written in.
+	 * Stubs carry the extension so tools in your toolchain skip them. Anything walking
+	 * this package would type-check and lint a bare `index.tsx` under `stubs/`.
+	 * `{{placeholder}}` tokens are not valid in most languages a stub is written in.
 	 *
 	 * @param string $relative_stub The stub file's path relative to the stub directory.
 	 * @return string The path to write it to, relative to the destination.
@@ -507,9 +504,11 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Gather any placeholder values beyond `namespace`/`name`/`title`.
 	 *
-	 * Runs after the destination is resolved and before the stub is rendered, so
-	 * an override can prompt via `$this->ask()` only when the matching flag was
-	 * not given. Contributes nothing by default; see `resources/commands/make/route.php`.
+	 * The method runs after the destination is resolved and before the stub is
+	 * rendered. An override can prompt with `$this->ask()` only when the
+	 * matching flag was not given.
+	 *
+	 * By default it adds nothing. See `resources/commands/make/route.php`.
 	 *
 	 * @param string $name       The local name given on the command line.
 	 * @param array  $assoc_args WP-CLI's named arguments.
@@ -522,8 +521,8 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Read a WP-CLI `--flag=value` argument, or a fallback when it was not given.
 	 *
-	 * A value is written into generated PHP and JavaScript, so one holding a
-	 * character that could end a string or a comment is refused.
+	 * A value is written into generated PHP and JavaScript. The method refuses a value
+	 * holding a character that could end a string or a comment.
 	 *
 	 * @param array       $assoc_args WP-CLI's named arguments.
 	 * @param string      $flag       The flag name, without the leading `--`.
@@ -565,15 +564,14 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Check the destination for a conflict that would prevent writing to it.
 	 *
-	 * Covers filesystem conflicts only: the destination exists as a directory, or
+	 * The check covers filesystem conflicts only: the destination exists as a directory, or
 	 * an ancestor exists as a file. An existing destination *file* is not a
-	 * collision -- the overwrite prompt handles that.
+	 * collision, because the overwrite prompt handles it.
 	 *
-	 * A subcommand whose destination directory has its own naming rules beyond
-	 * plain filesystem conflicts overrides this to check for those too before
-	 * calling the parent implementation (see resources/commands/make/command.php, which
-	 * adds the leaf/namespace rule {@see \Zestry\WPToolkit\Modules\CLI\CLI} enforces for
-	 * command names).
+	 * A subcommand with more naming rules overrides this and checks them. It then
+	 * calls the parent implementation.
+	 * resources/commands/make/command.php adds the leaf/namespace rule for command
+	 * names. {@see \Zestry\WPToolkit\Modules\CLI\CLI} enforces that rule.
 	 *
 	 * @param string $plugin_root   Absolute path to the consuming plugin's root.
 	 * @param string $relative_path The plugin-relative destination path, for error messages.
@@ -605,11 +603,12 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Whether `--extends` is this command's to interpret, or the base's.
 	 *
-	 * True everywhere but `abstract`, which takes the same flag to mean
-	 * something of its own: a discovered file extends its type's base or a
-	 * subclass of it, while an abstract may extend anything and writes a named
-	 * class rather than the shared anonymous one. Answering false is what leaves
-	 * the flag alone for {@see get_extra_values()} to read.
+	 * True everywhere but `abstract`, which uses the same flag for something of
+	 * its own. A discovered file extends its type's base or a subclass of it.
+	 *
+	 * An abstract may extend anything and writes a named class, not the shared
+	 * anonymous one. Returning false leaves the flag for {@see
+	 * get_extra_values()} to read.
 	 *
 	 * @return bool
 	 */
@@ -620,16 +619,15 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Make sure the module whose base class this file will extend is here.
 	 *
-	 * A generated file names its base in a `use` line, and nothing before this
-	 * checked that the class had ever been copied in. `make page` in a plugin
-	 * that never ran `add admin-pages` therefore wrote a file importing
-	 * three classes that do not exist -- and said nothing, because PHP imports
-	 * are lazy, so it parses, lints clean, and lands in a directory no module is
-	 * walking. It does nothing at all until someone happens to add the module.
+	 * A generated file names its base class in a `use` line. Without this check,
+	 * `make page` in a plugin without `add admin-pages` wrote a file importing
+	 * three classes that do not exist.
 	 *
-	 * Offered rather than done: `--yes` answers it, which is how the same flag
-	 * already answers the overwrite prompt, so an unattended run installs what
-	 * the file needs instead of writing something inert.
+	 * PHP imports are lazy, so the file parses, lints clean, and lands in a
+	 * directory no module walks. It does nothing until you add the module.
+	 *
+	 * The method offers the install and does not force it. `--yes` answers the offer, as it
+	 * answers the overwrite prompt, so an unattended run installs what the file needs.
 	 *
 	 * @param string $root The plugin's namespace root.
 	 * @return void
@@ -667,9 +665,8 @@ abstract class MakeCommand extends Command {
 		);
 
 		if ( ! $confirmed ) {
-			// The class is named again rather than left in the prompt above: a
-			// prompt is answered and scrolls away, and this is the line someone
-			// comes back to when the file turns out to do nothing.
+			// The message names the class again. The prompt above scrolls away, and
+			// this is the line you come back to when the file does nothing.
 			$this->warning(
 				\sprintf(
 					'Writing it anyway, but this plugin has no %s. Run `wp zt add %s` before it can do anything.',
@@ -687,10 +684,9 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The registry name of the module that owns a base class.
 	 *
-	 * Matched on the namespace the two share -- `Modules\Fields\Field` is the
-	 * base and `Modules\Fields\Fields` is the module, so `Modules\Fields`
-	 * answers for both. Asking the registry rather than keeping a second map
-	 * means a module that moves takes its answer with it.
+	 * The method matches the namespace the two share. `Modules\Fields\Field` is the
+	 * base and `Modules\Fields\Fields` is the module, so `Modules\Fields` answers for both.
+	 * The registry is the one source, so a module that moves takes its answer with it.
 	 *
 	 * @param string $base The base class, relative to the copied namespace.
 	 * @return string|null The module's registry name, or null when nothing owns it.
@@ -726,10 +722,13 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Run `wp zt add <name>` from inside this command.
 	 *
-	 * The real command rather than a copy of what it does: it resolves the
-	 * module's dependencies, rewrites every namespace, declares it in
-	 * bootstrap.php and records the hashes `update` later reads. Reimplementing
-	 * any of that here would be a second thing to keep true.
+	 * The method runs the real command and does not copy what it does. The
+	 * command does four things:
+	 *
+	 * - Resolves the module's dependencies.
+	 * - Rewrites every namespace.
+	 * - Declares the module in bootstrap.php.
+	 * - Records the hashes `update` reads later.
 	 *
 	 * @param string $module The module's registry name.
 	 * @return void
@@ -739,9 +738,8 @@ abstract class MakeCommand extends Command {
 
 		$this->get_plugin()->wire( $command );
 
-		// Answered rather than asked: the question that got us here has already
-		// been answered, and asking it again per dependency is not a second
-		// decision.
+		// The method answers the prompt and does not ask it again. You already answered
+		// the question that led here, and a dependency is not a second decision.
 		$command->set_arguments( array( $module ), array( 'yes' => true ) );
 		$command->handle( array( $module ), array( 'yes' => true ) );
 	}
@@ -749,10 +747,11 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Resolve `--extends`, refuse it if it cannot work, and describe it to the stub.
 	 *
-	 * Everything is settled before a file is written, because each way this can
-	 * be wrong is one that surfaces at boot rather than here: the wrong base
-	 * throws a DiscoveryException on every request, and a final class is a fatal
-	 * as soon as the file is read.
+	 * The method settles everything before a file is written. Each way `--extends`
+	 * can be wrong surfaces at boot and not here:
+	 *
+	 * - A wrong base throws a DiscoveryException on every request.
+	 * - A final class is a fatal error as soon as the file is read.
 	 *
 	 * @param string $requested The value given for --extends.
 	 * @param string $root      The plugin's namespace root.
@@ -782,9 +781,8 @@ abstract class MakeCommand extends Command {
 		$methods = $this->with( ParentClass::class )->get_abstract_methods( $parent );
 
 		if ( '' === $methods ) {
-			// Not a failure, and worth saying: a parent leaving nothing abstract
-			// generates an empty class, which is a correct file and rarely what
-			// someone expected to see.
+			// This is not a failure, but the command says so. A parent leaving nothing
+			// abstract generates an empty class, which is correct and rarely expected.
 			$this->log( \sprintf( '"%s" leaves no methods abstract, so the generated file overrides nothing.', $parent ) );
 		}
 
@@ -797,18 +795,16 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * Check a generated file parses, and say so loudly when it does not.
+	 * Check that a generated file parses, and report when it does not.
 	 *
-	 * A stub is a template, and a template can be edited into something PHP
-	 * refuses to compile -- which is exactly what happened when the module stub
-	 * grew an `ABSPATH` guard above its `namespace`. Every test asserting on the
-	 * file's *contents* passed, and the fatal only surfaced when a consumer
-	 * loaded it.
+	 * A stub is a template, and an edit can turn it into something PHP refuses to compile.
+	 * That happened when the module stub grew an `ABSPATH` guard above its `namespace`.
+	 * Every test that asserted on the file's *contents* passed, and the fatal error
+	 * appeared when a plugin loaded the file.
 	 *
-	 * Shelled out to `php -l` rather than tokenized in-process:
-	 * `token_get_all( ..., TOKEN_PARSE )` raises only on a parse error, and a
-	 * misplaced `namespace` is a compile error it accepts happily. The check
-	 * that would have caught this is the one that compiles the file.
+	 * The method runs `php -l` and does not tokenize in-process.
+	 * `token_get_all( ..., TOKEN_PARSE )` raises only on a parse error and
+	 * accepts a misplaced `namespace`, which is a compile error.
 	 *
 	 * @param string $file Absolute path to a just-written file.
 	 * @return void
@@ -818,8 +814,8 @@ abstract class MakeCommand extends Command {
 			return;
 		}
 
-		// Disabled on plenty of shared hosts. Nothing else here can compile a
-		// file, so the check is skipped rather than faked.
+		// Many shared hosts disable `exec()`. Nothing else here can compile a
+		// file, so the check is skipped and not faked.
 		if ( ! \function_exists( 'exec' ) || \in_array( 'exec', \array_map( 'trim', \explode( ',', (string) \ini_get( 'disable_functions' ) ) ), true ) ) {
 			return;
 		}
@@ -845,10 +841,9 @@ abstract class MakeCommand extends Command {
 	/**
 	 * Every `.stub` file in a stub directory, in a deterministic order.
 	 *
-	 * Walked rather than listed in PHP, so adding a file to a stub directory is
-	 * all it takes for that file to be generated. Nesting is preserved, and the
-	 * walker's own pruning applies -- a `_notes.stub` can sit beside real ones
-	 * without being written.
+	 * The method walks the directory, so adding a file to a stub directory is all it takes
+	 * to generate it. Nesting is kept, and the walker's own pruning applies. A `_notes.stub`
+	 * can sit beside real stubs without being written.
 	 *
 	 * @param string $stub_dir   Absolute path to the stub directory.
 	 * @param array  $assoc_args WP-CLI's named arguments, for should_write().
@@ -869,9 +864,9 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The `wp zt make <type>` word this subcommand registers under.
 	 *
-	 * Used only to compose the usage message when no name is given; the word
-	 * itself comes from the subcommand's own filename under `resources/commands/make/`
-	 * (see {@see \Zestry\WPToolkit\Modules\CLI\CLI}), not from this method.
+	 * The method only composes the usage message when no name is given. The word itself
+	 * comes from the subcommand's filename under `resources/commands/make/`
+	 * (see {@see \Zestry\WPToolkit\Modules\CLI\CLI}).
 	 *
 	 * @return string
 	 */
@@ -880,11 +875,13 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The text domain a generated file's translatable strings carry.
 	 *
-	 * The plugin's own directory name when `zestry.json` records no domain,
-	 * because that is what WordPress loads a plugin's translations under and
-	 * what the slug defaults to. Never the generated file's own name: a page
-	 * called `settings` would get strings translated under a `settings` domain,
-	 * which nothing loads, leaving every one of them untranslated.
+	 * The domain is the plugin's directory name when `zestry.json` records
+	 * none. WordPress loads a plugin's translations under that name, and the
+	 * slug defaults to it.
+	 *
+	 * The domain is never the generated file's own name. A page called
+	 * `settings` would get strings translated under a `settings` domain, which
+	 * nothing loads.
 	 *
 	 * @param array{namespace: string, root: string, text_domain?: string} $config      The project's zestry.json.
 	 * @param string                                                       $plugin_root Absolute path to the plugin root.
@@ -895,8 +892,7 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * Whether a name is plain: segments of letters, digits, `-` and `_`,
-	 * joined by `/` or a backslash.
+	 * Whether a name is plain: letters, digits, `-` and `_`, joined by `/` or `\`.
 	 *
 	 * @param string $name A name given on the command line.
 	 * @return bool

@@ -7,23 +7,28 @@
 
 [Writing one](#writing-one) &nbsp;·&nbsp; [Getting the timing right](#getting-the-timing-right) &nbsp;·&nbsp; [Deactivation must not drop data](#deactivation-must-not-drop-data) &nbsp;·&nbsp; [You must implement](#you-must-implement) &nbsp;·&nbsp; [Methods you can use](#methods-you-can-use)
 
-Base class for plugin activation and deactivation lifecycle callbacks.
+Base class for plugin activation and deactivation callbacks.
 
-Extend this for installation or cleanup work — creating tables, seeding options, flushing rewrite rules on activation, and their teardown on deactivation — rather than for ordinary per-request bootstrapping. It is a `Module`, so it is declared in `bootstrap.php` like any other, and `on_boot()` is already written: it registers your `activate()` and `deactivate()` with WordPress.
+Extend it for installation and cleanup work: creating tables, seeding options, flushing rewrite rules, and the teardown on deactivation. It is a `Module`, so you declare it in `bootstrap.php`. `on_boot()` is already written: it registers your `activate()` and `deactivate()` with WordPress.
 
-**The timing constraint is about `run()`, not about how you declare it.** WordPress fires `activate_{plugin}` during the activation request, right after the plugin file loads. `register_activation_hook()` has to have been called by then, and WordPress does not re-fire a past action for a late subscriber — so a plugin whose entry file defers `run()` to `plugins_loaded` or `init` has already missed the window, and `activate()` can never run for that request.
+**Call `run()` as the entry file loads.** WordPress fires `activate_{plugin}` right after the plugin file loads. It does not fire a past action again for a late subscriber.
 
-There is no error to notice, so `on_boot()` detects the late boot and emits `_doing_it_wrong()` rather than binding a hook that will silently never fire. Deactivation is still registered, since that hook fires on a later request.
+- If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()`
+never runs for that request.
+- `on_boot()` detects the late boot and emits `_doing_it_wrong()`.
+- Deactivation is still registered, because that hook fires on a later request.
 
-The fix is always the same: call `run()` as the entry file loads.
+**On a network, activation sets up the site it runs on. Every other site sets itself up on its first request afterwards.** No loop runs over the sites, so a network of any size activates without a timeout.
 
-**On a network, activation sets up the site it runs on, and every other site sets itself up on its first request afterwards.** There is no loop over the sites, so a network of any size activates without a timeout and none is skipped. The consequence for your code: `activate()` can run on a front-end request, so it must not redirect, and must not assume wp-admin is loaded.
+`activate()` can therefore run on a front-end request. It must not redirect or assume that wp-admin is loaded.
 
-Deactivation has no such form, since the plugin no longer loads. A network deactivation runs `deactivate()` for every site, except on a network large enough for `wp_is_large_network()` (more than 10,000 sites), where it runs for none. Do not rely on it to clean up there.
+Activating the network again runs `activate()` again on every site, so make it safe to repeat.
+
+A network deactivation runs `deactivate()` for every site. On a large network (`wp_is_large_network()`, more than 10,000 sites) it runs for none. Do not rely on it to clean up there.
 
 ## Writing one
 
-`activate()` and `deactivate()` are both abstract, so neither can be forgotten. Declare it like any other module.
+`activate()` and `deactivate()` are both abstract, so you cannot forget either. Declare the class like any other module.
 
 ```php
 namespace Acme\Plugin\Modules;
@@ -52,7 +57,7 @@ return array(
 
 ## Getting the timing right
 
-The entry file has to run the plugin as it loads. This is the shape `wp zt init` documents, and the only one that works for activation:
+The entry file must run the plugin as it loads. `wp zt init` documents this shape, and it is the only one that works for activation:
 
 ```php
 // acme-plugin.php
@@ -79,7 +84,12 @@ acme_plugin();   // <- runs now, ahead of activate_{plugin}
 
 ## Deactivation must not drop data
 
-Deactivation runs whenever someone switches the plugin off, so anything it removes is removed from a site that may carry on running without it. (An update does not count: WordPress deactivates the plugin silently while it replaces the files, and no deactivation hook fires.) Undo what costs nothing to rebuild; leave anything a user would miss. Deleting a plugin for good is a separate WordPress lifecycle, and not this class's.
+Deactivation runs whenever someone switches the plugin off, so the site may carry on running without what you remove. Undo what costs nothing to rebuild, and leave anything a user would miss.
+
+- An update is not a deactivation. WordPress deactivates the plugin silently
+while it replaces the files, and no deactivation hook fires.
+- Deleting the plugin is a separate WordPress lifecycle that this class does
+not handle.
 
 ```php
 public function deactivate( bool $network_wide ): void {
@@ -94,7 +104,7 @@ These 2 methods are abstract: a subclass that does not declare all of them will 
 
 ### `activate( $network_wide )`
 
-Run plugin activation tasks for one site.
+Runs the plugin's activation tasks for one site.
 
 ```php
 abstract public function activate( bool $network_wide ): void
@@ -106,15 +116,23 @@ abstract public function activate( bool $network_wide ): void
 | **Return** | — |
 | **Throws** | — |
 
-Always called with one site active, so it never has to think about networks: create your tables, seed your options, and this toolkit sees that it happens everywhere it should. On a network activation it runs for the site the activation happens on; every other site is set up on its first request after the activation, and a site created later when it is created. So it can run on a front-end request: no redirects, and nothing that assumes wp-admin is loaded. If it throws on a site's first request, the page still loads: the failure is reported as a PHP warning under `WP_DEBUG` and the site is tried again about ten minutes later.
+One site is always active when it is called, so it never has to think about networks. On a network activation it runs for these sites:
 
-`$network_wide` is context, not instruction: it says the plugin was activated for the whole network. Use it to seed something once rather than per site. The per-site work is the same either way.
+- the site where the activation happens
+- every other site, on its first request afterwards
+- a site created later, when the site is created
+
+It can run on a front-end request, so do not redirect and do not assume that wp-admin is loaded.
+
+If it throws on a site's first request, the page still loads. The failure is reported as a PHP warning under `WP_DEBUG`, and the site is tried again about ten minutes later.
+
+`$network_wide` says that the plugin was activated for the whole network. Use it to seed something once and not per site. The per-site work is the same either way.
 
 <br>
 
 ### `deactivate( $network_wide )`
 
-Run plugin deactivation tasks for one site.
+Runs the plugin's deactivation tasks for one site.
 
 ```php
 abstract public function deactivate( bool $network_wide ): void
@@ -126,13 +144,13 @@ abstract public function deactivate( bool $network_wide ): void
 | **Return** | — |
 | **Throws** | — |
 
-Called with one site active, once per site on a network deactivation. A network too large for `wp_is_large_network()` is skipped: the request would time out part-way, and a site cannot do this later, since the plugin no longer loads there.
+One site is active when it is called, and it is called once per site on a network deactivation. A network too large for `wp_is_large_network()` is skipped, because the request would time out part-way. A site cannot do the work later, because the plugin no longer loads there.
 
 ## Methods you can use
 
 ### `activate_site( $site_id )`
 
-Run activation for one site by ID.
+Runs activation for one site, by ID.
 
 ```php
 public function activate_site( int $site_id ): void
@@ -144,25 +162,25 @@ public function activate_site( int $site_id ): void
 | **Return** | — |
 | **Throws** | — |
 
-What a WP-CLI command would call to set a site up by hand. Switches into the site, runs `activate()`, records that the site is set up for the current network activation, and switches back.
+A WP-CLI command calls it to set a site up by hand. It switches into the site, runs `activate()`, records the current network activation for the site, and switches back.
 
 <br>
 
 ### `mark_site()`
 
-Record that the current site is set up for the network's generation.
+Records that the current site is set up for the network's generation.
 
 ```php
 protected function mark_site(): void
 ```
 
-Writes nothing when the plugin was never network-activated.
+It writes nothing when the plugin was never network-activated.
 
 <br>
 
 ### `is_network_active()`
 
-Whether this plugin is active across the whole network.
+Returns whether this plugin is active across the whole network.
 
 ```php
 protected function is_network_active(): bool
@@ -180,7 +198,7 @@ protected function is_network_active(): bool
 
 *Inherited from [`Module`](module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

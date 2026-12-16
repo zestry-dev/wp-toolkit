@@ -18,12 +18,12 @@ namespace Zestry\WPToolkit\DevTools;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 
 /**
- * Compares two versions of a file and returns the changes in the format `git
- * diff` prints: `---`/`+++` file headers, then `@@ -a,b +c,d @@` hunks with
+ * Compares two versions of a file and returns the changes in `git diff` format.
+ * The output has `---`/`+++` file headers, then `@@ -a,b +c,d @@` hunks with
  * three lines of context.
  *
- * The comparison is WordPress's own -- the Text_Diff library behind the post
- * revisions screen, with its pure-PHP engine -- so it works wherever `wp zt`
+ * The comparison uses WordPress's own Text_Diff library, the one behind the post
+ * revisions screen, with its pure-PHP engine. It works wherever `wp zt`
  * does, with no `diff` or `git` binary. {@see UnifiedDiffRenderer} prints it.
  */
 class Diff extends Module {
@@ -56,8 +56,8 @@ class Diff extends Module {
 	/**
 	 * A text as lines, without their endings.
 	 *
-	 * The final line break ends the last line rather than starting an empty one,
-	 * so two files differing only in content do not also differ by a phantom
+	 * The final line break ends the last line and does not start an empty one.
+	 * Two files that differ only in content then do not differ by an extra
 	 * blank line at the end. An empty text has no lines.
 	 *
 	 * @param string $text The text to split.

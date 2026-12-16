@@ -21,10 +21,13 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * Picks, from `upgrade-notes.php`, the changes a plugin has to make by hand to
  * catch up with the toolkit installed.
  *
- * A note belongs to the release that introduced it. It applies when some file
- * the plugin copied came from before that release, and the installed toolkit
- * is that release or later. `zestry.lock.json` records which release wrote
- * each file, so that is what is read.
+ * A note belongs to the release that introduced it. It applies when both
+ * conditions hold:
+ *
+ * - Some file the plugin copied came from before that release.
+ * - The installed toolkit is that release or later.
+ *
+ * `zestry.lock.json` records which release wrote each file.
  */
 class UpgradeNotes extends Module {
 

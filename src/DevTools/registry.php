@@ -43,30 +43,35 @@ use Zestry\WPToolkit\Modules\Views;
 /**
  * What `wp zt add <name>` can install.
  *
- * One flat list keyed by the name the commands take, matching `bootstrap.php`:
- * everything here is a module, so there is nothing to file anything under and
- * `wp zt add path` needs no qualifier.
+ * One flat list keyed by the name the commands take, matching `bootstrap.php`.
+ * Everything here is a module, so `wp zt add path` needs no qualifier.
  *
- * `source` is the class itself, and the rest is derived from it rather than
- * restated: PSR-4 gives the file (`Zestry\WPToolkit\Modules\Path` -> `src/Modules/Path.php`),
- * and the last namespace segment matching the class name marks a module with a
- * directory of its own (`Modules\Ajax\Ajax` -> copy `src/Modules/Ajax/`,
- * `Modules\Path` -> copy the one file).
+ * `source` is the class itself. The rest is derived from it and not restated.
+ *
+ * PSR-4 gives the file (`Zestry\WPToolkit\Modules\Path` ->
+ * `src/Modules/Path.php`).
+ *
+ * A last namespace segment that matches the class name marks a module with a
+ * directory of its own:
+ *
+ * - `Modules\Ajax\Ajax` -> copy `src/Modules/Ajax/`.
+ * - `Modules\Path` -> copy the one file.
  *
  * `depends` names other entries that must be copied alongside. `add` resolves
- * the full transitive closure before copying anything, so requesting `rest-api`
- * also brings in `path` without the caller knowing it exists.
+ * the full transitive closure before copying anything. Requesting `rest-api`
+ * also brings in `path`, and the caller does not need to know it exists.
  *
- * `requires` is the oldest WordPress the entry works on, and is omitted by
- * everything that works on any. It is measured against the consuming plugin's
- * own `Requires at least:` header rather than against the WordPress a developer
- * happens to be running: `wp zt add` refuses an entry the plugin does not
- * promise a new enough WordPress for -- including one pulled in as a dependency
- * -- and `wp zt doctor` reports one already on disk.
+ * `requires` is the oldest WordPress the entry works on. An entry that works on
+ * any WordPress omits it. The commands compare it with your plugin's own
+ * `Requires at least:` header, not with the WordPress on a developer's machine.
  *
- * `::class` resolves at compile time from the literal name, so this file still
- * loads none of the classes it names -- it stays plain data, read before any
- * autoloader for the *target* project necessarily exists.
+ * `wp zt add` refuses an entry that your plugin's header does not cover,
+ * including an entry pulled in as a dependency. `wp zt doctor` reports such an
+ * entry already on disk.
+ *
+ * `::class` resolves at compile time from the literal name, so this file loads none of
+ * the classes it names. It stays plain data, read before any autoloader for the
+ * *target* project necessarily exists.
  *
  * @return array<string, array{source: class-string, requires?: string, depends?: string[]}>
  */

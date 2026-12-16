@@ -7,4 +7,9 @@
 
 Thrown when two modules reach for each other while building.
 
-Only `make()` can get here. `get()` publishes the shared instance before the module boots, so anything reaching back for it during that boot receives the in-flight one — `make()` never publishes, so two modules making each other would recurse until the stack gave out. The plugin tracks the classes it is part-way through building and raises this the moment one is asked for again.
+Only `make()` throws it. The plugin tracks the classes it is building and throws this exception when one is requested again.
+
+- `get()` stores the shared instance before the module boots. A module that
+asks for it during that boot receives the instance still being built.
+- `make()` stores nothing, so two modules that make each other would recurse
+until the stack runs out.

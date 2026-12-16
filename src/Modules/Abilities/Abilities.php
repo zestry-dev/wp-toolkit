@@ -25,26 +25,27 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
 /**
  * Publishes what your plugin can do, for the REST API and for AI agents.
  *
- * A file in `resources/abilities/` returns an {@see Ability}, and its filename is the name
- * it registers under: `create-order.php` becomes `{plugin-slug}/create-order`.
- * Each one carries a description and JSON Schemas for its input and output —
- * enough for something that has never seen your code to call it correctly.
+ * A file in `resources/abilities/` returns an {@see Ability}. Its filename is
+ * the name it registers under: `create-order.php` becomes
+ * `{plugin-slug}/create-order`.
  *
- * WordPress gives every public ability a REST endpoint at
- * `wp-json/wp-abilities/v1/abilities/{ability}/run` for free. An MCP adapter installed on
- * the site turns the same registration into a tool an AI agent can call, also
- * for free: there is no protocol code to write on your side, which is the point
- * of the API. Requires WordPress 7.1 or newer.
+ * Each ability carries a description and JSON Schemas for its input and output.
+ * A program that has never seen your code can call it from them.
+ *
+ * WordPress gives every ability that is shown in REST an endpoint at
+ * `wp-json/wp-abilities/v1/abilities/{ability}/run`. An MCP adapter installed
+ * on the site turns the same registration into a tool for an AI agent. You
+ * write no protocol code.
+ *
+ * Requires WordPress 7.1 or newer.
  *
  * > [!IMPORTANT]
- * > **No adapter ships with WordPress, and you do not need one to be finished.**
- * > An ability is a registry entry first. WordPress serves the REST half itself,
- * > so that half is testable today; the MCP half is a separate plugin somebody
- * > installs, and whether one is present is a property of the site rather than
- * > of your code. Write and verify against REST, and an adapter picks the same
- * > registration up when it arrives.
+ * > **No adapter ships with WordPress, and your ability does not need one.**
+ * > WordPress serves the REST half itself, so you can test against REST today.
+ * > An adapter is a separate plugin, and it picks up the same registration when
+ * > a site installs it.
  *
- * Three commands prove the REST half end to end, and are worth running once:
+ * Three commands check the REST half end to end:
  *
  * ```bash
  * # Every ability registered on this site, yours among them.
@@ -57,22 +58,24 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities/acme-plugin/list-orders/run?input[status]=open"
  * ```
  *
- * An ability missing from the first is not registered; one missing from the
- * second is registered but not {@see Ability::is_public()}. The third is a `GET`
- * because that ability reads; {@see Effect} decides both the method and whether
- * `input` rides in the query string or the JSON body.
+ * - An ability missing from the first output is not registered.
+ * - An ability missing from the second is registered but not shown in REST (see
+ *   {@see Ability::is_shown_in_rest()}, which follows `is_public()`).
+ * - The third is a `GET` because that ability reads. {@see Effect} decides the
+ *   method, and whether `input` travels in the query string or the JSON body.
  *
+ * One operation, described once, is reachable from these callers:
  *
- * Abilities are worth writing even when nothing external calls them yet. One
- * ability is one operation, described once, reachable from a REST client, an
- * agent, a WP-CLI command and your own PHP through
- * {@see run()} — instead of the same operation written four times.
+ * - a REST client
+ * - an AI agent
+ * - a WP-CLI command
+ * - your own PHP, through {@see run()}
  *
  * @example An ability
- * A typed property carrying a [`#[Property]`](../validation/property.md) is both the
- * input schema and the value: it is described once, validated by WordPress, and
- * bound before your code runs. The property says the type, and whether it is
- * required — one with no default has to be supplied.
+ * A typed property with a [`#[Property]`](../validation/property.md) is both the
+ * input schema and the value. You describe it once, WordPress checks it, and the
+ * module binds it before your code runs. The property states the type and whether
+ * the input is required: a property with no default must be supplied.
  *
  * ```
  * // resources/abilities/publish-post.php
@@ -138,9 +141,9 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * );
  * ```
  *
- * The callback runs on that hook, right before the module registers anything,
- * which is what makes the `__()` calls safe -- one running at plugin load would
- * report `_load_textdomain_just_in_time` on every request.
+ * The callback runs on that hook, right before the module registers anything.
+ * That makes the `__()` calls safe. A call that ran at plugin load would report
+ * `_load_textdomain_just_in_time` on every request.
  */
 class Abilities extends Module implements Bootable {
 
@@ -159,8 +162,8 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * Discovered abilities by local name, once the directory has been walked.
 	 *
-	 * Kept rather than rebuilt, so {@see get_name_of()} compares against the same
-	 * instances WordPress holds the callbacks of.
+	 * The module keeps the instances, so {@see get_name_of()} compares against the
+	 * same instances that WordPress holds the callbacks of.
 	 *
 	 * @var array<string, Ability>|null
 	 */
@@ -181,11 +184,11 @@ class Abilities extends Module implements Bootable {
 	private array $registered = array();
 
 	/**
-	 * What the last validation built for each ability, by its full name: the
-	 * input it was given, the values built from it, and what runs its rules.
+	 * What the last input check built for each ability, by its full name.
 	 *
-	 * WordPress validates an ability's input, then checks permission, then
-	 * executes, all for one input; this carries the one walk across the three.
+	 * Each entry holds the input, the values built from it, and the closure that
+	 * runs its rules. WordPress checks an ability's input, then permission, then
+	 * executes, all for one input. This property carries one walk across the three.
 	 *
 	 * @var array<string, array{0: array<string, mixed>, 1: array<string, mixed>, 2: \Closure(): (true|\WP_Error)}>
 	 */
@@ -194,14 +197,13 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * Declare ability categories of your own.
 	 *
-	 * Every ability belongs to exactly one category, and WordPress refuses to
-	 * register one whose category does not exist. You already have a category
-	 * named after your plugin, registered for you and used by default — this is
-	 * for splitting a larger plugin into groups a client can show separately, or
-	 * for a category shared with another plugin of yours.
+	 * WordPress refuses to register an ability whose category does not exist. The
+	 * toolkit already registers a category named after your plugin and uses it by
+	 * default. Declare your own to split a larger plugin into groups, or to share a
+	 * category with another plugin of yours.
 	 *
-	 * Keyed by slug, the same shape `bootstrap.php` uses for modules. A plain
-	 * string is the label, and an array carries a description alongside it:
+	 * Key the array by slug. A string is the label. An array carries a description
+	 * beside the label:
 	 *
 	 * ```
 	 * // bootstrap.php
@@ -227,23 +229,17 @@ class Abilities extends Module implements Bootable {
 	 * }
 	 * ```
 	 *
-	 * The description is worth writing. A client listing categories shows it to
-	 * decide which group to look in, so "Reads sales figures. Changes nothing."
-	 * earns its place where the generated fallback does not.
+	 * A client that lists categories shows the description, so write one.
 	 *
-	 * A slug is registered exactly as given and is not namespaced to the plugin:
-	 * WordPress's own `site` and `user` are unprefixed, and an ability naming a
-	 * category has to match it verbatim. So choose slugs
-	 * distinctive enough not to collide — a category already registered by
-	 * WordPress or another plugin is left as it is rather than replaced.
+	 * - The module registers a slug exactly as given, with no plugin prefix, like
+	 *   WordPress's own `site` and `user`.
+	 * - An ability's `category()` must return the slug verbatim.
+	 * - Choose slugs distinctive enough not to collide. A category already
+	 *   registered by WordPress or another plugin stays as it is.
 	 *
-	 * **Call it from the entry's callback, as the example does.** A label and a
-	 * description are both user-visible, so they usually want translating, and
-	 * that callback runs on the boot hook, where ordinary `__()` is correct --
-	 * which is why both are plain strings and nothing here is lazy. Calling it
-	 * from somewhere that runs at plugin load would ask for the text domain
-	 * before WordPress is ready, reporting `_load_textdomain_just_in_time` on
-	 * every request.
+	 * **Call this method from the entry's callback, as the example does.** The
+	 * callback runs on the boot hook, where `__()` is correct. Calling it at
+	 * plugin load would report `_load_textdomain_just_in_time` on every request.
 	 *
 	 * @param array<string, string|array{label: string, description?: string}> $categories Labels or configuration, keyed by slug.
 	 * @return void
@@ -255,7 +251,7 @@ class Abilities extends Module implements Bootable {
 
 			if ( $is_config && ! isset( $category['label'] ) ) {
 				throw new \InvalidArgumentException(
-					\sprintf( 'Ability category "%s" needs a label.', \esc_html( (string) $slug ) )
+					\sprintf( 'Ability category "%s" has no label. Give it a label string, or an array with a "label" key.', \esc_html( (string) $slug ) )
 				);
 			}
 
@@ -307,15 +303,15 @@ class Abilities extends Module implements Bootable {
 
 			$this->get_plugin()->wire( $instance );
 
-			// Discovered but switched off: wired first, so is_enabled() can read an
-			// module reached with `with()`, then nothing about it is registered.
+			// Discovered but switched off: wired first, so is_enabled() can reach a
+			// module with `with()`, then nothing about it is registered.
 			if ( ! $instance->is_enabled() ) {
 				continue;
 			}
 
-			// Checked here rather than left to the registry: WordPress refuses a
-			// name outside its charset with a _doing_it_wrong() that names no
-			// file, and nothing here rewrites the name to fit.
+			// Check here, not in the registry: WordPress refuses a name outside its
+			// character set with a _doing_it_wrong() that names no file. The module
+			// never rewrites the name to fit.
 			if ( ! $this->is_registrable_segment( $name ) ) {
 				throw DiscoveryException::unregistrable_ability_name( \esc_html( $file ), \esc_html( $this->get_ability_name( $name ) ) );
 			}
@@ -331,16 +327,15 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * The full name an ability file registers under.
 	 *
-	 * Namespaced to the plugin, since abilities share one registry with every
-	 * other plugin on the site, and joined with the `/` that registry expects.
-	 * Both halves are read exactly as written, so `create-order.php` in a plugin
-	 * slugged `acme-plugin` registers as `acme-plugin/create-order`.
+	 * The name is your plugin slug and the filename, joined with `/`. The module
+	 * reads both as written: `create-order.php` in a plugin slugged `acme-plugin`
+	 * registers as `acme-plugin/create-order`.
 	 *
 	 * WordPress accepts only lowercase letters, digits and dashes in either half.
-	 * A file whose name it would refuse is refused here first, when the ability is
-	 * discovered — see {@see DiscoveryException::unregistrable_ability_name()}.
+	 * At discovery the module refuses a file whose name has any other character
+	 * (see {@see DiscoveryException::unregistrable_ability_name()}).
 	 *
-	 * @param string $name The ability's local name — its filename without `.php`.
+	 * @param string $name The ability's local name, its filename without `.php`.
 	 * @return string
 	 */
 	public function get_ability_name( string $name ): string {
@@ -348,7 +343,7 @@ class Abilities extends Module implements Bootable {
 	}
 
 	/**
-	 * This ability's full name, from the file it was discovered in.
+	 * The full name of an ability, from the file it was discovered in.
 	 *
 	 * @param Ability $ability The instance to look up.
 	 * @return string
@@ -369,9 +364,9 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * The slug of the category registered for this plugin.
 	 *
-	 * Your plugin slug, in the form WordPress accepts. It is what
-	 * {@see Ability::category()} returns unless an ability says otherwise, and it
-	 * is registered only if at least one ability actually uses it.
+	 * Your plugin slug, in the form WordPress accepts. {@see Ability::category()}
+	 * returns it unless the ability returns another category. The module registers
+	 * it only if at least one ability uses it.
 	 *
 	 * @return string
 	 */
@@ -382,16 +377,15 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * Run one of this plugin's abilities.
 	 *
-	 * Takes the local name — the filename — and applies your namespace, so
-	 * `run( 'publish-post', … )` calls `{plugin-slug}/publish-post`. Everything
-	 * an outside caller gets happens here too: the input is validated against the
-	 * schema, {@see Ability::permission_check()} is checked, and the result is
-	 * validated on the way out.
+	 * Pass the local name, which is the filename. The method adds your namespace, so
+	 * `run( 'publish-post', … )` calls `{plugin-slug}/publish-post`. The call goes
+	 * through the same steps as an outside caller:
 	 *
-	 * Returns whatever the ability returned, or a `WP_Error` for any of those
-	 * three failing. That makes an ability the one implementation of an
-	 * operation, called the same way from a CLI command, an admin page or a
-	 * cron schedule as from an agent.
+	 * - WordPress checks the input against the schema.
+	 * - {@see Ability::permission_check()} runs.
+	 * - WordPress checks the result on the way out.
+	 *
+	 * Returns what the ability returned, or a `WP_Error` if any step fails.
 	 *
 	 * @param string $name  The ability's local name.
 	 * @param mixed  $input Input matching the ability's schema.
@@ -401,10 +395,10 @@ class Abilities extends Module implements Bootable {
 	public function run( string $name, mixed $input = null ): mixed {
 		$full = $this->get_ability_name( $name );
 
-		// Asking the registry is what fires wp_abilities_api_init, so this works
-		// whether or not anything has touched abilities yet this request. Asked
-		// first rather than reading wp_get_ability()'s null, since that reports a
-		// miss with _doing_it_wrong() and the exception below says it better.
+		// Asking the registry fires wp_abilities_api_init, so this works whether or
+		// not anything has used abilities yet in this request. Ask first, not read
+		// wp_get_ability()'s null: a miss there calls _doing_it_wrong(), and the
+		// exception below is clearer.
 		if ( ! \wp_has_ability( $full ) ) {
 			throw new \InvalidArgumentException(
 				\sprintf( 'The ability "%s" is not registered.', \esc_html( $full ) )
@@ -424,8 +418,8 @@ class Abilities extends Module implements Bootable {
 	 */
 	public function register_categories(): void {
 		foreach ( $this->get_all_categories() as $slug => $category ) {
-			// Registering over one WordPress or another plugin already has is an
-			// error there, and the existing one is the one abilities reference.
+			// Registering over a category that WordPress or another plugin already has
+			// is an error there, and abilities reference the existing one.
 			if ( \wp_has_ability_category( $slug ) ) {
 				continue;
 			}
@@ -462,16 +456,15 @@ class Abilities extends Module implements Bootable {
 				'label'               => $ability->label(),
 				'description'         => $ability->description(),
 				'category'            => $ability->category(),
-				// Bound on the way into both, since WordPress checks permission
-				// first and a declared property is what a check like
-				// current_user_can( 'edit_post', $this->id ) reads. Only the
-				// execute side refuses anything: a permission callback cannot
-				// carry a refusal, since WordPress replaces whatever it returns
+				// Both callbacks bind the declared properties, because WordPress checks
+				// permission first and a check like current_user_can( 'edit_post',
+				// $this->id ) reads a property. Only the execute side returns a
+				// refusal: WordPress replaces whatever a permission callback returns
 				// with a message about permissions.
 				/*
-				 * Both take null, because WordPress calls them with no arguments
-				 * at all when an ability declares no input schema -- which is the
-				 * shape of every "list everything" and "get status" there is.
+				 * Both take null: WordPress calls them with no arguments when an ability
+				 * declares no input schema, as every "list everything" and "get status"
+				 * ability does.
 				 */
 				'execute_callback'    => function ( $input = null ) use ( $ability, $name ) {
 					[ $built, $rules ] = $this->get_prepared( $this->get_ability_name( $name ), $ability, $input );
@@ -482,8 +475,8 @@ class Abilities extends Module implements Bootable {
 						return $built;
 					}
 
-					// WordPress has checked permission by now, so the rules run
-					// here: validation held them back.
+					// WordPress has checked permission by now, so run the rules that the
+					// input check held back.
 					$verdict = $rules();
 
 					if ( \is_wp_error( $verdict ) ) {
@@ -491,18 +484,16 @@ class Abilities extends Module implements Bootable {
 					}
 
 					if ( \is_array( $input ) ) {
-						// handle() is given the input it was always given, with
-						// each declared value cast and cleaned in place -- as the
-						// caller would have sent it, not as the objects bound.
+						// handle() gets the original input, with each declared value cast and
+						// cleaned in place, as the caller would have sent it. It does not
+						// get the bound objects.
 						$input = \array_merge( $input, $this->with( Validation::class )->to_array( $built ) );
 					}
 
 					/*
-					 * Bound even with nothing to bind, because binding is also
-					 * what takes the last call's arguments back off this same
-					 * instance -- and an ability invoked with no input at all is
-					 * exactly the call that would otherwise still be holding
-					 * them.
+					 * Bind even with nothing to bind: binding also removes the last call's
+					 * arguments from this instance. An ability called with no input would
+					 * otherwise still hold them.
 					 */
 					$this->with( Validation::class )->bind( $ability, $built );
 
@@ -511,8 +502,8 @@ class Abilities extends Module implements Bootable {
 				'permission_callback' => function ( $input = null ) use ( $ability, $name ) {
 					[ $built ] = $this->get_prepared( $this->get_ability_name( $name ), $ability, $input );
 
-					// Input that cannot even be cast binds nothing: execute is
-					// where the refusal is reported.
+					// Input that cannot be cast binds nothing. The execute callback
+					// returns the refusal.
 					$this->with( Validation::class )->bind( $ability, \is_wp_error( $built ) ? array() : $built );
 
 					return $ability->permission_check( $input );
@@ -522,19 +513,17 @@ class Abilities extends Module implements Bootable {
 					array(
 						'annotations'  => $ability->effect()->get_annotations(),
 						'public'       => $ability->is_public(),
-						// Written rather than left to WordPress's own fallback
-						// to `public`, so is_shown_in_rest() is the answer.
+						// Set explicitly, so is_shown_in_rest() decides, not WordPress's
+						// fallback to `public`.
 						'show_in_rest' => $ability->is_shown_in_rest(),
 					)
 				),
 			);
 
-			// Omitted rather than empty: an empty schema is a schema, and would
-			// describe an ability that accepts or returns nothing at all.
-			//
-			// The declarations are the schema, and input_schema() is stated over
-			// them -- which is the only way to reach the parts an attribute cannot
-			// carry, a translated description first among them.
+			// Omit an empty schema: it would describe an ability that accepts or
+			// returns nothing. The declarations are the schema, and input_schema() is
+			// laid over them to reach what an attribute cannot carry, such as a
+			// translated description.
 			$input_schema = $this->get_input_schema( $ability, $this->get_ability_name( $name ) );
 			if ( array() !== $input_schema ) {
 				$args['input_schema'] = $input_schema;
@@ -545,9 +534,8 @@ class Abilities extends Module implements Bootable {
 				$args['output_schema'] = $output_schema;
 			}
 
-			// The return is deliberately not checked: `wp_register_ability()`
-			// calls `_doing_it_wrong()` on every refusal, so WordPress has
-			// already reported it.
+			// The return value is not checked: `wp_register_ability()` calls
+			// `_doing_it_wrong()` on every refusal.
 			\wp_register_ability( $this->get_ability_name( $name ), $args );
 
 			$this->registered[ $this->get_ability_name( $name ) ] = $ability;
@@ -555,15 +543,14 @@ class Abilities extends Module implements Bootable {
 	}
 
 	/**
-	 * Check an ability's input against its declarations where WordPress
-	 * validates it.
+	 * Check an ability's input against its declarations, where WordPress checks it.
 	 *
-	 * One walk checks the input against its schema, reporting every problem by
-	 * path, and builds the values the permission check and handle() will read.
-	 * Each rule's `check()` is held: WordPress runs this before it checks
-	 * permission, and a rule is the plugin's own code, which may look something
-	 * up. The execute callback runs them, which WordPress calls only for a
-	 * caller the permission check allowed in.
+	 * One walk checks the input against its schema and reports every problem by
+	 * path. It also builds the values that the permission check and handle() read.
+	 *
+	 * The walk holds each rule's `check()`. WordPress runs this filter before the
+	 * permission check, and a rule may look something up. The execute callback
+	 * runs the held checks, and WordPress calls it only for an allowed caller.
 	 *
 	 * @param true|\WP_Error $is_valid     What the schema check decided.
 	 * @param mixed          $input        The input as it was sent.
@@ -579,8 +566,8 @@ class Abilities extends Module implements Bootable {
 			return $is_valid;
 		}
 
-		// An object passes core's check as readily as an array, and core turns
-		// it into one before execute -- so it is checked the same way here.
+		// An object passes core's check as an array does. From WordPress 7.2 core
+		// turns it into an array before execute. Check it the same way here.
 		$input = \rest_sanitize_object( $input );
 
 		[ $built, $rules ] = $this->with( Validation::class )->resolve_holding_rules( $ability, $input, 'ability_invalid_input', $ability->input_schema() );
@@ -597,17 +584,15 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * Register the two hooks WordPress builds its ability registries on.
 	 *
-	 * Both fire the first time anything asks the registry a question, which may
-	 * be an admin page, a REST request, or {@see run()} — and may never happen at
-	 * all. Discovery is deferred to them, so a request that never touches
-	 * abilities never reads the directory.
+	 * Both hooks fire the first time anything asks the registry a question, and may
+	 * never fire. A request that never uses abilities never reads the directory.
 	 *
 	 * @return void
 	 *
 	 * @internal
 	 */
 	public function on_boot(): void {
-		// Input is checked from a filter older versions never call.
+		// The input check uses a filter that older versions never call.
 		if ( ! \function_exists( 'wp_register_ability' ) || \version_compare( $GLOBALS['wp_version'], self::REQUIRED_WP_VERSION . '-alpha', '<' ) ) {
 			$this->report_missing_api();
 
@@ -615,7 +600,7 @@ class Abilities extends Module implements Bootable {
 		}
 
 		// Categories first: WordPress initializes that registry ahead of the
-		// abilities one precisely so an ability can name a category registered here.
+		// abilities registry, so an ability can name a category registered here.
 		\add_action( 'wp_abilities_api_categories_init', array( $this, 'register_categories' ) );
 		\add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
 
@@ -625,9 +610,8 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * The values built for an ability's input, and what runs its rules.
 	 *
-	 * Taken from the validation WordPress just ran on this input when there
-	 * was one. Otherwise -- no input at all, or a call that skipped validation
-	 * -- built here, with its rules held all the same.
+	 * Takes the values from the check that WordPress last ran on this input. With no
+	 * such check (no input, or a skipped check), builds them here with the rules held.
 	 *
 	 * @param string  $ability_name The ability's full name.
 	 * @param Ability $ability      The ability.
@@ -656,9 +640,8 @@ class Abilities extends Module implements Bootable {
 	/**
 	 * Every category to register: the ones declared, plus this plugin's own.
 	 *
-	 * The plugin's own is included only when an ability actually asks for it, so
-	 * a plugin that files everything under `site` does not leave an empty group
-	 * in every client that lists categories.
+	 * The plugin's own category is included only when an ability uses it. A plugin
+	 * that files everything under `site` then leaves no empty group.
 	 *
 	 * @return array<string, array{label: string, description: string|null}>
 	 * @throws DiscoveryException When discovery fails.
@@ -695,15 +678,15 @@ class Abilities extends Module implements Bootable {
 	 * @return string
 	 */
 	private function get_namespace(): string {
-		// No check here: `Plugin` accepts only a slug WordPress would take as one
-		// half of an ability name, so this half is registrable by construction.
+		// No check here: `Plugin` accepts only a slug that WordPress takes as one half
+		// of an ability name.
 		return $this->get_plugin()->get_slug();
 	}
 
 	/**
 	 * The schema an ability publishes for its input.
 	 *
-	 * The declarations are the schema, and `input_schema()` is stated over them.
+	 * The declarations are the schema, and `input_schema()` is laid over them.
 	 *
 	 * @param Ability $ability The ability.
 	 * @param string  $name    Its full name, for the error message.
@@ -715,8 +698,8 @@ class Abilities extends Module implements Bootable {
 		$files      = $validation->get_file_properties( $ability );
 
 		if ( array() !== $files ) {
-			// An ability's input is JSON, and no schema can describe a file --
-			// so the property would wait for a value that can never come.
+			// An ability's input is JSON, and no schema can describe a file. The
+			// property would wait for a value that can never come.
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'The ability %1$s declares an upload, %2$s. An ability\'s input is JSON, which cannot carry a file: take it in a REST route or an AJAX action.',
@@ -733,13 +716,8 @@ class Abilities extends Module implements Bootable {
 	 * Whether WordPress would accept a value as one half of an ability name.
 	 *
 	 * The registry matches `^[a-z0-9-]+/[a-z0-9-]+$` (see
-	 * `WP_Abilities_Registry::register()`), so each half takes lowercase letters,
-	 * digits and dashes and nothing else. Underscores are the common case in a
-	 * plugin slug and a filename, and are not allowed here.
-	 *
-	 * A test rather than a converter: reducing the name to fit would register an
-	 * ability under something other than what its file is called, and `run()`
-	 * takes the name on disk.
+	 * `WP_Abilities_Registry::register()`), so underscores are not allowed. The method
+	 * tests the name and does not convert it, because `run()` takes the name on disk.
 	 *
 	 * @param string $value The half to check.
 	 * @return bool
@@ -749,15 +727,15 @@ class Abilities extends Module implements Bootable {
 	}
 
 	/**
-	 * Say that this WordPress has no Abilities API, so nothing was registered.
+	 * Report that this WordPress has no Abilities API.
 	 *
 	 * @return void
 	 */
 	private function report_missing_api(): void {
 		\_doing_it_wrong(
 			__METHOD__,
-			// Deliberately not translated: this runs before `init`, where a
-			// __() call would itself trigger _load_textdomain_just_in_time.
+			// Not translated: this runs before `init`, where a __() call would
+			// itself trigger _load_textdomain_just_in_time.
 			'The Abilities module requires WordPress ' . \esc_html( self::REQUIRED_WP_VERSION ) . ' or newer. Nothing was registered.',
 			\esc_html( self::REQUIRED_WP_VERSION ) . '.0'
 		);

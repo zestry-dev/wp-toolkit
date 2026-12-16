@@ -25,11 +25,6 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * A file in `resources/health-checks/` returns one of these. Its filename is the check's
  * identifier, so `api-key.php` becomes `{plugin-slug}_api-key` on the screen.
  *
- * Site Health is the supported way to see a site you cannot log into: a user
- * copies the report into a support ticket. A check that says "the API key is
- * missing" saves the round trip that starts with "what does your settings page
- * show?".
- *
  * @stub health-check.php.stub
  *
  * @example A check
@@ -38,8 +33,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * check reads real state rather than guessing.
  *
  * The sentence and the actions are printed as HTML on the administrator's
- * Site Health screen. Escape anything you did not write yourself -- a stored
- * setting, a remote response, an error message -- with `esc_html()`, and a
+ * Site Health screen. Escape with `esc_html()` anything you did not write
+ * yourself: a stored setting, a remote response or an error message. Escape a
  * link's address with `esc_url()`, as the example does.
  *
  * ```
@@ -108,9 +103,9 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * Run the check.
 	 *
-	 * Runs on the Site Health screen and on the weekly cron that populates it,
-	 * so keep it quick and avoid side effects. Return {@see good()},
-	 * {@see recommended()} or {@see critical()}.
+	 * Runs on the Site Health screen and on the weekly cron behind it. Keep it
+	 * fast and free of side effects. Return {@see good()}, {@see recommended()}
+	 * or {@see critical()}.
 	 *
 	 * @return array<string, mixed> The result, as WordPress expects it.
 	 */
@@ -119,10 +114,8 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * The identifier this check is registered under.
 	 *
-	 * Your filename with the plugin slug prefixed, since `site_status_tests` is
-	 * one array shared by every plugin: `api-key.php` gives
-	 * `{plugin-slug}_api-key`. Useful for logging which check reported, since
-	 * that is the name the report shows.
+	 * Your filename with the plugin slug prefixed: `api-key.php` gives
+	 * `{plugin-slug}_api-key`. The report shows this name.
 	 *
 	 * @return string
 	 */
@@ -133,10 +126,9 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * The category this check is filed under on the screen.
 	 *
-	 * Defaults to your plugin's name, which is usually what you want — it groups
-	 * your checks together and tells a reader whose check failed. Override to
-	 * use one of WordPress's own categories, such as `Performance` or
-	 * `Security`.
+	 * Defaults to your plugin's name, which groups your checks and tells a reader
+	 * whose check failed. Override it to use a WordPress category such as
+	 * `Performance` or `Security`.
 	 *
 	 * @return string A short, translated badge label.
 	 */
@@ -198,9 +190,8 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * Assemble a result in the shape WordPress reads.
 	 *
-	 * The `test` key is filled in by {@see SiteHealth} rather than here, because
-	 * it has to match the identifier the check was registered under — and that
-	 * comes from the filename, which this class never sees.
+	 * {@see SiteHealth} fills in the `test` key. It must match the identifier
+	 * the check registered under, which comes from the filename.
 	 *
 	 * @param string $status      One of this class's STATUS_ constants.
 	 * @param string $description The sentence shown under the label.

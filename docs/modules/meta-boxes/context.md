@@ -7,7 +7,7 @@
 
 Where on the edit screen a box appears.
 
-The edit screen renders exactly these three. A box registered under any other context is registered successfully and then never drawn, with nothing said — which is why this is a closed set rather than a string.
+The edit screen renders exactly these three contexts. A box registered under any other context registers without an error and is never drawn. For that reason the contexts are a closed set and not a string.
 
 ## Cases
 

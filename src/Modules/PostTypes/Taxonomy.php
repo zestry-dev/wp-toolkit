@@ -22,26 +22,25 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for a file-based custom taxonomy registration.
  *
- * A taxonomy file returns a subclass instance. The PostTypes module wires it
- * and calls {@see get_args()} to build the array it passes to WordPress core's
+ * A taxonomy file returns a subclass instance. The PostTypes module wires it,
+ * calls {@see get_args()} and passes the result to WordPress core's
  * `register_taxonomy()`.
  *
- * Only `singular_name()`, `plural_name()` and `object_types()` are required --
- * unlike a {@see PostType}, a taxonomy also has to say what it attaches to.
- * `get_args()` builds a full label set from the first two, rather than leaving
- * core's own defaults to fall back on generic 'Tags'/'Categories' wording
- * meant for the built-in taxonomies.
+ * Only `singular_name()`, `plural_name()` and `object_types()` are required.
+ * Unlike a {@see PostType}, a taxonomy must also say what it attaches to.
  *
- * > [!NOTE]
- * > **The taxonomy's name comes from its filename, not from this class.**
- * > `resources/taxonomies/genre.php` registers as `genre`. Like post type names, it is
- * > *not* namespaced to the plugin slug: WordPress caps a taxonomy name at 32
- * > characters, and the convention is a short, plain, globally unique name.
+ * {@see get_args()} builds a full label set from the first two. Without that
+ * label set, WordPress core falls back to the generic 'Tags' and 'Categories'
+ * wording of the built-in taxonomies.
  *
- * Taxonomies are registered after every post type has been (see
- * {@see PostTypes}), so {@see object_types()} can safely name any post type
- * this same plugin discovers, in either directory, regardless of file
- * ordering.
+ * The taxonomy's name comes from its filename, not from this class:
+ * `resources/taxonomies/genre.php` registers as `genre`. Like a post type name,
+ * it is not prefixed with your plugin slug. WordPress caps a taxonomy name at 32
+ * characters, so use a short, plain, globally unique name.
+ *
+ * Taxonomies are registered after every post type (see {@see PostTypes}).
+ * {@see object_types()} can therefore name any post type your plugin discovers,
+ * in either directory, whatever the file order.
  *
  * A file at `resources/taxonomies/genre.php` attaches to a `book` post type discovered
  * from `resources/post-types/book.php`. `wp zt make taxonomy <name>` generates a
@@ -50,11 +49,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * @stub taxonomy.php.stub
  *
  * > [!IMPORTANT]
- * > **This name is not prefixed with your plugin slug, so choose it as though
- * > every plugin on the site can see it — because they can.** WordPress caps a taxonomy name at 32 characters, which is why the slug is not added for you.
- * >
- * > Two plugins registering `genre` are the same taxonomy, and whichever registers
- * > second loses. Put your own prefix in the filename: `resources/taxonomies/acme-genre.php`.
+ * > **A taxonomy name is not prefixed with your plugin slug.** The second
+ * > plugin that registers `genre` replaces the first one's arguments and labels.
+ * > Put your own prefix in the filename: `resources/taxonomies/acme-genre.php`.
  *
  */
 abstract class Taxonomy implements PluginAware {
@@ -86,9 +83,9 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * The post type name(s) this taxonomy attaches to.
 	 *
-	 * Each entry may be a post type discovered from this same plugin's
-	 * `resources/post-types/` directory (see {@see PostType}) or the name of any other
-	 * already-registered post type, including WordPress's own built-in `post`.
+	 * An entry may be a post type from your plugin's `resources/post-types/`
+	 * directory (see {@see PostType}). It may also be any other registered post
+	 * type, including WordPress's built-in `post`.
 	 *
 	 * @return string[]
 	 */
@@ -97,10 +94,9 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Additional or overriding labels beyond {@see get_args()}'s defaults.
 	 *
-	 * See {@see PostType::labels()} for the same reasoning: the base label
-	 * set already covers every commonly-needed key, so override this only to
-	 * replace a specific one (for example, `parent_item`/`parent_item_colon`
-	 * on a hierarchical taxonomy) or add a key this base does not set.
+	 * The base label set covers the commonly needed keys. Override this to replace
+	 * a label or add a missing key, such as `parent_item` or `parent_item_colon`
+	 * on a hierarchical taxonomy.
 	 *
 	 * @return array<string, string>
 	 */
@@ -111,10 +107,10 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Whether this taxonomy behaves like categories (true) or tags (false).
 	 *
-	 * A hierarchical taxonomy supports parent/child terms and is edited with
-	 * a checkbox tree in the admin, matching WordPress's own Category
-	 * taxonomy. A non-hierarchical taxonomy is flat and edited with a
-	 * comma-separated tag input, matching WordPress's own Tag taxonomy.
+	 * - A hierarchical taxonomy supports parent and child terms. The admin edits it
+	 *   with a checkbox tree, like WordPress's Category taxonomy.
+	 * - A non-hierarchical taxonomy is flat. The admin edits it with a
+	 *   comma-separated tag input, like WordPress's Tag taxonomy.
 	 *
 	 * @return bool
 	 */
@@ -148,11 +144,10 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Whether the taxonomy gets a management UI in the admin.
 	 *
-	 * Null (the default) lets WordPress derive it from {@see is_public()}; each
-	 * method below says what its own null derives from. Return a bool for a
-	 * combination `public` alone cannot express -- the common one being a
-	 * taxonomy kept off the front end but still editable in the admin:
-	 * `is_public()` false and this true.
+	 * Null (the default) lets WordPress derive it from {@see is_public()}. Return a
+	 * bool for a combination `public` alone cannot express. For example,
+	 * `is_public()` false and this true keep a taxonomy off the front end and
+	 * editable in the admin.
 	 *
 	 * @return bool|null
 	 */
@@ -205,7 +200,7 @@ abstract class Taxonomy implements PluginAware {
 	}
 
 	/**
-	 * Whether the taxonomy is editable from the post list's Quick Edit.
+	 * Whether the taxonomy is editable from the post list's `Quick Edit`.
 	 *
 	 * Null (the default) derives it from {@see is_shown_in_ui()}.
 	 *
@@ -217,7 +212,7 @@ abstract class Taxonomy implements PluginAware {
 
 	/**
 	 * The permalink structure, or false to disable pretty permalinks for this
-	 * taxonomy entirely.
+	 * taxonomy.
 	 *
 	 * Becomes WordPress's own `rewrite` argument, so it takes the same keys:
 	 * `slug`, `with_front`, `hierarchical` and `ep_mask`.
@@ -231,9 +226,9 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * This taxonomy's own name, as registered.
 	 *
-	 * Resolved from the PostTypes module's registry, which derives it from
-	 * the file's own name within the taxonomies directory. The taxonomy
-	 * itself stores no name state.
+	 * Read from the PostTypes module's registry, which derives it from the
+	 * file's name in the taxonomies directory. The taxonomy object stores no
+	 * name.
 	 *
 	 * @return string
 	 */
@@ -245,9 +240,8 @@ abstract class Taxonomy implements PluginAware {
 	 * Build the full argument array passed to `register_taxonomy()`.
 	 *
 	 * Merges {@see get_default_labels()} with this taxonomy's own `labels()`
-	 * overrides, then every other declared option. Override this directly
-	 * only when a `register_taxonomy()` argument has no dedicated method
-	 * above.
+	 * overrides, then adds every other declared option. Override this method
+	 * only for a `register_taxonomy()` argument that has no method above.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -256,10 +250,9 @@ abstract class Taxonomy implements PluginAware {
 			'labels'             => \array_merge( $this->get_default_labels(), $this->labels() ),
 			'hierarchical'       => $this->is_hierarchical(),
 			'public'             => $this->is_public(),
-			// A null here is exactly equivalent to omitting the key:
-			// WP_Taxonomy::set_props() derives each of these from `public`
-			// only when it is still null after wp_parse_args(). Passing them
-			// unconditionally therefore costs nothing.
+			// A null here is the same as omitting the key: WP_Taxonomy::set_props()
+			// derives each of these from `public` only when it is still null after
+			// wp_parse_args(). Passing them unconditionally therefore costs nothing.
 			'publicly_queryable' => $this->is_publicly_queryable(),
 			'show_ui'            => $this->is_shown_in_ui(),
 			'show_in_menu'       => $this->is_shown_in_menu(),
@@ -283,15 +276,12 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Build the full default label set from singular_name()/plural_name().
 	 *
-	 * See {@see PostType::get_default_labels()} for the same reasoning,
-	 * including why every format string is wrapped in `__()` (so this file is
-	 * picked up by `wp i18n make-pot`) while `$singular`/`$plural` themselves
-	 * are left untranslated here -- they are runtime values from the
-	 * consumer's own `singular_name()`/`plural_name()`, not strings this base
-	 * class owns. A few keys here are meaningful only for a hierarchical
-	 * taxonomy (`parent_item`, `parent_item_colon`) and are left for
-	 * `labels()` to add explicitly, matching WordPress core's own behavior of
-	 * leaving them null for a non-hierarchical (tag-like) taxonomy.
+	 * Every format string is wrapped in `__()`, so `wp i18n make-pot` picks this
+	 * file up. `$singular` and `$plural` stay untranslated, because they are your
+	 * own return values.
+	 *
+	 * The keys `parent_item` and `parent_item_colon` apply only to a hierarchical
+	 * taxonomy, so this method leaves them for `labels()` to add.
 	 *
 	 * @return array<string, string>
 	 */

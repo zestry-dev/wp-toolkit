@@ -20,31 +20,37 @@ class {{class_name}} extends UpdateHandler {
 	/**
 	 * Bring this site up to date with the code that is now running.
 	 *
-	 * WordPress has no update hook -- `activate_{plugin}` does not fire on an
-	 * update, and `upgrader_process_complete` runs while the OLD code is still in
-	 * memory, and never at all for an FTP upload. So this compares your plugin's
-	 * `Version:` header against the version recorded here last time. They differ
-	 * exactly when new code is running, however it arrived.
+	 * WordPress has no update hook. `activate_{plugin}` does not fire on an
+	 * update. `upgrader_process_complete` runs while the old code is in memory,
+	 * and never fires for an FTP upload.
 	 *
-	 * Runs when this module is built: on `admin_init`, the heading it is listed
-	 * under in bootstrap.php, and only for a logged-in user or under WP-CLI, so
-	 * no visitor carries the work. Two requests never run it at once.
+	 * This handler compares your plugin's `Version:` header with the version it
+	 * recorded last time. The two differ when new code is running, however the
+	 * code arrived.
 	 *
-	 * $previous is null when this site has no recorded version -- a fresh
-	 * install, or one that predates this handler. You cannot tell those apart, so
-	 * do the work that brings a site up to date from anywhere: run_pending() is
-	 * already exactly that, taking the baseline on a new site and the pending
-	 * migrations on an old one.
+	 * It runs when the plugin builds this module, on the `admin_init` heading it
+	 * is listed under in bootstrap.php.
 	 *
-	 * TRUE IS THE ONLY THING THAT MEANS DONE. Return false or a WP_Error, or
-	 * throw, and the version is not recorded -- so this is retried -- and the
-	 * message is shown as an admin notice. Nothing propagates: an update that
-	 * fataled on every admin request would lock you out of the screen you would
-	 * fix it from.
+	 * - It runs only for a logged-in user or under WP-CLI, so no visitor carries
+	 *   the work.
+	 * - Two requests never run it at once.
 	 *
-	 * Return null for "not now": nothing failed and nothing is shown, but the
-	 * version is not recorded, so this is tried again once the lock's time has
-	 * passed.
+	 * $previous is null when the site has no recorded version. That is a fresh
+	 * install, or a site from before this handler existed, and you cannot tell
+	 * them apart.
+	 *
+	 * Do the work that brings any site up to date. run_pending() does that. It
+	 * runs the baseline on a new site and the pending migrations on an old one.
+	 *
+	 * Return true when the work is done. Return false or a WP_Error, or throw, to
+	 * not record the version. The handler is then retried, and the message is
+	 * shown as an admin notice.
+	 *
+	 * A thrown exception does not propagate. A fatal error on every admin request
+	 * would lock you out of the screen where you fix it.
+	 *
+	 * Return null for "not now". Nothing failed and no notice is shown. The
+	 * version is not recorded, so the handler is tried again after the lock time.
 	 *
 	 * @param string|null $previous The version recorded last time, or null when there is none.
 	 * @param string      $current  The version running now.
@@ -57,8 +63,8 @@ class {{class_name}} extends UpdateHandler {
 		//     return null; // Another run is migrating; try again later.
 		// }
 
-		// Work for sites coming from before a particular release. $previous is
-		// null on a site that has never recorded one, so check for it first.
+		// Work for sites that come from before a particular release. $previous is
+		// null on a site that never recorded a version, so check for null first.
 		//
 		// if ( null !== $previous && \version_compare( $previous, '2.0.0', '<' ) ) {
 		//     \delete_option( 'legacy_cache' );

@@ -9,12 +9,8 @@
 	<arg name="extensions" value="php" />
 
 	<!--
-		The whole plugin, rather than a list of directories. phpcs aborts with
-		"The file ... does not exist" on any <file> path that is not there yet,
-		so naming resources/actions/, resources/routes/, resources/admin-pages/ and the rest up front would
-		break the moment you lint before creating one of them. Scoping to the
-		root instead means a directory is covered the day it appears, and this
-		file never needs editing.
+		Lint the whole plugin. phpcs aborts when a <file> path does not exist,
+		so a list such as resources/actions/ breaks until each directory exists.
 	-->
 	<file>.</file>
 
@@ -41,21 +37,18 @@
 	<rule ref="VariableAnalysis.CodeAnalysis.VariableAnalysis">
 		<properties>
 			<property name="allowUnusedParametersBeforeUsed" value="true" />
-			<!-- Almost everything you write here implements an abstract whose
-			signature you do not choose, so a parameter your implementation does not
-			need is normal rather than a smell: an ability reads `$this->id` and
-			never `$input['id']`, and a static block ignores the `$content` a
-			dynamic one renders. Unused *variables* are still reported, because
-			those are usually a real mistake. -->
+			<!-- Most of your classes implement an abstract method with a fixed
+			signature, so an unused parameter is normal. For example, an ability
+			reads `$this->id` and never `$input['id']`. Unused variables are still
+			reported. -->
 			<property name="allowUnusedFunctionParameters" value="true" />
 		</properties>
 	</rule>
 
-	<!-- A template is handed its variables by the `views` module, through extract(),
-	which no static analysis can follow. The `@var` block at the top of a generated
-	view does not help: this sniff reads no docblocks at all. Left on, every view
-	reports every variable it was passed as undefined. Scoped to the views
-	directory, so the same mistake anywhere else is still caught. -->
+	<!-- The `views` module passes variables to a template through extract().
+	This sniff cannot follow it and ignores the `@var` docblock, so every view
+	would report its variables as undefined. The exclusion covers the views
+	directory only. -->
 	<rule ref="VariableAnalysis.CodeAnalysis.VariableAnalysis.UndefinedVariable">
 		<exclude-pattern>*/views/*</exclude-pattern>
 	</rule>
@@ -81,8 +74,7 @@
 
 	<rule ref="SlevomatCodingStandard.Namespaces.UnusedUses">
 		<properties>
-			<!-- Types referenced only in docblock annotations count as used, so
-			an imported type can stay a `use` rather than being inlined. -->
+			<!-- A type used only in a docblock counts as used, so its `use` stays. -->
 			<property name="searchAnnotations" value="true" />
 		</properties>
 	</rule>
@@ -99,16 +91,15 @@
 			<property name="declareOnFirstLine" value="false" />
 			<property name="spacesCountAroundEqualsSign" value="0" />
 		</properties>
-		<!-- A view is a markup template that drops straight out of PHP into
-		HTML. It declares no types to be strict about, and the Views module
-		renders it rather than anything calling into it. -->
+		<!-- A view is a markup template. It declares no types, and the Views
+		module renders it. -->
 		<exclude-pattern>*/views/*</exclude-pattern>
 	</rule>
 
 	<!-- Class member order: traits, constants, properties, constructor, magic
-	methods, then instance methods by visibility (public, protected, private),
-	with static methods grouped last. Slevomat requires every group to be
-	listed, so the final/abstract variants fold into their visibility bucket. -->
+	methods, instance methods by visibility (public, protected, private), then
+	static methods. Slevomat requires every group, so the final and abstract
+	variants sit in their visibility's group. -->
 	<rule ref="SlevomatCodingStandard.Classes.ClassStructure">
 		<properties>
 			<property name="groups" type="array">
@@ -140,18 +131,16 @@
 		</properties>
 	</rule>
 
-	<!-- Blank lines at every block boundary, so a stray newline is something
-	`phpcbf` removes rather than something you argue about in review.
-	WordPress-Core already carries Squiz's SuperfluousWhitespace, but its
-	empty-line check only looks inside a function or closure; the class body,
-	the brace lines and the gaps between members all sit outside it. At most one
-	blank line after a class opening brace, none before the closing one, one
-	between members, none at the edges of a function or an `if` body. -->
+	<!-- Blank lines at every block boundary, so `phpcbf` removes stray ones.
+	WordPress-Core checks empty lines inside a function or closure only. This
+	rule also covers the class body and the gaps between members:
+	- at most one blank line after a class opening brace;
+	- none before the closing brace;
+	- one between members;
+	- none at the edges of a function or an `if` body. -->
 	<rule ref="SlevomatCodingStandard.Classes.EmptyLinesAroundClassBraces">
-		<!-- Requiring a line after the opening brace is excluded rather than
-		set, because an empty class body cannot satisfy that and "none before
-		the closing brace" at once, and phpcbf gives up on the file instead of
-		choosing. -->
+		<!-- Excluded: an empty class body cannot have a line after the opening
+		brace and none before the closing brace. phpcbf then skips the file. -->
 		<exclude name="SlevomatCodingStandard.Classes.EmptyLinesAroundClassBraces.NoEmptyLineAfterOpeningBrace" />
 		<properties>
 			<property name="linesCountAfterOpeningBrace" value="1" />
@@ -159,9 +148,9 @@
 		</properties>
 	</rule>
 
-	<!-- ClassMemberSpacing returns early when two adjacent members are the same
-	kind, so on its own it only governs the transitions (last property to first
-	method); the per-kind sniffs cover method-after-method. -->
+	<!-- ClassMemberSpacing skips two adjacent members of the same kind. It
+	checks only the change from one kind to another, and the per-kind sniffs
+	check the rest. -->
 	<rule ref="SlevomatCodingStandard.Classes.ClassMemberSpacing" />
 	<rule ref="SlevomatCodingStandard.Classes.MethodSpacing" />
 	<rule ref="SlevomatCodingStandard.Classes.PropertySpacing" />
@@ -169,9 +158,8 @@
 	<rule ref="SlevomatCodingStandard.Classes.EnumCaseSpacing" />
 	<rule ref="SlevomatCodingStandard.Classes.TraitUseSpacing" />
 
-	<!-- Squiz.WhiteSpace.FunctionClosingBraceSpace is deliberately not here: it
-	hardcodes *requiring* a blank line before a closing brace, with no property
-	to turn that around. -->
+	<!-- Squiz.WhiteSpace.FunctionClosingBraceSpace is not used: it requires a
+	blank line before a closing brace, and has no property to change that. -->
 	<rule ref="SlevomatCodingStandard.Namespaces.NamespaceSpacing" />
 	<rule ref="SlevomatCodingStandard.Namespaces.UseSpacing" />
 	<rule ref="Squiz.WhiteSpace.FunctionOpeningBraceSpace" />
@@ -243,8 +231,8 @@
 		<severity>7</severity>
 	</rule>
 
-	<!-- Prefer what WordPress does better. The three exclusions are the file
-	and JSON handling the copied toolkit source does directly. -->
+	<!-- Prefer WordPress functions. The three exclusions are the file and JSON
+	handling that the copied toolkit source does directly. -->
 	<rule ref="WordPress.WP.AlternativeFunctions">
 		<type>error</type>
 		<exclude name="WordPress.WP.AlternativeFunctions.json_encode_json_encode" />

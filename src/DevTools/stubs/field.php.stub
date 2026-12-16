@@ -13,78 +13,80 @@ use {{copied_namespace}}\Modules\Fields\MetaType;
 
 return new class() extends Field {
 
-	// The meta key is this file's name -- {{name}}. Post meta keys are shared
-	// across every plugin on a post, so name the file with a prefix when the
-	// field attaches to a post type you do not own.
+	// The meta key is this file's name: {{name}}. Every plugin shares the meta
+	// keys of a post. Prefix the file name when the field attaches to a post type
+	// you do not own.
 	//
-	// WordPress marks meta protected by a leading underscore in the key, so
-	// naming the file `_{{name}}.php` is one way to say it. This is the other,
-	// and it works for a key of any spelling: protected means no Custom Fields
-	// panel entry and no block able to bind to it. Who may *write* it is
-	// can_edit() below, either way.
+	// WordPress protects a key that starts with an underscore, so a file named
+	// `_{{name}}.php` is protected. This method protects a key of any spelling.
+	//
+	// A protected key has no Custom Fields panel entry, and no block can bind to
+	// it. can_edit() decides who may write the field either way.
 	//
 	// public function is_protected(): ?bool {
 	//     return true;
 	// }
 
-	// What this attaches to within its object type: post type names for post
+	// What the field attaches to within its object type: post type names for post
 	// meta, taxonomy names for term meta. An empty list means every subtype.
 	//
-	// This is also what says the field owns its key. A meta key belongs to a
-	// subtype, so naming yours is what stops the Fields accessors writing this
-	// key to a post type it was never registered for -- where nothing here
-	// would sanitize or validate it.
+	// The subtypes also decide that the field owns its key. The Fields accessors
+	// then refuse to write the key to a post type it was not registered for.
+	// Nothing would clean or check the value there.
 	public function subtypes(): array {
 		return {{subtypes}};
 	}
 
-	// Which meta table this is stored in. Post, Term, User or Comment -- each
-	// is a separate table, and a key is only ever unique within one of them.
+	// The meta table that stores the field: Post, Term, User or Comment. A key is
+	// unique only within one table.
 	public function object_type(): MetaType {
 		return MetaType::{{object_type}};
 	}
 
-	// string, boolean, integer, number, array or object. An array or object
-	// shown in REST needs a schema; see is_shown_in_rest().
+	// string, boolean, integer, number, array or object. An array or object shown
+	// in REST needs a schema. See is_shown_in_rest().
 	public function type(): string {
 		return 'string';
 	}
 
-	// Runs on every write, including through REST.
+	// Runs on every write, including writes through REST.
 	public function sanitize( mixed $value ): mixed {
 		return \sanitize_text_field( (string) $value );
 	}
 
-	// A field holds one value per object. For several, return 'array' from
-	// type() and store them in one row -- and if you need to FIND posts by
-	// one of the values, use a taxonomy instead, which is indexed.
+	// A field holds one value per object. For several values, return 'array'
+	// from type() and store them in one row. To find posts by one of the values,
+	// use a taxonomy instead, which is indexed.
 
-	// On by default, because the block editor reads and writes meta over
-	// REST -- a field kept out of it cannot be edited there. Turn it off for
-	// anything that should not be public: it is readable by anyone who can
-	// read the object, and that is anyone for a term, or for a user who has
-	// published a post.
+	// On by default, because the block editor reads and writes meta over REST.
+	// A field kept out of REST cannot be edited there.
+	//
+	// Turn it off for anything that must not be public. Anyone who can read the
+	// object can read the value. For a term, that is anyone. For a user who has
+	// published a post, it is also anyone.
 	//
 	// public function is_shown_in_rest(): bool|array {
 	//     return false;
 	// }
 
-	// Who may change the value. Add a condition to the parent's, which asks
-	// whether the user can edit the object -- the post, term, user or comment.
-	// WordPress asks that too before saving, but keeping it here means the
-	// answer is still right when your own code calls can_edit(). On a user
-	// field, the default lets only someone who may edit every user set their
-	// own value; return \user_can( $user_id, 'edit_user', $object_id ) for a
-	// field users fill in themselves. Ask about $user_id, not the current user:
-	// WordPress may be checking someone else.
+	// Who may change the value. The parent method asks whether the user can edit
+	// the object (a post, term, user or comment). You add a condition to that.
+	//
+	// WordPress asks the same before it saves. Your condition also applies when
+	// your own code calls can_edit().
+	//
+	// On a user field, the default lets only someone who may edit every user set
+	// their own value. Return \user_can( $user_id, 'edit_user', $object_id ) for a
+	// field that users fill in themselves. Ask about $user_id, not the current
+	// user, because WordPress may be checking someone else.
 	//
 	// public function can_edit( int $object_id, int $user_id ): bool {
 	//     return parent::can_edit( $object_id, $user_id ) && \user_can( $user_id, 'manage_options' );
 	// }
 
 	// Save the value with each revision, so it reverts with the post. The post
-	// type must support 'revisions' or the field does not register at all --
-	// a PostType here supports only title and editor by default.
+	// type must support 'revisions', or the field is not registered. A PostType
+	// supports only title and editor by default.
 	//
 	// public function has_revisions(): bool {
 	//     return true;

@@ -18,7 +18,7 @@ namespace Zestry\WPToolkit\DevTools;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 
 /**
- * Where a consumer's tests live, and which test belongs to which source file.
+ * Where your tests live, and which test belongs to which source file.
  *
  * One `tests/` root split by runner: `tests/php/` for PHPUnit, `tests/js/` for
  * Jest, `tests/e2e/` for Playwright. Each runner owns one directory, so no
@@ -26,21 +26,25 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * the path of the file it covers, so finding one from the other is never a
  * search.
  *
- * Shared by the suite `wp zt init` writes and `wp zt make test`, which is the reason it exists:
- * both have to agree on where a test goes, and a second copy of the mapping
- * would be the first thing to drift.
+ * The suite that `wp zt init` writes and `wp zt make test` share this class.
+ * Both have to agree on where a test goes, and a second copy of the mapping
+ * would drift.
  *
  * @rationale
- * PHP mirrors with every segment PascalCased, because a test class autoloads
- * through PSR-4 and a namespace segment cannot hold a dash:
- * `resources/post-types/book.php` becomes `PostTypes/Book`. JavaScript mirrors
- * exactly, since Jest collects `*.test.*` wherever it sits.
+ * PHP mirrors with every segment PascalCased. A test class autoloads through
+ * PSR-4, and a namespace segment cannot hold a dash.
+ * `resources/post-types/book.php` becomes `PostTypes/Book`.
+ *
+ * JavaScript mirrors exactly, because Jest collects `*.test.*` wherever it
+ * sits.
  *
  * A directory's entry is resolved without a priority order. The generated
- * `webpack.config.js` holds one (`INDEX_FILES`), and copying it here would be a
- * second list that the consumer's own config -- written once and then theirs --
- * is free to leave behind. The order only ever decides between two index files
- * in one directory, and that is asked rather than guessed.
+ * `webpack.config.js` holds one (`INDEX_FILES`). A copy here would be a second
+ * list.
+ *
+ * Your own config is written once and then belongs to you, so it may leave the
+ * copy behind. The order only decides between two index files in one directory,
+ * and the command asks which one you mean.
  */
 final class TestMirror {
 
@@ -205,8 +209,8 @@ final class TestMirror {
 	 * The unit test's path for a script, relative to the plugin root.
 	 *
 	 * `src/shared/collections/index.ts` gives
-	 * `tests/js/shared/collections/index.test.ts`: `src/` is dropped, and the
-	 * test keeps its source's extension, so a TypeScript file gets a
+	 * `tests/js/shared/collections/index.test.ts`. The method drops `src/`.
+	 * The test keeps its source's extension, so a TypeScript file gets a
 	 * TypeScript test.
 	 *
 	 * @param string $script The script, relative to the plugin root.

@@ -25,15 +25,12 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * A file in `resources/debug-sections/` returns one of these, and its filename is the
  * section's identifier: `status.php` becomes `{plugin-slug}_status`.
  *
- * This is the other half of Site Health, and it answers a different question
- * from a {@see HealthCheck}. A check has a verdict — good, recommended,
- * critical — and belongs to something that can be wrong. A section has no
- * verdict: it lists what your plugin's state actually is, so the values reach
- * you in a support ticket without a round trip. The whole tab is behind one
- * "Copy site info to clipboard" button, which is what a user pastes.
+ * A {@see HealthCheck} has a verdict (good, recommended or critical). A section
+ * has none. It lists your plugin's current state, so the values reach you in a
+ * support ticket.
  *
- * Most plugins want exactly one, listing the handful of values you would ask
- * for first.
+ * The tab's "Copy site info to clipboard" button copies the sections, and the
+ * user pastes the result.
  *
  * @stub debug-section.php.stub
  *
@@ -106,14 +103,15 @@ abstract class DebugSection implements PluginAware {
 	 * );
 	 * ```
 	 *
-	 * `label` and `value` are required; a `value` may be an array, which is
-	 * rendered as name/value pairs. `debug` replaces the value in the copied
-	 * text, and should be short and untranslated — a user pasting into a ticket
-	 * writes in their language, and you read the paste in yours.
+	 * - `label` and `value` are required. A `value` may be an array, which is
+	 *   rendered as name/value pairs.
+	 * - `debug` replaces the value in the copied text. Keep it short and
+	 *   untranslated, because you read the paste in your language.
 	 *
-	 * **`private` is not redaction.** The value is still printed on screen,
-	 * where the site's administrator can read it; it is only left out of the
-	 * copied text. Never put a credential in a field at all.
+	 * > [!CAUTION]
+	 * > **`private` does not hide a value.** The administrator still sees it on
+	 * > screen, and `private` only leaves it out of the copied text. Never put a
+	 * > credential in a field.
 	 *
 	 * @return array<string, array<string, mixed>>
 	 */
@@ -122,8 +120,7 @@ abstract class DebugSection implements PluginAware {
 	/**
 	 * The identifier this section is registered under.
 	 *
-	 * Your filename with the plugin slug prefixed, since `debug_information` is
-	 * one array shared by every plugin: `status.php` gives
+	 * Your filename with the plugin slug prefixed: `status.php` gives
 	 * `{plugin-slug}_status`.
 	 *
 	 * @return string
@@ -135,8 +132,7 @@ abstract class DebugSection implements PluginAware {
 	/**
 	 * A sentence under the heading, explaining what the panel is.
 	 *
-	 * Rendered inside a paragraph, so inline HTML only. Empty by default —
-	 * fields with clear labels rarely need one.
+	 * Rendered inside a paragraph, so inline HTML only. Empty by default.
 	 *
 	 * @return string
 	 */
@@ -156,8 +152,7 @@ abstract class DebugSection implements PluginAware {
 	/**
 	 * Whether to leave the whole panel out of the copied text.
 	 *
-	 * Same caveat as a field's `private`: the panel is still on screen. Default
-	 * false, since a section nobody can paste defeats the point.
+	 * Like a field's `private`, this leaves the panel on screen. Default false.
 	 *
 	 * @return bool
 	 */

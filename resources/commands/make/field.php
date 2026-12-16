@@ -26,47 +26,51 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a meta field: post, term, user or comment meta.
 	 *
-	 * Writes a file into the plugin's `resources/fields/` directory, where the Fields
-	 * module discovers it. The name becomes the meta key, which you should
-	 * prefix if the field attaches to a post type you do not own.
+	 * Writes a file into the plugin's `resources/fields/` directory, where the
+	 * Fields module discovers it. The name becomes the meta key. Prefix it if
+	 * the field attaches to a post type you do not own.
 	 *
-	 * The file is filed under `{object-type}/{subtype}/`, so `resources/fields/`
-	 * reads as an index of what is stored where. Folders are organization only --
-	 * the module reads the filename and `subtypes()`, never the path -- so move
-	 * one whenever the grouping stops helping.
+	 * The command files the file under `{object-type}/{subtype}/`, so
+	 * `resources/fields/` reads as an index of what is stored where. Folders are
+	 * organization only: the module reads the filename and `subtypes()`, never
+	 * the path. Move a file whenever the grouping stops helping.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The meta key, e.g. `acme-rating`. Written exactly as given -- a meta key
-	 * is the `meta_key` column and appears in your REST responses, so nothing
-	 * respells it. To mark the field protected whatever it is called, uncomment
-	 * `is_protected()` in the generated file and return true.
+	 * : The meta key, e.g. `acme-rating`, written exactly as given. A meta key is
+	 * the `meta_key` column and appears in your REST responses, so nothing
+	 * respells it.
+	 *
+	 * To protect the field whatever its name, uncomment `is_protected()` in the
+	 * generated file and return true.
 	 *
 	 * [--object-type=<object-type>]
 	 * : Which meta table the key lives in: post, term, user or comment.
 	 * Prompted for when not given. Post meta is the common case and the default.
 	 *
 	 * [--subtypes=<subtypes>]
-	 * : What the field attaches to within that table, comma-separated -- post
-	 * type names for post meta, taxonomy names for term meta. Prompted for when
-	 * not given. Naming them is what makes the field own its key: `Fields::set()`
-	 * refuses this key on anything else, where nothing would sanitize or
-	 * validate the value. An empty answer takes the default for post meta, `post`,
-	 * and attaches a term field to every taxonomy.
-	 * User and comment meta have no subtypes -- WordPress answers `user` and
-	 * `comment` for every one of them -- so this is refused there rather than
-	 * registering meta nothing can ever match.
+	 * : What the field attaches to within that table, comma-separated. Prompted
+	 * for when not given.
+	 *
+	 * - Post meta takes post type names. An empty answer means `post`.
+	 * - Term meta takes taxonomy names. An empty answer attaches the field to
+	 *   every taxonomy.
+	 * - User and comment meta have no subtypes, because WordPress answers
+	 *   `user` and `comment` for all of them. The command refuses `--subtypes`
+	 *   there instead of registering meta that nothing can match.
+	 *
+	 * Naming subtypes makes the field own its key. `Fields::set()` refuses the
+	 * key on any other subtype, where nothing would sanitize or check the value.
 	 *
 	 * [--extends=<class>]
 	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace; the generated file stubs the
+	 * is looked for under your Abstracts\ namespace. The generated file stubs the
 	 * methods that class leaves abstract, and nothing it has already settled.
 	 *
 	 * [--yes]
-	 * : Answer every prompt without reading input: take the default for the
-	 * object type and subtypes, overwrite an existing file, and add the `fields`
-	 * module when this plugin has none.
+	 * : Skip every prompt. Use the default object type and subtypes, overwrite
+	 * an existing file, and add the `fields` module if it is missing.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -103,14 +107,13 @@ return new class() extends MakeCommand {
 	/**
 	 * Resolve the object type and subtypes, and render them into the stub.
 	 *
-	 * Both are settled here rather than in the stub because both decide the
-	 * destination path as well as the file's contents, and
-	 * {@see get_destination_path()} runs straight after this.
+	 * Both values are settled here and not in the stub, because both decide the
+	 * destination path. {@see get_destination_path()} runs straight after this
+	 * method.
 	 *
-	 * `--extends` writes a different stub, which carries neither placeholder --
-	 * the abstract being extended is where a field like that settles what it
-	 * attaches to. So the flags are still read, and the prompts are not asked:
-	 * a question whose answer is discarded is worse than no question.
+	 * `--extends` writes a different stub, which carries neither placeholder,
+	 * because the abstract being extended settles what the field attaches to.
+	 * The command still reads the flags but asks no prompts.
 	 *
 	 * @param string $name       The meta key given on the command line.
 	 * @param array  $assoc_args WP-CLI's named arguments, checked before prompting.
@@ -130,8 +133,8 @@ return new class() extends MakeCommand {
 		);
 
 		return array(
-			// The whole literal, so the empty case is `array()` rather than an
-			// `array(  )` only a formatter the consumer may not have would close up.
+			// The whole literal, so the empty case is `array()`. Without it the
+			// result would be `array(  )`, which only a formatter would close up.
 			'subtypes'    => array() === $quoted ? 'array()' : 'array( ' . \implode( ', ', $quoted ) . ' )',
 			'object_type' => \ucfirst( $this->object_type->value ),
 		);
@@ -140,10 +143,10 @@ return new class() extends MakeCommand {
 	/**
 	 * File the field under its object type, and its subtype where it has one.
 	 *
-	 * A field on several subtypes is filed under the object type alone, since no
-	 * one folder is the right answer for it. The module reads none of this --
-	 * only the filename is the key -- so the arrangement is a convention the
-	 * generator sets rather than one anything enforces.
+	 * A field on several subtypes is filed under the object type alone, because
+	 * no single folder is right for it. The module reads none of this, since only
+	 * the filename is the key. The arrangement is a convention of the generator,
+	 * and nothing enforces it.
 	 *
 	 * @param string $dir  The fields root, or whatever `--dir` overrode it with.
 	 * @param string $name The meta key.
@@ -185,10 +188,9 @@ return new class() extends MakeCommand {
 		$resolved = MetaType::tryFrom( \strtolower( \trim( $given ) ) );
 
 		if ( null === $resolved ) {
-			// Refused rather than defaulted: the object type decides which table
-			// the key lives in, and guessing wrong writes a field against the
-			// wrong one, which fails by registering nothing rather than by
-			// saying so.
+			// Refused, not defaulted. The object type decides which table the key
+			// lives in. A wrong guess writes a field against the wrong table, and
+			// that registers nothing without any error.
 			$this->error( \sprintf( '"%1$s" is not a meta table. Use one of: %2$s.', $given, $names ) );
 		}
 
@@ -254,10 +256,11 @@ return new class() extends MakeCommand {
 	/**
 	 * Say so when a named subtype is not registered on this site.
 	 *
-	 * A warning rather than a refusal: the post type may be registered by a
-	 * plugin that is not installed here, or by code written after this file. But
-	 * a typo produces exactly the same silence at runtime -- meta registered
-	 * against a subtype nothing ever matches -- so it is worth one line now.
+	 * A warning, not a refusal. A plugin that is not installed here may register
+	 * the post type, or code written after this file may.
+	 *
+	 * A typo gives the same silence at runtime: meta registered against a
+	 * subtype that nothing matches. One warning line now catches it.
 	 *
 	 * @param string[] $subtypes The subtypes given.
 	 * @return void

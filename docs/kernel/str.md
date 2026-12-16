@@ -7,9 +7,11 @@
 
 The string operations you would otherwise write out at every use.
 
-Mostly spelling a name the way the thing you are handing it to spells names. If you have used Laravel's `Str`, these are the same names doing the same things, with WordPress's own functions underneath wherever it has one — `_wp_to_kebab_case()` splits a name, `remove_accents()` transliterates, `wp_trim_words()` trims to whole words.
+Most methods spell a name the way its destination spells names. The names are Laravel's `Str` names, and the methods do the same things.
 
-Static, and not a `Module`, because there is nothing here to configure or inject: every method is a pure function of its arguments.
+Each method calls a WordPress function where one exists. `_wp_to_kebab_case()` splits a name, `remove_accents()` transliterates, and `wp_trim_words()` trims to whole words.
+
+The class is static, not a `Module`. Every method is a pure function of its arguments, so there is nothing to configure or inject.
 
 ## Spelling a name for where it is going
 
@@ -24,15 +26,22 @@ Str::headline( 'send-invoice' );  // 'Send Invoice'  a label
 Str::slug( 'Café Menu' );         // 'cafe-menu'     an ability, a block, an npm scope
 ```
 
-All of them go through `_wp_to_kebab_case()` first, so they agree with each other and with the names this toolkit derives from your filenames — `XMLHttpRequest` becomes `xml-http-request` rather than collapsing into one word.
+The five case methods call `_wp_to_kebab_case()` first. They agree with each other and with the names the toolkit derives from your filenames. `XMLHttpRequest` becomes `xml-http-request`, not one word.
 
-Coming from Laravel, three differ on purpose: an acronym stays whole (`snake( 'LaravelPHPFramework' )` gives `laravel_php_framework`, not `laravel_p_h_p_framework`); `headline()` is the one that labels an identifier, where Laravel also offers a `title()` that cases a whole sentence; and `limit()` counts its suffix towards the limit and keeps whole words, where Laravel appends the suffix afterwards and takes a flag for words.
+Three methods differ from Laravel's on purpose:
+
+- An acronym stays whole. `snake( 'LaravelPHPFramework' )` gives
+`laravel_php_framework`, not `laravel_p_h_p_framework`.
+- `headline()` labels an identifier. Laravel's `title()`, which cases a whole
+sentence, has no counterpart here.
+- `limit()` counts its suffix towards the limit and keeps whole words. Laravel
+appends the suffix after the limit and takes a flag for words.
 
 ## Methods
 
 ### `kebab( $value )`
 
-`send-invoice` — a discovered filename, an ability, a command.
+Returns the kebab-case spelling, such as `send-invoice`.
 
 ```php
 public static function kebab( string $value ): string
@@ -44,13 +53,13 @@ public static function kebab( string $value ): string
 | **Return** | `string` |
 | **Throws** | — |
 
-WordPress's own `_wp_to_kebab_case()`, named here so the other four have something to agree with.
+It calls WordPress's `_wp_to_kebab_case()`, which the other four case methods agree with. The toolkit spells a discovered filename, an ability and a command this way.
 
 <br>
 
 ### `snake( $value )`
 
-`send_invoice` — a database column, a hook name written by hand.
+Returns the snake_case spelling, such as `send_invoice`.
 
 ```php
 public static function snake( string $value ): string
@@ -62,11 +71,13 @@ public static function snake( string $value ): string
 | **Return** | `string` |
 | **Throws** | — |
 
+Dashes become underscores, as in a database column or a hook name.
+
 <br>
 
 ### `camel( $value )`
 
-`sendInvoice` — a JavaScript property, a block attribute.
+Returns the camelCase spelling, such as `sendInvoice`.
 
 ```php
 public static function camel( string $value ): string
@@ -78,11 +89,13 @@ public static function camel( string $value ): string
 | **Return** | `string` |
 | **Throws** | — |
 
+The first word stays lowercase, as in a JavaScript property or a block attribute.
+
 <br>
 
 ### `pascal( $value )`
 
-`SendInvoice` — a class name.
+Returns the PascalCase spelling, such as `SendInvoice`.
 
 ```php
 public static function pascal( string $value ): string
@@ -94,11 +107,13 @@ public static function pascal( string $value ): string
 | **Return** | `string` |
 | **Throws** | — |
 
+Every word starts uppercase, as in a class name.
+
 <br>
 
 ### `headline( $value )`
 
-`Send Invoice` — a label, from an identifier.
+Returns a label such as `Send Invoice`, made from an identifier.
 
 ```php
 public static function headline( string $value ): string
@@ -110,15 +125,17 @@ public static function headline( string $value ): string
 | **Return** | `string` |
 | **Throws** | — |
 
-An identifier is what this takes: a filename, a slug, a key. It is not a sentence-caser, because it splits on a change of case to keep `XMLHttpRequest` readable, and prose with irregular capitalisation comes apart on the same rule — `jefFErson` becomes `Jef F Erson`. For prose, `mb_convert_case( $value, MB_CASE_TITLE, 'UTF-8' )` is the one you want.
+Pass an identifier: a filename, a slug or a key. The method splits on a change of case to keep `XMLHttpRequest` readable. Prose with irregular capitals comes apart the same way: `jefFErson` becomes `Jef F Erson`.
 
-A first guess at a title and nothing more. Anything someone reads should be translated, and a translated string is one you wrote rather than one derived from a filename.
+For prose, use `mb_convert_case( $value, MB_CASE_TITLE, 'UTF-8' )`.
+
+The result is a first guess at a title. Write a translated label for text that someone reads, because a label derived from a filename cannot be translated.
 
 <br>
 
 ### `slug( $value, $separator )`
 
-`send-invoice` — and only ever `[a-z0-9-]`, for somewhere that demands it.
+Returns a spelling such as `send-invoice` that holds only `[a-z0-9-]`.
 
 ```php
 public static function slug( string $value, string $separator = '-' ): string
@@ -130,15 +147,22 @@ public static function slug( string $value, string $separator = '-' ): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Kebab-case first, so a separator is *chosen* the same way as everywhere else and `SendInvoice` comes apart into two words, then everything outside ASCII letters, digits and dashes is dropped and runs of dashes collapse. `to_kebab_case()` alone keeps accented and CJK letters, which an npm package name, a block name and an ability name are all refused for.
+The method works in this order:
 
-Lossy, unlike the other five: reach for it only where the destination publishes that character set as a rule.
+1. It transliterates accents with `remove_accents()`.
+2. It converts to kebab-case, so `SendInvoice` comes apart into two words.
+3. It drops everything outside ASCII letters, digits and dashes.
+4. It collapses runs of dashes and trims dashes from both ends.
+
+`kebab()` alone keeps accented and CJK letters, which an npm package name, a block name and an ability name refuse. `slug()` drops CJK letters, so `slug( '漢字' )` returns an empty string.
+
+This method loses characters, unlike the other five. Use it only where the destination publishes that character set as a rule.
 
 <br>
 
 ### `squish( $value )`
 
-Collapse every run of whitespace to one space, and trim the ends.
+Collapses every run of whitespace to one space and trims the ends.
 
 ```php
 public static function squish( string $value ): string
@@ -146,7 +170,7 @@ public static function squish( string $value ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$value` — The string to tidy |
+| **Parameters** | `$value` — The string to collapse |
 | **Return** | `string` |
 | **Throws** | — |
 
@@ -154,7 +178,7 @@ public static function squish( string $value ): string
 
 ### `limit( $value, $limit, $suffix )`
 
-Shorten to a length, without cutting a word in half.
+Shortens a string to a length without cutting a word in half.
 
 ```php
 public static function limit( string $value, int $limit, string $suffix = '…' ): string
@@ -166,13 +190,15 @@ public static function limit( string $value, int $limit, string $suffix = '…' 
 | **Return** | `string` |
 | **Throws** | — |
 
-The suffix counts towards the limit, so the result is never longer than asked for — which is the point when the limit came from a column width or a meta description. Laravel's `Str::limit()` appends its suffix *after* the limit and cuts mid-word by default; this does neither, so a length you pass here is a length you get.
+The suffix counts towards the limit, so the result is never longer than the limit you pass. That matters for a column width or a meta description length.
+
+Laravel's `Str::limit()` appends its suffix after the limit and cuts mid-word by default. This method does neither.
 
 <br>
 
 ### `words( $value, $words, $suffix )`
 
-Trim to a number of whole words, appending a suffix when anything was cut.
+Trims a string to whole words and appends a suffix when it cut.
 
 ```php
 public static function words( string $value, int $words = 100, string $suffix = '…' ): string
@@ -184,13 +210,13 @@ public static function words( string $value, int $words = 100, string $suffix = 
 | **Return** | `string` |
 | **Throws** | — |
 
-WordPress's own `wp_trim_words()`, which strips tags and normalises whitespace on the way. Reach for this over `limit()` when the budget is a readable length rather than a column width.
+The method calls WordPress's `wp_trim_words()`, which strips tags and normalizes whitespace. Its budget is a count of words, where `limit()` counts characters.
 
 <br>
 
 ### `join_path( $segments )`
 
-Join path segments with exactly one separator between them.
+Joins path segments with exactly one separator between them.
 
 ```php
 public static function join_path( string ...$segments ): string
@@ -202,7 +228,12 @@ public static function join_path( string ...$segments ): string
 | **Return** | The joined path |
 | **Throws** | — |
 
-Every segment is trimmed of slashes before joining, so it does not matter which side carried one — the reason to call this rather than concatenate. An empty segment contributes nothing instead of a doubled slash, and a leading slash on the *first* segment is kept, since that is the difference between an absolute path and a relative one.
+The method trims slashes from every segment before it joins them.
+
+- It does not matter which side carried a slash.
+- An empty segment adds nothing, so there is no doubled slash.
+- A leading slash on the first segment is kept, because it marks an absolute
+path.
 
 ```php
 Str::join_path( $plugin_root, 'views/', '/emails/receipt.php' );

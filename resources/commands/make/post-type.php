@@ -17,11 +17,12 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a new custom post type.
 	 *
-	 * The PostTypes module discovers it. On `init` it walks your `resources/post-types/`
-	 * directory, requires every file in it, and hands the `PostType` each one
-	 * returns to `register_post_type()`, with a full `labels` array built from
-	 * the singular and plural names below. Writing the file is the whole
-	 * registration; nothing has to be declared anywhere.
+	 * The PostTypes module discovers it. On `init` it walks your
+	 * `resources/post-types/` directory and requires every file in it. Writing
+	 * the file is the whole registration.
+	 *
+	 * The module hands the `PostType` each file returns to `register_post_type()`.
+	 * It builds a full `labels` array from the singular and plural names below.
 	 *
 	 * Needs the `post-types` module, so run `wp zt add post-types` first
 	 * if you have not already.
@@ -29,11 +30,10 @@ return new class() extends MakeCommand {
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The local name, e.g. 'book'. Becomes both the filename (`{name}.php`)
-	 * under `resources/post-types/` and the registered post type itself -- this
-	 * name is NOT namespaced to the plugin
-	 * slug (WordPress caps a post type name at 20 characters), so pick
-	 * something short and globally unique.
+	 * : The local name, e.g. 'book', which becomes the filename (`{name}.php`)
+	 * under `resources/post-types/` and the registered post type itself.
+	 * The name is NOT namespaced to the plugin slug, because WordPress caps a
+	 * post type name at 20 characters. Pick a short, globally unique one.
 	 *
 	 *
 	 * [--singular=<singular>]
@@ -45,12 +45,12 @@ return new class() extends MakeCommand {
 	 * since pluralization cannot be guessed reliably from the singular name.
 	 *
 	 * [--yes]
-	 * : Overwrite an existing file without asking, and take the default for
-	 * every prompt below rather than asking, for an unattended run.
+	 * : Overwrite an existing file without asking and take each prompt's
+	 * default, for an unattended run.
 	 *
 	 * [--extends=<class>]
 	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace; the generated file stubs the
+	 * is looked for under your Abstracts\ namespace. The generated file stubs the
 	 * methods that class leaves abstract, and nothing it has already settled.
 	 *
 	 * ## EXAMPLES

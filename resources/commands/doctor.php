@@ -41,78 +41,78 @@ return new class() extends Command {
 	/**
 	 * Check this plugin's module wiring for silent misconfiguration.
 	 *
-	 * Eight checks, each targeting a mistake that produces no error at runtime,
-	 * or one whose error does not say what is wrong:
+	 * Eight checks, each for a silent mistake. The mistake gives no error at
+	 * runtime, or an error that does not say what is wrong:
 	 *
-	 * - a `bootstrap.php` that declares modules where nothing built any of them,
-	 *   because the entry file never reached `->bootstrap()->run()` -- so every
-	 *   module is inert, every hook unbound and every directory unread;
-	 * - a module on disk that `bootstrap.php` does not list -- never built, so
-	 *   `on_boot()` never runs and the feature is simply absent. When another
-	 *   declared module reaches that one with `with()`, the problem says which
-	 *   ("The "cookie" module is used by "admin-pages", and never declared"),
-	 *   since that one throws the first time the code runs;
-	 * - a declaration whose class file is gone;
-	 * - a `zestry.json` naming a root directory that is not there;
-	 * - no `Requires at least:` header, so WordPress will activate the plugin on
-	 *   any version it likes;
-	 * - a module needing a newer WordPress than the plugin promises, which on an
-	 *   older site registers against an API that is not there;
-	 * - a `zestry.lock.json` that cannot be read, which `wp zt update` stops on
-	 *   rather than guessing which copied files you changed;
-	 * - a folder inside a module's directory named like a file the module loads
-	 *   (`resources/routes/reports.php/`), which the module takes for that file:
-	 *   loading it fails with a PHP error that never says it is a folder.
+	 * - `bootstrap.php` declares modules, but the entry file never reached
+	 *   `->bootstrap()->run()`. Nothing built any module. Every hook is unbound
+	 *   and every directory unread.
+	 * - A module is on disk but `bootstrap.php` does not list it. Nothing builds
+	 *   it, so `on_boot()` never runs.
+	 * - Another declared module reaches an unlisted module with `with()`. The
+	 *   call throws the first time the code runs. The problem names both modules:
+	 *   "The "cookie" module is used by "admin-pages", and never declared".
+	 * - A declaration's class file is gone.
+	 * - `zestry.json` names a root directory that is not there.
+	 * - The entry file has no `Requires at least:` header, so WordPress activates
+	 *   the plugin on any version.
+	 * - A module needs a newer WordPress than the plugin promises. On an older
+	 *   site it registers against an API that is not there.
+	 * - `zestry.lock.json` cannot be read. `wp zt update` stops on it and does
+	 *   not guess which copied files you changed.
+	 * - A folder in a module's directory is named like a file the module loads,
+	 *   such as `resources/routes/reports.php/`. The module takes it for that
+	 *   file. Loading it fails with a PHP error that does not say it is a folder.
 	 *
-	 * Needs an initialized plugin: with no `zestry.json` in the current directory
-	 * it exits non-zero telling you to run `wp zt init` first, and it stops the
+	 * Needs an initialized plugin. With no `zestry.json` in the current directory,
+	 * the command exits non-zero and tells you to run `wp zt init`. It stops the
 	 * same way when `bootstrap.php` does not parse.
 	 *
-	 * Reads only. Nothing here edits a file, so it is safe to run at any point.
+	 * The command only reads, so it is safe to run at any point.
 	 *
 	 * ## ALSO WORTH A LOOK
 	 *
-	 * After the problems, the report lists things that are not wrong but may be
-	 * worth your attention, each with the command that looks into it:
+	 * After the problems, the report lists things that are not wrong but may need
+	 * your attention. Each comes with the command that looks into it:
 	 *
-	 * - the copied source under `Core/` came from a different toolkit release
-	 *   than the one installed;
-	 * - copied files you have changed since they were copied;
-	 * - copied files that are no longer on disk;
-	 * - no `zestry.lock.json`, so an update cannot tell your edits from the
-	 *   toolkit's.
+	 * - The copied source under `Core/` came from a different toolkit release
+	 *   than the installed one.
+	 * - You changed copied files after copying them.
+	 * - Copied files are no longer on disk.
+	 * - There is no `zestry.lock.json`, so an update cannot tell your edits from
+	 *   the toolkit's.
 	 *
 	 * These never change the exit code, and only the `report` format shows them.
 	 *
 	 * ## WHAT IT LEAVES TO OTHER COMMANDS
 	 *
-	 * This command checks wiring, and stays quick enough to run on every build.
-	 * The rest has a command of its own:
+	 * This command checks wiring and is fast enough to run on every build. Other
+	 * commands cover the rest:
 	 *
-	 * - What an update would change in the copied source, file by file:
-	 *   `wp zt update --dry-run --diff`.
-	 * - What the plugin has, where each module looks and what a file there must
-	 *   return: `wp zt describe`.
-	 * - A new test for one of your files: `wp zt make test`.
-	 * - Whether the migrations baseline has fallen behind:
-	 *   `wp zt migrations squash --check`.
+	 * - `wp zt update --dry-run --diff`: what an update would change, file by file.
+	 * - `wp zt describe`: what the plugin has and where each module looks.
+	 * - `wp zt make test`: a new test for one of your files.
+	 * - `wp zt migrations squash --check`: whether the migrations baseline is
+	 *   behind.
 	 *
-	 * Whether a module's directory holds anything is not checked. Every module
-	 * reads one fixed directory, so this command can see them all -- but an empty
-	 * one is what a module looks like before its first file is written, which is
-	 * ordinary and not worth failing a build over.
+	 * The command does not check whether a module's directory holds files. An
+	 * empty directory is how a module looks before its first file. That is no
+	 * reason to fail a build.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--format=<format>]
-	 * : Render output in a particular format. `report` is the default read by a
-	 * person: the summary (the namespace and root, whether plugin debug mode is on
-	 * and what decided it, and how many classes `bootstrap.php` declares), then
-	 * each problem with what it causes and
-	 * where. The machine-readable formats print the problems alone, with a
-	 * `file` and a `problem` field -- the advice is guidance for a reader, not
-	 * data for a script, so it is left out. Every format exits non-zero when
-	 * there is at least one problem, so any of them can gate a build.
+	 * : Render output in a particular format. `report` is the default, for a
+	 * person.
+	 *
+	 * - `report` prints a summary, then each problem with what it causes and
+	 *   where. The summary lists the namespace and root, the debug mode and its
+	 *   cause, and the number of declared classes.
+	 * - The other formats print only the problems, with a `file` and a `problem`
+	 *   field. They leave out the advice, which is for a reader.
+	 *
+	 * Every format exits non-zero when it finds a problem. Any of them can gate a
+	 * build.
 	 * ---
 	 * default: report
 	 * options:
@@ -145,7 +145,7 @@ return new class() extends Command {
 	 *     $ wp zt doctor --format=json
 	 *     [{"file":"lib\/Core\/Modules\/Cron\/Cron.php","problem":"The \"cron\" module is copied in but never declared."}]
 	 *
-	 *     # Same fields, easier to read over someone's shoulder.
+	 *     # The same fields in a format that is easier to read.
 	 *     $ wp zt doctor --format=yaml
 	 *     ---
 	 *     -
@@ -176,8 +176,8 @@ return new class() extends Command {
 			return;
 		}
 
-		// The summary is context for reading the problems below it. A structured
-		// format is a list of problems and nothing else, or it would not parse.
+		// The summary is context for the problems below it. A structured format
+		// holds only the problems, or it would not parse.
 		if ( 'report' === $format ) {
 			$this->report_summary( $plugin_root, $config, $declarations );
 		}
@@ -204,8 +204,8 @@ return new class() extends Command {
 		$this->log( sprintf( 'zestry.json    %s -> %s/', $config['namespace'], trim( $config['root'], '/\\' ) ) );
 		$this->log( 'debug mode     ' . $this->describe_debug_mode( $plugin_root ) );
 
-		// The name this plugin actually reads, which is `bootstrap.php` unless its
-		// entry file pointed `bootstrap()` somewhere else.
+		// The file this plugin reads: `bootstrap.php`, unless its entry file
+		// pointed `bootstrap()` elsewhere.
 		$file = $this->with( BootstrapFile::class )->get_display_path( $plugin_root );
 
 		if ( ! $this->with( BootstrapFile::class )->exists( $plugin_root ) ) {
@@ -226,11 +226,10 @@ return new class() extends Command {
 	/**
 	 * Whether the plugin's debug mode is on, and what decided it.
 	 *
-	 * The plugin itself only says yes or no; working out why is done here. A
-	 * development site is one whose environment type is `local` or
-	 * `development`, or whose address can never be public -- so when the
-	 * plugin says it is one and the environment type is neither, the address
-	 * is what made it so.
+	 * The plugin only says yes or no, so this method works out why. A development
+	 * site has the environment type `local` or `development`, or an address that
+	 * can never be public. When the plugin says it is a development site and the
+	 * environment type is neither, the address decided it.
 	 *
 	 * @param string $plugin_root Absolute path to the plugin root.
 	 * @return string
@@ -262,29 +261,20 @@ return new class() extends Command {
 	/**
 	 * Flag a plugin that declares modules and never built any of them.
 	 *
-	 * The largest silent failure there is, and the one thing here that no file
-	 * can answer. `bootstrap.php` listing a module means it *should* be built;
-	 * whether anything built it is a fact about the request, not about the
-	 * repository. An entry file that constructs a `Plugin` and never reaches
-	 * `run()` -- or never constructs one at all -- leaves every module
-	 * unbuilt, every hook unbound and every directory unread, with no error
-	 * anywhere and every other check on this page passing.
+	 * No file can answer this check, because whether anything built the modules
+	 * is a fact about the request. The check builds nothing.
 	 *
-	 * Reaching this command at all proves the plugin is active and its
-	 * autoloader ran, so an absent instance is not "not installed": it is a
-	 * plugin that loaded and then did nothing.
-	 *
-	 * Nothing is built to find out. `Plugin::run()` publishes itself where
-	 * {@see RuntimePlugin} looks, as its last act, so presence means it
-	 * finished and absence means it never ran.
+	 * `Plugin::run()` publishes itself where {@see RuntimePlugin} looks, as its
+	 * last act. An absent instance means `run()` never ran, because reaching this
+	 * command proves the plugin is active and its autoloader ran.
 	 *
 	 * @param string                                 $plugin_root  Absolute path to the plugin root.
 	 * @param array<string, array{initialize: bool}> $declarations Declared classes.
 	 * @return void
 	 */
 	private function check_plugin_is_running( string $plugin_root, array $declarations ): void {
-		// With nothing declared there is nothing that should have been built,
-		// and a plugin is free not to use this toolkit at run time at all.
+		// With nothing declared, nothing should have been built. A plugin may
+		// also skip this toolkit at run time.
 		if ( array() === $declarations || null !== $this->with( RuntimePlugin::class )->get( $plugin_root ) ) {
 			return;
 		}
@@ -296,8 +286,8 @@ return new class() extends Command {
 				1 === count( $declarations ) ? '' : 'es'
 			),
 			'Declaring a module is only half of it: something has to build the plugin for any of it to happen.'
-				. ' Check the entry file constructs a Plugin and calls `->bootstrap()->run()` -- until it does,'
-				. ' every module here is inert and nothing reports it.',
+				. ' Check that the entry file constructs a Plugin and calls `->bootstrap()->run()`.'
+				. ' Until it does, every module here is inert and nothing reports it.',
 			'the entry file'
 		);
 	}
@@ -355,9 +345,10 @@ return new class() extends Command {
 	/**
 	 * Flag a copied-in module that nothing declares.
 	 *
-	 * The one failure that produces no error at all. Nothing builds an
-	 * undeclared module, so one that acts on its own never runs its `on_boot()`
-	 * and any other throws the first time something reaches for it.
+	 * This failure gives no error. Nothing builds an undeclared module.
+	 *
+	 * - A Bootable module never has its `on_boot()` run.
+	 * - Any other module throws the first time something reaches for it.
 	 *
 	 * @param string                                 $plugin_root  Absolute path to the plugin root.
 	 * @param array{namespace: string, root: string} $config       The project's zestry.json.
@@ -371,15 +362,15 @@ return new class() extends Command {
 		$copied      = array();
 
 		foreach ( $registry as $name => $entry ) {
-			// Guards the registry rather than the plugin: every entry is a
-			// Module, and only a Module is worth reporting as undeclared.
+			// This guards the registry, not the plugin. Every entry is a Module,
+			// and only a Module is worth reporting as undeclared.
 			if ( ! is_a( $entry['source'], Module::class, true ) ) {
 				continue;
 			}
 
-			// The same class under the project's own copied-source namespace,
-			// and the file PSR-4 puts it in -- both from the class name, so
-			// neither restates a layout that could drift.
+			// The same class under the project's own copied-source namespace, and
+			// the file PSR-4 puts it in. Both come from the class name, so neither
+			// restates a layout that could drift.
 			$class_name = $namespace . '\\' . Copier::get_relative_class( $entry['source'] );
 			$relative   = (string) $this->get_relative_class_path( $class_name, $config );
 
@@ -393,12 +384,10 @@ return new class() extends Command {
 		}
 
 		/*
-		 * Who reaches whom, read from the copied source rather than the
-		 * registry's `depends`: some of those edges are for copying only --
-		 * migrations reaches CLI through a static call, and needs no CLI
-		 * declared -- while a `with()` aimed at an undeclared module throws the
-		 * first time it runs. That is how one undeclared Cookie made every
-		 * admin page answer with an error.
+		 * Who reaches whom, read from the copied source and not from the registry's
+		 * `depends`. Some `depends` edges are for copying only: migrations reaches
+		 * CLI through a static call and needs no declared CLI. A `with()` aimed at an
+		 * undeclared module throws the first time it runs.
 		 */
 		$used_by = array();
 
@@ -446,9 +435,9 @@ return new class() extends Command {
 	/**
 	 * The classes a copied module reaches with `$this->with( X::class )`.
 	 *
-	 * Read with the tokenizer, resolving each name through the file's own
-	 * namespace and imports, so a comment or a string naming a class is not
-	 * mistaken for a call.
+	 * Reads the file with the tokenizer and resolves each name through the file's
+	 * own namespace and imports. A comment or a string that names a class is not
+	 * taken for a call.
 	 *
 	 * @param string $source The module's copied file, or its directory.
 	 * @return string[] Fully qualified class names.
@@ -584,15 +573,12 @@ return new class() extends Command {
 	/**
 	 * Flag a copied-in entry this site's WordPress is too old for.
 	 *
-	 * `wp zt add` refuses one of these outright, so arriving here means the site
-	 * moved rather than the plugin: WordPress rolled back, or a copied tree
-	 * carried to an older install. The module still loads and is still declared;
-	 * it simply has no API to call, and reports that once per boot through
-	 * `_doing_it_wrong()` -- a notice on a page nobody is reading, on a site where
-	 * the feature is quietly absent.
+	 * `wp zt add` refuses such a module, so the site moved, not the plugin.
+	 * WordPress was rolled back, or a copied tree went to an older install.
 	 *
-	 * Read from the same registry `add` gates on, so the two cannot disagree about
-	 * what a module needs.
+	 * The module still loads but has no API to call. It reports that once per
+	 * boot through `_doing_it_wrong()`, a notice on a page nobody may be
+	 * reading. The check reads the registry that `add` uses.
 	 *
 	 * @param string                                 $plugin_root Absolute path to the plugin root.
 	 * @param array{namespace: string, root: string} $config      The project's zestry.json.
@@ -607,9 +593,9 @@ return new class() extends Command {
 		if ( null === $declared ) {
 			$this->add_problem(
 				'This plugin does not declare a `Requires at least:` header.',
-				'WordPress reads that header to refuse activation on a site too old to run the plugin, so'
-					. ' without it there is nothing stopping it from loading anywhere -- and nothing here can'
-					. ' tell whether a copied module would have an API to call. Add it beside `Plugin Name:`.',
+				'WordPress reads that header to refuse activation on a site too old to run the plugin.'
+					. ' Without it nothing stops the plugin from loading on any version, and this command cannot'
+					. ' tell whether a copied module has an API to call. Add it beside `Plugin Name:`.',
 				null === $entry_file ? null : basename( $entry_file )
 			);
 		}
@@ -639,8 +625,8 @@ return new class() extends Command {
 						? 'nothing declares a minimum'
 						: sprintf( 'it declares `Requires at least: %s`', $declared )
 				),
-				'On a site older than that, the API this registers against does not exist: it binds nothing and'
-					. ' the feature is silently absent. Raise the header, or remove it.',
+				'On a site older than that, the API this module registers against does not exist. The module binds nothing'
+					. ' and the feature is absent without any error. Raise the header, or remove the module.',
 				$relative
 			);
 		}
@@ -649,16 +635,12 @@ return new class() extends Command {
 	/**
 	 * Point at `wp zt update` when the copied source has moved since it was copied.
 	 *
-	 * Cheap on purpose: the lock already records what was written and by which
-	 * release, so this hashes the files on disk against it and nothing more.
-	 * What the installed toolkit would write *now* takes rendering every file,
-	 * and that is `update --dry-run`'s job -- these lines name it rather than
-	 * repeat it.
+	 * The check hashes the files on disk against the lock and does nothing more.
+	 * The hints name `update --dry-run`, which renders what the installed toolkit
+	 * would write now.
 	 *
-	 * Missing files are counted, not explained. A file can be gone because its
-	 * whole module was removed or because it was deleted by mistake, and
-	 * telling those apart is `update`'s call against the registry; making it
-	 * here too would be a second answer that can disagree.
+	 * The check counts missing files and does not explain them. `update` tells a
+	 * removed module from a deleted file, against the registry.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string> $config      The project's zestry.json.
@@ -765,14 +747,13 @@ return new class() extends Command {
 	/**
 	 * Flag a folder in a module's directory named like a file the module loads.
 	 *
-	 * Discovery takes a name ending in `.php` -- or `.json`, `.svg` for the
-	 * modules reading those -- for a file without asking the filesystem, which
-	 * is what keeps it cheap. A folder named that way is handed to the module as
-	 * a file, and PHP's error for loading it ("Failed to open stream") never
-	 * says it is a folder.
+	 * Discovery takes a name ending in `.php`, `.json` or `.svg` for a file
+	 * without asking the filesystem. The module then loads a folder with such a
+	 * name as a file. PHP's error ("Failed to open stream") does not say it is a
+	 * folder.
 	 *
-	 * Each declared module's directories come from its own `*_ROOT` constants,
-	 * so a plugin that moved one is checked where it moved it to.
+	 * The check reads each declared module's directories from its `*_ROOT`
+	 * constants. A directory you moved is checked where it is now.
 	 *
 	 * @param string                                 $plugin_root  Absolute path to the plugin root.
 	 * @param array<string, array{initialize: bool}> $declarations Declared classes.
@@ -875,9 +856,8 @@ return new class() extends Command {
 
 			\WP_CLI\Utils\format_items( $format, $items, array( 'file', 'problem' ) );
 
-			// halt() rather than error(): the items have already been printed,
-			// and error()'s own message on STDERR would be one more thing for a
-			// caller parsing this to have to ignore.
+			// halt() instead of error(): the items are already printed, and the
+			// STDERR message of error() would be one more line for a script to ignore.
 			$this->halt( array() === $this->problems ? 0 : 1 );
 			return;
 		}
@@ -894,12 +874,10 @@ return new class() extends Command {
 		}
 
 		/*
-		 * All three lines of a problem go to STDOUT, including the title. Using
-		 * warning() for the title put it on STDERR while its own detail and path
-		 * went to STDOUT: `doctor > report.txt` then captured an explanation with
-		 * no module name, `doctor 2> report.txt` captured names with no paths,
-		 * and on a terminal the unbuffered STDERR writes overtook the STDOUT
-		 * ones, printing the final summary in the middle of a problem.
+		 * All three lines of a problem go to STDOUT, including the title. A title
+		 * on STDERR would split a problem across two streams, so a redirect
+		 * captures an explanation without its module name, or a name without its
+		 * path. On a terminal the STDERR output would also print ahead of the STDOUT lines.
 		 */
 		foreach ( $this->problems as $problem ) {
 			$this->log( '' );
@@ -925,10 +903,10 @@ return new class() extends Command {
 	/**
 	 * Print the hints, in the report format only.
 	 *
-	 * Never part of the exit code: each one names a command that answers it
-	 * properly, and a build should not fail on a sign that something might be
-	 * worth looking at. A structured format is a list of problems and nothing
-	 * else, or a script reading it would have to learn a second shape.
+	 * Hints never change the exit code. Each names a command that answers it. A
+	 * build should not fail on a sign that something may deserve a look.
+	 *
+	 * A structured format holds only problems, so a script reads one shape.
 	 *
 	 * @return void
 	 */

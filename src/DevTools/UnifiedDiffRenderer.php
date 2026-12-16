@@ -16,7 +16,7 @@ namespace Zestry\WPToolkit\DevTools;
 \defined( 'ABSPATH' ) || exit;
 
 // The parent class is loaded on demand by WordPress, never autoloaded, so it
-// has to be here before this class can be declared -- including when a test
+// has to be here before this class can be declared. This holds even when a test
 // harness only asks whether the class exists.
 require_once ABSPATH . WPINC . '/wp-diff.php';
 
@@ -26,15 +26,17 @@ require_once ABSPATH . WPINC . '/wp-diff.php';
  * Prints a `Text_Diff` the way `diff -u` and `git diff` do.
  *
  * WordPress ships PEAR's Text_Diff with only its classic and HTML renderers.
- * The parent class does the work -- grouping changes into hunks with their
- * context -- and this only says how a hunk's header and lines are written. It
- * follows PEAR's own `Text_Diff_Renderer_unified`, which WordPress leaves out.
+ * The parent class groups changes into hunks with their context.
+ *
+ * This class only writes a hunk's header and lines. It follows PEAR's own
+ * `Text_Diff_Renderer_unified`, which WordPress leaves out.
  *
  * @rationale One difference from `diff -u` comes with the parent: a change
- * within the first three lines of a file gets less leading context, because
- * `render()` slices it as `count( $context ) - 3`, which goes negative for a
- * shorter block. Line numbers stay right, so the diff is still valid; fixing
- * it would mean copying `render()` whole. `DiffTest` pins it.
+ * within the first three lines of a file gets less leading context. `render()`
+ * slices it as `count( $context ) - 3`, which goes negative for a shorter
+ * block. Line numbers stay right, so the diff is still valid.
+ *
+ * Fixing it would mean copying `render()` whole. `DiffTest` pins it.
  */
 class UnifiedDiffRenderer extends \Text_Diff_Renderer {
 
@@ -56,7 +58,7 @@ class UnifiedDiffRenderer extends \Text_Diff_Renderer {
 	 * The `@@ -a,b +c,d @@` line opening a hunk.
 	 *
 	 * A side with no lines is numbered from the line before it, as `diff -u`
-	 * does: `-0,0` for a file that did not exist.
+	 * does. A file that did not exist gives `-0,0`.
 	 *
 	 * @param int $xbeg First line of the hunk in the text before.
 	 * @param int $xlen Lines of the hunk in the text before.

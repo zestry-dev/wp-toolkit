@@ -388,7 +388,7 @@ final class FieldsTest extends TestCase {
 		$this->write_field( 'acme-note' );
 
 		$this->expectException( \InvalidArgumentException::class );
-		$this->expectExceptionMessage( 'Use get_metadata()' );
+		$this->expectExceptionMessage( 'or use get_metadata() for meta of WordPress or another plugin' );
 
 		$this->boot()->get( self::factory()->post->create(), '_thumbnail_id' );
 	}
@@ -798,7 +798,7 @@ final class FieldsTest extends TestCase {
 		$this->write_field( 'rating-b', array( 'post' ), "public function key(): string { return 'rating'; }\n" );
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'One key, one file per subtype' );
+		$this->expectExceptionMessage( 'Give them different keys, or narrow subtypes()' );
 
 		$this->boot()->get_discovered_fields();
 	}
@@ -812,7 +812,7 @@ final class FieldsTest extends TestCase {
 		$this->write_field( 'rating-post', array( 'post' ), "public function key(): string { return 'rating'; }\n" );
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'One key, one file per subtype' );
+		$this->expectExceptionMessage( 'Give them different keys, or narrow subtypes()' );
 
 		$this->boot()->get_discovered_fields();
 	}
@@ -863,7 +863,7 @@ final class FieldsTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'on user meta, which has no subtypes' );
+		$this->expectExceptionMessage( 'every user has the subtype "user", so the field would never apply' );
 
 		$this->boot()->get_discovered_fields();
 	}
@@ -882,7 +882,7 @@ final class FieldsTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'on user meta, which has no subtypes' );
+		$this->expectExceptionMessage( 'every user has the subtype "user", so the field would never apply' );
 
 		$this->boot()->get_discovered_fields();
 	}

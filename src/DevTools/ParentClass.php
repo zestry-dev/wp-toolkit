@@ -22,14 +22,14 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * out the methods it leaves abstract.
  *
  * A plugin with more than a handful of post types or fields grows an
- * intermediate abstract — one class extending the toolkit's base and holding
- * what every file of that kind shares. Discovery already accepts it, because it
- * checks `instanceof` and a subclass of a `Field` is a `Field`. What was missing
- * is a generator that knows about it.
+ * intermediate abstract class. It extends the toolkit's base and holds what
+ * every file of that kind shares.
  *
- * The reason this is a feature rather than a one-word edit to the stub: a
- * generator pointed at your abstract can write out the methods *that* class
- * leaves abstract, which is knowledge no stub shipped here could contain.
+ * Discovery accepts it, because it checks `instanceof` and a subclass of a
+ * `Field` is a `Field`. The generator reads that abstract class too.
+ *
+ * A generator pointed at your abstract class writes out the methods *that* class
+ * leaves abstract. No stub shipped with the toolkit can contain that knowledge.
  *
  * @internal
  */
@@ -38,18 +38,18 @@ class ParentClass extends Module {
 	/**
 	 * Where a bare name is looked for, under the plugin's own namespace.
 	 *
-	 * `Abstracts\` first because that is where an intermediate belongs and where
-	 * a plugin that has one tends to keep it. The empty segment is the namespace
-	 * root, so one kept loose is still found.
+	 * The search tries `Abstracts\` first, because an intermediate abstract
+	 * class belongs there. The empty segment is the namespace root, so an
+	 * abstract class kept loose is still found.
 	 */
 	private const SEARCH_SEGMENTS = array( 'Abstracts\\', 'Modules\\', '' );
 
 	/**
 	 * The value a stubbed method returns, by declared return type.
 	 *
-	 * A type absent from this list has no value that is both valid and obviously
-	 * unfinished — an enum case or an object would be a guess — so a method
-	 * returning one is written to throw until it is filled in.
+	 * A type absent from this list has no value that is valid and also shows
+	 * the method is unfinished. An enum case or an object would be a guess. A method
+	 * returning such a type is written to throw until you fill it in.
 	 */
 	private const EMPTY_RETURNS = array(
 		'array'  => 'array()',
@@ -116,9 +116,9 @@ class ParentClass extends Module {
 	/**
 	 * Refuse a class that could not work, saying which way it could not.
 	 *
-	 * Both failures are cheap to catch here and expensive to meet later: the
-	 * wrong base throws a `DiscoveryException` at boot, on every request, and a
-	 * final class is a fatal as soon as the generated file is read.
+	 * Catching both failures here is cheap and meeting them later is expensive.
+	 * A wrong base throws a `DiscoveryException` at boot, on every request.
+	 * A final class is a fatal error as soon as the generated file is read.
 	 *
 	 * @param string $ancestor The resolved class.
 	 * @param string $base   The class a file of this type has to be.
@@ -128,10 +128,9 @@ class ParentClass extends Module {
 	public function assert_usable( string $ancestor, string $base ): void {
 		if ( ! \class_exists( $base ) ) {
 			/*
-			 * Said as its own failure rather than through the subclass check
-			 * below, which would answer "does not extend" -- true, and no help
-			 * at all when the class it does not extend is one this plugin has
-			 * never had.
+			 * This is its own failure, not the subclass check below. That check
+			 * would answer "does not extend", which is true but no help when
+			 * the class it does not extend is one this plugin never had.
 			 */
 			throw new \InvalidArgumentException(
 				\sprintf(
@@ -161,9 +160,9 @@ class ParentClass extends Module {
 	/**
 	 * The methods a class leaves abstract, written out ready to fill in.
 	 *
-	 * Reflection reports exactly the set a subclass must implement: an abstract
-	 * method that something in the chain has already implemented is not abstract
-	 * any more, so what comes back is what is genuinely still owed.
+	 * Reflection reports exactly the set a subclass must implement. A method
+	 * that the chain already implements is not abstract any more, so the
+	 * result is what is still owed.
 	 *
 	 * @param string $ancestor The resolved parent class.
 	 * @return string The rendered methods, or an empty string when it leaves none.
@@ -285,7 +284,7 @@ class ParentClass extends Module {
 	 * A type, written so it resolves in a file that imports nothing.
 	 *
 	 * A class name comes out fully qualified for that reason. A union or an
-	 * intersection keeps its declared order, so the generated signature is the
+	 * intersection keeps its declared order. The generated signature is then the
 	 * one PHP compares against the parent's.
 	 *
 	 * @param \ReflectionType|null $type The declared type.
@@ -336,10 +335,9 @@ class ParentClass extends Module {
 		}
 
 		/*
-		 * An object, or an enum case. No value here would be both valid and
-		 * obviously unfinished, and a method quietly returning something
-		 * plausible is worse than one that stops -- this says which method, on
-		 * the first request that reaches it.
+		 * An object or an enum case has no value that is valid and shows the
+		 * method is unfinished. A method returning a plausible value is worse than
+		 * one that stops, so the generated method throws and names itself.
 		 */
 		return \sprintf( "throw new \\RuntimeException( 'Return a %s here.' );", $declared );
 	}
@@ -347,17 +345,17 @@ class ParentClass extends Module {
 	/**
 	 * A method's docblock, whole, re-indented for where it is going.
 	 *
-	 * What an abstract is for is written on the abstract, so carrying it across
-	 * saves opening the parent to find out what the method owes. Copied entire
-	 * rather than summarised: `@param` and `@return` describe the signature this
-	 * generated method has verbatim, so they are as true here as there -- and
-	 * whatever the parent says beyond its first line is usually the part worth
-	 * having.
+	 * The abstract class documents what each method is for. Copying that text
+	 * saves you opening the parent class to find out what the method owes. The
+	 * method copies the whole docblock and does not summarise it.
 	 *
-	 * Reflection hands back the block carrying the indentation it had in the
-	 * parent, which is nothing on the opening line and the parent's own on every
-	 * line after. Both are replaced, so the block sits where this file puts it
-	 * rather than where it came from.
+	 * `@param` and `@return` describe the signature of the generated method
+	 * verbatim. They are as true here as in the parent. The text after the
+	 * parent's first line is usually the part worth keeping.
+	 *
+	 * Reflection returns the block with the indentation it had in the parent.
+	 * That is none on the opening line and the parent's own on every later
+	 * line. The method replaces both, so the block sits where this file puts it.
 	 *
 	 * @param \ReflectionMethod $method The method.
 	 * @return string The docblock, or an empty string when it has none.

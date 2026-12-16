@@ -24,49 +24,47 @@ use Zestry\WPToolkit\Modules\Fields\MetaType;
 use Zestry\WPToolkit\Modules\Path;
 
 /**
- * Puts panels on the post and comment edit screens, and owns the part that is
- * easy to get wrong.
+ * Puts panels on the post and comment edit screens, and owns the save.
  *
- * A file in `resources/meta-boxes/` returns a {@see MetaBox}. Its filename is the box's
- * identifier, prefixed with your plugin slug: `resources/meta-boxes/details.php` becomes
- * `{plugin-slug}_details`.
+ * A file in `resources/meta-boxes/` returns a {@see MetaBox}. Its filename is
+ * the box's identifier, prefixed with your plugin slug:
+ * `resources/meta-boxes/details.php` becomes `{plugin-slug}_details`.
  *
- * ## What this exists for
+ * ## What this module does
  *
- * The markup is the easy half, and this module does not touch it. The save is
- * the half worth owning, because `save_post` fires far more often than a user
- * pressing Update, and every guard you would write by hand is a bug when
- * omitted:
+ * This module does not touch the markup. It owns the save, because `save_post`
+ * fires far more often than a user pressing Update. Each of these guards is a
+ * bug when you omit it:
  *
  * - **An autosave carries none of your fields.** Reading them anyway stores
  *   empty values over what was there.
  * - **A revision is saved as its own post.** Writing meta then attaches it to
- *   the revision rather than the post.
+ *   the revision and not the post.
  * - **Without a nonce, any page can submit that form on a user's behalf.**
  * - **Without a capability check, anyone who can reach the screen can write.**
  *
- * All four are checked before your `save()` runs, and the nonce field is
- * printed for you before your `render()` does.
+ * The module checks all four before your `save()` runs, and prints the nonce
+ * field before your `render()` runs.
  *
  * ## The two screens that have boxes
  *
- * A box declares an {@see MetaBoxType} — `Post` or `Comment` — and those are
- * the only two WordPress offers. Terms and users take custom fields through
- * action hooks that emit table rows rather than panels, so they are not a
- * meta-box concern at all; register their meta with
- * {@see \Zestry\WPToolkit\Modules\Fields\Fields} and render it on the term or profile
- * form yourself.
+ * A box declares an {@see MetaBoxType}, `Post` or `Comment`. WordPress offers
+ * boxes on those two screens only.
  *
- * The comment screen has neither autosaves nor revisions, so a comment box is
- * guarded by its nonce and capability alone.
+ * Terms and users take custom fields through action hooks that print table
+ * rows. Register their meta with {@see \Zestry\WPToolkit\Modules\Fields\Fields}
+ * and render it on the term or profile form yourself.
+ *
+ * The comment screen has no autosaves and no revisions, so the nonce and the
+ * capability guard a comment box.
  *
  * ## The block editor
  *
- * The block editor still shows classic boxes, and a post type that excludes
- * `editor` support has nothing else. But for a type using the block editor, the
- * modern equivalent is a sidebar panel written in JavaScript against meta you
- * registered with {@see \Zestry\WPToolkit\Modules\Fields\Fields} — a box is not the only
- * answer, just the one that needs no build step.
+ * The block editor still shows classic boxes, and a post type without `editor`
+ * support has nothing else. With the block editor, the modern equivalent is a
+ * JavaScript sidebar panel on registered meta.
+ *
+ * A meta box is the option that needs no build step.
  *
  * @example A box
  * ```
@@ -90,7 +88,6 @@ use Zestry\WPToolkit\Modules\Path;
  *     }
  * };
  * ```
- *
  */
 class MetaBoxes extends Module implements Bootable {
 
@@ -104,8 +101,8 @@ class MetaBoxes extends Module implements Bootable {
 	/**
 	 * Discovered boxes by screen type, then identifier.
 	 *
-	 * Nested because an identifier is unique only within a screen: the post edit
-	 * screen and the comment edit screen are different pages, and a box called
+	 * The nesting exists because an identifier is unique only within a screen.
+	 * The post and comment edit screens are different pages. A box called
 	 * `details` on each is two boxes.
 	 *
 	 * @var array<string, array<string, MetaBox>>|null
@@ -145,8 +142,8 @@ class MetaBoxes extends Module implements Bootable {
 			$id   = $this->get_box_id( \basename( $file, '.php' ) );
 			$type = $box->object_type()->value;
 
-			// Scoped by object type rather than name-mapped: a post box and a
-			// comment box may share a name, and they are two boxes.
+			// Scope by object type. A post box and a comment box may share a name,
+			// and they are two boxes.
 			if ( isset( $instances[ $type ][ $id ] ) ) {
 				throw new DiscoveryException(
 					\sprintf( 'Two %1$s meta boxes resolve to the identifier "%2$s". Rename one of them.', \esc_html( $type ), \esc_html( $id ) )
@@ -175,10 +172,10 @@ class MetaBoxes extends Module implements Bootable {
 	/**
 	 * The identifier a box file registers under.
 	 *
-	 * Prefixed with the plugin slug, since a box's id becomes an element id on a
-	 * screen every plugin can add panels to.
+	 * The plugin slug is the prefix. A box's id becomes an element id on a
+	 * screen that every plugin can add panels to.
 	 *
-	 * @param string $name The box's local name — its filename without `.php`.
+	 * @param string $name The box's local name, its filename without `.php`.
 	 * @return string
 	 */
 	public function get_box_id( string $name ): string {
@@ -186,11 +183,12 @@ class MetaBoxes extends Module implements Bootable {
 	}
 
 	/**
-	 * This box's identifier, from the file it was discovered in.
+	 * The identifier of a box, from the file it was discovered in.
 	 *
 	 * @param MetaBox $box The instance to look up.
 	 * @return string
-	 * @throws \InvalidArgumentException When the instance was not discovered by this module.
+	 * @throws \InvalidArgumentException When the instance was not discovered by
+	 *      this module.
 	 */
 	public function get_id_of( MetaBox $box ): string {
 		$id = \array_search( $box, $this->get_boxes_of( $box->object_type() ), true );
@@ -221,12 +219,11 @@ class MetaBoxes extends Module implements Bootable {
 	}
 
 	/**
-	 * Hand a save to every box that should act on it.
+	 * Pass a post save to every box that should act on it.
 	 *
-	 * The guards are the reason this module exists. `save_post` fires for
-	 * autosaves and for revisions, neither of which carries the form, so a
-	 * handler without these reads absent fields and stores empty values over
-	 * whatever was there.
+	 * `save_post` fires for autosaves and revisions, and neither carries the
+	 * form. A handler without these guards reads absent fields and stores empty
+	 * values over what was there.
 	 *
 	 * @param int      $post_id The post being saved.
 	 * @param \WP_Post $post    The post being saved.
@@ -236,9 +233,8 @@ class MetaBoxes extends Module implements Bootable {
 	 * @internal
 	 */
 	public function save_all( int $post_id, \WP_Post $post ): void {
-		// Two guards a comment save does not need, because that screen has
-		// neither: an autosave carries none of the form, and a revision is a
-		// post of its own that meta must not be attached to.
+		// A comment save needs neither guard, because that screen has no
+		// autosaves and no revisions.
 		if ( \defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 			return;
 		}
@@ -251,10 +247,10 @@ class MetaBoxes extends Module implements Bootable {
 	}
 
 	/**
-	 * Hand a comment save to every box that should act on it.
+	 * Pass a comment save to every box that should act on it.
 	 *
 	 * The comment screen has no autosave and no revisions, so the nonce and the
-	 * capability are the whole check here.
+	 * capability are the whole check.
 	 *
 	 * @param int $comment_id The comment being saved.
 	 * @return void
@@ -298,8 +294,8 @@ class MetaBoxes extends Module implements Bootable {
 				$id,
 				$box->title(),
 				function ( object $edited ) use ( $id, $box ): void {
-					// Printed here rather than left to the box, so a box cannot
-					// be written without one.
+					// The nonce is printed here and not left to the box, so no box
+					// can be written without one.
 					\wp_nonce_field( self::get_nonce_action( $id, self::get_object_id( $edited ) ), $id . '-nonce' );
 
 					$box->render( $edited );
@@ -312,7 +308,7 @@ class MetaBoxes extends Module implements Bootable {
 	}
 
 	/**
-	 * Run every box of one type that the request actually submitted.
+	 * Run every box of one type that the request submitted.
 	 *
 	 * @param MetaBoxType $type      The screen type being saved.
 	 * @param int         $object_id The post or comment being saved.
@@ -340,21 +336,21 @@ class MetaBoxes extends Module implements Bootable {
 	/**
 	 * Write every field the box named, from the request.
 	 *
-	 * A key the form did not submit is skipped rather than written empty: a
-	 * checkbox is absent when unchecked, and so is every field of a box the user
-	 * never opened.
+	 * A key the form did not submit is skipped and not written empty. A
+	 * checkbox is absent when unchecked, and so is every field of a box the
+	 * user never opened.
 	 *
-	 * So is a field the user may not write. The box's own can_edit() covers the
-	 * object; a field can narrow that further with its can_edit(), and a box
-	 * listing the field must not be a way around it.
+	 * A field the user may not write is skipped too. The box's own `can_edit()`
+	 * covers the object. A field can narrow that with its own `can_edit()`, and
+	 * a box that lists the field does not bypass it.
 	 *
 	 * @param MetaBox $box       The box being saved.
 	 * @param int     $object_id The post or comment being saved.
 	 * @return void
 	 */
 	private function store_declared_fields( MetaBox $box, int $object_id ): void {
-		// Built first, so every field's meta is registered -- with the
-		// auth_callback the capability check below consults.
+		// Build the module first, so every field's meta is registered with the
+		// auth_callback that the capability check below consults.
 		$fields = $this->fields();
 		$type   = $this->get_meta_type( $box );
 
@@ -365,14 +361,16 @@ class MetaBoxes extends Module implements Bootable {
 				continue;
 			}
 
-			// WordPress's own question before a REST write: may this user edit the
-			// object, and then the field's can_edit(), through its auth_callback.
+			// This is WordPress's own question before a REST write: may this user
+			// edit the object, and then the field's can_edit() through its
+			// auth_callback.
 			if ( ! \current_user_can( 'edit_' . $type->value . '_meta', $object_id, $key ) ) {
 				continue;
 			}
 
-			// Unslashed, not sanitised: the field's own sanitize() runs inside
-			// WordPress's write, and its validate() inside Fields::set().
+			// Unslash the value and do not sanitize it. The field's own sanitize()
+			// runs inside WordPress's write, and its validate() inside
+			// Fields::set().
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			$fields->set( $object_id, $key, \wp_unslash( $_POST[ $key ] ), $type );
 		}
@@ -393,21 +391,21 @@ class MetaBoxes extends Module implements Bootable {
 	/**
 	 * Whether the request carries this box's nonce.
 	 *
-	 * A box absent from the submitted form has no nonce, which is why a missing
-	 * one skips the box rather than failing the request: a screen showing three
-	 * boxes and saving one is ordinary.
+	 * A box absent from the submitted form has no nonce. A missing nonce skips
+	 * the box and does not fail the request. A screen that shows three boxes
+	 * and saves one is ordinary.
 	 *
-	 * The nonce names the post or comment the form was drawn for, so a second
-	 * object saved in the same request -- by a translation or sync plugin --
-	 * is not handed the form's values.
+	 * The nonce names the post or comment the form was drawn for. A second
+	 * object saved in the same request, such as by a translation plugin, does
+	 * not receive the form's values.
 	 *
 	 * @param string $id        The box's identifier.
 	 * @param int    $object_id The post or comment being saved.
 	 * @return bool
 	 */
 	private function has_valid_nonce( string $id, int $object_id ): bool {
-		// This *is* the nonce check, so the missing-nonce sniff does not apply;
-		// the value is sanitised on the next line, before it is used.
+		// This is the nonce check, so the missing-nonce sniff does not apply. The
+		// next line sanitizes the value before it is used.
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$nonce = \sanitize_key( \wp_unslash( (string) ( $_POST[ $id . '-nonce' ] ?? '' ) ) );
 
@@ -442,11 +440,13 @@ class MetaBoxes extends Module implements Bootable {
 	}
 
 	/**
-	 * The fields module, asked for where it is needed.
+	 * The fields module, requested where it is needed.
 	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name. Meta is written through it so a box's value
-	 * passes the same guards a field registers.
+	 * This is a method and not a property. Building a module boots it, and a
+	 * property declaration would hide that behind a type name.
+	 *
+	 * Meta is written through the module, so a box's value passes the guards a
+	 * field registers.
 	 *
 	 * @return Fields
 	 */

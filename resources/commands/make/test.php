@@ -34,34 +34,31 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a test, for a class name or for a source file.
 	 *
-	 * Given a file you already have, the test lands at the path that mirrors
-	 * it, so finding one from the other is never a search:
+	 * Given a file you already have, the test lands at the path that mirrors it.
+	 * Finding one from the other is never a search:
 	 *
-	 * - A PHP file becomes a PHPUnit class under `tests/php/`, every segment
-	 * turned into a class name: `resources/post-types/book.php` gives
-	 * `tests/php/PostTypes/BookTest.php`, `lib/Modules/Reports.php` gives
-	 * `tests/php/Modules/ReportsTest.php`.
-	 *
+	 * - A PHP file becomes a PHPUnit class under `tests/php/`, with every
+	 *   segment turned into a class name. `resources/post-types/book.php` gives
+	 *   `tests/php/PostTypes/BookTest.php`. `lib/Modules/Reports.php` gives
+	 *   `tests/php/Modules/ReportsTest.php`.
 	 * - A script becomes a Jest test under `tests/js/`, mirroring `src/` and
-	 * keeping its extension: `src/shared/collections/index.ts` gives
-	 * `tests/js/shared/collections/index.test.ts`. Only `.js`, `.jsx`, `.ts` and
-	 * `.tsx` are accepted -- Jest collects nothing else, so a test for an
-	 * `.mjs` file would pass by never running.
-	 *
+	 *   keeping its extension. `src/shared/collections/index.ts` gives
+	 *   `tests/js/shared/collections/index.test.ts`.
+	 * - Jest collects only `.js`, `.jsx`, `.ts` and `.tsx`, so the command
+	 *   accepts only those. A test for an `.mjs` file would pass by never
+	 *   running.
 	 * - A directory is a package: its `package.json` `main`, or else its one
-	 * `index` script. With both `index.ts` and `index.js` there, you are asked
-	 * to name the one you mean rather than have one picked for you.
+	 *   `index` script. With both `index.ts` and `index.js`, the command asks
+	 *   you to name one and does not pick for you.
+	 * - Anything else is a class name, written under `tests/php/`.
 	 *
-	 * Anything else is a class name, written under `tests/php/` as before.
+	 * A PHP test needs the suite `wp zt init` writes. It extends the `TestCase`
+	 * of that suite, which gives it `$this->plugin` and a throwaway directory
+	 * for fixtures. A Jest test needs only the `test:unit` script.
 	 *
-	 * A PHP test needs the suite `wp zt init` writes: it extends that suite's
-	 * `TestCase`, which is what gives it `$this->plugin` and a throwaway
-	 * directory to write fixtures into. A Jest test needs nothing of it but the
-	 * `test:unit` script.
-	 *
-	 * The PHP class name carries the `Test` suffix `phpunit.xml.dist` collects
-	 * on -- so `make test Reports` writes `ReportsTest.php`, and giving the
-	 * suffix yourself is accepted rather than doubled.
+	 * The PHP class name carries the `Test` suffix that `phpunit.xml.dist`
+	 * collects on. `make test Reports` writes `ReportsTest.php`. The command
+	 * accepts a suffix you type yourself and does not double it.
 	 *
 	 * ## OPTIONS
 	 *
@@ -119,9 +116,9 @@ return new class() extends MakeCommand {
 			}
 
 			/*
-			 * The mirrored path, less the directory and the `.test.{ext}` that
-			 * get_destination_path() puts back -- so the name the base class
-			 * carries through is the one the file is named for.
+			 * The mirrored path, without the directory and the `.test.{ext}` that
+			 * get_destination_path() puts back. The name the base class carries
+			 * through is then the one the file is named for.
 			 */
 			$test = TestMirror::get_js_test_path( $this->script );
 			$name = (string) \preg_replace( '/\.test\.[^.]+$/', '', \substr( $test, \strlen( TestMirror::JS_DIR ) + 1 ) );
@@ -131,15 +128,14 @@ return new class() extends MakeCommand {
 		}
 
 		/*
-		 * Refused rather than written, because the failure is a fatal rather
-		 * than a failing test: a class extending one that does not exist stops
-		 * PHPUnit before it collects anything, and the message names the parent
-		 * rather than what to do about it.
+		 * Refuse instead of writing. A class extending a missing parent is a
+		 * fatal, not a failing test: it stops PHPUnit before it collects anything.
+		 * The fatal names the parent and not what to do about it.
 		 */
 		if ( ! \is_file( Str::join_path( $plugin_root, self::BASE_TEST_CASE ) ) ) {
 			$this->error(
-				'There is no test suite here yet -- ' . self::BASE_TEST_CASE
-					. ' is what this extends, and `wp zt init` writes it unless it was run with --no-php-tests.'
+				'There is no test suite here yet. ' . self::BASE_TEST_CASE
+					. ' is what this test extends, and `wp zt init` writes it unless it was run with --no-php-tests.'
 			);
 			return;
 		}
@@ -194,9 +190,9 @@ return new class() extends MakeCommand {
 	/**
 	 * The runner's own directory, fixed rather than read from zestry.json.
 	 *
-	 * A test is not a class the plugin reaches by namespace: a PHP one is
-	 * autoloaded through the `autoload-dev` entry `wp zt init` writes, which
-	 * maps `tests/php/` whatever the plugin's own source root is called.
+	 * The plugin does not reach a test by namespace. The `autoload-dev` entry
+	 * that `wp zt init` writes maps `tests/php/`, whatever the plugin's own
+	 * source root is called.
 	 *
 	 * @param array{namespace: string, root: string} $config The project's zestry.json.
 	 * @return string
@@ -208,9 +204,9 @@ return new class() extends MakeCommand {
 	/**
 	 * Append the suffix the runner collects on.
 	 *
-	 * The second type to override this, after `migration`, and for the same
-	 * reason: the filename is not the name that was given. `Test.php` for
-	 * PHPUnit, and `.test.` before the script's own extension for Jest.
+	 * `migration` also overrides this method, for the same reason: the filename
+	 * is not the name that was given. PHPUnit takes `Test.php`, and Jest takes
+	 * `.test.` before the script's own extension.
 	 *
 	 * @param string $dir  The type's own destination directory.
 	 * @param string $name The name given on the command line.
@@ -243,9 +239,10 @@ return new class() extends MakeCommand {
 	/**
 	 * Whether the name given points at JavaScript rather than PHP.
 	 *
-	 * A script by its extension, whether or not it exists, so a mistyped path
-	 * is refused as missing rather than written as a class name. A directory
-	 * by being one -- a class name never names a real folder in the plugin.
+	 * A name is a script by its extension, whether or not the file exists. A
+	 * mistyped path is then refused as missing and not written as a class name.
+	 * A directory is a script target too, because a class name never names a
+	 * real folder in the plugin.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $given       The name as typed.

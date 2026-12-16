@@ -13,16 +13,19 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate an update handler.
 	 *
-	 * Writes a class extending `UpdateHandler`, which runs once after your
-	 * plugin's code changes, and declares it in `bootstrap.php` so the plugin
-	 * builds it. A plugin usually has one, alongside its activation handler.
+	 * Writes a class extending `UpdateHandler` and declares it in
+	 * `bootstrap.php`, so the plugin builds it. The class runs once after your
+	 * plugin's code changes. A plugin usually has one, beside its activation
+	 * handler.
 	 *
-	 * It exists because WordPress has no update hook. `activate_{plugin}` does
-	 * not fire on an update -- the plugin stays active throughout -- and
-	 * `upgrader_process_complete` runs while the previous release is still in
-	 * memory, and never fires at all for a file copied in over FTP. So the
-	 * handler compares your `Version:` header against the version it recorded
-	 * last time, which catches every way an update can arrive.
+	 * WordPress has no update hook, so the handler works another way:
+	 *
+	 * - `activate_{plugin}` does not fire on an update, because the plugin stays active.
+	 * - `upgrader_process_complete` runs while the previous release is still in memory.
+	 * - `upgrader_process_complete` never fires for a file copied in over FTP.
+	 *
+	 * The handler compares your `Version:` header with the version it recorded
+	 * last time. That comparison catches every way an update can arrive.
 	 *
 	 * ## OPTIONS
 	 *
@@ -51,14 +54,16 @@ return new class() extends MakeCommand {
 	/**
 	 * Declare the handler under `admin_init`.
 	 *
-	 * The heading is the timing. `UpdateHandler` has no hook setting of its own:
-	 * it is built when this heading fires, and being built is what runs the
-	 * version check -- so the line written here is the whole answer to when, and
-	 * it is in the consumer's own file where they can see and change it.
+	 * The heading is the timing. `UpdateHandler` has no hook setting of its own.
+	 * The plugin builds it when the heading fires, and building it runs the
+	 * version check.
 	 *
-	 * `admin_init` because it is late enough that `init` has finished, and narrow
-	 * enough that no front-end visitor carries the work. Every updater-driven
-	 * update redirects into wp-admin, so it is the next request in practice.
+	 * The line written here decides when the check runs. It sits in your own
+	 * file, where you can change it.
+	 *
+	 * `admin_init` is late enough that `init` has finished. It is narrow enough
+	 * that no front-end visitor carries the work. Every updater-driven update
+	 * redirects into wp-admin, so the next request reaches `admin_init`.
 	 *
 	 * @param string                                                          $name        The class name given on the command line.
 	 * @param string                                                          $plugin_root Absolute path to the consuming plugin's root.

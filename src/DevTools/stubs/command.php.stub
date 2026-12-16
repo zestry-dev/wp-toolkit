@@ -12,17 +12,15 @@ use {{copied_namespace}}\Modules\CLI\Command;
 
 return new class() extends Command {
 
-	// The command is this file's name -- wp {plugin-slug} {{name}}. Renaming
-	// the file renames the command, so a deploy script or a runbook calling the
-	// old one fails.
+	// The command is this file's name: wp {plugin-slug} {{name}}. If you rename
+	// the file, a deploy script or runbook that calls the old name fails.
 
 	/**
 	 * {{title}}.
 	 *
-	 * Keep this docblock's ## OPTIONS/## EXAMPLES sections filled in --
-	 * WP-CLI prints them for this command's own `--help`, and enforces the
-	 * arguments listed under ## OPTIONS: <name> below is required, and a
-	 * command that lists none accepts none. So this is not just a comment:
+	 * Fill in the ## OPTIONS and ## EXAMPLES sections. WP-CLI prints them for
+	 * `--help` and enforces the arguments listed under ## OPTIONS. The <name>
+	 * below is required, and a command that lists none accepts none.
 	 *
 	 * ## OPTIONS
 	 *
@@ -33,13 +31,13 @@ return new class() extends Command {
 	 *
 	 *     wp {plugin-slug} {{name}} Alice
 	 *
-	 * @param array $args       Positional arguments -- e.g. [ $name ] for the example above.
+	 * @param array $args       Positional arguments, such as [ $name ] for the example above.
 	 * @param array $assoc_args Named arguments supplied as --option=value.
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
 		// Finish with $this->success( \__( 'Done.', '{{text_domain}}' ) ), or
-		// $this->error() to exit non-zero.
+		// call $this->error() to exit non-zero.
 		throw new \LogicException( '{{name}}: handle() is not written yet.' );
 	}
 };

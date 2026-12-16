@@ -16,14 +16,17 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a new AJAX action.
 	 *
-	 * The Ajax module discovers it. On an AJAX request for one of your actions
-	 * it requires only the matching file in `resources/actions/` and maps the
-	 * `AjaxAction` it returns onto `wp_ajax_{plugin}-{action}` -- plus the matching
-	 * `wp_ajax_nopriv_` hook if the action opts logged-out visitors in. Writing
-	 * the file is the whole registration; nothing has to be declared anywhere.
+	 * The Ajax module discovers it. On an AJAX request for one of your actions,
+	 * it requires only the matching file in `resources/actions/`. Writing the
+	 * file is the whole registration.
 	 *
-	 * The action's `handle()` throws "handle() is not written yet" until you
-	 * write it; the message names the action.
+	 * The module maps the `AjaxAction` the file returns onto these hooks:
+	 *
+	 * - `wp_ajax_{plugin}-{action}`;
+	 * - `wp_ajax_nopriv_`, if the action opts logged-out visitors in.
+	 *
+	 * The action's `handle()` throws "handle() is not written yet", naming the
+	 * action, until you write it.
 	 *
 	 * Needs the `ajax` module, so run `wp zt add ajax` first if you have
 	 * not already.
@@ -40,7 +43,7 @@ return new class() extends MakeCommand {
 	 *
 	 * [--extends=<class>]
 	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace; the generated file stubs the
+	 * is looked for under your Abstracts\ namespace. The generated file stubs the
 	 * methods that class leaves abstract, and nothing it has already settled.
 	 *
 	 * ## EXAMPLES

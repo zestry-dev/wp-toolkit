@@ -26,48 +26,46 @@ use WP_Block_Type_Registry;
  * Discovers plugin editor blocks and registers them with WordPress.
  *
  * > [!NOTE]
- * > **This module registers blocks; it does not help you write one.** The PHP
- * > half is what it takes care of -- discovery, registration, wiring,
- * > rendering -- and that is the smaller half of a block. The editor half is
- * > React against `@wordpress/block-editor`: WordPress's API, documented by
- * > WordPress. `wp zt make block` hands you a working `edit.tsx` and stops
- * > there on purpose.
- * >
- * > So a plugin whose interface *is* blocks is mostly a JavaScript project,
- * > with this toolkit looking after its PHP end. Plan for that.
+ * > **This module registers blocks; it does not help you write one.** It covers
+ * > the PHP half: discovery, registration, wiring and rendering. The editor half
+ * > is React against `@wordpress/block-editor`, and `wp zt make block` writes a
+ * > working `edit.tsx` and stops there.
  *
- * A blocks directory contains one subdirectory per block, each holding the
- * `block.json` that `@wordpress/scripts` compiled there. The module registers
- * every one it finds, so adding a block is a matter of building it rather than
- * writing another `register_block_type()` call.
+ * A blocks directory holds one subdirectory per block, each with the `block.json`
+ * that `@wordpress/scripts` compiled there. The module registers every one it
+ * finds, so adding a block means building it, not writing another
+ * `register_block_type()` call.
  *
- * The root is the *built* directory (`build/blocks`), not the source
- * one: `block.json`'s own `file:` paths are relative to wherever it sits, so
- * pointing WordPress at the build output is what makes them resolve without any
- * rewriting here.
+ * The root is the built directory (`build/blocks`), not the source directory.
+ * The `file:` paths in `block.json` are relative to the file, so they resolve
+ * from the build output without rewriting.
  *
  * A block declares its PHP with `"supports": { "{plugin-slug}-php":
- * "file:./block.php" }`, and that file returns a {@see Block} instance -- loaded the first time the block
- * renders, wired, and called, so its PHP reaches the plugin's own modules with `with()`.
- * A file returning anything else raises a DiscoveryException.
+ * "file:./block.php" }`. That file returns a {@see Block} instance.
  *
- * **A block's namespace must be exactly your plugin slug.** A block is named
- * `{namespace}/{name}`, and the namespace is set in its `block.json`, which
- * `wp zt make block` writes as `{plugin-slug}/{name}`. The module decides a
- * block is yours by comparing that namespace to your slug, and skips any other:
- * it still registers and works in the editor, but its PHP render never runs.
- * The toolkit renames nothing, so an edit to that namespace is what breaks it.
+ * - The module loads the file the first time the block renders.
+ * - It wires the instance, so its PHP reaches the plugin's modules with
+ *   `with()`.
+ * - A file returning anything else throws a `DiscoveryException`.
  *
- * A block declaring WordPress's own `render` field instead is left alone
- * entirely, and a block declaring neither is static. Both are still registered.
+ * **A block's namespace must be exactly your plugin slug.** The module skips the
+ * PHP of any other block. That block still registers and works in the editor, but
+ * its render never runs.
  *
- * A block is dynamic when it declares PHP and static when it does not:
- * `wp zt make block --dynamic` writes the `block.php`, and asks when you leave
- * the flag out. {@see \Zestry\WPToolkit\Modules\Blocks\Block} covers what that file returns.
+ * `wp zt make block` writes the right namespace into `block.json`, and the
+ * toolkit renames nothing.
+ *
+ * A block that declares WordPress's own `render` field is left alone. A block
+ * that declares neither is static. Both still register.
+ *
+ * A block is dynamic when it declares PHP. `wp zt make block --dynamic` writes the
+ * `block.php`, and asks when you leave the flag out.
+ * {@see \Zestry\WPToolkit\Modules\Blocks\Block} covers what that file returns.
  *
  * Registration reads `blocks-manifest.php` when one is present (see
- * `wp-scripts build --blocks-manifest`), which spares WordPress a `block.json`
- * read and decode per block, and walks the blocks directory when there is not.
+ * `wp-scripts build --blocks-manifest`), which saves WordPress one `block.json`
+ * read and decode per block. Without a manifest, the module walks the blocks
+ * directory.
  *
  * @setup-hook init
  * @setup Group them in the inserter
@@ -90,10 +88,10 @@ use WP_Block_Type_Registry;
  * );
  * ```
  *
- * The callback runs on that hook, right before the module registers anything.
- * That is what makes the `__()` calls safe: a callback running at plugin load
- * is before `init`, and touching a text domain there reports
- * `_load_textdomain_just_in_time` on every request.
+ * The callback runs on that hook, right before the module registers anything,
+ * so `__()` is safe there. A callback that runs at plugin load is before `init`.
+ * A text domain used there logs `_load_textdomain_just_in_time` on every
+ * request.
  */
 class Blocks extends Module implements Bootable {
 
@@ -119,37 +117,34 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Block names already prepared this request.
 	 *
-	 * A block is prepared the first time it is about to render: its assets are
-	 * enqueued and, if it asks, its inner blocks are left to it. Both are
-	 * per-block rather than per-occurrence, so this keeps a block appearing
-	 * three times on a page from repeating either.
+	 * A block is prepared the first time it is about to render. Its assets are
+	 * enqueued and, if it asks, its inner blocks are left to it. Both happen per
+	 * block, not per occurrence, so a block that appears three times repeats
+	 * neither.
 	 *
 	 * @var array<string, true>
 	 */
 	private array $prepared = array();
 
 	/**
-	 * What each of this plugin's blocks needs to find its render file, keyed by
-	 * the block's namespaced name.
+	 * What each of this plugin's blocks needs to find its render file.
 	 *
-	 * Recorded as blocks register, since `pre_render_block` is handed a parsed
-	 * block that names the block but says nothing about where its PHP lives --
-	 * a key being present is also what identifies a block as ours.
+	 * Keyed by block name.
 	 *
-	 * Holds `[ metadata file, render field, false ]` until the block first
-	 * renders, and `[ metadata file, resolved path, true ]` once
-	 * {@see get_render_file()} has built the path.
+	 * Recorded as blocks register, because `pre_render_block` receives a parsed block
+	 * that names the block but not where its PHP lives. A key being present also marks
+	 * the block as this plugin's.
+	 *
+	 * Holds `[ metadata file, render field, false ]` until the block first renders,
+	 * then `[ metadata file, resolved path, true ]` once {@see get_render_file()} has
+	 * built the path.
 	 *
 	 * @var array<string, array{0: string, 1: string, 2: bool}>
 	 */
 	private array $render_files = array();
 
 	/**
-	 * Each render file's class name, keyed by the file's own path.
-	 *
-	 * An anonymous class still has a real name -- recording it the first time a
-	 * file is required means every later occurrence of that block is a `new`
-	 * rather than another `require`.
+	 * Each render file's class name, keyed by the file's path.
 	 *
 	 * @var array<string, class-string<Block>>
 	 */
@@ -158,14 +153,12 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Declare the block categories this plugin's blocks sit in.
 	 *
-	 * Call this from the module's entry in `bootstrap.php`, as its callback.
-	 * A block claims a category by naming it in its own `block.json` "category"
-	 * field; declaring it here only makes the inserter show it as a group with a
-	 * title of its own.
+	 * Call this from the module's entry in `bootstrap.php`, as its callback. A block
+	 * claims a category with the `category` field in its own `block.json`. Declaring
+	 * the category here makes the inserter show it as a group with its own title.
 	 *
-	 * Keyed by slug, the same shape `bootstrap.php` uses for modules, so the
-	 * groups read as data. A plain string is the
-	 * title; an array carries an `icon` alongside it:
+	 * Pass an array keyed by slug. A plain string is the title, and an array carries
+	 * an `icon` alongside it:
 	 *
 	 * ```
 	 * // bootstrap.php
@@ -189,29 +182,26 @@ class Blocks extends Module implements Bootable {
 	 * { "name": "acme-plugin/sales", "category": "reports" }
 	 * ```
 	 *
-	 * The category and the block that claims it live in two files, and only the
-	 * block.json half is checked by anything -- a block naming a category that
-	 * was never declared is filed under Uncategorized rather than erroring, so
-	 * the two have to be kept in step by hand.
+	 * The category and the block that claims it live in two files, and nothing checks
+	 * that they match. A block that names an undeclared category is filed under
+	 * Uncategorized, with no error. Keep the two in step by hand.
 	 *
-	 * A slug is registered exactly as given and is not namespaced to the plugin
-	 * slug the way a hook or an option name is: it has
-	 * to match what a hand-written `block.json` says verbatim, and namespacing
-	 * would register `{plugin-slug}_reports` while every block still asked for
-	 * `reports`. Choose slugs distinctive enough not to collide -- reusing one
-	 * of WordPress's own (`text`, `media`, `design`, `widgets`, `theme`,
-	 * `embed`) adds a second entry rather than renaming the first.
+	 * A slug is registered as given. It is not prefixed with your plugin slug,
+	 * because it must match what a hand-written `block.json` says. Prefixing would
+	 * register `{plugin-slug}_reports` while every block still asked for `reports`.
 	 *
-	 * **Call it from the entry's callback, as the example does.** A title is
-	 * user-visible, so it usually wants translating, and that callback runs when
-	 * the module is built -- which, listed under `'init'`, is on `init`, where
-	 * ordinary `__()` is correct. That is why a title is a plain string and
-	 * nothing here is lazy. Calling it from somewhere that runs while the plugin
-	 * file loads asks for a text domain before WordPress is ready, and reports
-	 * `_load_textdomain_just_in_time` on every request.
+	 * Choose a distinctive slug. Reusing a WordPress slug adds a second entry and
+	 * does not rename the first. Those slugs are `text`, `media`, `design`,
+	 * `widgets`, `theme` and `embed`.
 	 *
-	 * Order is kept: categories appear in the inserter after WordPress's own, in
-	 * the order declared here, and a later call appends to an earlier one.
+	 * Categories appear in the inserter after WordPress's own, in the order declared.
+	 * A later call appends to an earlier one.
+	 *
+	 * > [!IMPORTANT]
+	 * > **Call `add_categories()` from the entry's callback, as the example does.**
+	 * > The callback runs as the module is built, on `init` for an entry under
+	 * > `'init'`, where `__()` works. A call while the plugin file loads logs
+	 * > `_load_textdomain_just_in_time` on every request.
 	 *
 	 * @param array<string, string|array{title: string, icon?: string|null}> $categories Titles or configuration, keyed by slug.
 	 * @return void
@@ -250,24 +240,21 @@ class Blocks extends Module implements Bootable {
 	}
 
 	/**
-	 * Prepare one of this plugin's blocks just before WordPress renders it.
+	 * Prepare one of this plugin's blocks before WordPress renders it.
 	 *
-	 * Two things have to happen after `init` but before a block renders, and
-	 * this is the only hook that fits both.
+	 * Two things must happen after `init` and before a block renders. This is the
+	 * only hook that fits both:
 	 *
-	 * `skip_inner_blocks` is one: `WP_Block::render()` reads it off the block
-	 * type moments after this filter returns, so setting it here works and
-	 * costs nothing for a block that never renders. Setting it at registration
-	 * instead would mean loading every block's PHP on `init` just to ask a
-	 * question most pages never need answered.
+	 * - `skip_inner_blocks`: `WP_Block::render()` reads it from the block type
+	 *   moments after this filter returns. Setting it here costs nothing for a block
+	 *   that never renders. Setting it at registration would load every block's PHP
+	 *   on `init` to answer a question most pages never ask.
+	 * - `enqueue_assets()`: it needs the same timing. Calling it here, not in the
+	 *   render callback, means a block whose render another filter short-circuits
+	 *   still gets its library.
 	 *
-	 * The other is `enqueue_assets()`, which wants the same timing for the same
-	 * reason -- and firing it here rather than inside the render callback means
-	 * a block whose render some other filter short-circuits still gets the
-	 * library it needs.
-	 *
-	 * Returns its first argument untouched: this reads the block, it does not
-	 * replace it.
+	 * Returns `$pre_render` unchanged, because this method reads the block and does
+	 * not replace it.
 	 *
 	 * @param string|null          $pre_render   Whatever an earlier filter decided to render instead, or null.
 	 * @param array<string, mixed> $parsed_block The block about to render.
@@ -322,10 +309,10 @@ class Blocks extends Module implements Bootable {
 
 		/*
 		 * `wp-scripts build --blocks-manifest` writes the manifest beside the
-		 * blocks directory, not inside it -- for `build/blocks/*` that means
+		 * blocks directory, not inside it: for `build/blocks/*` that is
 		 * `build/blocks-manifest.php`. Core resolves each manifest key as
 		 * `{collection path}/{key}/block.json`, so the collection path is the
-		 * blocks root while the manifest sits one level above it.
+		 * blocks root and the manifest sits one level above it.
 		 */
 		$manifest_path = \rtrim( \dirname( self::BLOCKS_ROOT ), '/\\.' ) . '/' . self::MANIFEST_FILENAME;
 		$manifest_path = \ltrim( $manifest_path, '/' );
@@ -353,10 +340,11 @@ class Blocks extends Module implements Bootable {
 	 * Point a block's render at the Block instance its block.php returns.
 	 *
 	 * Installing a `render_callback` is what makes WordPress treat the block as
-	 * dynamic. This filter fires immediately before the block type is
-	 * registered, whether the block came from a manifest or its own
-	 * `block.json`, and is handed the block's metadata -- so the file is
-	 * recorded here and read only once the block actually renders.
+	 * dynamic. This filter fires before the block type is registered. It fires for
+	 * a block from a manifest and for one from its own `block.json`.
+	 *
+	 * It receives the block's metadata. The module records the file here and reads
+	 * it only when the block renders.
 	 *
 	 * @param array<string, mixed> $settings The settings the block is about to be registered with.
 	 * @param array<string, mixed> $metadata The block's own metadata.
@@ -378,14 +366,11 @@ class Blocks extends Module implements Bootable {
 		}
 
 		/*
-		 * Read out of `supports`, not off the root. The official block schema
-		 * (`https://schemas.wp.org/trunk/block.json`) sets
-		 * `additionalProperties: false` on the root and defines no vendor key, so a
-		 * top-level `{namespace}-php` is flagged by every editor that reads the
-		 * `$schema` line a generated block.json carries. `supports` is
-		 * `additionalProperties: true` -- the one object in that schema meant to be
-		 * extended -- and WordPress passes an entry it does not recognise through
-		 * untouched.
+		 * Read from `supports`, not the root. The block schema at
+		 * `https://schemas.wp.org/trunk/block.json` sets `additionalProperties: false`
+		 * on the root, so editors that read the `$schema` line flag a top-level
+		 * `{namespace}-php`. `supports` allows extra properties, and WordPress passes
+		 * an entry it does not recognise through untouched.
 		 */
 		$field    = $this->get_block_namespace() . '-php';
 		$supports = $metadata['supports'] ?? array();
@@ -396,15 +381,9 @@ class Blocks extends Module implements Bootable {
 		}
 
 		/*
-		 * The two strings the path is built from rather than the path itself:
-		 * this runs at registration for every block the plugin has, and the path
-		 * is not needed until one of them renders. Recording the pair is also
-		 * what tells filter_pre_render_block() the block is ours.
-		 *
-		 * `skip_inner_blocks` is deliberately not settled here. WP_Block::render()
-		 * reads it live off the block type and `pre_render_block` fires first,
-		 * so the answer can wait until the block is about to render rather than
-		 * loading every block's PHP on `init` to ask.
+		 * Record the two strings the path is built from, not the path. This runs at
+		 * registration for every block, and a path is needed only when a block
+		 * renders. The pair also tells filter_pre_render_block() the block is ours.
 		 */
 		$this->render_files[ $name ] = array( (string) $metadata['file'], $declared, false );
 
@@ -428,11 +407,13 @@ class Blocks extends Module implements Bootable {
 	}
 
 	/**
-	 * Resolve the blocks directory and register every block on every request.
+	 * Register every block, and add this plugin's categories to the editor.
 	 *
-	 * Deferred to `init` because that is where WordPress expects block types to
-	 * be registered: earlier and the block registry is not ready, later and the
-	 * editor has already asked for the list.
+	 * Runs under the `init` heading in `bootstrap.php`, where WordPress expects
+	 * block types. Keep it there:
+	 *
+	 * - Earlier, the registry is not ready.
+	 * - Later, the editor has already asked for the list.
 	 *
 	 * @return void
 	 *
@@ -485,9 +466,6 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * The class a render file returns, requiring the file once to find out.
 	 *
-	 * Recording it the first time means every later occurrence of the block --
-	 * and every static call on it -- skips the require.
-	 *
 	 * @param string $file Absolute path to a render file.
 	 * @return class-string<Block>
 	 * @throws DiscoveryException When the render file does not return a Block instance.
@@ -503,12 +481,9 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * The absolute path of a block's render file.
 	 *
-	 * Resolved on demand, from the two strings recorded at registration, and
-	 * kept once built. A block that never renders never has its path built, and
-	 * one that renders repeatedly builds it once.
-	 *
-	 * The filesystem is not consulted: `require` reports a missing file
-	 * perfectly well at the point it actually matters.
+	 * Built on demand from the two strings recorded at registration, and kept once
+	 * built. The filesystem is not consulted, because `require` reports a missing
+	 * file where it matters.
 	 *
 	 * @param string $name The block's namespaced name.
 	 * @return string The render file's absolute path.
@@ -538,14 +513,15 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Whether a block belongs to this plugin, by its namespace.
 	 *
-	 * A block's name is `{namespace}/{name}`, and `wp zt make block` writes the
-	 * plugin's own slug as that namespace, so this is one prefix comparison --
-	 * which matters on a filter every registered block on the site reaches.
+	 * A block's name is `{namespace}/{name}`, and `wp zt make block` writes your slug
+	 * as the namespace. The check is one prefix comparison, which matters on a filter
+	 * that every registered block on the site reaches.
 	 *
-	 * The namespace rather than the file path: it does not care where the plugin
-	 * is installed, whether a symlink stands between the two paths, or where the
-	 * blocks root is. A block naming a different namespace in
-	 * `block.json` opts out of this module's rendering.
+	 * The namespace is compared, not the file path. The result is independent of
+	 * the install location, of a symlink in the path and of the blocks root.
+	 *
+	 * A block with a different namespace in its `block.json` opts out of this
+	 * module's rendering.
 	 *
 	 * @param string $block_name The block's namespaced name.
 	 * @return bool True when the block is this plugin's.
@@ -557,11 +533,9 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * This plugin's slug as a block namespace.
 	 *
-	 * Your slug unchanged. WordPress validates a block name against
-	 * `/^[a-z0-9-]+\/[a-z0-9-]+$/` (`WP_Block_Type_Registry::register()`), and
-	 * `Plugin` accepts only a slug that satisfies the namespace half, so there is
-	 * nothing to convert -- this is the same string `wp zt make block` writes
-	 * into a generated `block.json`.
+	 * Your slug unchanged. `Plugin` accepts only a slug that satisfies the namespace
+	 * half of WordPress's block name pattern `/^[a-z0-9-]+\/[a-z0-9-]+$/`, so
+	 * nothing needs converting.
 	 *
 	 * @return string
 	 */
@@ -572,11 +546,11 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Build a wired Block instance for one occurrence of a block.
 	 *
-	 * The render file is required once and its class name kept: an anonymous
-	 * class still has a real name, so every later occurrence is a `new` on that
-	 * name rather than another `require`. Built rather than cloned, since a
-	 * clone is shallow and would share any object the block holds with every
-	 * other occurrence.
+	 * The render file is required once and its class name kept. An anonymous class
+	 * still has a real name, so every later occurrence is a `new` on that name.
+	 *
+	 * The instance is built, not cloned. A clone is shallow and would share any
+	 * object the block holds with every other occurrence.
 	 *
 	 * @param string $file Absolute path to a render file.
 	 * @return Block A freshly wired instance.

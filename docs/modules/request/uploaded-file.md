@@ -19,13 +19,15 @@ public UploadedFile $image;
 public array $pages;
 ```
 
-**Only a route or an AJAX action can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema — so WordPress keeps uploads out of a request's parameters entirely, and an `Ability` declaring one is refused at registration rather than left waiting for input that can never come.
+**Only a route or an AJAX action can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema. WordPress therefore keeps uploads out of a request's parameters entirely.
 
-A file is therefore not validated against a schema the way every other argument is: it is absent from the route's published `args`, and all the checking there is to do is yours.
+An `Ability` that declares one throws at registration, since its input can never arrive.
+
+A file is therefore not checked against a schema the way every other argument is. It is absent from the route's published `args`, and all the checking is yours.
 
 ## Storing one
 
-`store()` does the checking, so a route that just wants the file kept has three lines and no WordPress trivia in them.
+`store()` checks the upload, so a route that keeps the file needs three lines.
 
 ```php
 public function handle( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
@@ -83,9 +85,15 @@ public function store( array $overrides = array() )
 | **Return** | — |
 | **Throws** | — |
 
-Everything WordPress needs to be told for this to work from a REST request, told for you: the upload functions live in `wp-admin`, which a REST request has not loaded, and `wp_handle_upload()` otherwise looks for a form field REST never sends and refuses the file for missing it. `is_ok()` is checked first, so a file that never arrived comes back as an error rather than a confusing one from deeper down.
+It makes a REST request work with WordPress's upload code:
 
-Returns WordPress's own array on success — `file` (the absolute path), `url` and `type` — or a `WP_Error` carrying the status to answer with. Both error codes are core's own, so a client written against the media endpoints handles yours the same way.
+- It loads the upload functions, which live in `wp-admin`.
+- It turns off the form-field test. `wp_handle_upload()` otherwise looks
+for a form field that REST never sends.
+- It checks `is_ok()` first, so a file that never arrived returns a
+clear error.
+
+On success it returns WordPress's own array: `file` (the absolute path), `url` and `type`. Otherwise it returns a `WP_Error` carrying the status to answer with. Both error codes are core's own, so a client written against the media endpoints handles them the same way.
 
 ```php
 $stored = $this->image->store();
@@ -97,7 +105,7 @@ if ( is_wp_error( $stored ) ) {
 
 `$overrides` is passed to `wp_handle_upload()`, so `mimes` narrows what is accepted and `unique_filename_callback` names the result. `test_form` is always false, whatever you pass.
 
-**In a test** no request carries a real upload, so under WordPress's PHPUnit bootstrap (which defines `DIR_TESTDATA`) a file that merely exists is accepted, as it is in core's own media endpoint tests. Build one from a fixture and store it:
+**In a test** no request carries a real upload. Under WordPress's PHPUnit bootstrap (which defines `DIR_TESTDATA`), a file that exists is accepted, as in core's own media endpoint tests. Build one from a fixture and store it:
 
 ```php
 $file   = new UploadedFile( 'logo.png', 'image/png', $fixture, UPLOAD_ERR_OK, filesize( $fixture ) );
@@ -112,7 +120,7 @@ This stores the file. Adding it to the media library is a second step: `wp_inser
 
 ### `is_ok()`
 
-Whether the file actually arrived.
+Whether the file arrived.
 
 ```php
 public function is_ok(): bool
@@ -124,7 +132,7 @@ public function is_ok(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-A request can carry a file that did not: too large for the server, cut off part way, nowhere to write it. Ask before reading it.
+A request can carry a file that did not arrive. It may be too large for the server, cut off part way, or have nowhere to be written. Ask before reading.
 
 <br>
 
@@ -158,4 +166,4 @@ public function to_array(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-`store()` is the way to keep the file: WordPress checks it again there. If you hand this array to `media_handle_sideload()` instead, ask `is_ok()` first, which confirms PHP received the file in this request; the sideload functions do not.
+`store()` keeps the file, and WordPress checks it again there. Before you hand this array to `media_handle_sideload()`, ask `is_ok()`. It confirms PHP received the file in this request, which the sideload functions do not.

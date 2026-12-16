@@ -20,34 +20,31 @@ use Zestry\WPToolkit\Modules\CLI\Command;
 /**
  * WP-CLI command: run every pending migration.
  *
- * Registered directly by {@see Migrations::on_boot()} via
- * {@see \Zestry\WPToolkit\Modules\CLI\CLI::register_command_for()} -- not discovered from a
- * file in your own `resources/commands/` directory, since this command exists
- * the moment the Migrations module is added, with nothing to generate or
- * maintain.
+ * {@see Migrations::on_boot()} registers this command. It is not a file in your
+ * `resources/commands/` directory.
  */
 class RunMigrationsCommand extends Command {
 
 	/**
 	 * Run every pending migration.
 	 *
-	 * Runs nothing at all when a pending migration looks like a rename of one
-	 * that has already run -- same timestamp prefix, different description --
-	 * and exits non-zero naming both. A migration's identity is its filename,
-	 * so a renamed one reads as never having run, and running it again is the
-	 * damage rather than a symptom of it.
+	 * Nothing runs when a pending migration looks like a rename of one that has
+	 * already run. The prefix is the same and the description differs. The
+	 * command exits non-zero and names both.
 	 *
-	 * One suspicious migration stops the whole batch, unrelated pending
-	 * migrations included. A batch is usually a release, and running half of it
-	 * because the other half is suspicious is worse than running none.
+	 * A migration's identity is its filename, so a renamed one reads as never
+	 * run. Running it again is the damage itself.
+	 *
+	 * One suspicious migration stops the whole batch, including unrelated
+	 * pending migrations. A batch is usually a release, and running half of it
+	 * is worse than running none.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--force]
-	 * : Run every pending migration even when one looks like a rename. The
-	 * rename runs as the new migration it now looks like, and the old
-	 * identifier stays recorded -- `migrations list` keeps showing it as
-	 * `orphaned`, because the ran-list is a ledger of what happened.
+	 * : Run every pending migration even when one looks like a rename. The rename
+	 * runs as a new migration. The old identifier stays recorded, and
+	 * `migrations list` keeps showing it as `orphaned`.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -83,7 +80,7 @@ class RunMigrationsCommand extends Command {
 		$ran_count = \count( $this->migrations()->get_ran_migrations() ) - \count( $before );
 
 		if ( 0 === $ran_count ) {
-			$this->success( 'Already up to date -- nothing to run.' );
+			$this->success( 'Already up to date. Nothing to run.' );
 			return;
 		}
 
@@ -99,8 +96,7 @@ class RunMigrationsCommand extends Command {
 	/**
 	 * The module that registered this command.
 	 *
-	 * Not a property: building a module boots it, and a declaration would hide
-	 * that behind a type name.
+	 * A method and not a property, because building a module boots it.
 	 *
 	 * @return Migrations
 	 */

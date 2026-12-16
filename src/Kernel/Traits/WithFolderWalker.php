@@ -19,37 +19,38 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
 
 /**
- * Provides recursive, depth-limited, convention-based file discovery.
+ * Lists the files under a folder, to a depth you choose.
  *
- * A module using this trait can enumerate the PHP (or other) files under one
- * of its own folders without hand-rolling directory recursion. Discovery
- * honors a simple naming convention instead of a manifest or config file: any
- * file or directory whose name begins with `.` or `-` is treated as
- * private and excluded, which lets a module ship a folder such as
- * `-partials/` or `.disabled/` that is never picked up as a discoverable
- * unit. This is the shared file-walking primitive behind every file-discovery
- * module, each of which finds its own units by scanning a folder rather than
- * requiring explicit registration.
+ * A module using this trait lists the PHP (or other) files under one of its
+ * folders. It needs no directory recursion of its own. Every file-discovery
+ * module uses it, so no manifest or config file is needed.
+ *
+ * A file or directory whose name begins with `.` or `-` is private and
+ * excluded. A module can ship a folder such as `-partials/` or `.disabled/`, and
+ * the walk never picks it up.
  */
 trait WithFolderWalker {
 
 	/**
-	 * Recursively enumerate non-hidden files with one of the requested extensions.
+	 * Returns the non-hidden files with a requested extension, below a directory.
 	 *
-	 * Results are relative to `$root_dir`, which lets callers safely prepend their
-	 * own base path. Any entry whose name begins with `.` or `-` is treated as
-	 * private and pruned: a private directory is never descended into, so
-	 * `-disabled/` genuinely disables everything beneath it. A symlinked
-	 * directory is not descended into either; a symlinked file is found.
+	 * Each path is relative to `$root_dir`, so you can prepend your own base path.
+	 * An entry whose name begins with `.` or `-` is private and skipped.
 	 *
-	 * A name ending in a requested extension is taken to be a file without
-	 * asking the filesystem, so name no directory `something.php`: it would be
-	 * listed, and loading it fails. While a module's plugin is in debug mode, each
-	 * such name is checked and a folder throws `DiscoveryException`; `wp zt
-	 * doctor` reports one too.
+	 * - The walk never descends into a private directory, so `-disabled/` disables
+	 *   everything beneath it.
+	 * - It does not descend into a symlinked directory, but it finds a symlinked
+	 *   file.
 	 *
-	 * Results are sorted, so discovery order is deterministic across machines.
-	 * A leaf sorts before its own namespace (`a.php` before `a/b.php`).
+	 * A name ending in a requested extension counts as a file without a check on
+	 * the filesystem. Do not name a directory `something.php`: the walk lists it,
+	 * and loading it fails.
+	 *
+	 * In plugin debug mode, the walk checks each such name and throws
+	 * `DiscoveryException` for a folder. `wp zt doctor` reports one too.
+	 *
+	 * The paths are sorted, so discovery order is the same on every machine. A
+	 * leaf sorts before its own namespace (`a.php` before `a/b.php`).
 	 *
 	 * @param string   $root_dir   The root directory to start walking from.
 	 * @param string[] $extensions File extensions to include (default: ['php']).
@@ -77,13 +78,9 @@ trait WithFolderWalker {
 
 		$this->scan_folder( \rtrim( $root_dir, '/\\' ), '', $suffixes, $depth, $debugging, $result );
 
-		// scandir() is asked not to sort; one sort over the whole
-		// relative paths is what puts a leaf before its own namespace.
-		// Migrations depends on this sort for correctness (the timestamp prefix
-		// is the run order), PostTypes for admin-menu ordering, CLI for a
-		// reproducible collision message. Not natsort(): it preserves keys
-		// (breaking the string[] contract) and silently rescues mismatched
-		// migration prefix widths that should fail visibly.
+		// Sort the relative paths once, so a leaf sorts before its own namespace.
+		// Migrations (run order), PostTypes (menu order) and CLI (collision message) depend on it.
+		// Do not use natsort(): it keeps keys, and it hides migration prefixes of different widths.
 		\sort( $result );
 
 		return $result;
@@ -128,8 +125,7 @@ trait WithFolderWalker {
 				}
 			}
 
-			// Asked only of a name that is not a file wanted: checking every
-			// entry was three quarters of the walk.
+			// Check the filesystem only for a name that is not a wanted file: checking every entry took three quarters of the walk.
 			$path = $dir . '/' . $name;
 
 			if ( 1 !== $levels_left && \is_dir( $path ) && ! \is_link( $path ) ) {
@@ -139,18 +135,16 @@ trait WithFolderWalker {
 	}
 
 	/**
-	 * Determine whether a file or directory name is conventionally private.
+	 * Returns whether a file or directory name is private.
 	 *
-	 * This is the single source of truth for the naming convention that
-	 * walk_folder() uses to decide what to skip; keeping the rule here (rather
-	 * than inline in the filter callback) makes it reusable and independently
-	 * testable.
+	 * walk_folder() uses this method to decide what to skip.
 	 *
-	 * A leading underscore is **not** private, despite being a common convention
-	 * elsewhere. WordPress gives it meaning of its own -- a meta key starting
-	 * with `_` is protected meta -- and a file named for what it registers
-	 * cannot then be named at all. Use a leading `-` for a file the walker
-	 * should skip.
+	 * A leading underscore is not private, although it is a common convention
+	 * elsewhere. WordPress gives it a meaning: a meta key starting with `_` is
+	 * protected meta. Treating it as private would make it impossible to name a
+	 * file after such a key.
+	 *
+	 * Use a leading `-` for a file the walker skips.
 	 *
 	 * @param string $name The base name to test.
 	 * @return bool True when the name begins with `.` or `-`.

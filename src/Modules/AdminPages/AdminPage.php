@@ -24,41 +24,43 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for a file-based WordPress admin page.
  *
- * A page file returns an AdminPage subclass instance; the AdminPages module
- * wires it (assigning the plugin, so `with()` reaches every module), registers
- * it in the admin menu using the typed accessors below, and dispatches to
- * render() when the page is viewed. The page's slug is derived from its path
- * within the pages directory, so `resources/admin-pages/settings.php` becomes
- * `{plugin-slug}_settings` and `resources/admin-pages/reports/index.php`
- * becomes `{plugin-slug}_reports`. The root `resources/admin-pages/index.php`,
- * if present, becomes the bare `{plugin-slug}` itself.
+ * A page file returns an AdminPage subclass instance. The AdminPages module
+ * assigns the plugin to it, so `with()` reaches every module.
  *
- * Authorization is enforced by the module before render(): the current user must
- * satisfy capability(), and a nonce is verified on POST. A page therefore only
- * has to describe itself (title, capability, placement) and render its markup.
+ * The module registers the page in the admin menu and calls render() when the
+ * page is viewed. The slug comes from the page's path in the pages directory:
  *
- * **A page reads `$_POST` and `$_FILES` itself**, unlike a route, an ability
- * or an AJAX action, which declare what they accept with `#[Property]`. A page is reached
- * twice by two methods -- the GET that draws the form and the POST that submits
- * it -- and one declaration cannot describe both: a field that is required on
- * the second is absent on the first. The nonce and the capability are still
- * checked for you, so what is left is reading the values and sanitising them.
- * If you added `validation`, a submission can still be checked against a class:
+ * - `resources/admin-pages/settings.php` becomes `{plugin-slug}_settings`.
+ * - `resources/admin-pages/reports/index.php` becomes `{plugin-slug}_reports`.
+ * - The root `resources/admin-pages/index.php` becomes the bare
+ *   `{plugin-slug}`.
+ *
+ * The module checks authorization before render(). The current user needs the
+ * capability() the page returns, and a POST needs a valid nonce. A page
+ * describes itself (title, capability, placement) and renders its markup.
+ *
+ * **A page reads `$_POST` and `$_FILES` itself.** A route, an ability and an
+ * AJAX action declare what they accept with `#[Property]`. A page does not.
+ *
+ * A page is reached by two requests: the GET that draws the form and the POST
+ * that submits it. One declaration cannot describe both, because a field
+ * required on the POST is absent on the GET.
+ *
+ * The module still checks the nonce and the capability for you. With the
+ * `validation` module, you can check a submission against a class:
  * `$this->with( Validation::class )->parse( Form::class, wp_unslash( $_POST ) )`.
  *
- * A file at `resources/admin-pages/settings.php` registers as a top-level menu page with
- * the slug `{plugin}-settings` (see {@see get_page_slug()}). Return a ParentMenu
- * case from `parent()` to nest it under a core WordPress menu instead, such as
- * `ParentMenu::Settings`. Reach any declared module with
- * `$this->with( Path::class )`; a page also has {@see views()}, {@see cookies()}
- * and {@see admin_pages()} as typed accessors.
- * `wp zt make page <name>` generates a starting point.
+ * Return a ParentMenu case from `parent()` to nest a page under a core
+ * WordPress menu, such as `ParentMenu::Settings`. Reach any declared module
+ * with `$this->with( Path::class )`.
  *
- * A page rendering its own full-width application shell rather than the usual
- * WordPress "wrap" layout should extend {@see ModernAdminPage} instead, which
- * is this class plus a critical-CSS reset of wp-admin's default chrome. It
- * satisfies the same discovery guard, so it is a drop-in swap for the
- * `extends AdminPage` a generated file starts with.
+ * A page also has {@see views()}, {@see cookies()} and {@see admin_pages()} as
+ * typed accessors. `wp zt make page <name>` generates a starting point.
+ *
+ * A page with its own full-width application shell, and not the usual WordPress
+ * "wrap" layout, should extend {@see ModernAdminPage}. That class is this class
+ * plus a critical-CSS reset of wp-admin's default chrome. It replaces the
+ * `extends AdminPage` of a generated file without other changes.
  *
  * @stub page.php.stub
  */
@@ -108,12 +110,13 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * The label of this page's own entry at the top of its submenu. Defaults to
-	 * the menu label.
+	 * The label of this page's own first entry in its submenu.
 	 *
-	 * WordPress lists a top-level page again as the first item of its own
-	 * submenu, under the menu's label -- so a menu called "Acme" opens onto an
-	 * "Acme" item above "Settings". Return what that item should say instead:
+	 * Defaults to the menu label. WordPress lists a top-level page again as the
+	 * first item of its own submenu, under the menu's label. A menu called
+	 * "Acme" opens onto an "Acme" item above "Settings".
+	 *
+	 * Return what that item should say instead:
 	 *
 	 * ```php
 	 * public function submenu_title(): string {
@@ -121,9 +124,9 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * Read only for a top-level page, and shown only once something is nested
-	 * under it: a page of yours, a post type whose `show_in_menu` names this
-	 * page, or another plugin's.
+	 * Only a top-level page reads this label. It shows once something is nested
+	 * under the page. A page of yours, another plugin's page or a post type
+	 * whose `show_in_menu` names this page can nest there.
 	 *
 	 * @return string
 	 */
@@ -134,19 +137,25 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * Where the page is placed in the admin menu.
 	 *
-	 * Return a ParentMenu case to nest under a core WordPress menu; a fully-qualified
-	 * page slug — build a sibling's with `$this->get_page_slug( 'dashboard' )` rather
-	 * than writing the prefix — or an existing WordPress menu slug such as `edit.php`,
-	 * to nest under that; or null to use the folder-based placement (a nested file
-	 * nests under its top-level folder's page -- WordPress admin menus are only two
-	 * levels deep, so `dashboard/adv/tuning.php` still lands under `dashboard`) or a
-	 * top-level menu at the root.
+	 * Return one of these:
 	 *
-	 * A page nested by its folder needs the folder's own page to exist: an
-	 * `index.php` inside the folder, or `<folder>.php` beside it. Without one,
-	 * discovery throws, unless the page returns a `parent()` of its own.
+	 * - A ParentMenu case, to nest the page under a core WordPress menu.
+	 * - A fully-qualified page slug, or an existing WordPress menu slug such as
+	 *   `edit.php`, to nest the page under that. Build a sibling's slug with
+	 *   `$this->get_page_slug( 'dashboard' )`.
+	 * - Null, to use the folder-based placement. A nested file nests under the
+	 *   page of its top-level folder. A file at the root becomes a top-level
+	 *   menu.
 	 *
-	 * An explicit non-null return here always overrides the folder-based placement.
+	 * Admin menus are two levels deep, so `dashboard/adv/tuning.php` lands
+	 * under `dashboard`.
+	 *
+	 * A page nested by its folder needs the folder's own page: an `index.php`
+	 * inside the folder, or `<folder>.php` beside it.
+	 *
+	 * - Without one, discovery throws, unless the page returns a `parent()` of
+	 *   its own.
+	 * - A non-null return here always overrides the folder-based placement.
 	 *
 	 * @return ParentMenu|string|null
 	 */
@@ -157,11 +166,12 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * Whether this page is reachable by URL but absent from every menu.
 	 *
-	 * For a screen nobody browses to: a confirmation step, a per-item editor
-	 * reached from a row action, the far side of a redirect. Return true and the
-	 * page registers exactly as any other -- {@see get_page_url()} still builds
-	 * its address, {@see capability()} is still enforced, `handle_submit()` still
-	 * runs -- but nothing lists it.
+	 * Return true and the page registers like any other. {@see get_page_url()}
+	 * builds its address, {@see capability()} is enforced and `handle_submit()`
+	 * runs. Only the menu listing is missing.
+	 *
+	 * A confirmation step, a per-item editor reached from a row action, and the
+	 * far side of a redirect are examples.
 	 *
 	 * ```
 	 * public function is_hidden(): bool {
@@ -169,21 +179,22 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * {@see parent()} and {@see position()} stop meaning anything, since there is
-	 * no menu to sit in, and no other page may nest under this one.
+	 * {@see parent()} and {@see position()} have no effect, and no other page
+	 * may nest under this one.
 	 *
 	 * @rationale
-	 * WordPress's mechanism is `add_submenu_page()` with an empty parent, which
-	 * registers the hook in `$_registered_pages` -- the thing `admin.php` checks
-	 * before serving `?page=` -- while the menu entry goes into `$submenu['']`,
-	 * a bucket no top-level menu claims, so nothing lists it. It is `''` rather
-	 * than `null`, which `plugin_basename()` turns into `''` through
-	 * `str_replace()` calls a null argument deprecates on PHP 8.1.
+	 * WordPress registers such a page with `add_submenu_page()` and an empty
+	 * parent. The hook lands in `$_registered_pages`, which `admin.php` checks
+	 * before it serves `?page=`. The menu entry goes into `$submenu['']`, which
+	 * no top-level menu claims.
 	 *
-	 * Not a `ParentMenu` case, and not a sentinel from `parent()`: that enum
-	 * answers "which core menu is above me" with a file, and a hidden page has no
-	 * file to name. `parent()` has also already spent `null` on "decide by
-	 * folder".
+	 * The parent is `''` and not `null`. `plugin_basename()` converts one into
+	 * the other with `str_replace()` calls, and a null argument is deprecated
+	 * on PHP 8.1.
+	 *
+	 * A `ParentMenu` case does not fit, because that enum names a core menu
+	 * file and a hidden page has none. A value of `parent()` does not fit
+	 * either, because `parent()` already uses null for folder placement.
 	 *
 	 * @return bool
 	 */
@@ -194,9 +205,9 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * Which admin menu the page appears in.
 	 *
-	 * The default is the ordinary per-site admin. Return `AdminMenu::Network` for
-	 * a page that belongs to the network administrator on a multisite install —
-	 * settings that apply to every site, and are not a single site's to change:
+	 * The default is the ordinary per-site admin. Return `AdminMenu::Network`
+	 * for a page of the network administrator on a multisite install. A setting
+	 * that applies to every site is an example:
 	 *
 	 * ```
 	 * public function menu(): AdminMenu {
@@ -208,11 +219,12 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * Pick the capability to match — `manage_options` is a site administrator's,
-	 * and every site has one. A network page is inert on a single-site install.
+	 * Pick a matching capability. `manage_options` belongs to a site
+	 * administrator, and every site has one. A network page does nothing on a
+	 * single-site install.
 	 *
-	 * The two menus hold different sections, so a network page's {@see parent()}
-	 * is limited to those the network menu has.
+	 * The {@see parent()} of a network page is limited to the sections the
+	 * network menu has.
 	 *
 	 * @return AdminMenu
 	 */
@@ -223,13 +235,13 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * The menu position, or null for the default ordering.
 	 *
-	 * This is the mechanism for controlling where this page sits in the admin
-	 * menu: the value is passed straight through as WordPress's own `$position`
-	 * argument to `add_menu_page()`/`add_submenu_page()`. The module registers
-	 * on `admin_menu` at WordPress's default priority and exposes no
-	 * hook-priority knob, because shifting *when* registration runs is a far
-	 * blunter and less predictable way to reach the same goal than declaring
-	 * the position outright, per page, here.
+	 * The module passes this value unchanged as the `$position` argument of
+	 * `add_menu_page()` and `add_submenu_page()`. It registers on `admin_menu`
+	 * at WordPress's default priority and offers no hook priority setting.
+	 *
+	 * @rationale
+	 * Shifting when registration runs is a less predictable way to place a page
+	 * than declaring the position per page.
 	 *
 	 * @return int|null
 	 */
@@ -238,7 +250,8 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * The top-level menu icon (a dashicon class or image URL). Ignored for submenus.
+	 * The top-level menu icon (a dashicon class or image URL). Ignored for
+	 * submenus.
 	 *
 	 * @return string
 	 */
@@ -247,7 +260,8 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * Enqueue CSS/JS for this page. Called only when the page is being displayed.
+	 * Enqueue CSS/JS for this page. Called only when the page is being
+	 * displayed.
 	 *
 	 * @return void
 	 */
@@ -256,9 +270,11 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * Handle a POST submission, once its nonce and capability have passed.
 	 *
-	 * Runs on `load-{$hook}`, before WordPress has emitted anything, so a redirect
-	 * from here works -- which is what it is for. Falling through to `render()`
-	 * instead leaves the browser's current request a POST, so a refresh resubmits.
+	 * Runs on `load-{$hook}`, before WordPress outputs anything, so a redirect
+	 * works here. Redirect after saving.
+	 *
+	 * If the handler falls through to `render()`, the current request is still
+	 * the POST. A refresh then submits the form again.
 	 *
 	 * @return void
 	 */
@@ -267,11 +283,9 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * Render one of this plugin's templates as this page's markup.
 	 *
-	 * The markup belongs in `resources/views/`, not in a PHP string. An admin page is
-	 * mostly a form -- tables, fields, notices, a second form further down --
-	 * and markup assembled by concatenation stops being reviewable long before
-	 * it stops growing. `wp zt make page` writes the template alongside the
-	 * class, so there is one to render from the start.
+	 * Put the markup in `resources/views/`, not in a PHP string. Markup built
+	 * by concatenation becomes hard to review long before it stops growing.
+	 * `wp zt make page` writes the template next to the class.
 	 *
 	 * ```
 	 * public function render(): void {
@@ -288,13 +302,9 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * The template gets what this call passes and nothing else -- it cannot
-	 * reach the page for anything the call left out. So this call *is* the list
-	 * of the template's inputs, and you can read it without opening the
-	 * template.
-	 *
-	 * {@see \Zestry\WPToolkit\Modules\Views} puts one thing of its own in
-	 * scope: `$this`, the module itself, so a subview is
+	 * The template gets what this call passes and nothing else, so the call is
+	 * the list of the template's inputs. {@see \Zestry\WPToolkit\Modules\Views}
+	 * adds one variable: `$this`, the module itself. A subview is
 	 * `$this->render( 'admin-pages/-fields', array( ... ) )`.
 	 *
 	 * @param string               $view A view name, relative to the views root.
@@ -307,12 +317,11 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * Keep something for the page you are about to redirect to.
+	 * Keep a value for the page you are about to redirect to.
 	 *
-	 * `handle_submit()` redirects, because the browser's current request is still
-	 * the POST and a refresh would resubmit it -- and the redirect throws away
-	 * everything the handler knew. This is what survives it, without going in the
-	 * URL where a bookmark would replay it:
+	 * `handle_submit()` redirects, because a refresh of the POST would submit
+	 * it again, and the redirect discards what the handler knew. A flash value
+	 * survives it without going in the URL, where a bookmark would replay it:
 	 *
 	 * ```
 	 * public function handle_submit(): void {
@@ -328,11 +337,10 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * An array or object comes back as itself, so one carries a notice and a
-	 * count together. Anything else comes back as text: `5` as `'5'`, `true` as
-	 * `'1'`, and `null` or `false` as `''`. Encrypted on the way out by
-	 * {@see \Zestry\WPToolkit\Modules\Cookie}, so nothing of it is readable in
-	 * the browser.
+	 * An array or object comes back as itself. Anything else comes back as
+	 * text: `5` as `'5'`, `true` as `'1'`, and `null` or `false` as `''`.
+	 * {@see \Zestry\WPToolkit\Modules\Cookie} encrypts the value, so the
+	 * browser cannot read it.
 	 *
 	 * @param mixed $value What the next request should be told.
 	 * @return bool Whether it was stored; false once output has begun.
@@ -342,15 +350,14 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * Take what the request before this one left, which reads only once.
+	 * Return the value the previous request flashed.
 	 *
-	 * A refresh shows no notice for a save that already happened -- the thing
-	 * `?updated=1` in the URL gets wrong. The value is gone from the next
-	 * request on; within this one it can be read again.
+	 * The value is gone from the next request on, and can be read again within
+	 * this one. A refresh shows no notice for a save that already happened.
+	 * `?updated=1` in the URL cannot do that.
 	 *
-	 * Safe to call from {@see render()}, which is where a page wants it: the
-	 * module took the value on `load-{$hook}`, while a cookie could still be sent
-	 * to clear it.
+	 * Call it from {@see render()}. The module took the value on
+	 * `load-{$hook}`, while a cookie could still be sent to clear it.
 	 *
 	 * @param mixed $fallback Returned when nothing was flashed.
 	 * @return mixed
@@ -360,7 +367,7 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * The nonce action string scoping this page's forms.
+	 * The nonce action string for this page's forms.
 	 *
 	 * @return string
 	 */
@@ -371,11 +378,13 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * The name of the field this page's nonce travels in.
 	 *
-	 * Not WordPress's `_wpnonce`: a list table on the page posts its own nonce
-	 * under that name, and the two would refuse each other. A form you write
-	 * yourself passes it as `wp_nonce_field()`'s second argument.
+	 * This is not WordPress's `_wpnonce`. A list table on the page posts its
+	 * own nonce under that name. The two nonces would refuse each other.
 	 *
-	 * @return string `{slug}_page_nonce`.
+	 * In a form you write yourself, pass the name as the second argument of
+	 * `wp_nonce_field()`.
+	 *
+	 * @return string `{plugin-slug}_page_nonce`, the same for every page of the plugin.
 	 */
 	final public function get_nonce_field_name(): string {
 		return $this->admin_pages()->get_nonce_field_name();
@@ -391,20 +400,16 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * Full, plugin-prefixed slug for a page identified by its short name.
+	 * The slug, with the plugin prefix, of a page identified by its short name.
 	 *
-	 * Delegates to the AdminPages module so a page never writes the plugin prefix.
-	 * Pass no argument for this page's own (already-prefixed) slug, which the
-	 * module resolves from its registry by deriving it from the page's path
-	 * within the pages directory -- `dashboard/settings.php` becomes
-	 * `{plugin}-dashboard-settings` and `dashboard/index.php` becomes
-	 * `{plugin}-dashboard`. The page itself stores no slug state.
+	 * The AdminPages module adds the prefix, so a page never writes it. Pass no
+	 * argument for this page's own slug. It comes from the page's path in the
+	 * pages directory: `dashboard/settings.php` becomes
+	 * `{plugin-slug}_dashboard-settings` and `dashboard/index.php` becomes
+	 * `{plugin-slug}_dashboard`.
 	 *
-	 * This is the single spelling for a page's own identity, matching
-	 * `PostType::get_post_type()` and `Taxonomy::get_taxonomy()` for the same
-	 * concept.
-	 *
-	 * @param string|null $page A page's own short slug (e.g. `settings`), or null for this page.
+	 * @param string|null $page A page's own short slug (e.g. `settings`), or
+	 *      null for this page.
 	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.
 	 */
 	final public function get_page_slug( ?string $page = null ): string {
@@ -414,9 +419,9 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * Admin URL for a page identified by its short name.
+	 * The admin URL of a page identified by its short name.
 	 *
-	 * Delegates to the AdminPages module. Pass no page for this page's own URL.
+	 * Pass no page for this page's own URL.
 	 *
 	 * @param string|null         $page A page's own short slug, or null for this page.
 	 * @param array<string,mixed> $args Optional query arguments.
@@ -438,9 +443,9 @@ abstract class AdminPage implements PluginAware {
 	/**
 	 * The `views` module this page renders through.
 	 *
-	 * An accessor rather than a public property, matching {@see admin_pages()}:
-	 * a property would put it on every page's own surface, which is not where it
-	 * belongs when {@see view()} is the thing to call.
+	 * This is an accessor and not a public property, like {@see admin_pages()}.
+	 * A public property would be part of every page's own interface, and
+	 * {@see view()} is the method to call.
 	 *
 	 * @return Views
 	 */
@@ -458,8 +463,9 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
-	 * A BEM modifier class scoping a rule to one page: the class the module adds
-	 * to `<body>` on that page.
+	 * The BEM modifier class that scopes a rule to one page.
+	 *
+	 * The module adds this class to `<body>` on that page.
 	 *
 	 * @param string|null $page A page's own short slug (e.g. `settings`), or null for this page.
 	 * @return string The `{base}--{plugin-slug}_{page-slug}` class name.

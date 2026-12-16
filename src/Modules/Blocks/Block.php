@@ -23,45 +23,47 @@ use WP_Block;
 /**
  * Base class for the server-side render of a dynamic block.
  *
- * A block's `block.php` returns a subclass instance. The Blocks module wires
- * it (assigning the shared plugin, so `with()` reaches every module) and
- * calls `render()` whenever WordPress renders the block, so the markup a block
- * produces has the plugin's own modules available to it without a constructor
- * or a `get()` call.
+ * A block's `block.php` returns a subclass instance. The Blocks module wires it,
+ * so `with()` reaches every module, and calls `render()` whenever WordPress
+ * renders the block. The block's markup therefore has the plugin's modules
+ * available without a constructor or a `get()` call.
  *
- * Only a *dynamic* block needs one of these. A static block — markup saved into
- * the post content by the editor — is discovered and registered by the module
- * exactly the same way, it simply has no `block.php` and no class.
+ * Only a dynamic block has one of these. A static block has markup that the editor
+ * saves into the post content. The module registers it the same way, but it has no
+ * `block.php` and no class.
  *
- * **The block's namespace, the first half of its name in `block.json`, must be
- * exactly your plugin slug.** The module only runs the PHP of a block it owns,
- * so a block named under any other namespace still registers and works in the
- * editor, but this class's `render()` is never called.
+ * **The namespace in a block's name in `block.json` must be exactly your plugin
+ * slug.** The namespace is the part before the slash.
  *
- * The block's metadata stays in `block.json`, which is also what the editor
- * build reads, so a name, title, category or attribute is declared once rather
- * than in two places that can disagree. This class covers only what
- * `block.json` cannot express: the PHP that runs at render time.
+ * The module runs the PHP of only the blocks it owns. A block under any other
+ * namespace still registers and works in the editor, but this class's `render()`
+ * is never called.
  *
- * **One instance per occurrence.** The block file is required once and the
- * class it returned kept, but every occurrence of the block on the page gets
- * its own instance -- so anything stored on `$this` during a render belongs to
- * that occurrence alone. Anything genuinely shared across occurrences belongs
- * on a module, and a `static` *property* here would defeat the guarantee (a
- * `static` method or constant is fine).
+ * A block's metadata stays in `block.json`, which the editor build also reads. A
+ * name, title, category or attribute is therefore declared once. This class covers
+ * only what `block.json` cannot express: the PHP that runs at render time.
  *
- * Because the file is required once, a helper function or a second class
- * declared alongside the block is declared exactly once however many times the
- * block appears -- unlike WordPress's own `render.php`, which loads per
- * occurrence. Extra PHP files next to the block can just be `require`d:
- * `--webpack-copy-php` copies every `.php` under `src/` into the build, and
- * only `block.php` needs naming in `block.json`.
+ * **One instance per occurrence.** The module requires the block file once and
+ * keeps the class it returned. Every occurrence of the block gets its own
+ * instance:
  *
- * **Children arrive rendered.** WordPress renders a block's inner blocks into
- * its saved markup before calling `render()`, so `$content` is them, ready to
- * place. A block that would rather decide when that happens -- to render its
- * children once per item in a loop, say -- overrides {@see skips_inner_blocks()}
- * and calls {@see render_inner_blocks()} itself.
+ * - Anything stored on `$this` during a render belongs to that occurrence alone.
+ * - Anything shared across occurrences belongs on a module.
+ * - A `static` property here would break the guarantee. A `static` method or
+ *   constant is fine.
+ *
+ * The block file is required once. A helper function or second class declared
+ * beside the block is declared once, however many times the block appears.
+ * WordPress's own `render.php` loads again for each occurrence.
+ *
+ * You can `require` extra PHP files next to the block. `--webpack-copy-php`
+ * copies every `.php` under `src/` into the build, and only `block.php` needs
+ * naming in `block.json`.
+ *
+ * **Children arrive rendered.** WordPress renders a block's inner blocks into its
+ * saved markup before it calls `render()`, so `$content` holds them. To render
+ * the children yourself, for example once per item in a loop, override
+ * {@see skips_inner_blocks()} and call {@see render_inner_blocks()}.
  *
  * @stub block/block.json.stub  The metadata
  * WordPress reads everything it knows about the block from here: its name, the
@@ -109,9 +111,9 @@ abstract class Block implements PluginAware {
 	/**
 	 * Produce the block's front-end markup.
 	 *
-	 * Returns the markup rather than echoing it, so the module hands WordPress
-	 * exactly what this returns. Anything echoed here lands outside the block's
-	 * own output, ahead of it in the page.
+	 * Returns the markup instead of echoing it, so the module hands WordPress exactly
+	 * what this returns. Anything echoed here lands outside the block's own output,
+	 * ahead of it in the page.
 	 *
 	 * @param array<string, mixed> $attributes Attributes parsed and defaulted against `block.json`.
 	 * @param string               $content    This block's children, already rendered and ready to place
@@ -125,26 +127,28 @@ abstract class Block implements PluginAware {
 	/**
 	 * Render a block's children into its own saved markup.
 	 *
-	 * Only needed by a block that overrides {@see skips_inner_blocks()}: without
-	 * that, WordPress has already done this and `$content` carries the result.
+	 * Only a block that overrides {@see skips_inner_blocks()} needs to call this.
+	 * Otherwise WordPress has already rendered the children, and `$content` holds them.
 	 *
-	 * Hands the work back to `WP_Block::render()` with `dynamic` set to false,
-	 * the way core's own `core/post-template` renders its children. That is the
-	 * same path core takes for a block that does not skip its inner blocks, so
-	 * the result is exactly what `$content` would have been: each child back
-	 * where the editor put it, the markup saved around them kept, every
-	 * `render_block*` filter applied, and each child's own scripts and styles
-	 * enqueued. `dynamic => false` is what stops it re-entering this block's
-	 * own render.
+	 * The method calls `WP_Block::render()` with `dynamic` set to false, as core's
+	 * `core/post-template` does. Core takes the same path for a block that does not
+	 * skip its inner blocks. The result is what `$content` would have been:
 	 *
-	 * The block is rebuilt with no name, so nothing renders this block's own
-	 * wrapper attributes or block supports a second time -- `render()` has
-	 * already produced those, and this is only being asked for the children.
+	 * - Each child is back where the editor put it.
+	 * - The markup saved around the children is kept.
+	 * - Every `render_block*` filter is applied.
+	 * - Each child's own scripts and styles are enqueued.
 	 *
-	 * Safe to call more than once, which is what a loop block does: each call
-	 * builds the children afresh, so a `render_block_context` filter added
-	 * around the call reaches them. That is how core's own post-template puts
-	 * a different post into each pass.
+	 * `dynamic => false` stops the call from re-entering this block's own render.
+	 *
+	 * The block is rebuilt with no name. Nothing renders this block's own wrapper
+	 * attributes or block supports a second time, because `render()` already produced
+	 * them.
+	 *
+	 * Calling it more than once is safe, and a loop block does. Each call builds the
+	 * children afresh, so a `render_block_context` filter added around the call
+	 * reaches them. Core's post-template block puts a different post into each pass
+	 * this way.
 	 *
 	 * @example A block that renders its own children
 	 * ```
@@ -167,39 +171,41 @@ abstract class Block implements PluginAware {
 	final public function render_inner_blocks( WP_Block $block ): string {
 		$parsed_block = $block->parsed_block;
 
-		// A name no block type is registered under, so this renders as the
-		// children alone -- core's own post-template block does the same.
+		// Use a name no block type is registered under, so this renders as the
+		// children alone. Core's post-template block does the same.
 		$parsed_block['blockName'] = 'core/null';
 
 		return ( new WP_Block( $parsed_block, $block->context ) )->render( array( 'dynamic' => false ) );
 	}
 
 	/**
-	 * Enqueue a third-party dependency this block needs.
+	 * Enqueue a library handle before the block first renders on the page.
 	 *
-	 * Called once per request, the first time this block renders on the page,
-	 * so a library only loads on the pages that actually use it — a slider, an
-	 * animation library, a charting script.
+	 * The Blocks module calls it once per request, from its `pre_render_block`
+	 * filter. A render that another filter short-circuits still gets the call. A
+	 * library then loads only on the pages that use the block.
 	 *
-	 * `static`, because it is a decision about the block, not about any one
-	 * occurrence of it. It runs once however many times the block appears, so
-	 * there is no occurrence whose attributes it could read. Reach a module
-	 * through the plugin instead, as the example shows.
+	 * The method is `static`, because it is a decision about the block, not about one
+	 * occurrence. It runs once however many times the block appears, so no
+	 * occurrence's attributes are available. Reach a module through the plugin, as the
+	 * example shows.
 	 *
-	 * > [!NOTE]
-	 * > **For enqueueing only, and not for the block's own assets.** The handle
-	 * > must exist before the block renders: a built entry is registered for you
-	 * > on `init`, and anything else you register with `Assets::register_script()`
-	 * > on `init`. Enqueue it by name here -- this runs mid-render, too late to
-	 * > declare dependencies and versions. A block's own scripts and styles go in
-	 * > `block.json`, which WordPress registers *and* enqueues wherever the
-	 * > block appears.
+	 * It enqueues a handle that already exists. It does not register the block's own
+	 * assets:
+	 *
+	 * - The handle must exist before the block renders. `Assets` registers a built
+	 *   entry on `init`, and you register anything else with
+	 *   `Assets::register_script()` on `init`.
+	 * - Enqueue the handle by name. This runs mid-render, too late to declare
+	 *   dependencies and versions.
+	 * - A block's own scripts and styles go in `block.json`, which WordPress registers
+	 *   and enqueues wherever the block appears.
 	 *
 	 * ## Getting data to your `viewScript`
 	 *
-	 * Not through this method, and not with `wp_localize_script()`. Put it in the
-	 * markup {@see render()} returns, as `data-` attributes, and read it back in
-	 * the browser:
+	 * Do not use this method or `wp_localize_script()` for it. Put the data in the
+	 * markup {@see render()} returns, as `data-` attributes, and read it back in the
+	 * browser:
 	 *
 	 * ```
 	 * // render()
@@ -216,35 +222,33 @@ abstract class Block implements PluginAware {
 	 * fetch( form.dataset.endpoint, { headers: { 'X-WP-Nonce': form.dataset.nonce } } );
 	 * ```
 	 *
-	 * The reason is not style. A block appears any number of times on a page,
-	 * each occurrence with its own attributes, and a localized script object is
-	 * one global for the whole page -- so the second occurrence overwrites the
-	 * first, or reads the first's data. An attribute belongs to the element it
-	 * is on, which is the only place per-occurrence data can correctly live.
-	 * A nonce is the exception: it is tied to a user and a window, so a
-	 * full-page cache serves a stale one whatever carries it. Verify it when you
-	 * have it and fall back to a capability check when you do not.
+	 * The reason is not style:
 	 *
-	 * **On a block a logged-out visitor sees, there is no capability to fall back
-	 * to, and the nonce is not stale -- it is shared.** `wp_create_nonce()` hashes
-	 * the tick, the action, the user id and the session token; logged out, the
-	 * last two are `0` and the empty string, so every anonymous visitor is issued
-	 * the identical nonce for the same action within the same 12-hour tick. It
-	 * caches perfectly and proves nothing about who sent the request, which is
-	 * why a public endpoint's real defence is elsewhere: `permission_check()`
-	 * deciding on the request rather than on the caller, and whatever rate or
-	 * plausibility limit the operation warrants.
+	 * - A block appears any number of times on a page, each with its own attributes.
+	 * - A localized script object is one global for the whole page. The second
+	 *   occurrence overwrites the first or reads its data.
+	 * - An attribute belongs to its element, so per-occurrence data lives there.
+	 * - An attribute survives full-page caching. A localized `<script>` written at
+	 *   render time does not.
 	 *
-	 * An attribute also survives full-page caching, where a localized `<script>` written
-	 * at render time does not.
+	 * A nonce is the exception. It is tied to a user and a time window, so a
+	 * full-page cache serves a stale one. Verify the nonce when you have it, and
+	 * fall back to a capability check when you do not.
 	 *
-	 * If you do need a page-wide value, WordPress registers a `viewScript` under
-	 * a handle it generates: `{namespace}-{name}-view-script`, so
-	 * `acme-plugin/card` gives `acme-plugin-card-view-script`. Pass that to
-	 * `wp_add_inline_script()`, the same call any other handle takes.
+	 * > [!CAUTION]
+	 * > **Do not rely on a nonce on a block that logged-out visitors see.**
+	 * > Anonymous visitors share one nonce per action within a 12-hour tick, so it
+	 * > proves nothing about the sender. Make the route's `permission_check()`
+	 * > decide from the request's content, and add the rate or plausibility limit
+	 * > the operation needs.
 	 *
-	 * For an Interactivity API block, `wp_interactivity_state()` is the right
-	 * answer to all of this and none of the above applies.
+	 * If you need a page-wide value, WordPress registers a `viewScript` under a
+	 * generated handle, `{namespace}-{name}-view-script`. For example, `acme-plugin/card`
+	 * gives `acme-plugin-card-view-script`. Pass that handle to
+	 * `wp_add_inline_script()`, as for any other handle.
+	 *
+	 * For an Interactivity API block, use `wp_interactivity_state()`. None of the
+	 * above applies.
 	 *
 	 * @example Enqueueing a library registered at boot
 	 * ```
@@ -259,20 +263,21 @@ abstract class Block implements PluginAware {
 	public static function enqueue_assets( Plugin $plugin ): void {}
 
 	/**
-	 * Whether WordPress should leave this block's children entirely to it.
+	 * Whether the block renders its own children instead of WordPress.
 	 *
-	 * False by default, which is WordPress's own behaviour: it renders the
-	 * children and hands them to `render()` as `$content`, ready to place.
-	 * Return true for a block that renders its children itself -- a loop block
-	 * repeating one child per item, say -- so WordPress does not do that work
-	 * first and throw it away. {@see render_inner_blocks()} then produces them
-	 * on demand.
+	 * False by default, which is WordPress's behaviour: it renders the children and
+	 * passes them to `render()` as `$content`.
 	 *
-	 * Read on `pre_render_block`, the first time the block is about to render,
-	 * and written onto the registered block type from there -- so overriding it
-	 * costs nothing on `init`. `static`, because the answer is settled once per
-	 * request for the whole block type, before any occurrence of the block
-	 * exists to ask.
+	 * Return true when the block renders its children itself, for example a loop block
+	 * that repeats one child per item. WordPress then skips that work.
+	 * {@see render_inner_blocks()} produces the children on demand.
+	 *
+	 * The Blocks module reads this on `pre_render_block`, before the block first
+	 * renders, and writes it onto the registered block type. Overriding it costs
+	 * nothing on `init`.
+	 *
+	 * The method is `static`. The answer is settled once per request for the whole
+	 * block type, before any occurrence exists to ask.
 	 *
 	 * @return bool
 	 */

@@ -5,20 +5,17 @@
  * Rendered with `$views->render( '{{name}}', array( ... ) )`, or from an admin
  * page with `$this->view( '{{name}}', array( ... ) )`.
  *
- * That name is this file's path under `resources/views/`, so renaming the file breaks
- * every call naming the old one -- and a view is resolved by string, which no
- * editor checks for you.
+ * The name is this file's path under `resources/views/`. If you rename the file,
+ * every call that names the old path breaks, and no editor checks the name.
  *
- * Every variable here is one that call passed, and nothing else is in scope --
- * so this template's inputs are exactly what its caller names. Declare them
- * below as you add them and your editor completes them, since a template is
- * included rather than called and nothing else tells it what is here.
+ * The only variables in scope are the ones the call passes. Declare each one in
+ * a `@var` line below as you add it, so your editor completes it.
  *
  * `$this` is the `views` module, so a subview is
  * `$this->render( '{{name}}-row', array( ... ) )`.
  *
- * Escape on output, in the right context: esc_html() for text, esc_attr() for
- * an attribute, esc_url() for a URL.
+ * Escape on output: esc_html() for text, esc_attr() for an attribute, esc_url()
+ * for a URL.
  *
  * @var \{{copied_namespace}}\Modules\Views $this
  */

@@ -27,39 +27,41 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * Discovers plugin AJAX actions and registers their WordPress hooks.
  *
  * An action directory contains PHP files named after the action, such as
- * `resources/actions/save-profile.php`. Each file returns an AjaxAction instance. During
- * an AJAX request the module maps that file to `wp_ajax_{plugin}-{action}` and
- * conditionally maps the equivalent `wp_ajax_nopriv_` hook.
+ * `resources/actions/save-profile.php`. Each file returns an AjaxAction
+ * instance. During an AJAX request the module maps the file to the hook
+ * `wp_ajax_{plugin-slug}_{action}`.
  *
- * Only the action the request names is loaded. `admin-ajax.php` answers one
- * action per request, so a request for `{plugin}-save-profile` loads
- * `save-profile.php` and no other file, and a request for anything else --
- * WordPress's own heartbeat, another plugin's action -- loads none. Keep that
- * in mind when an action calls another: its hooks are not registered.
+ * It always registers the `wp_ajax_nopriv_` hook too. That hook runs the action
+ * only when `is_public()` returns true.
+ *
+ * The module loads only the action that the request names, because
+ * `admin-ajax.php` answers one action per request:
+ *
+ * - A request for `{plugin-slug}_save-profile` loads `save-profile.php` and no
+ *   other file.
+ * - A request for anything else, such as WordPress's heartbeat or another
+ *   plugin's action, loads no file.
+ *
+ * So an action that calls another action finds no hooks of the other registered.
  *
  * ## Reach for a REST route first
  *
- * For something new, a {@see \Zestry\WPToolkit\Modules\RestApi\Route} is usually the
- * better answer, and the difference is bigger than the transport:
+ * For a new feature, a {@see \Zestry\WPToolkit\Modules\RestApi\Route} is usually
+ * the better choice. The difference is more than the transport:
  *
- * - **A route publishes what it accepts.** Both take `#[Property]` on a
- *   typed property, validated and bound before your code runs -- but only a
- *   route turns that declaration into a schema a client can read before calling
- *   it. An action's contract is visible to whoever wrote both ends, and to
- *   nobody else.
- * - **A route is callable by anything.** `admin-ajax.php` answers one URL with
- *   an `action` parameter and is a WordPress-shaped convention; a route is an
- *   ordinary HTTP endpoint with a versioned namespace.
- * - **A route composes with the rest of this toolkit.** An operation worth
- *   exposing more than once belongs in an {@see \Zestry\WPToolkit\Modules\Abilities\Ability},
- *   which is reachable over REST, from an AI agent, and from your own PHP at
- *   once. An AJAX action is the one shape that cannot join in.
+ * - **A route publishes what it accepts.** Both take `#[Property]` on a typed
+ *   property, checked and bound before your code runs. Only a route turns it
+ *   into a schema that a client can read.
+ * - **A route is callable by anything.** `admin-ajax.php` answers one URL with an
+ *   `action` parameter, a WordPress convention. A route is an ordinary HTTP
+ *   endpoint with a versioned namespace.
+ * - **A route composes with the rest of this toolkit.** An
+ *   {@see \Zestry\WPToolkit\Modules\Abilities\Ability} is reachable over REST,
+ *   from an AI agent and from your own PHP at once. An AJAX action cannot take
+ *   part.
  *
- * What is left for this module is real, though: an admin screen whose
- * JavaScript already posts to `admin-ajax.php`, an existing plugin's action you
- * are extending, or WordPress's own heartbeat. Choose it because something
- * already speaks it, rather than because a form has to submit somewhere.
- *
+ * An action is served by `admin-ajax.php`, which WordPress's heartbeat and many
+ * existing admin screens already call.
  *
  * @setup-hook init
  */
@@ -68,11 +70,16 @@ class Ajax extends Module implements Bootable {
 	use WithFolderWalker;
 
 	/**
-	 * WP_Error code the module's own refusals use -- a `permission_check()`
-	 * that returns `false`, a failed nonce check, and an unprivileged request to
-	 * an action that does not allow it all reject with this same code, only
-	 * the message differs. A `WP_Error` returned from `permission_check()` is
-	 * sent with its own code and message instead.
+	 * The `WP_Error` code of the module's own refusals.
+	 *
+	 * Three refusals use this code, and only the message differs:
+	 *
+	 * - A `permission_check()` that returns `false`.
+	 * - A failed nonce check.
+	 * - An unprivileged request to an action that does not allow one.
+	 *
+	 * A `WP_Error` returned from `permission_check()` is sent with its own code and
+	 * message instead.
 	 */
 	const FORBIDDEN_ERROR_CODE = 'forbidden';
 
@@ -84,12 +91,9 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Priority for the generated `wp_ajax_*`/`wp_ajax_nopriv_*` handlers.
 	 *
-	 * `wp_ajax_{action}` is a shared dispatch point: any plugin can attach to
-	 * the same action name. Running ahead of third-party listeners means this
-	 * module's capability and nonce checks decide the request before another
-	 * callback can `wp_send_json_*()` and `die()` on it -- which would skip
-	 * those checks entirely. The only explicit priority in this module, hence
-	 * a named constant rather than a bare literal at the two call sites.
+	 * Any plugin can attach to `wp_ajax_{action}`. Running first lets this
+	 * module's capability and nonce checks decide the request. Another callback
+	 * could otherwise call `wp_send_json_*()` and `die()`, which skips them.
 	 */
 	private const HANDLER_PRIORITY = 1;
 
@@ -110,9 +114,8 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Determine whether the current request is handled by admin-ajax.php.
 	 *
-	 * Rather than reading the `DOING_AJAX` constant directly, so the result
-	 * passes through the `wp_doing_ajax` filter that tests and alternative AJAX
-	 * endpoints rely on.
+	 * Calls `wp_doing_ajax()`, not the `DOING_AJAX` constant, so the result passes
+	 * through the `wp_doing_ajax` filter.
 	 *
 	 * @return bool True for an AJAX request.
 	 */
@@ -121,7 +124,7 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * Build the globally namespaced WordPress action name.
+	 * Build the WordPress action name, namespaced to your plugin.
 	 *
 	 * @param string $name The local action name.
 	 * @return string The namespaced action name.
@@ -133,11 +136,9 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Create a nonce for an action and optional context.
 	 *
-	 * `$context` accepts an int as well as a string so a bare resource
-	 * identifier -- a post ID, most often -- can be passed straight through
-	 * from {@see AjaxAction::get_nonce_context()} or from a request argument
-	 * without being cast first. It is concatenated onto the action name either
-	 * way, so `123` and `'123'` produce the same nonce.
+	 * `$context` accepts an int as well as a string, such as a post ID. The method
+	 * appends it to the action name either way, so `123` and `'123'` produce the same
+	 * nonce.
 	 *
 	 * Only `null` and `''` mean "no context". A context of `0` scopes the nonce
 	 * like any other value.
@@ -163,11 +164,10 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Build the admin-ajax.php URL for an action.
 	 *
-	 * Pass `$context_key` to scope the nonce to one of the request arguments
-	 * you are already sending: `get_action_url( 'edit', array( 'post_id' => 123
-	 * ), 'post_id' )` mints the nonce against `123`, which is the value the
-	 * action's {@see AjaxAction::get_nonce_context()} then has to return for
-	 * verification to pass. A string or an int both work.
+	 * Pass `$context_key` to scope the nonce to one of the request arguments.
+	 * `get_action_url( 'edit', array( 'post_id' => 123 ), 'post_id' )` creates the
+	 * nonce against `123`, and the action's {@see AjaxAction::get_nonce_context()}
+	 * must return `123` for verification to pass.
 	 *
 	 * @param string      $name The local action name.
 	 * @param array       $args Request arguments.
@@ -180,10 +180,9 @@ class Ajax extends Module implements Bootable {
 		$context = null !== $context_key && isset( $args[ $context_key ] ) ? $args[ $context_key ] : null;
 
 		/*
-		 * Named rather than let through: the value goes straight into a
-		 * `string|int|null` parameter, so an array or a float raised a
-		 * TypeError from inside the toolkit naming neither the key nor the
-		 * call. Reported the way Path, Cron and RestApi report bad arguments.
+		 * The value goes into a `string|int|null` parameter. An array or a float
+		 * would raise a TypeError that names neither the key nor the call, so throw
+		 * an InvalidArgumentException naming the key, as Path, Cron and RestApi do.
 		 */
 		if ( null !== $context && ! \is_string( $context ) && ! \is_int( $context ) ) {
 			throw new \InvalidArgumentException(
@@ -205,10 +204,8 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Verify the nonce supplied with the current request.
 	 *
-	 * `$context` must be the same value the nonce was minted with, and accepts
-	 * the same `string|int|null` an action's
-	 * {@see AjaxAction::get_nonce_context()} returns. As when minting, only
-	 * `null` and `''` mean "no context" -- see {@see create_action_nonce()}.
+	 * `$context` must be the value the nonce was created with. As when creating, only
+	 * `null` and `''` mean "no context". See {@see create_action_nonce()}.
 	 *
 	 * @param string          $name The local action name.
 	 * @param string|int|null $context The optional nonce context.
@@ -229,30 +226,29 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Load the requested action's file and register its WordPress hooks.
 	 *
-	 * Files immediately below the configured root are considered actions. Their
-	 * basename becomes the action suffix, so `delete-item.php` maps to the plugin
-	 * slug followed by `-delete-item`. Only the file the request's `action`
-	 * names is loaded; a request naming another plugin's action, or none of
-	 * this plugin's files, registers nothing.
+	 * Files directly below the root are actions. The basename is the action
+	 * suffix: `delete-item.php` maps to the plugin slug, an underscore and
+	 * `delete-item`.
 	 *
-	 * Security ordering: the generated `wp_ajax_*` handler always runs the action's
-	 * `permission_check()` before it verifies the nonce. A nonce proves the request
-	 * was intended (anti-CSRF); it does not prove the requester is permitted to make
-	 * it. Deciding authorization first means an unauthorized caller is rejected
-	 * regardless of nonce validity, instead of nonce verification standing in as a
-	 * de facto — and insufficient — permission check.
+	 * - The module loads only the file that the request's `action` names.
+	 * - A request for another plugin's action registers nothing.
 	 *
-	 * Logged-out access is opt-in per action: the `wp_ajax_nopriv_` hook is always
-	 * registered, but it only reaches the real handler when the action's
-	 * `is_public()` returns true; otherwise it is wired to a handler that
-	 * unconditionally rejects the request with a 403.
+	 * The generated `wp_ajax_*` handler runs the action's `permission_check()`
+	 * before it verifies the nonce. A nonce proves the request was intended, not
+	 * that the requester may make it. So an unauthorized caller is refused
+	 * whatever the nonce says.
+	 *
+	 * Logged-out access is opt-in per action:
+	 *
+	 * - The `wp_ajax_nopriv_` hook is always registered.
+	 * - It reaches the real handler only when `is_public()` returns true.
+	 * - Otherwise a handler that refuses with a 403 answers it.
 	 *
 	 * @rationale
 	 * Registering every action loaded every file on every `admin-ajax.php`
-	 * request, heartbeat included -- about 4.5 KB and a hook pair per action,
-	 * for requests that reach at most one of them. Measured Dec 2026: 500
-	 * actions added 2.2 MB to each heartbeat. Loading one file also means a
-	 * broken sibling no longer takes every other action down with it.
+	 * request, heartbeat included. A request reaches at most one action, and
+	 * 500 actions added 2.2 MB to each heartbeat (measured Dec 2026). Loading
+	 * one file also keeps a broken sibling from taking the others down.
 	 *
 	 * @return void
 	 * @throws DiscoveryException When the requested file returns the wrong value.
@@ -274,7 +270,7 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * This action's name, from the file it was discovered in.
+	 * The name an action is registered under, from the file it was discovered in.
 	 *
 	 * @param AjaxAction $action The instance to look up.
 	 * @return string The `{plugin-slug}_{name}` name it is registered under.
@@ -295,8 +291,8 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Every discovered action, keyed by its local name.
 	 *
-	 * Kept rather than rebuilt, so {@see get_name_of()} compares against the
-	 * same instances a caller is holding.
+	 * The module keeps the instances, so {@see get_name_of()} compares against the
+	 * instances a caller holds.
 	 *
 	 * @return array<string, AjaxAction> Wired instances keyed by local name.
 	 * @throws DiscoveryException When a file returns the wrong value.
@@ -331,17 +327,14 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * Resolve the action directory and schedule handler registration.
+	 * Register the requested action's handlers on an AJAX request.
 	 *
-	 * Handlers are only needed on AJAX requests, so discovery is skipped on other
-	 * requests. Registration is scheduled on `init` — after plugins_loaded and
-	 * well before any wp_ajax_* dispatch — so it runs at a stable point regardless
-	 * of when the plugin is run(). If `init` has already fired (for example when
-	 * the plugin is run late), registration happens immediately.
+	 * Other requests skip discovery. The module is built on the hook that
+	 * `bootstrap.php` lists it under: `init` by default (its `@setup-hook`).
+	 * That is before any wp_ajax_* dispatch.
 	 *
-	 * The root is resolved inside register_actions() at hook time, not here.
-	 * `$actions_root` stays
-	 * the single source of truth, and the hooked closure captures no state.
+	 * If the hook has already fired, registration happens immediately. This
+	 * happens when your plugin runs late.
 	 *
 	 * @return void
 	 *
@@ -358,20 +351,18 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Read this action's declared arguments out of the request and onto it.
 	 *
-	 * WordPress hands an AJAX hook the superglobals as they arrived, slashed and
-	 * unchecked -- unlike a REST route, whose parameters it unslashes and
-	 * validates before the route ever sees them.
-	 * {@see \Zestry\WPToolkit\Modules\Request\Request::get_submitted_values()} does both here,
-	 * reading the body then the query string in the order a route does: an action
-	 * that declares its arguments never touches a superglobal.
+	 * WordPress gives an AJAX hook the superglobals slashed and unchecked, unlike a
+	 * REST route's parameters.
+	 * {@see \Zestry\WPToolkit\Modules\Request\Request::get_submitted_values()}
+	 * reads and unslashes them, body then query string, in a route's order. The
+	 * validation module then checks them against their schema.
 	 *
-	 * An action that declares none reads the request itself, and nothing here
-	 * touches it.
+	 * An action that declares no arguments reads the request itself.
 	 *
-	 * Bound before the capability and nonce checks, which may read the values.
-	 * Each rule's `check()` is held rather than run: it is the plugin's own
-	 * code and may look something up, so it waits until the caller is allowed
-	 * in. The closure returned runs it.
+	 * The method binds the arguments before the capability and nonce checks, which
+	 * may read the values. It holds each rule's `check()` back, because a `check()`
+	 * is your plugin's code and may look something up. The returned closure runs
+	 * the held checks once the caller is allowed in.
 	 *
 	 * @param AjaxAction $instance The wired action.
 	 * @return \Closure(): (true|\WP_Error)|\WP_Error What runs the rules once bound, or why the request was refused.
@@ -408,11 +399,11 @@ class Ajax extends Module implements Bootable {
 
 		$handler = function () use ( $instance, $name ) {
 			/*
-			 * Arguments first, so a capability decision can name the thing it is
-			 * deciding about -- current_user_can( 'edit_post', $this->post_id ).
-			 * Checked against their schema only: WordPress's own checks have no
-			 * side effect a caller who is then refused could have provoked. The
-			 * rules wait until the caller is allowed in.
+			 * Bind the arguments first, so a capability decision can name what it
+			 * decides about: current_user_can( 'edit_post', $this->post_id ). Only the
+			 * schema is checked here, and WordPress's checks have no side effect that a
+			 * caller who is then refused could provoke. The rules wait until the caller
+			 * is allowed in.
 			 */
 			$rules = $this->bind_arguments( $instance );
 
@@ -502,9 +493,9 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * Send a rejected-request JSON response with the shared forbidden error code.
+	 * Send a refusal as JSON, with the shared forbidden error code.
 	 *
-	 * @param string $message Human-readable rejection reason.
+	 * @param string $message Human-readable reason for the refusal.
 	 * @return void
 	 */
 	private function send_forbidden_json_error( string $message ): void {
@@ -514,11 +505,12 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * The local name of this plugin's action the request asks for, or null.
 	 *
-	 * Read as `admin-ajax.php` reads it -- `$_REQUEST['action']`, a scalar --
-	 * so the name compared is the one WordPress dispatches on. Null for
-	 * another plugin's action, and for a name no file in the root carries:
-	 * the walk is what says which files are actions, so a name reaching
-	 * outside the root or naming a private file can never match one.
+	 * The method reads `$_REQUEST['action']` as a scalar, as `admin-ajax.php`
+	 * does, so it compares the name that WordPress dispatches on. It returns null
+	 * for another plugin's action and for a name that no file in the root carries.
+	 *
+	 * The folder walk decides which files are actions. A name that reaches outside
+	 * the root, or names a private file, never matches.
 	 *
 	 * @return string|null The action's local name.
 	 */
@@ -547,9 +539,9 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Load one action file, wired, or null when it is switched off.
 	 *
-	 * Kept by name, so an action loaded for the request and the same action
-	 * found by {@see get_discovered_actions()} are one instance -- which is
-	 * what {@see get_name_of()} compares.
+	 * The module keeps the instance by name. An action loaded for the request and
+	 * the same action found by {@see get_discovered_actions()} are one instance.
+	 * That is what {@see get_name_of()} compares.
 	 *
 	 * @param string $name The action's local name; its file is `{name}.php` in the root.
 	 * @return AjaxAction|null The wired action, or null when it is not enabled.
@@ -579,8 +571,8 @@ class Ajax extends Module implements Bootable {
 			$this->loaded[ $name ] = $instance;
 		}
 
-		// Discovered but switched off: wired first, so is_enabled() can reach a
-		// module with `with()`, then nothing about it is registered.
+		// A switched-off action is wired first, so is_enabled() can reach a module
+		// with `with()`. The module then registers nothing for it.
 		return $this->loaded[ $name ]->is_enabled() ? $this->loaded[ $name ] : null;
 	}
 

@@ -7,32 +7,36 @@
 
 Discovers `resources/meta-boxes/` &nbsp;·&nbsp; Each file returns [`MetaBox`](meta-box.md) &nbsp;·&nbsp; Dependencies [`path`](../path/), [`fields`](../fields/)
 
-Puts panels on the post and comment edit screens, and owns the part that is easy to get wrong.
+Puts panels on the post and comment edit screens, and owns the save.
 
 A file in `resources/meta-boxes/` returns a `MetaBox`. Its filename is the box's identifier, prefixed with your plugin slug: `resources/meta-boxes/details.php` becomes `{plugin-slug}_details`.
 
-## What this exists for
+## What this module does
 
-The markup is the easy half, and this module does not touch it. The save is the half worth owning, because `save_post` fires far more often than a user pressing Update, and every guard you would write by hand is a bug when omitted:
+This module does not touch the markup. It owns the save, because `save_post` fires far more often than a user pressing Update. Each of these guards is a bug when you omit it:
 
 - **An autosave carries none of your fields.** Reading them anyway stores
 empty values over what was there.
 - **A revision is saved as its own post.** Writing meta then attaches it to
-the revision rather than the post.
+the revision and not the post.
 - **Without a nonce, any page can submit that form on a user's behalf.**
 - **Without a capability check, anyone who can reach the screen can write.**
 
-All four are checked before your `save()` runs, and the nonce field is printed for you before your `render()` does.
+The module checks all four before your `save()` runs, and prints the nonce field before your `render()` runs.
 
 ## The two screens that have boxes
 
-A box declares an `MetaBoxType` — `Post` or `Comment` — and those are the only two WordPress offers. Terms and users take custom fields through action hooks that emit table rows rather than panels, so they are not a meta-box concern at all; register their meta with `Fields` and render it on the term or profile form yourself.
+A box declares an `MetaBoxType`, `Post` or `Comment`. WordPress offers boxes on those two screens only.
 
-The comment screen has neither autosaves nor revisions, so a comment box is guarded by its nonce and capability alone.
+Terms and users take custom fields through action hooks that print table rows. Register their meta with `Fields` and render it on the term or profile form yourself.
+
+The comment screen has no autosaves and no revisions, so the nonce and the capability guard a comment box.
 
 ## The block editor
 
-The block editor still shows classic boxes, and a post type that excludes `editor` support has nothing else. But for a type using the block editor, the modern equivalent is a sidebar panel written in JavaScript against meta you registered with `Fields` — a box is not the only answer, just the one that needs no build step.
+The block editor still shows classic boxes, and a post type without `editor` support has nothing else. With the block editor, the modern equivalent is a JavaScript sidebar panel on registered meta.
+
+A meta box is the option that needs no build step.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [A box](#a-box) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a MetaBox](#writing-a-metabox) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -43,7 +47,7 @@ wp zt add meta-boxes
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `MetaBoxes` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `MetaBoxes` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -150,17 +154,17 @@ public function get_box_id( string $name ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The box's local name — its filename without `.php` |
+| **Parameters** | `$name` — The box's local name, its filename without `.php` |
 | **Return** | `string` |
 | **Throws** | — |
 
-Prefixed with the plugin slug, since a box's id becomes an element id on a screen every plugin can add panels to.
+The plugin slug is the prefix. A box's id becomes an element id on a screen that every plugin can add panels to.
 
 <br>
 
 ### `get_id_of( $box )`
 
-This box's identifier, from the file it was discovered in.
+The identifier of a box, from the file it was discovered in.
 
 ```php
 public function get_id_of( MetaBox $box ): string
@@ -178,7 +182,7 @@ public function get_id_of( MetaBox $box ): string
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

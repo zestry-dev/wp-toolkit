@@ -25,28 +25,26 @@ use Zestry\WPToolkit\Modules\Path;
  * Discovers plugin custom post types and taxonomies and registers them with
  * WordPress.
  *
- * A post types directory contains PHP files, one per post type; each file
- * returns a {@see PostType} instance and registers under the file's own name
- * (`resources/post-types/book.php` registers as `book`). A taxonomies directory works
- * the same way with {@see Taxonomy} instances. Neither name is auto-namespaced
- * to the plugin slug, the way a meta key and a block name are not either --
- * see {@see PostType} for why, and prefix them yourself in the filename.
+ * The post types directory holds one PHP file per post type. Each file returns a
+ * {@see PostType} instance and registers under the file's name:
+ * `resources/post-types/book.php` registers as `book`. The taxonomies directory
+ * works the same way with {@see Taxonomy} instances.
  *
- * Taxonomies are always registered after every post type, regardless of file
- * discovery order, so a taxonomy's {@see Taxonomy::object_types()} can safely
- * name any post type this same plugin discovers.
+ * Neither name is prefixed with your plugin slug, like a meta key and a block
+ * name. See {@see PostType} for why, and put your own prefix in the filename.
+ *
+ * Taxonomies are registered after every post type, whatever the file order. A
+ * taxonomy's {@see Taxonomy::object_types()} can therefore name any post type
+ * your plugin discovers.
  *
  * {@see get_discovered_post_types()} and {@see get_discovered_taxonomies()}
- * hand back everything the two directories declare, switched on or off, so a
- * plugin can build a screen over its own post types without keeping a second
- * list of them somewhere. `is_enabled()` is read at registration instead: a
- * file that switches itself off is one you can list and WordPress never hears
- * about.
+ * return everything the two directories declare, switched on or off. A screen can
+ * list your post types without a second list. `is_enabled()` is read at
+ * registration: a file that switches itself off is listed, and WordPress never
+ * hears about it.
  *
- * Both roots behave the same way, which is what lets a plugin with post types
- * but no taxonomies skip `resources/taxonomies/` entirely. A directory that is
- * not there is not an error: your plugin simply has none of those files yet.
- *
+ * A directory that does not exist is not an error: your plugin has none of those
+ * files yet.
  *
  * @setup-hook init
  */
@@ -67,10 +65,8 @@ class PostTypes extends Module implements Bootable {
 	/**
 	 * Discovered post type instances, indexed by their registered name.
 	 *
-	 * Null until the directory has been walked, so discovery runs once and every
-	 * caller is handed the same instances -- which is what lets
-	 * {@see get_post_type_of()} recognise one it gave out earlier. Requiring a
-	 * file again would return an equal instance that is not the same object.
+	 * Null until the directory has been walked. Discovery runs once, so every caller
+	 * receives the same instances and {@see get_post_type_of()} recognises them.
 	 *
 	 * @var array<string, PostType>|null
 	 */
@@ -126,13 +122,12 @@ class PostTypes extends Module implements Bootable {
 	/**
 	 * Discover and register every post type, then every taxonomy.
 	 *
-	 * Post types are registered first, unconditionally, so a taxonomy
-	 * discovered afterward can name any of them in object_types() regardless
-	 * of the two directories' relative file discovery order.
+	 * Post types are registered first. A taxonomy can then name any of them in
+	 * `object_types()`, whatever the file order in the two directories.
 	 *
-	 * This is the only place `is_enabled()` is consulted. Discovery hands back
-	 * every file either way, so a file that switches itself off is still
-	 * something you can list; it is registration it does not reach.
+	 * This is the only place `is_enabled()` is read. Discovery returns every
+	 * file either way, so a file that switches itself off is still listed. Only
+	 * registration skips it.
 	 *
 	 * @return void
 	 *
@@ -163,15 +158,12 @@ class PostTypes extends Module implements Bootable {
 	/**
 	 * Every post type this plugin declares, by registered name.
 	 *
-	 * Everything the directory holds, including any file whose `is_enabled()`
-	 * returns false — so a screen offering to switch features on can list the
-	 * ones currently switched off, which is the only case such a screen exists
-	 * for. Ask an instance yourself when you need to tell them apart; only
-	 * {@see register_all()} acts on the answer.
+	 * Returns everything the directory holds, including any file whose
+	 * `is_enabled()` returns false. A screen that switches features on can list
+	 * the ones currently off. Call `is_enabled()` on an instance to tell them
+	 * apart.
 	 *
-	 * The directory is walked once and the instances kept, so two calls hand
-	 * back the same objects and {@see get_post_type_of()} recognises one you
-	 * were given earlier.
+	 * The directory is walked once, and two calls return the same objects.
 	 *
 	 * @return array<string, PostType> Wired instances keyed by registered name.
 	 * @throws DiscoveryException When a file returns the wrong value.
@@ -224,8 +216,8 @@ class PostTypes extends Module implements Bootable {
 	/**
 	 * Every taxonomy this plugin declares, by registered name.
 	 *
-	 * Everything the directory holds, on the same terms as
-	 * {@see get_discovered_post_types()}: a file whose `is_enabled()` returns
+	 * Returns everything the directory holds, on the same terms as
+	 * {@see get_discovered_post_types()}. A file whose `is_enabled()` returns
 	 * false is listed here and registered nowhere.
 	 *
 	 * @return array<string, Taxonomy> Wired instances keyed by registered name.
@@ -276,13 +268,12 @@ class PostTypes extends Module implements Bootable {
 	}
 
 	/**
-	 * Resolve both directories and schedule registration on every request.
+	 * Register every post type and taxonomy.
 	 *
-	 * Deferred to `init` at the default priority (10), matching WordPress
-	 * core's own recommended timing for `register_post_type()`/
-	 * `register_taxonomy()` -- unlike Ajax/RestApi's later, request-type-gated
-	 * hooks, a post type or taxonomy must exist before anything else running
-	 * on `init` might query it.
+	 * Runs under the `init` heading in `bootstrap.php`, at the default priority
+	 * (10). WordPress core recommends `init` for `register_post_type()` and
+	 * `register_taxonomy()`. Keep the module there, so a post type or taxonomy
+	 * exists before anything else on `init` queries it.
 	 *
 	 * @return void
 	 *
@@ -293,14 +284,14 @@ class PostTypes extends Module implements Bootable {
 	}
 
 	/**
-	 * Fail loudly when WordPress refuses a registration.
+	 * Throw when WordPress refuses a registration.
 	 *
 	 * `register_post_type()` and `register_taxonomy()` return a `WP_Error`
-	 * rather than throwing, so an unchecked call leaves the type simply absent:
-	 * no menu, no queries, nothing said. The commonest cause is a filename over
-	 * the length WordPress allows -- 20 characters for a post type, 32 for a
-	 * taxonomy -- which is invisible until something that needed the type does
-	 * not work.
+	 * instead of throwing. An unchecked call leaves the type absent, with no menu,
+	 * no queries and no message.
+	 *
+	 * The usual cause is a filename longer than WordPress allows. The limit is 20
+	 * characters for a post type and 32 for a taxonomy.
 	 *
 	 * @param mixed  $result What WordPress returned.
 	 * @param string $name   The name being registered, from the file.

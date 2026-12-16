@@ -104,7 +104,7 @@ Three other causes worth ruling out once the declaration is there:
 
 - **`run()` never happens.** `bootstrap()` only queues; `run()` builds. `doctor` reports this one too — `bootstrap.php declares 6 classes, and nothing in this plugin built any of them` means the entry file never reached `->bootstrap()->run()`.
 - **`run()` happens too late for the hook.** `run()` resolves and boots synchronously, so a module deferred to `plugins_loaded` has already missed anything that fired before it. ActivationHandler is the sharp case — see [`ActivationHandler`](modules/activation-handler.md).
-- **The module is declared but not `Bootable`.** A module only acts on its own if its class says `implements Bootable`; without it the plugin builds the class and it sits there. Check that line, and that `on_boot()` is `public`.
+- **The module is declared but not `Bootable`.** The plugin calls `on_boot()` only if the class says `implements Bootable`; without it the module runs only when your code calls it. Check that line, and that `on_boot()` is `public`.
 
 ---
 
@@ -123,7 +123,7 @@ define( 'DISABLE_WP_CRON', true );
 */5 * * * * cd /path/to/wp && wp cron event run --due-now
 ```
 
-**It is not listed.** The module was never built — see [above](#a-module-does-nothing-and-nothing-errors). `cron` acts the moment it is built, so it goes under a heading in `bootstrap.php`, and `init` is the one `wp zt add` writes.
+**It is not listed.** The module was never built — see [above](#a-module-does-nothing-and-nothing-errors). `cron` implements `Bootable`, so it goes under a heading in `bootstrap.php`, and `init` is the one `wp zt add` writes.
 
 **Something is listed under a name you do not recognise.** The hook is the filename, so renaming `resources/schedules/sync.php` schedules a new event and abandons the old one — WordPress keeps firing it, on time, forever, with nothing listening. `get_orphaned_events()` reports those and `unschedule_orphaned()` clears them; see [`cron`](modules/cron/).
 

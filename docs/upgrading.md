@@ -19,110 +19,161 @@ Releases are newest first. If you are skipping some, work through every section 
 
 ### Names your plugin builds join its slug with `_`
 
-`get_namespaced_name()` now joins your slug and a local name with `_` (`acme_sync`, not `acme-sync`), so AJAX actions, admin page slugs, cron hooks, script handles, transient keys, meta box and Site Health ids and the log hook all change; run `wp zt add assets --force` and rebuild, and move anything that names one by hand.
+`get_namespaced_name()` now joins your slug and a local name with `_`, as in `acme_sync`. Run `wp zt add assets --force`, rebuild, and update anything that names one by hand.
 
-A slug may contain dashes, so joining it to a name with a dash let two plugins build one name: `acme` + `pro-sync` and `acme-pro` + `sync` were both `acme-pro-sync`. The default separator is now `_`, which no slug holds. Option names, REST namespaces, abilities and WP-CLI commands already used their own separator and do not change. What to check:
+A slug may contain dashes, so a dash let two plugins build one name. `acme` + `pro-sync` and `acme-pro` + `sync` were both `acme-pro-sync`. The default separator is now `_`, which no slug holds.
 
-- **Rebuild your scripts with a fresh configuration.** Run `wp zt add assets --force` to refresh `webpack.config.js`, then your build: handles become `{slug}_{name}` and `{slug}_shared-{name}`. Until then the module refuses the old manifest and says so. Code naming a handle as a string, in PHP or in another plugin's dependencies, needs the new one.
-- **AJAX actions are `{slug}_{name}`.** JavaScript that writes the action name out instead of reading it from PHP sends one nothing answers.
-- **Admin pages are `?page={slug}_{name}`.** Links from `get_page_url()` follow; a hand-written link, a bookmark or an e2e test does not. The page's body class becomes `{base}--{slug}_{name}`, and each user's screen options and meta box arrangement for it start over once.
-- **Cron events are scheduled again under `{slug}_{name}`.** The event under the old name keeps firing a hook nothing listens to: delete each with `wp cron event delete {slug}-{name}`.
-- **Transients are stored under new keys.** The old ones are no longer read; one stored with no expiry stays loaded on every request until you delete it with `wp transient delete {slug}-{key}`.
+AJAX actions, admin page slugs, cron hooks and script handles change. Transient keys, meta box ids, Site Health ids and the log hook change too. Option names, REST namespaces, abilities and WP-CLI commands already used their own separator and do not change.
+
+What to check:
+
+- **Rebuild your scripts with a fresh configuration.** Run `wp zt add assets --force` to refresh `webpack.config.js`, then run your build. Handles become `{slug}_{name}` and `{slug}_shared-{name}`, and the module refuses the old manifest until then.
+- **Code that names a handle as a string needs the new name.** This applies in PHP and in another plugin's dependencies.
+- **AJAX actions are `{slug}_{name}`.** JavaScript that writes the action name out, instead of reading it from PHP, sends an action nothing answers.
+- **Admin pages are `?page={slug}_{name}`.** Links from `get_page_url()` follow. A hand-written link, a bookmark or an e2e test does not.
+- **The body class of a page becomes `{base}--{slug}_{name}`.** Each user's screen options for the page start over once.
+- **Cron events are scheduled again under `{slug}_{name}`.** The event under the old name keeps firing a hook nothing listens to. Delete each one with `wp cron event delete {slug}-{name}`.
+- **Transients are stored under new keys.** WordPress no longer reads the old ones. Delete an old one that has no expiry with `wp transient delete {slug}-{key}`, or it stays loaded on every request.
 - **The log action is `{slug}_log`.** A listener of your own on `{slug}-log` hears nothing.
-- **A hook you compose with `get_namespaced_name()`** changes too, and anything listening to it by its old name needs the new one. Pass `'-'` as the second argument to keep a name as it was.
+- **A hook you compose with `get_namespaced_name()` changes too.** Anything listening to it by its old name needs the new name. Pass `'-'` as the second argument to keep the old name.
 
 ### File transients live in wp-content
 
-`FileTransients` now keeps its PHP files in `wp-content/{slug}/protected/cache/` (one folder per site on multisite), served by OPcache as before; values stored in uploads are no longer read, and wordpress.org may refuse a plugin that writes there.
+`FileTransients` now keeps its PHP files in `wp-content/{slug}/protected/cache/`, one folder per site on multisite. The module no longer reads values stored in uploads.
 
-The files were in the private folder in uploads, which is gone (see [Private files are replaced by protected files](#private-files-are-replaced-by-protected-files)). They are still PHP files that OPcache keeps in memory, now named by the MD5 of the key, and the module still needs OPcache. What to check:
+The files were in the private folder in uploads, which is gone (see [Private files are replaced by protected files](#private-files-are-replaced-by-protected-files)). They are still PHP files that OPcache keeps in memory, and the module still needs OPcache. The file name is now the MD5 of the key.
 
-- **Nothing to migrate.** The first `get()` after the update is a miss and the value is built again. The old files go when you delete the private folder in uploads.
-- **wordpress.org accepts a plugin writing to wp-content outside uploads only when it needs to,** such as a caching, backup or migration plugin. If yours is listed there and is not one, its review may refuse the module.
-- **The web server needs write access to `wp-content/{slug}/`.** Where it has none, `is_available()` is false and `get_unavailable_reason()` says so.
-- **The values are not encrypted,** and anything else that can write the folder can run code through it: keep secrets out of it.
+What to check:
+
+- **Nothing to migrate.** The first `get()` after the update is a miss, and your code builds the value again. The old files go when you delete the private folder in uploads.
+- **wordpress.org may refuse the module.** It accepts a write to wp-content outside uploads only from a caching, backup or migration plugin. Another plugin listed there may be refused in review.
+- **The web server needs write access to `wp-content/{slug}/`.** Without it, `is_available()` is false and `get_unavailable_reason()` gives the reason.
+- **The values are not encrypted.** Anything else that can write the folder can run code through it. Keep secrets out of it.
 
 ### Debug mode no longer follows the site's address
 
-Without its `{SLUG}_DEBUG` constant, plugin debug mode is now on only where the environment type is `local` or `development`; a site at `localhost` or `*.test` without that type has it off.
+Without its `{SLUG}_DEBUG` constant, plugin debug mode is on only where the environment type is `local` or `development`. A site at `localhost` or `*.test` without that type has it off.
 
-Debug mode used to turn on for a site whose address was `localhost`, `127.0.0.1`, `::1` or under `.localhost` or `.test`. Where `WP_HOME` is built from the request's host, as some hosts configure it, a visitor sending one of those names got debug mode on a live site. Only the constant and WordPress's environment type decide now. wp-env and Local set the type, so nothing changes there. What to check:
+Debug mode used to turn on for a site whose address was `localhost`, `127.0.0.1`, `::1` or under `.localhost` or `.test`. Some hosts build `WP_HOME` from the host of the request. A visitor who sent one of those names then got debug mode on a live site.
 
-- **A local site you set up by hand** gets debug mode back with `define( 'WP_ENVIRONMENT_TYPE', 'local' );` in `wp-config.php`, or with `wp zt debug on`.
+Only the constant and the WordPress environment type decide now. wp-env and Local set the type, so nothing changes there.
+
+What to check:
+
+- **A local site you set up by hand** gets debug mode back in either of two ways. Add `define( 'WP_ENVIRONMENT_TYPE', 'local' );` to `wp-config.php`, or run `wp zt debug on`.
 
 ### A transient says how long it lives
 
-`Transients::set()` and `remember()`, and the same pair on `FileTransients`, now require their `$ttl`: a call without one fails until you add it, `0` included if no expiry is what you meant.
+`Transients::set()` and `remember()`, and the same pair on `FileTransients`, now require `$ttl`. A call without it fails. Pass `0` if no expiry is what you meant.
 
-The `$ttl` defaulted to `0`, no expiry. WordPress keeps such a transient as an option loaded on every request, whatever its size, so a key built from what a request sent grew that load without limit, and nothing in the call said so. What to check:
+The `$ttl` defaulted to `0`, which means no expiry. WordPress keeps such a transient as an option that loads on every request, whatever its size. A key built from what a request sent grew that load without limit, and nothing in the call showed it.
 
-- **Add a `$ttl` to every `set()` and `remember()` call** that left it out. Pick a lifetime; pass `0` only for a small value under a key from a fixed set.
+What to check:
 
-### Cookies are sealed with a new key
+- **Add a `$ttl` to every `set()` and `remember()` call** that left it out. Pick a lifetime. Pass `0` only for a small value under a key from a fixed set.
 
-The key that seals cookies and flashes is now derived from a SHA-256 of the `secure_auth` salt, so a site with a very short salt works; every cookie and flash set before reads as absent once.
+### Cookies are encrypted with a new key
 
-Sodium needs a key of 16 to 64 bytes, and the key came from the first 64 bytes of `wp_salt( 'secure_auth' )`: on a site whose `SECURE_AUTH_KEY` and `SECURE_AUTH_SALT` were very short, every cookie call threw. The salt is now hashed to 32 bytes first, which changes the key on every site. What to check:
+Cookies and flashes are now encrypted with a key derived from a SHA-256 of the `secure_auth` salt. Every cookie and flash set before the update reads as absent once.
 
-- **Cookies and flashes set before the update read as absent**, as after a salt change: a visitor sees a notice once fewer, or is asked again.
+Sodium needs a key of 16 to 64 bytes. The key came from the first 64 bytes of `wp_salt( 'secure_auth' )`. On a site with a very short `SECURE_AUTH_KEY` and `SECURE_AUTH_SALT`, every cookie call threw.
+
+The salt is now hashed to 32 bytes first. This changes the key on every site.
+
+What to check:
+
+- **Cookies and flashes set before the update read as absent,** as after a salt change. A visitor sees a notice once fewer, or is asked again.
 
 ### Private files are replaced by protected files
 
-`Path::get_plugin_private_dir()`, `put_private_file()` and `get_private_file()` are removed: store values with `put_protected_file()`, `get_protected_file()`, `has_protected_file()` and `delete_protected_file()`, kept as PHP files in `wp-content/{slug}/protected/`, and delete `uploads/{slug}/private-*` and the `{slug}_private_folder` option once.
+`Path::get_plugin_private_dir()`, `put_private_file()` and `get_private_file()` are removed. Store values with the `*_protected_file()` methods, which keep PHP files in `wp-content/{slug}/protected/`.
 
-Private files lived in a randomly named folder in uploads, encrypted with a key from the site's salts, so changing `SECURE_AUTH_KEY` made every one unreadable. Protected files depend on neither: each value is a PHP file returning it, which OPcache keeps in memory, in `wp-content/{slug}/protected/`, with one folder per site on multisite. What to change:
+The replacements are `put_protected_file()`, `get_protected_file()`, `has_protected_file()` and `delete_protected_file()`. Delete `uploads/{slug}/private-*` and the `{slug}_private_folder` option once.
 
-- **Each `put_private_file( $name, $contents )` becomes `put_protected_file( $name, $value )`,** and each `get_private_file( $name )` becomes `get_protected_file( $name )`, which returns `null`, or the fallback you pass, when nothing is stored. The value may be any array, string, number, boolean or null, so a string you encoded yourself can now be the array it came from. The name is hashed into the file name, so a slash in it no longer makes a folder.
-- **Write again anything you need to keep.** The files written before are not read, and nothing converts them.
-- **Delete the old folder and its option once:** `wp-content/uploads/{slug}/private-*/` and `wp option delete {slug}_private_folder`. File transients kept their values in that folder too.
-- **For a file of your own, such as an export,** `get_plugin_protected_dir()` gives the folder. Its `.htaccess` refuses every request on Apache only; nginx serves a file there unless it is PHP that exits on its own, as protected files do.
-- **The values are not encrypted.** Anyone who can read the server's files can read them, and anything else that can write the folder can run code through it. Keep secrets such as API keys elsewhere.
-- **wordpress.org accepts a plugin writing to wp-content outside uploads only when it needs to,** such as a caching, backup or migration plugin. If yours is listed there and is not one, its review may refuse protected files.
+Private files lived in a randomly named folder in uploads. They were encrypted with a key from the salts of the site. Changing `SECURE_AUTH_KEY` made every one unreadable.
+
+Protected files depend on neither. Each value is a PHP file that returns it, and OPcache keeps it in memory.
+
+The files live in `wp-content/{slug}/protected/`, one folder per site on multisite.
+
+What to change:
+
+- **Each `put_private_file( $name, $contents )` becomes `put_protected_file( $name, $value )`.** Each `get_private_file( $name )` becomes `get_protected_file( $name )`. It returns `null`, or the fallback you pass, when nothing is stored.
+- **The value may be any array, string, number, boolean or null.** A string you encoded yourself can now be the array it came from. The name is hashed into the file name, so a slash in it no longer makes a folder.
+- **Write again anything you need to keep.** The module does not read the files written before, and nothing converts them.
+- **Delete the old folder and its option once.** Run `wp option delete {slug}_private_folder` and delete `wp-content/uploads/{slug}/private-*/`. File transients kept their values in that folder too.
+- **For a file of your own, such as an export,** `get_plugin_protected_dir()` returns the folder. Its `.htaccess` works on Apache only. nginx serves a file there, unless it is PHP that exits on its own.
+- **The values are not encrypted.** Anyone who can read the server's files can read them. Anything that can write the folder can run code through it.
+- **Keep secrets such as API keys elsewhere.**
+- **wordpress.org may refuse protected files.** It accepts a write to wp-content outside uploads only from a caching, backup or migration plugin. Another plugin listed there may be refused in review.
 
 ### An upload is read from the uploaded files alone
 
-A file property is now filled only from a real upload, and an `UploadedFile` PHP did not receive reads as not uploaded: a parameter shaped like an upload no longer gets through.
+A file property is now filled only from a real upload. A parameter shaped like an upload no longer gets through.
 
-A file property on a route or an AJAX action used to take an ordinary parameter of the same name when no file was uploaded, and an array shaped like an upload became an `UploadedFile` whose `is_ok()` said yes, pointing at any path on the server. A handler reading `tmp_name`, or passing the file to `media_handle_sideload()`, read or moved a file the caller chose. Sent as plain text, the parameter was a fatal error before your permission check. What changes:
+A file property on a route or an AJAX action used to take an ordinary parameter of the same name. This happened when no file was uploaded. An array shaped like an upload became an `UploadedFile`, and its `is_ok()` said yes for any path on the server.
 
-- **A file property is filled from the uploads only.** A parameter of the same name is ignored on routes and AJAX actions alike.
+A handler that read `tmp_name`, or passed the file to `media_handle_sideload()`, read or moved a file the caller chose. A parameter sent as plain text caused a fatal error before your permission check. What changes:
+
+- **A file property is filled from the uploads only.** Routes and AJAX actions ignore a parameter of the same name.
 - **`is_ok()` asks PHP whether the file arrived in this request.** An entry PHP did not receive reads as `No file was uploaded.`, and `store()` refuses it.
-- **A value that is not an upload is refused at its path** (`image must be an uploaded file.`) rather than ending the request.
-- **Keep a file with `store()`,** which WordPress checks again. If you hand `to_array()` to the sideload functions instead, ask `is_ok()` first.
+- **A value that is not an upload is refused at its path,** as in `image must be an uploaded file.`. It does not end the request.
+- **Keep a file with `store()`,** which WordPress checks again. If you pass `to_array()` to the sideload functions instead, ask `is_ok()` first.
 
 ### A schema stated below a map or a list is enforced
 
-What `args()`, `input_schema()` or the overrides state inside a map or a list is now checked: a map that states `properties`, `required` or `additionalProperties: false` refuses any other shape.
+The module now checks what `args()`, `input_schema()` or the overrides state inside a map or a list. A map that states `properties`, `required` or `additionalProperties: false` refuses any other shape.
 
-A [`MapOf`](modules/validation/map-of.md) property used to check only its declared value type. The `properties`, `patternProperties`, `additionalProperties` and `required` you stated over it were published but not checked, and a `'mixed'` value ignored any schema stated for it. Both are now enforced the way `rest_validate_value_from_schema()` enforces them, and a wrong shape is a 400 before the permission check. What to check:
+A [`MapOf`](modules/validation/map-of.md) property used to check only its declared value type. It published the `properties`, `patternProperties`, `additionalProperties` and `required` you stated over it, but did not check them. A `'mixed'` value ignored any schema stated for it.
 
-- **Read what each `args()`, `input_schema()` and `parse()` override states for a map or a list.** A value it was silently accepting is now refused: a key `additionalProperties: false` leaves out, a missing key `required` names, or an entry of the wrong type. Each is reported at its own path, such as `skin.foo`.
-- **A `'mixed'` item or value with a stated schema is checked against it whole.** WordPress reports the first problem it finds in its own words, such as `skin.manifest[foo] is not of type string.`, keyed at the `'mixed'` value's path. It is still kept as sent: nothing casts it.
+The module now enforces both, as `rest_validate_value_from_schema()` does. A wrong shape is a 400 before the permission check.
+
+What to check:
+
+- **Read what each `args()`, `input_schema()` and `parse()` override states for a map or a list.** The module now refuses three cases it accepted before:
+
+  - A key that `additionalProperties: false` leaves out.
+  - A missing key that `required` names.
+  - An entry of the wrong type.
+
+  The error names the path, such as `skin.foo`.
+- **A `'mixed'` item or value with a stated schema is checked against that schema as a whole.** WordPress reports the first problem it finds, in its own words, at the path of the value, such as `skin.manifest[foo] is not of type string.`. Nothing casts the value.
 - **An `Each` rule on a `'mixed'` value now runs.** Up to 0.5.0 its `check()` and `sanitize()` never ran, and only its schema keywords applied. Check that a rule you put there does what it says.
-- **A schema stated for one key narrows the declared value type.** On `#[MapOf( 'string' )]`, `'a' => array( 'maxLength' => 3 )` still refuses a number, and needs no `type` of its own.
-- **A type stated for an entry or an item that its declaration does not allow now throws**, naming the property, as the route or ability is registered, or when `parse()` or `validate()` is called: `'type' => 'integer'` for a key of `#[MapOf( 'string' )]`. A stated type may narrow the declared one, such as `object` for `'mixed'`, never change it.
-- **A route parameter whose default its stated schema refuses now throws in debug mode**, as the route registers. WordPress checks a default as if it were sent, so `public array $meta = array();` with a stated `required` key refuses every request that leaves `meta` out. For "optional, but complete when sent", declare `public ?array $meta = null;`.
-- **A key a `Keys` rule cleans is matched as cleaned.** Name it in `properties` the way `handle()` sees it: with a lowercasing rule, `speed` holds `Speed` too.
-- **Of two `patternProperties` a key matches, the first decides**, as in WordPress.
+- **A schema stated for one key narrows the declared value type.** On `#[MapOf( 'string' )]`, `'a' => array( 'maxLength' => 3 )` still refuses a number. It needs no `type` of its own.
+- **A stated type that the declaration does not allow now throws,** for example `'type' => 'integer'` for a key of `#[MapOf( 'string' )]`. The exception names the property. A stated type may narrow the declared one, such as `object` for `'mixed'`.
+- **The exception is thrown at one of two moments.** It is thrown as the route or ability is registered, or when `parse()` or `validate()` is called.
+- **A route parameter whose default its stated schema refuses now throws in debug mode,** as the route registers. WordPress checks a default as if it were sent.
+- **`public array $meta = array();` with a stated `required` key refuses every request without `meta`.** For "optional, but complete when sent", declare `public ?array $meta = null;`.
+- **A `Keys` rule that cleans a key changes how the key is matched.** Name the key in `properties` as `handle()` sees it. With a lowercasing rule, `speed` holds `Speed` too.
+- **When a key matches two `patternProperties`, the first decides,** as in WordPress.
 - **A `validate_callback` in `args()` that only ran `rest_validate_value_from_schema()` on the stated schema can go.** The declarations now do the same check.
 
 ### Update and migration runs take a real lock
 
-Two requests can no longer run an `UpdateHandler` or `run_pending()` at once; the update check now runs only for a logged-in user or under WP-CLI, and `run_pending()` returns false when another run holds the lock.
+Two requests can no longer run an `UpdateHandler` or `run_pending()` at once. `run_pending()` returns false when another run holds the lock.
 
-An `UpdateHandler` guarded its work with a transient, and `Migrations::run_pending()` with nothing, so two requests arriving together after a release could both run the same update or the same migration. Both now hold a lock that the database gives to one request only, through the new `$plugin->with_lock()`. What to check:
+An `UpdateHandler` guarded its work with a transient, and `Migrations::run_pending()` had no guard. Two requests that arrived together after a release could both run the same update or the same migration.
+
+Both now hold a lock that the database gives to one request only, through the new `$plugin->with_lock()`.
+
+What to check:
 
 - **Run `wp zt update`.** The lock is a new kernel class, `Lock`, which the updated `Migrations` needs.
-- **The update check skips logged-out requests.** `admin_init` also fires for a visitor's request to `admin-ajax.php` and `admin-post.php`, which used to carry the update. It now runs on the next request from a logged-in user, or from WP-CLI. The failure notice shows only to a user who can `manage_options`.
-- **An `UpdateHandler` that keeps its version elsewhere overrides `forget_recorded_version()` too.** The check reads the version again once it holds the lock, and that method makes the read reach the database. For a version kept in an `Options` group, call `reload()` on the group; see [`UpdateHandler`](modules/update-handler.md).
-- **`run_pending()` returns a bool.** `false` means another run held the lock and nothing ran here; that run does the work. `wp {slug} migrations run` says so and exits non-zero.
-- **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each one, and a run whose migration outlasts it is taken over and stops with an exception. Raise it above your longest migration.
+- **The update check skips logged-out requests.** `admin_init` also fires for a visitor's request to `admin-ajax.php` and `admin-post.php`, and such a request used to carry the update. The check now runs on the next request from a logged-in user, or from WP-CLI.
+- **The failure notice shows only to a user who can `manage_options`.**
+- **An `UpdateHandler` that keeps its version elsewhere also overrides `forget_recorded_version()`.** The check reads the version again once it holds the lock, and that method makes the read reach the database. For a version kept in an `Options` group, call `reload()` on the group (see [`UpdateHandler`](modules/update-handler.md)).
+- **`run_pending()` returns a bool.** `false` means another run held the lock, and that run does the work. `wp {slug} migrations run` says so and exits non-zero.
+- **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each migration. Set it above your longest migration, or that run is taken over and stops with an exception.
 
 ### Store the plugin before running it
 
-In your entry file, store the plugin in the accessor before calling `run()`, and call `run()` once: a second call now throws.
+In your entry file, store the plugin in the accessor before you call `run()`, and call `run()` once. A second call now throws.
 
-The entry file the docs showed ran the plugin and only then stored it. Running fires `{slug}_loaded`, so anything that called the accessor from there found nothing stored and started a second plugin, which fired the hook again, until PHP ran out of memory. Change the accessor to:
+The entry file shown in the docs ran the plugin, then stored it. Running fires `{slug}_loaded`. Anything that called the accessor from that hook found nothing stored and started a second plugin.
+
+That plugin fired the hook again, until PHP ran out of memory.
+
+Change the accessor to:
 
 ```php
 function acme_plugin(): Plugin {
@@ -138,78 +189,116 @@ function acme_plugin(): Plugin {
 }
 ```
 
-`run()` on a plugin that has already run now throws a `LogicException` naming the plugin, instead of binding every module's hook a second time.
+`run()` on a plugin that has already run now throws a `LogicException` that names the plugin. It no longer binds the hook of every module a second time.
 
 ### Orphaned cron events are only the ones the module scheduled
 
-`Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, in the `{slug}_cron_events` option, rather than every event under your prefix.
+`Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, in the `{slug}_cron_events` option.
 
-The orphan check took every event whose hook started with your slug for your own, so it reported, and `unschedule_orphaned()` cleared, events it never scheduled. The module now records each event it schedules and considers only those. What to check:
+The orphan check treated every event whose hook started with your slug as your own. It reported events it never scheduled, and `unschedule_orphaned()` cleared them.
 
-- **An event the module schedules from now on is recorded** as it is scheduled, including the ones it schedules again under their new names (see "Names your plugin builds join its slug with `_`").
-- **An event scheduled before this release is not recorded, so it is not reported.** List your plugin's events with `wp cron event list` and delete one with nothing listening with `wp cron event delete <hook>`.
-- **`unschedule_all()` also clears every recorded event**, including one whose file is gone.
+The module now records each event it schedules and considers only those.
+
+What to check:
+
+- **The module records every event it schedules from now on.** This includes events it schedules again under new names (see "Names your plugin builds join its slug with `_`").
+- **An event scheduled before this release is not recorded, so the module does not report it.** List your plugin's events with `wp cron event list`. Delete an event with nothing listening with `wp cron event delete <hook>`.
+- **`unschedule_all()` also clears every recorded event,** including one whose file is gone.
 
 ### A rule's check sees the cleaned value
 
-A rule's `check()` now runs after every `sanitize()` and gets the value `handle()` gets, text included; a check that cleaned the text itself, or relied on seeing it as sent, needs a look.
+A rule's `check()` now runs after every `sanitize()` and gets the value `handle()` gets, text included.
 
-A `check()` used to get text exactly as it was sent, while `handle()` got it after each rule's `sanitize()`. A check that looked something up was then deciding about a different value: `Victim-Key` found nothing and passed, and `handle()` wrote `victim-key`. Now every rule's `sanitize()` runs first and each `check()` gets the result, on routes, AJAX actions, abilities and `parse()`/`validate()` alike, and a `Keys` check gets the cleaned key. The schema keywords (`Length`, `Pattern`, `Range` ...) still judge what was sent. What to check:
+A `check()` used to get text exactly as it was sent, and `handle()` got it after each `sanitize()`. A check that looked something up decided about a different value. `Victim-Key` found nothing and passed, and `handle()` wrote `victim-key`.
 
-- **A `check()` that cleaned its value before a lookup**, such as `username_exists( trim( $value ) )`, can drop that step when a `sanitize()` on the same property already does it.
+Now every `sanitize()` runs first and each `check()` gets the result. This holds on routes, AJAX actions, abilities and `parse()`/`validate()`. A `Keys` check gets the cleaned key.
+
+The schema keywords (`Length`, `Pattern`, `Range` and others) still judge what was sent.
+
+What to check:
+
+- **A `check()` that cleaned its value before a lookup** can drop that step, such as `username_exists( trim( $value ) )`. Drop it when a `sanitize()` on the same property already cleans the value.
 - **A `check()` that relied on seeing the text as sent** now sees it cleaned. Three spaces after `Sanitize( 'trim' )` arrive as an empty string, which `NotBlank` still refuses.
-- **`Url` now accepts an address written without a scheme**, such as `example.com`, because WordPress cleans it to `http://example.com` before the check. `handle()` already got that form.
+- **`Url` now accepts an address written without a scheme,** such as `example.com`. WordPress cleans it to `http://example.com` before the check, and `handle()` already got that form.
 
 ### A value of anything reaches an ability as sent
 
-An ability's `MapOf( 'mixed' )` or `ListOf( 'mixed' )` value is no longer rewritten before `handle()`: text, numbers and booleans used to arrive as lists; drop any code that undid that.
+An ability's `MapOf( 'mixed' )` or `ListOf( 'mixed' )` value is no longer rewritten before `handle()`. Drop any code that undid the rewrite.
 
-WordPress cleans an ability's input against its published schema, taking the first type listed that a value fits. A `'mixed'` value was published as `array` first, and any plain value fits a list, so `Hello, world` reached `handle()` as `[ 'Hello', 'world' ]` and `5` as `[ '5' ]`. It is now published with the plain types first, so every value arrives as it was sent. The one exception is a whole number written as a float, such as `2.0`, which arrives as `2`. What to check:
+WordPress cleans the input of an ability against its published schema, using the first listed type that a value fits. The module published a `'mixed'` value as `array` first, and any plain value fits a list. `Hello, world` reached `handle()` as `[ 'Hello', 'world' ]`.
 
-- **Code that took the first item of such a list back out**, or joined it, now gets the value itself. Remove it.
-- **The published input schema lists the same types in another order.** A client comparing it as text sees a change, and nothing else does.
+`5` reached it as `[ '5' ]`.
+
+The module now publishes the plain types first, so every value arrives as it was sent. The one exception is a whole number written as a float, such as `2.0`, which arrives as `2`.
+
+What to check:
+
+- **Code that took the first item of such a list back out, or joined it,** now gets the value itself. Remove that code.
+- **The published input schema lists the same types in another order.** A client that compares it as text sees a change, and nothing else does.
 
 ### A post type with its own capability type checks whose post it is
 
-Post types now register with `map_meta_cap` on (`has_mapped_capabilities()`), so a capability type of your own checks each post's author and status; grant the `_others_`, `_published_` and `_private_` capabilities a role needs.
+Post types now register with `map_meta_cap` on, through `has_mapped_capabilities()`. Grant each role the `_others_`, `_published_` and `_private_` capabilities it needs.
 
-WordPress turns `map_meta_cap` on by itself only for the `post` and `page` capability types. A post type returning its own name from `capability_type()` had it off, so asking whether a user may edit one book checked the plain `edit_book` capability alone: whoever held it could edit, delete and read every book, other people's and private ones included. The new `has_mapped_capabilities()` returns `true` and becomes `map_meta_cap`. A post type on the default `post` capability type is unaffected. What to check:
+WordPress turns `map_meta_cap` on by itself only for the `post` and `page` capability types. A post type that returned its own name from `capability_type()` had it off. Asking whether a user may edit one book then checked the plain `edit_book` capability alone.
 
-- **A role you granted only `edit_book`, `delete_book` or `read_book` loses access** until it gets the capabilities WordPress now checks: `edit_books`, plus `edit_others_books`, `edit_published_books`, `edit_private_books`, `publish_books`, `read_private_books` and the matching `delete_*` ones for what it may do. The list is under `capability_type()`.
+Whoever held `edit_book` could edit, delete and read every book, other people's and private ones included.
+
+The new `has_mapped_capabilities()` returns `true` and becomes `map_meta_cap`. A post type on the default `post` capability type is unaffected.
+
+What to check:
+
+- **A role you granted only `edit_book`, `delete_book` or `read_book` loses access** until it gets the capabilities WordPress now checks. These are `edit_books`, `edit_others_books`, `edit_published_books`, `edit_private_books`, `publish_books` and `read_private_books`, plus the matching `delete_*` capabilities. The list is under `capability_type()`.
 - **A `get_args()` override that only added `'map_meta_cap' => true`** can go.
 - **A post type whose own `map_meta_cap` filter answers these questions** returns `false` from `has_mapped_capabilities()`.
 
 ### A protected field is read over REST only by someone who can edit
 
-A field marked protected (`is_protected()`, or a key starting with `_`) is now in REST only in the `edit` context, so it is no longer readable by anyone who can read the post, term, user or comment.
+A protected field is now in REST only in the `edit` context. Protected means `is_protected()` returns true, or the key starts with `_`.
 
-WordPress never asks whether a meta key is protected when it reads meta over REST, so a protected field shown in REST was readable by anyone who could read its object: a published post's visitors, every visitor for a term, and anyone who can see an author. A protected field is now published with the REST schema `context => [ 'edit' ]`. WordPress then returns it only to a request in the `edit` context, which needs permission to edit that object. The block editor asks in that context, so a panel editing the field is unaffected. What to check:
+WordPress does not ask whether a meta key is protected when it reads meta over REST. A protected field shown in REST was readable by anyone who could read its object. That meant the visitors of a published post, every visitor for a term, and anyone who can see an author.
+
+The module now publishes a protected field with the REST schema `context => [ 'edit' ]`. WordPress returns it only to a request in the `edit` context, which needs permission to edit that object.
+
+The block editor asks in that context, so a panel that edits the field is unaffected.
+
+What to check:
 
 - **Code that read a protected field from a public REST response** no longer finds it. Request `context=edit` as a user who can edit the object, or stop marking the field protected.
-- **To publish it to everyone again,** return a `context` yourself from `is_shown_in_rest()`: `array( 'schema' => array( 'context' => array( 'view', 'edit' ) ) )`.
+- **To publish the field to everyone again,** return a `context` from `is_shown_in_rest()`: `array( 'schema' => array( 'context' => array( 'view', 'edit' ) ) )`.
 
 ### A user field is not set by the user it is on
 
-A user field's default `can_edit()` now refuses a user editing their own record unless they may edit every user (`edit_users`); a field users fill in themselves needs `can_edit()` to allow it.
+The default `can_edit()` of a user field now refuses a user who edits their own record, without `edit_users`. Override it for a field that users fill in themselves.
 
-The default `can_edit()` asked whether the current user could edit the user the field is on. WordPress lets every logged-in user edit their own profile, so any subscriber could set their own value of every user field, over REST too: a plan, a credit balance. A user editing their own record now also needs `edit_users`, which administrators have (network administrators on multisite). What to check:
+The default `can_edit()` asked whether the current user could edit the user the field is on. WordPress lets every logged-in user edit their own profile.
 
-- **A field users should fill in themselves**, such as a bio or a preference, overrides `can_edit()`:
+Any subscriber could set their own value of every user field, over REST too. A plan or a credit balance is an example.
+
+A user who edits their own record now also needs `edit_users`, which administrators have. On multisite, network administrators have it.
+
+What to check:
+
+- **A field that users should fill in themselves,** such as a bio or a preference, overrides `can_edit()`:
 
   ```php
   public function can_edit( int $object_id, int $user_id ): bool {
       return user_can( $user_id, 'edit_user', $object_id );
   }
   ```
-- **A `can_edit()` that already added `&& current_user_can( 'edit_users' )` to the parent's** keeps working, and the extra condition can go.
+- **A `can_edit()` that already added `&& current_user_can( 'edit_users' )` to the parent's** keeps working. The extra condition can go.
 
 ### can_edit() on a field and a meta box takes the user
 
-`can_edit()` on a field and on a meta box now takes `int $user_id` as a second parameter; every override must add it, or PHP refuses the class.
+`can_edit()` on a field and on a meta box now takes `int $user_id` as a second parameter. Every override must add it, or PHP refuses the class.
 
-WordPress asks `user_can( $editor, 'edit_post_meta', $id, $key )` about users who are not the one logged in, and `can_edit()` used to answer for the logged-in user whoever was asked about. It now receives the user being asked about. What to change:
+WordPress asks `user_can( $editor, 'edit_post_meta', $id, $key )` about users who are not the one logged in. `can_edit()` used to answer for the logged-in user, whoever was asked about.
 
-- **Every override of `can_edit()`** adds the parameter, or PHP refuses the class as incompatible with its parent (a fatal error on load). Ask about `$user_id` with `user_can()` instead of `current_user_can()`:
+It now receives the user being asked about.
+
+What to change:
+
+- **Every override of `can_edit()`** adds the parameter. Otherwise PHP refuses the class as incompatible with its parent, a fatal error on load. Ask about `$user_id` with `user_can()` and not `current_user_can()`:
 
   ```php
   // Before
@@ -226,53 +315,79 @@ WordPress asks `user_can( $editor, 'edit_post_meta', $id, $key )` about users wh
 
 ### An admin page's nonce has its own field
 
-An admin page now reads its nonce from `{slug}_page_nonce` instead of `_wpnonce`; a form that calls `wp_nonce_field( $nonce )` must pass the field name as well, or every submit is refused.
+An admin page now reads its nonce from `{slug}_page_nonce` and not from `_wpnonce`. A form that calls `wp_nonce_field( $nonce )` must pass the field name too, or the page refuses every submit.
 
-A list table on the page posts its own nonce as `_wpnonce`, and the two refused each other: whichever field came last in the form won. The page's nonce now travels in a field of its own, named by `get_nonce_field_name()`. What to change:
+A list table on the page posts its own nonce as `_wpnonce`. The two nonces refused each other, and the field that came last in the form won.
 
-- **Pass the field name to your template** in each page's `render()`: `'nonce_name' => $this->get_nonce_field_name(),`.
+The nonce of the page now travels in a field of its own, named by `get_nonce_field_name()`.
+
+What to change:
+
+- **Pass the field name to your template** in the `render()` of each page: `'nonce_name' => $this->get_nonce_field_name(),`.
 - **Pass it to `wp_nonce_field()`** in the template: `wp_nonce_field( $nonce, $nonce_name );`.
 - **A form that calls `$this->nonce_field()`** already writes the new field and needs no change.
 
 ### The license moved into each copied file's docblock
 
-Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.
+Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes. You can remove a `WrongStyle` exclusion from your `phpcs.xml`.
 
-Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:
+Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`. That sniff takes the first comment as the file comment.
 
-- **A copied file you edited is kept**, and listed as conflicted. Move its three license lines into its docblock by hand, or take the new file with `wp zt update --force`.
-- **A `phpcs.xml` written by 0.4.0 or 0.5.0 excludes `Squiz.Commenting.FileComment.WrongStyle`.** `init` never rewrites the file, so delete that `<exclude>` yourself once the update is in: nothing needs it now, and it hides a file comment in the wrong style.
+Every copied file therefore failed it with `You must use "/**" style comments for a file comment`. The license lines are now the end of the docblock.
+
+`wp zt update` replaces every file you have not edited.
+
+What to check:
+
+- **`wp zt update` keeps a copied file you edited** and lists it as conflicted. Move its three license lines into its docblock by hand, or take the new file with `wp zt update --force`.
+- **A `phpcs.xml` written by 0.4.0 or 0.5.0 excludes `Squiz.Commenting.FileComment.WrongStyle`.** `init` never rewrites the file, so delete that `<exclude>` yourself once the update is in. Nothing needs it now, and it hides a file comment in the wrong style.
 
 ### A dotted string path always splits, in `Arr` and `Options`
 
-`Arr::get()` and `has()` no longer try a string path as a literal key first; a key with a dot in its name is now reached with an array path, `Arr::get( $data, array( 'acme.version' ) )`.
+`Arr::get()` and `has()` no longer try a string path as a literal key first. Reach a key with a dot in its name with an array path: `Arr::get( $data, array( 'acme.version' ) )`.
 
-`Arr::get()` and `Arr::has()` read `'a.b'` as the top-level key `a.b` when the array had one, while `set()` and `forget()` always split it, so a value you wrote at `'a.b'` could read back as something else and `forget()` removed nothing. A dot in a string path now always means one level down, in all four. What to change:
+`Arr::get()` and `Arr::has()` read `'a.b'` as the top-level key `a.b` when the array had one. `set()` and `forget()` always split it. A value you wrote at `'a.b'` could read back as something else, and `forget()` removed nothing.
 
-- **A read of a key that has a dot in its name** passes an array path. Before: `Arr::get( $data, 'acme.version' )`. After: `Arr::get( $data, array( 'acme.version' ) )`. The same goes for `has()`, `set()` and `forget()`.
-- **`Options` takes only a string**, so `get( 'acme.version' )` now reads `['acme']['version']`. Rename a stored top-level key that has a dot in it, or read it with `get_option()`.
+A dot in a string path now always means one level down, in all four methods.
+
+What to change:
+
+- **A read of a key that has a dot in its name** passes an array path, as in `Arr::get( $data, array( 'acme.version' ) )`. Before, `Arr::get( $data, 'acme.version' )` read it. The same applies to `has()`, `set()` and `forget()`.
+- **`Options` takes only a string,** so `get( 'acme.version' )` now reads `['acme']['version']`. Rename a stored top-level key that has a dot in it, or read it with `get_option()`.
 - **`Arr::pluck()`** reads each row through `get()`, so a dotted key in a row needs an array path too.
 
 ### A network activation sets up one site, the others on their first request
 
-On a network, `activate()` now runs at activation only for the site it happens on, and for every other site on its first request afterwards, so it can run on a front-end request; large networks are no longer skipped.
+On a network, `activate()` now runs at activation only for the site where it happens. Every other site runs it on its first request afterwards, so it can run on a front-end request.
 
-Looping every site in the activation request timed out on a big network, and a network over `wp_is_large_network()` was skipped without a word. Each site now sets itself up the first time it loads, so activation never times out and no site is left out. A network activation again, after a deactivation, sets every site up again. What to check:
+Looping over every site in the activation request timed out on a big network. A network over `wp_is_large_network()` was skipped without a message.
 
-- **`activate()` can run on a front-end request.** It must not redirect, and must not assume wp-admin is loaded: load `wp-admin/includes/upgrade.php` before `dbDelta()`, for one.
-- **Code that expects every site to be set up the moment the network is activated** now meets a site that is not yet. Anything that reads another site's tables right after activation should wait, or call `activate_site( $site_id )` first.
-- **A failure on a site's first request does not break the page.** The exception is reported as a PHP warning under `WP_DEBUG` and the site is tried again about ten minutes later.
+Each site now sets itself up the first time it loads. Activation never times out and no site is left out.
+
+A second network activation after a deactivation sets every site up again.
+
+What to check:
+
+- **`activate()` can run on a front-end request.** It must not redirect and must not assume that wp-admin is loaded. For example, load `wp-admin/includes/upgrade.php` before `dbDelta()`.
+- **Activation no longer sets up every site.** Wait before you read another site's tables, or call `activate_site( $site_id )` first.
+- **A failure on the first request of a site does not break the page.** PHP reports the exception as a warning under `WP_DEBUG`. The module tries the site again about ten minutes later.
 - **A large network is set up too.** Nothing to do, but each site pays for `activate()` on its first request, so keep it quick.
-- **Deactivation is unchanged:** it runs for every site, except on a network over `wp_is_large_network()`, where it runs for none.
+- **Deactivation is unchanged.** It runs for every site, except on a network over `wp_is_large_network()`, where it runs for none.
 
 ### An update handler can return `null` for "not now"
 
-`UpdateHandler::update()` may return `null`: nothing failed and no notice is shown, but the version is not recorded and the update is tried again once the lock's time has passed; a handler that calls `run_pending()` should return it when that returns `false`.
+`UpdateHandler::update()` may return `null`. Nothing failed and no notice shows, but the module does not record the version. It tries again once the lock time has passed.
 
-`Migrations::run_pending()` returns `false` when another run holds the migration lock and nothing ran here. A handler that ignored it returned `true`, so the version was recorded and version-specific work ran before the schema was ready; if the other run then failed, nothing retried it. Returning `false` retried, but showed every administrator an "update failed" notice. `null` is the third answer. What to change:
+`Migrations::run_pending()` returns `false` when another run holds the migration lock and nothing ran here. A handler that ignored the result returned `true`.
 
-- **A handler that calls `run_pending()`** returns `null` when it returns `false`: `if ( ! $this->with( Migrations::class )->run_pending() ) { return null; }`. It is tried again once `get_lock_duration()` has passed, not on every request.
-- **A failure recorded earlier stays** on screen until an attempt returns `true`; `null` does not clear it.
+The module then recorded the version, and version-specific work ran before the schema was ready. If the other run failed, nothing retried it.
+
+Returning `false` retried, but showed every administrator an "update failed" notice. `null` is the third answer.
+
+What to change:
+
+- **A handler that calls `run_pending()`** returns `null` when it returns `false`: `if ( ! $this->with( Migrations::class )->run_pending() ) { return null; }`. The module tries again once `get_lock_duration()` has passed, not on every request.
+- **A failure recorded earlier stays** on screen until an attempt returns `true`. `null` does not clear it.
 - **Widen the return type to `bool|\WP_Error|null`** on an override only if it returns `null`. An override typed `bool|\WP_Error` still compiles.
 
 ## 0.5.0

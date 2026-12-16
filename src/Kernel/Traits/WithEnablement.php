@@ -16,20 +16,24 @@ namespace Zestry\WPToolkit\Kernel\Traits;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * Lets a discovered file decide whether it registers at all.
+ * Lets a discovered file decide whether it registers.
  *
- * Every file-based thing this toolkit finds -- an action, a route, a post type, a
- * field, a schedule, a page -- registers because it is on disk. That is the
- * whole convention, and it has no answer for the thing you want to ship but not
- * switch on: a post type behind a feature flag, a route that needs a plugin
- * that may not be installed, a page that only makes sense on multisite.
+ * The toolkit registers every file it discovers, such as an action, a route or a
+ * post type.
  *
- * Overriding {@see is_enabled()} answers it, and deleting the override is how you
- * turn the thing back on.
+ * A file on disk is registered, so you cannot ship a file without switching it
+ * on. These cases show the gap:
+ *
+ * - a post type behind a feature flag
+ * - a route that needs a plugin that may not be installed
+ * - a page that only makes sense on multisite
+ *
+ * Override {@see is_enabled()} to decide. Delete the override to register the
+ * file again.
  *
  * @example Registering only when something else is present
- * Checked once per request, before anything is registered, so a false costs
- * nothing afterwards -- no hook is bound and WordPress never hears of it.
+ * The toolkit checks once per request, before it registers anything. When the
+ * answer is false, no hook is bound and WordPress never hears of the file.
  *
  * ```
  * return new class() extends PostType {
@@ -43,9 +47,9 @@ namespace Zestry\WPToolkit\Kernel\Traits;
  * ```
  *
  * @example Behind one of your own settings
- * The instance is wired before it is asked, so it can reach the whole plugin
- * here -- which is what makes a stored setting usable as the switch. The
- * plugin's own options autoload, so reading one costs no query.
+ * The instance is wired before the toolkit asks it, so it can reach the whole
+ * plugin here. That makes a stored setting usable as the switch. The plugin's
+ * own options autoload, so reading one costs no query.
  *
  * ```
  * return new class() extends RestRoute {
@@ -59,37 +63,36 @@ namespace Zestry\WPToolkit\Kernel\Traits;
  * ```
  *
  * @rationale
- * A trait rather than a method on each base class, because there are twelve of
- * them and one default; and a trait rather than something on `WithPlugin`,
- * which they all already use, because a `Module` uses it too and would come out
- * with an `is_enabled()` that nothing reads. No interface accompanies it: every
- * caller reaches an instance through its own discovery guard, which has already
- * established the base class.
+ * A trait serves twelve base classes with one default.
  *
- * `Migration` does not use this. Migrations run at most once ever, in filename
- * order, and a skipped one leaves a permanent gap -- enabling it later runs it
- * after migrations that already assumed it had run. A migration that should not
- * always do its work checks that inside `up()`, where the decision is recorded
- * as having been made.
+ * - It is not on `WithPlugin`, which all twelve already use. A `Module` uses
+ *   `WithPlugin` too and would gain an `is_enabled()` that nothing reads.
+ * - No interface exists. Every caller reaches an instance through its own
+ *   discovery guard, which has already established the base class.
+ *
+ * `Migration` does not use this trait. Migrations run at most once, in filename
+ * order, and a skipped migration leaves a permanent gap. Enabling it later runs it
+ * after migrations that assumed it had already run.
+ *
+ * A migration that should not always act checks that inside `up()`. The
+ * migration is still recorded as run.
  */
 trait WithEnablement {
 
 	/**
-	 * Whether this should be registered at all.
+	 * Returns whether this file registers.
 	 *
-	 * Called once per request, after the instance is wired and before anything is
-	 * registered. Return false and nothing happens: no hook is bound and no
-	 * WordPress registration is made.
+	 * The toolkit calls it once per request, after it wires the instance and before
+	 * it registers anything. Return false to register nothing: no hook is bound and
+	 * no WordPress registration is made.
 	 *
-	 * **Keep it cheap.** A file that registers on every page view, such as a post
-	 * type, a field or a schedule, asks this on every page view too. A constant,
-	 * `class_exists()` or an autoloaded option is fine; a database query or a
-	 * remote request runs on every request of the site.
+	 * **Keep it cheap.** A post type, a field or a schedule registers on every page
+	 * view. It calls this method on every page view.
 	 *
-	 * The default is true, so a file that says nothing registers -- being on disk
-	 * is the convention, and this is the exception to it.
+	 * - A constant, `class_exists()` or an autoloaded option is cheap.
+	 * - A database query or a remote request runs on every request of the site.
 	 *
-	 * It registers nothing either way.
+	 * The default is true, so a file that does not override it registers.
 	 *
 	 * @return bool
 	 */

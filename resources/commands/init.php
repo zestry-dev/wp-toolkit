@@ -39,102 +39,112 @@ return new class() extends Command {
 	/**
 	 * Set up a plugin to receive wp-toolkit source.
 	 *
-	 * One-time, interactive setup for the plugin that required `wp-toolkit` as a
-	 * Composer dependency. Prompts for the namespace the copied source should be
-	 * rewritten to and the text domain its translation calls should be rewritten
-	 * to, then copies the kernel -- Plugin, Module, ActivationHandler, the Bootable
-	 * and PluginAware contracts, the exceptions your plugin catches, and the
-	 * shared traits and helpers every class needs -- into
-	 * `{root}/Core/Kernel/`.
+	 * One-time, interactive setup for a plugin that required `wp-toolkit` as a
+	 * Composer dependency. The command prompts for two values:
 	 *
-	 * Four files are written around that copy: `zestry.json`, recording the two
-	 * choices above; `zestry.lock.json`, recording the hash of every copied file as
-	 * it was written, which is what later lets `wp zt update` tell an edit of
-	 * yours from an upstream change; `bootstrap.php`, the file your modules are
-	 * declared in; and `.gitignore`, covering the directories that are built
-	 * rather than authored. It then adds a matching PSR-4 autoload entry to your
-	 * own composer.json and shells out to `composer dump-autoload`, so the
-	 * copied classes load without a further step.
+	 * - the namespace that the copied source is rewritten to;
+	 * - the text domain that its translation calls are rewritten to.
 	 *
-	 * Refuses to run if zestry.json already exists, since that means the
-	 * plugin has already been initialized; run `wp zt add <name>`
-	 * instead to copy in additional feature modules.
+	 * It then copies the kernel into `{root}/Core/Kernel/`. The kernel holds:
 	 *
-	 * **`lib/` is where your own classes belong too**, beside the copied source
-	 * rather than in a second root of their own. After this command there is no
-	 * "toolkit" half to keep separate from: it is all the plugin's code, under
-	 * one namespace and one PSR-4 entry. A second root would need a second PSR-4
-	 * prefix, which every class beneath it then carries as an extra namespace
-	 * segment.
+	 * - Plugin, Module and ActivationHandler;
+	 * - the Bootable and PluginAware contracts;
+	 * - the exceptions your plugin catches;
+	 * - the shared traits and helpers.
 	 *
-	 * The two directories are fixed: `lib/` holds classes, reached by namespace,
-	 * and `resources/` holds the files that *are* features -- a command, an admin
-	 * page, a view -- reached by being there. `src/` is left to
-	 * `@wordpress/scripts`, which treats it as its own source path.
+	 * The command writes four files around that copy:
+	 *
+	 * - `zestry.json`, which records the namespace and the text domain.
+	 * - `zestry.lock.json`, which records the hash of every copied file as written.
+	 *   `wp zt update` uses it to tell your edit from an upstream change.
+	 * - `bootstrap.php`, the file your modules are declared in.
+	 * - `.gitignore`, which covers the directories that are built and not authored.
+	 *
+	 * It then adds a matching PSR-4 entry to your composer.json and runs
+	 * `composer dump-autoload`. The copied classes load without a further step.
+	 *
+	 * The command refuses to run when zestry.json exists, because the plugin is
+	 * already initialized. Run `wp zt add <name>` to copy in more feature modules.
+	 *
+	 * **`lib/` is where your own classes belong too**, beside the copied source.
+	 * After this command all the code is the plugin's own, under one namespace
+	 * and one PSR-4 entry. A second root would need a second PSR-4 prefix.
+	 *
+	 * Two directories are fixed:
+	 *
+	 * - `lib/` holds classes, reached by namespace.
+	 * - `resources/` holds the files that are features, reached by being there.
+	 *   Examples are a command, an admin page and a view.
+	 *
+	 * `@wordpress/scripts` treats `src/` as its own source path, so the toolkit
+	 * leaves `src/` to that tool.
 	 *
 	 * ## TOOLING
 	 *
-	 * After the source is copied, this sets up the things a plugin usually
-	 * wants and nothing else provides. Each is written without asking -- pass the
-	 * matching `--no-` flag below to skip one.
+	 * After the source is copied, the command sets up what a plugin usually wants.
+	 * It writes each item without asking. Pass the matching `--no-` flag below to
+	 * skip one.
 	 *
-	 * Each writes only what is missing: a config file already on disk is left
-	 * alone, a dependency already required keeps whatever constraint it has,
-	 * and an existing script is never rewritten -- so running this in a
-	 * configured plugin changes nothing.
+	 * Each item writes only what is missing:
 	 *
-	 * - `phpcs.xml`, with the same ruleset the copied source is written to, so
-	 *   `composer lint` passes on the code you were just handed rather than
-	 *   flagging it. Adds the three phpcs packages, allows the standards
-	 *   installer to run, and adds `composer lint` / `composer lint:fix`.
+	 * - An existing config file stays.
+	 * - A dependency already required keeps its constraint.
+	 * - An existing script is never rewritten.
 	 *
-	 * - `eslint.config.mjs`, extending `@wordpress/eslint-plugin`. Flat config,
-	 *   because that is the only format the ESLint bundled with current
-	 *   `@wordpress/scripts` reads. Adds its npm packages and `npm run lint:js`.
+	 * Running the command in a configured plugin therefore changes nothing.
 	 *
+	 * The items:
+	 *
+	 * - `phpcs.xml`, with the ruleset the copied source is written to. Then
+	 *   `composer lint` passes on the code you were handed. The command also adds
+	 *   the three phpcs packages, allows the standards installer to run, and adds
+	 *   `composer lint` and `composer lint:fix`.
+	 * - `eslint.config.mjs`, extending `@wordpress/eslint-plugin`. It is flat
+	 *   config, the only format the ESLint in current `@wordpress/scripts` reads.
+	 *   The command adds its npm packages and `npm run lint:js`.
 	 * - `.prettierrc.js`, re-exporting `@wordpress/prettier-config`. It is
-	 *   CommonJS, so rename it to `.prettierrc.cjs` if your package.json
-	 *   declares `"type": "module"`. Adds its npm packages and `npm run format`,
-	 *   plus a `.prettierignore` -- that script is `prettier --write .`, and
-	 *   without one it reformats your `composer.json` and your Markdown too.
-	 *
+	 *   CommonJS, so rename it to `.prettierrc.cjs` if your package.json declares
+	 *   `"type": "module"`. The command adds its npm packages and
+	 *   `npm run format`.
+	 * - `.prettierignore`, which keeps the format script off your `composer.json`
+	 *   and your Markdown.
 	 * - `AGENTS.md`, the invariants an agent working in this plugin needs, and a
-	 *   `.claude/CLAUDE.md` pointing at it. It carries the invariants, not a
-	 *   description of your plugin -- `wp zt describe` answers that from the
-	 *   plugin itself.
+	 *   `.claude/CLAUDE.md` that points at it. It holds invariants only.
+	 *   `wp zt describe` describes your plugin.
+	 * - The test suites: PHPUnit in `tests/php/`, Jest in `tests/js/` and
+	 *   Playwright in `tests/e2e/`. The command also writes a `.wp-env.test.json`
+	 *   to run them against, and the Composer and npm entries that run them. The
+	 *   [testing guide](../testing.md) lists every file.
+	 * - `.distignore`, which lists what `wp dist-archive` leaves out of the
+	 *   release zip: `src/`, the tests and every config file above. The command
+	 *   always writes it and never rewrites it once it exists.
 	 *
-	 * - The test suites: PHPUnit in `tests/php/`, Jest in `tests/js/`,
-	 *   Playwright in `tests/e2e/`, and a `.wp-env.test.json` to run them
-	 *   against, plus the Composer and npm entries that run them. The
-	 *   [testing guide](../testing.md) lists every file. The PHP base test case
-	 *   declares the modules installed now, which at this point is none: add
-	 *   each one to its list as you `wp zt add` it.
-	 *
-	 * - `.distignore`, what `wp dist-archive` leaves out of the release zip:
-	 *   `src/`, the tests and every config file above. Not optional, and never
-	 *   rewritten once it exists.
+	 * The PHP base test case declares the installed modules, which at this point
+	 * is none. Add each module to its list as you run `wp zt add`.
 	 *
 	 * Dependencies are added unversioned. The pin belongs in your lock file,
-	 * written the first time you install. Two test packages are held to one
-	 * major version, still taking every update inside it: PHPUnit 9 (`^9.6`),
-	 * whose config format the generated `phpunit.xml.dist` is written in, and
-	 * `yoast/wp-test-utils` 1 (`^1.2`), whose base class the generated test
-	 * case extends. The next major of either changes what those files rely on.
+	 * written the first time you install. Two test packages are held to one major
+	 * version and still take every update inside it:
+	 *
+	 * - PHPUnit 9 (`^9.6`), the config format of the generated `phpunit.xml.dist`.
+	 * - `yoast/wp-test-utils` 1 (`^1.2`), the base class of the generated test case.
+	 *
+	 * The next major of either changes what those files rely on.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--yes]
-	 * : Take the default answer to every prompt, for an unattended run. The
-	 * namespace is inferred from composer.json's PSR-4 entry, the text domain
-	 * from the entry file's own `Text Domain:` header (or the directory name
-	 * when it declares none). Fails with a message naming what to fix when
-	 * either inferred value is unusable, rather than proceeding with a wrong
-	 * one.
+	 * : Take the default answer to every prompt, for an unattended run.
 	 *
-	 * A brand-new plugin has no PSR-4 entry yet -- `init` is what writes one --
-	 * so there is nothing to infer a namespace from and this stops rather than
-	 * guessing. For an unattended first run, declare the entry in composer.json
-	 * yourself before calling this; every run after that has one.
+	 * - The namespace is inferred from the PSR-4 entry in composer.json.
+	 * - The text domain comes from the `Text Domain:` header of the entry file.
+	 *   Without a header it is the directory name.
+	 * - When either inferred value is unusable, the command fails with a message
+	 *   that names what to fix.
+	 *
+	 * A brand-new plugin has no PSR-4 entry yet, because `init` writes it. The
+	 * command has nothing to infer a namespace from and stops. For an unattended
+	 * first run, declare the entry in composer.json yourself before calling it.
 	 *
 	 * [--no-phpcs]
 	 * : Skip the phpcs.xml and its Composer dev dependencies.
@@ -201,7 +211,7 @@ return new class() extends Command {
 		$plugin_root = $this->with( ConsumerPlugin::class )->get_plugin_root();
 
 		if ( $this->with( ZestryConfig::class )->exists( $plugin_root ) ) {
-			$this->error( 'zestry.json already exists at ' . $plugin_root . ' -- already initialized.' );
+			$this->error( 'zestry.json already exists at ' . $plugin_root . ', so this plugin is already initialized. Run `wp zt add <name>` to copy in a module.' );
 			return;
 		}
 
@@ -213,12 +223,9 @@ return new class() extends Command {
 		$root        = ZestryConfig::ROOT;
 
 		/*
-		 * Each prompt returns '' when it gave up, having already said why. Under
-		 * `--yes` that is the only way out, since re-asking cannot change an
-		 * answer nothing is reading. Checked here rather than trusted to
-		 * `error()` exiting, so a caller that keeps running -- a test, or WP-CLI
-		 * with its own error handler -- does not go on to write a plugin
-		 * configured from a rejected answer.
+		 * A prompt returns '' when it gave up, after saying why. The check does not
+		 * rely on `error()` exiting, because a caller that keeps running, such as a
+		 * test, must not write a plugin from a rejected answer.
 		 */
 		if ( '' === $namespace || '' === $text_domain ) {
 			return;
@@ -235,10 +242,9 @@ return new class() extends Command {
 		}
 
 		/*
-		 * Only the kernel. Feature modules are opt-in through
-		 * `wp zt add`, which writes beside this under the same `Core/` segment --
-		 * everything there came from the toolkit and `wp zt update` may replace
-		 * it, everything else under `{root}/` is the consumer's own.
+		 * Only the kernel. `wp zt add` copies feature modules beside it under the
+		 * same `Core/` segment. `wp zt update` may replace all of `Core/`, and
+		 * the rest of `{root}/` is yours.
 		 */
 		$written = $this->with( Copier::class )->copy_directory(
 			$this->with( Path::class )->get_plugin_path( 'src/Kernel' ),
@@ -282,12 +288,10 @@ return new class() extends Command {
 	/**
 	 * Find the first PSR-4 namespace already declared in composer.json, if any.
 	 *
-	 * Used to default the namespace prompt to a plugin's existing autoload
-	 * root instead of asking cold, since a plugin that already declares one
-	 * PSR-4 namespace almost always wants the copied source to live under
-	 * that same namespace rather than a second, unrelated one.
+	 * The command uses it as the default of the namespace prompt. A plugin with
+	 * one PSR-4 namespace almost always wants the copied source under it, and
+	 * not under a second one.
 	 *
-	 * @param array<string, mixed>|null $composer Decoded composer.json data, or null.
 	 * @return string|null The first declared namespace prefix (with trailing backslash trimmed), or null.
 	 */
 	private function get_existing_namespace( ?array $composer ): ?string {
@@ -315,10 +319,9 @@ return new class() extends Command {
 	/**
 	 * Prompt for and validate the target namespace.
 	 *
-	 * Defaults to a namespace composer.json already declares for PSR-4
-	 * autoloading, if one exists, since the copied source becomes the
-	 * plugin's own code and most plugins already have one project-wide
-	 * namespace they want it to live under.
+	 * The default is a namespace that composer.json already declares for PSR-4
+	 * autoloading. The copied source becomes the plugin's own code, and most
+	 * plugins have one project-wide namespace they want it under.
 	 *
 	 * @param array<string, mixed>|null $composer Decoded composer.json data, or null.
 	 * @return string
@@ -346,9 +349,9 @@ return new class() extends Command {
 	/**
 	 * Prompt for and validate the target text domain.
 	 *
-	 * Defaults to whatever the plugin's own entry file declares, falling back
-	 * to its directory name -- see {@see get_default_text_domain()} for why the
-	 * declaration wins.
+	 * The default is the text domain the plugin's own entry file declares, or its
+	 * directory name when it declares none. {@see get_default_text_domain()} says why
+	 * the declaration wins.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string
@@ -363,7 +366,7 @@ return new class() extends Command {
 				return '';
 			}
 
-			$this->warning( 'Invalid text domain format -- use lowercase letters, digits, and hyphens only.' );
+			$this->warning( 'Invalid text domain format. Use lowercase letters, digits and hyphens only.' );
 			return $this->ask_for_text_domain( $plugin_root );
 		}
 
@@ -373,15 +376,13 @@ return new class() extends Command {
 	/**
 	 * The text domain to offer, preferring the plugin's own declaration.
 	 *
-	 * A plugin's entry file header is authoritative: whatever `Text Domain:`
-	 * names there is the domain WordPress loads its translations under. Copying
-	 * source stamped with a different one would leave every `__()` in it
-	 * pointing at a domain nothing loads, and the strings would silently never
-	 * translate -- a failure with no error attached to it.
+	 * The `Text Domain:` header of the entry file is authoritative, because
+	 * WordPress loads the plugin's translations under that domain. Copied source
+	 * stamped with a different domain would leave every `__()` call pointing at a
+	 * domain nothing loads. The strings would never translate, and no error appears.
 	 *
-	 * The directory name is the fallback for a plugin that declares no header,
-	 * which is common enough: WordPress itself falls back to the directory name
-	 * for an omitted `Text Domain`.
+	 * The directory name is the fallback for a plugin with no header. WordPress
+	 * falls back to the directory name for an omitted `Text Domain` too.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string A text domain matching the validator's grammar, or '' if neither source yields one.
@@ -389,18 +390,17 @@ return new class() extends Command {
 	private function get_default_text_domain( string $plugin_root ): string {
 		$declared = $this->get_entry_file_header( $plugin_root, 'Text Domain' );
 
-		// Taken verbatim rather than normalised: this is the domain the plugin
-		// already ships under, so "fixing" it would be the mismatch this exists
-		// to avoid. An invalid one falls through to the directory instead.
+		// Taken verbatim. The plugin already ships under this domain, and changing
+		// it would create the mismatch this method avoids. An invalid one falls
+		// through to the directory name.
 		if ( null !== $declared && 1 === preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $declared ) ) {
 			return $declared;
 		}
 
 		/*
-		 * Normalised, not the bare directory name: `AcmePlugin`, `My_Plugin`
-		 * and `acme_plugin` are all ordinary plugin directories, and all three
-		 * fail the validator in the caller -- so offering the name verbatim
-		 * proposes a default that is then rejected.
+		 * Normalized, not the bare directory name. `AcmePlugin`, `My_Plugin` and
+		 * `acme_plugin` are ordinary plugin directories, and the caller's validator
+		 * rejects all three. The bare name would propose a default that is refused.
 		 */
 		return $this->to_text_domain( basename( $plugin_root ) );
 	}
@@ -408,14 +408,13 @@ return new class() extends Command {
 	/**
 	 * Read one header from the plugin's own entry file.
 	 *
-	 * The entry file is whichever top-level PHP file carries a `Plugin Name:`
-	 * header, which is how WordPress itself identifies it -- `{dirname}.php` is
-	 * the convention rather than the rule, and plenty of plugins do not follow
-	 * it.
+	 * The entry file is the top-level PHP file that carries a `Plugin Name:`
+	 * header, which is how WordPress identifies it. `{dirname}.php` is a
+	 * convention, and many plugins do not follow it.
 	 *
-	 * Uses `get_file_data()` rather than `get_plugin_data()`, which needs
-	 * `wp-admin` loaded and so is unavailable here, matching
-	 * {@see \Zestry\WPToolkit\Kernel\Plugin::get_header()} for the same reason.
+	 * The method uses `get_file_data()` and not `get_plugin_data()`, which needs
+	 * `wp-admin` loaded and is unavailable here. This matches
+	 * {@see \Zestry\WPToolkit\Kernel\Plugin::get_header()}.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $header      The header to read, e.g. `Text Domain`.
@@ -448,9 +447,9 @@ return new class() extends Command {
 	/**
 	 * A directory name as a text domain.
 	 *
-	 * Splits camel case first, so `AcmePlugin` becomes `acme-plugin` rather
-	 * than `acmeplugin`, then reduces anything else outside the grammar to a
-	 * single hyphen.
+	 * It splits camel case first, so `AcmePlugin` becomes `acme-plugin` and not
+	 * `acmeplugin`. It then reduces anything else outside the grammar to a single
+	 * hyphen.
 	 *
 	 * @param string $name The plugin directory's own name.
 	 * @return string A text domain matching the validator's grammar.
@@ -464,19 +463,13 @@ return new class() extends Command {
 	/**
 	 * Write a `.prettierignore`, so `npm run format` stays inside your source.
 	 *
-	 * The script is `prettier --write .`, which is the whole directory: without
-	 * this it reformats `composer.json`, a `.wp-env.json`, and any Markdown you
-	 * keep at the root. None of that is wrong, and all of it is wider than a
-	 * command called `format` reads.
+	 * The script is `prettier --write .`, which covers the whole directory.
+	 * Without an ignore file it reformats `composer.json`, a `.wp-env.json` and
+	 * any Markdown at the root.
 	 *
-	 * `zestry.json` and `zestry.lock.json` are here for composer.json and
-	 * composer.lock's reason, and the lock is the one that has actually been
-	 * bitten: it is written with `JSON_PRETTY_PRINT`, whose four spaces Prettier
-	 * reindents on the first `format` that reaches it -- a diff in a generated
-	 * file nobody edits by hand.
-	 *
-	 * Written only when absent, like every other file here, so a project with its
-	 * own ignore list keeps it.
+	 * The ignore file also lists `zestry.json` and `zestry.lock.json`, because
+	 * Prettier reindents the four-space `JSON_PRETTY_PRINT` output of the lock.
+	 * The command writes the file only when it is absent.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return void
@@ -519,13 +512,13 @@ return new class() extends Command {
 	/**
 	 * Cover what a generated plugin should not commit.
 	 *
-	 * `vendor/` and `node_modules/` are installed from a lockfile and `build/`
-	 * is compiled output, so all three are reproducible and none belongs in
-	 * history -- but a plugin scaffolded by hand often has no `.gitignore` at
-	 * all, and the first `git add .` is where that gets noticed.
+	 * `vendor/` and `node_modules/` are installed from a lockfile and `build/` is
+	 * compiled output. All three are reproducible and none belongs in history. A
+	 * plugin scaffolded by hand often has no `.gitignore`, and the first
+	 * `git add .` shows it.
 	 *
-	 * Additive, like everything else this command writes: an existing file keeps
-	 * whatever is in it and only gains what is missing.
+	 * The method is additive, like everything else this command writes. An
+	 * existing file keeps its content and gains only what is missing.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return void
@@ -541,19 +534,18 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Set up each linter, unless it was declined.
+	 * Set up each linter that was not declined.
 	 *
-	 * Every one is opt-out rather than automatic: these write to composer.json
-	 * and package.json, which are the consumer's own files, and a plugin may
-	 * well already have its own tooling. Pass `--no-phpcs`, `--no-eslint` or
-	 * `--no-prettier` to skip one entirely.
+	 * Each linter is opt-out. The linters write to composer.json and package.json,
+	 * and a plugin may already have its own tooling there. Pass `--no-phpcs`,
+	 * `--no-eslint` or `--no-prettier` to skip one.
 	 *
-	 * All three lint the source `init` has just copied, which is the whole
-	 * reason they are offered here. Nothing sets up a WordPress to develop
-	 * against: reaching this command at all took an active plugin in a running
-	 * install, so there is one already. The one the test suites get, in
-	 * set_up_tests(), is for a different reason -- that install carries no
-	 * PHPUnit suite and no database a test may destroy.
+	 * All three lint the source `init` copied, which is why `init` offers them.
+	 * The command sets up no WordPress to develop against, because reaching it
+	 * needed an active plugin in a running install.
+	 *
+	 * The WordPress that set_up_tests() writes has another reason. The running
+	 * install has no PHPUnit suite, and it has no database a test may destroy.
 	 *
 	 * @param string               $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string               $root        The plugin-relative directory the source was copied into.
@@ -637,8 +629,9 @@ return new class() extends Command {
 	/**
 	 * Write the test suites.
 	 *
-	 * `TestSuite` reports as a command does, so it is run as one: built, wired
-	 * and handed this command's own flags, `--yes` with them.
+	 * `TestSuite` reports as a command does, so `init` runs it as one. It builds
+	 * the command, wires it and hands it this command's own flags, `--yes`
+	 * included.
 	 *
 	 * @param array<string, mixed> $assoc_args WP-CLI's named arguments.
 	 * @return void
@@ -670,10 +663,11 @@ return new class() extends Command {
 	/**
 	 * Say what a release zip leaves out, for `wp dist-archive`.
 	 *
-	 * Everything else `init` writes is for developing the plugin,
-	 * and wordpress.org's Plugin Check refuses several of those files outright
-	 * -- a dotfile is an error there. Written only when absent, like
-	 * `.prettierignore`: a plugin with its own release list keeps it.
+	 * Everything else `init` writes is for developing the plugin. Plugin Check
+	 * from wordpress.org refuses several of those files. A dotfile is an error.
+	 *
+	 * The command writes the file only when it is absent, like `.prettierignore`.
+	 * A plugin with its own release list keeps it.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return void
@@ -740,22 +734,22 @@ return new class() extends Command {
 	 * Leave the invariants where an agent working in this plugin will find them.
 	 *
 	 * An agent opening this plugin sees a `Core/` tree it did not write and a
-	 * `bootstrap.php` whose entries look optional. Every convention explaining
-	 * those is in the toolkit's documentation, which the plugin does not carry
-	 * -- so it either infers them or goes looking, and inference gets the
-	 * load-bearing ones wrong.
+	 * `bootstrap.php` whose entries look optional. The conventions that explain
+	 * them are in the toolkit's documentation, which the plugin does not carry.
+	 * The agent infers them or goes looking, and inference gets the load-bearing
+	 * ones wrong.
 	 *
-	 * Additive like everything else here: an existing file is left exactly as
-	 * it is, so a plugin that has written its own instructions keeps them.
+	 * The method is additive like everything else here. It leaves an existing
+	 * file as it is, so a plugin with its own instructions keeps them.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return void
 	 */
 	private function write_agent_instructions( string $plugin_root ): void {
 		try {
-			// From zestry.json rather than from this run's variables: it is written
-			// before this point and is what every later command reads, so the
-			// instructions describe the plugin the same way the tooling does.
+			// From zestry.json, not from this run's variables. The file is written
+			// before this point and every later command reads it, so the
+			// instructions describe the plugin the way the tooling does.
 			$contents = $this->with( AgentInstructions::class )->render( $this->with( ZestryConfig::class )->read( $plugin_root ) );
 		} catch ( \RuntimeException $exception ) {
 			$this->warning( $exception->getMessage() );
@@ -769,11 +763,10 @@ return new class() extends Command {
 			return;
 		}
 
-		$this->log( $written ? 'Wrote AGENTS.md' : 'AGENTS.md already exists -- left as it is.' );
+		$this->log( $written ? 'Wrote AGENTS.md' : 'AGENTS.md already exists and was left as it is.' );
 
-		// A pointer, not a copy: Claude Code reads CLAUDE.md, most other tools
-		// read AGENTS.md, and two files saying the same thing is the drift this
-		// whole file exists to remove.
+		// A pointer, not a copy. Claude Code reads CLAUDE.md and most other tools
+		// read AGENTS.md. Two files with the same text would drift apart.
 		$claude_dir = \rtrim( $plugin_root, '/\\' ) . '/.claude';
 
 		if ( ! \is_dir( $claude_dir ) && ! \wp_mkdir_p( $claude_dir ) ) {
@@ -790,10 +783,9 @@ return new class() extends Command {
 	/**
 	 * Whether `--no-<name>` was passed.
 	 *
-	 * WP-CLI's own negation of a declared `[--<name>]` flag arrives as `false`,
-	 * which is the only way any of this is turned off: the linters are set up
-	 * without asking, so opting out is an explicit act rather than an answer to
-	 * a prompt nobody wants to read three times.
+	 * WP-CLI's own negation of a declared `[--<name>]` flag arrives as `false`.
+	 * That is the only way any of this is turned off. The linters are set up
+	 * without asking, so opting out is an explicit act, not a prompt answer.
 	 *
 	 * @param array<string, mixed> $assoc_args WP-CLI's named arguments.
 	 * @param string               $name       The flag's name.
@@ -829,7 +821,7 @@ return new class() extends Command {
 			$this->with( Formatter::class )->format( $plugin_root, array( Str::join_path( $plugin_root, $name ) ) );
 		}
 
-		$this->log( $written ? 'Wrote ' . $name : $name . ' already exists -- left as it is.' );
+		$this->log( $written ? 'Wrote ' . $name : $name . ' already exists and was left as it is.' );
 	}
 
 	/**
@@ -865,9 +857,8 @@ return new class() extends Command {
 	/**
 	 * Write the `bootstrap.php` that `wp zt add` appends to.
 	 *
-	 * Left alone if one already exists: it is the plugin's own file the moment
-	 * it is written, and `init` has no business replacing declarations someone
-	 * has since made in it.
+	 * The method leaves an existing file alone. It is the plugin's own file once
+	 * written, and `init` must not replace declarations someone has made in it.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $text_domain The text domain the copied source was rewritten to.
@@ -877,7 +868,7 @@ return new class() extends Command {
 		$destination = rtrim( $plugin_root, '/\\' ) . '/bootstrap.php';
 
 		if ( is_file( $destination ) ) {
-			$this->log( 'bootstrap.php already exists -- left as it is.' );
+			$this->log( 'bootstrap.php already exists and was left as it is.' );
 			return;
 		}
 
@@ -905,13 +896,12 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Add a PSR-4 autoload entry for the copied namespace to the consuming
-	 * plugin's own composer.json, then refresh its autoloader.
+	 * Add a PSR-4 entry for the copied namespace to composer.json, then refresh
+	 * the autoloader.
 	 *
-	 * Warns and asks for confirmation before overwriting when the chosen
-	 * namespace is already declared there pointing at a *different*
-	 * directory, rather than silently repointing an existing autoload
-	 * entry a plugin may still rely on elsewhere.
+	 * When composer.json already maps the chosen namespace to a different
+	 * directory, the method warns and asks for confirmation before overwriting.
+	 * The plugin may still rely on the existing entry elsewhere.
 	 *
 	 * @param string                    $plugin_root      Absolute path to the consuming plugin's root.
 	 * @param string                    $composer_path    Absolute path to the plugin's composer.json.
@@ -922,19 +912,18 @@ return new class() extends Command {
 	 */
 	private function update_composer_autoload( string $plugin_root, string $composer_path, ?array $composer, string $target_namespace, string $root ): void {
 		if ( null === $composer ) {
-			$this->warning( 'No composer.json found at ' . $plugin_root . ' -- add the autoload entry yourself: "' . $target_namespace . '\\\\": "' . $root . '/"' );
+			$this->warning( 'No composer.json found at ' . $plugin_root . ', so add the autoload entry yourself: "' . $target_namespace . '\\\\": "' . $root . '/"' );
 			return;
 		}
 
 		$existing_root = $this->get_existing_root( $composer, $target_namespace );
 		if ( null !== $existing_root && $existing_root !== rtrim( $root, '/' ) ) {
 			/*
-			 * `confirm()` answers yes under `--yes`, which here would repoint a
-			 * PSR-4 entry the plugin's existing classes autoload through --
-			 * silently, and for classes this command never touched. So the
-			 * unattended answer is the safe one rather than the default one: the
-			 * entry is left alone and named, which is the same outcome as
-			 * declining the prompt.
+			 * `confirm()` answers yes under `--yes`, which would repoint a PSR-4
+			 * entry that the plugin's existing classes autoload through. Those are
+			 * classes this command never touched. The unattended answer is therefore
+			 * the safe one: the command leaves the entry alone and names it, as if
+			 * you had declined the prompt.
 			 */
 			$overwrite = empty( $this->get_assoc_args()['yes'] )
 				&& $this->confirm(

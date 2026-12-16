@@ -375,7 +375,7 @@ final class MigrationsTest extends TestCase {
 
 		$command->handle( array(), array() );
 
-		$this->assertSame( array( 'success', 'Already up to date -- nothing to run.' ), $this->last_wp_cli_call() );
+		$this->assertSame( array( 'success', 'Already up to date. Nothing to run.' ), $this->last_wp_cli_call() );
 	}
 
 	public function test_run_migrations_command_reports_a_failing_migration_as_an_error_rather_than_throwing(): void {

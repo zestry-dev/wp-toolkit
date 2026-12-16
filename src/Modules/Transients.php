@@ -20,22 +20,24 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Reads and writes transients, under keys namespaced to your plugin.
  *
- * WordPress decides where a transient actually lives: an external object cache
- * when the site has one, the options table when it does not. You get the same
- * API either way.
+ * WordPress decides where a transient is stored. An external object cache
+ * holds it when the site has one, and the options table when it does not. You
+ * get the same API either way.
  *
- * Keys are prefixed with your plugin slug, which matters more here than it
- * looks — every plugin's transients share one namespace, so an unprefixed
- * `config` is a collision waiting to happen.
+ * Keys are prefixed with your plugin slug. Every plugin's transients share one
+ * namespace, so an unprefixed key such as `config` can collide with another
+ * plugin's.
  *
- * Values round-trip exactly as you stored them, `false` and `null` included, so
- * storing "we asked and there was nothing" works — {@see has()} is what tells
- * that apart from never having asked.
+ * Values come back exactly as you stored them, `false` and `null` included. You
+ * can store "we asked and there was nothing", and {@see has()} tells that apart
+ * from never having asked.
  *
- * **Treat every value as optional.** A transient can disappear before its
- * expiry: an object cache evicts under memory pressure, and a deploy may clear
- * it entirely. Anything you cannot recompute belongs in {@see Options}, not
- * here. Anything that only needs to survive the current request is cheaper in
+ * > [!CAUTION]
+ * > **Treat every transient value as optional.** An object cache can evict a
+ * > transient before its expiry, and a deploy can clear the cache. Store
+ * > anything you cannot recompute in {@see Options}.
+ *
+ * A value that only has to survive the current request is cheaper in
  * {@see Globals}.
  *
  * @example Storing something expensive to work out
@@ -72,12 +74,13 @@ class Transients extends Module {
 	/**
 	 * The key every value is wrapped under before storing.
 	 *
-	 * WordPress returns `false` from `get_transient()` for a key that is not
-	 * there, so a stored `false` would be indistinguishable from a miss — and,
-	 * worse, indistinguishable *differently* on different sites: an object cache
-	 * returns the `false` you stored, while the options table turns it into
-	 * `''`. Wrapping means the presence of this key is the answer, and the value
-	 * beneath it is whatever you put there.
+	 * WordPress returns `false` from `get_transient()` for a missing key, so a
+	 * stored `false` would look like a miss.
+	 *
+	 * It would also differ between sites. An object cache returns the `false`
+	 * you stored, and the options table turns it into `''`. With the wrapper,
+	 * the presence of this key is the answer, and the value beneath it is
+	 * whatever you stored.
 	 *
 	 * @internal Storage detail. Read values through {@see get()}, not by calling
 	 * `get_transient()` yourself.
@@ -120,8 +123,7 @@ class Transients extends Module {
 	/**
 	 * Whether a value is stored under this key.
 	 *
-	 * Distinct from `null !== get()`, which cannot tell a stored `null` from a
-	 * missing key.
+	 * Unlike `null !== get()`, it tells a stored `null` from a missing key.
 	 *
 	 * @param string $key Your own key, unprefixed.
 	 * @return bool True when something is stored, whatever its value.
@@ -134,15 +136,12 @@ class Transients extends Module {
 	/**
 	 * Delete a stored value.
 	 *
-	 * Deleting something that was never there is not an error, and nothing
-	 * is returned either way.
+	 * Deleting a key that was never stored is not an error.
 	 *
-	 * There is deliberately no "delete everything" companion. Every plugin's
-	 * transients share one object-cache group, and that cache offers no way to
-	 * list keys — so such a method could only either miss everything on a site
-	 * with an object cache, or delete other plugins' entries along with yours.
-	 * Track the keys you need to clear, or give them a short enough `$ttl` that
-	 * clearing is unnecessary.
+	 * There is no method that deletes every transient. An object cache cannot
+	 * list keys, and every plugin's transients share one group. Track the keys
+	 * you need to clear, or give them a `$ttl` short enough that clearing is
+	 * unnecessary.
 	 *
 	 * @param string $key Your own key, unprefixed.
 	 * @return void
@@ -155,8 +154,8 @@ class Transients extends Module {
 	/**
 	 * Read a value, or work it out, store it and return it.
 	 *
-	 * The callback runs only on a miss, and whatever it returns is stored, `null`
-	 * and `false` included, so "there was nothing" is remembered too.
+	 * The callback runs only on a miss. Whatever it returns is stored, `null` and
+	 * `false` included, so "there was nothing" is remembered too.
 	 *
 	 * To skip storing on failure, throw from the callback. A returned `WP_Error`
 	 * is a value like any other and is kept for the whole `$ttl`.
@@ -194,9 +193,9 @@ class Transients extends Module {
 	/**
 	 * Your key with the plugin's prefix, checked for length.
 	 *
-	 * Loud rather than silent: an over-long transient key is truncated by the
-	 * database, so two different keys can quietly become one and start
-	 * returning each other's values.
+	 * It throws for a key that is too long, because the database truncates an
+	 * over-long transient key. Two different keys could then become one and return
+	 * each other's values.
 	 *
 	 * @param string $key Your own key, unprefixed.
 	 * @return string The prefixed key WordPress will store under.

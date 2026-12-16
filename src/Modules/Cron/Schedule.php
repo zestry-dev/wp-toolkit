@@ -22,23 +22,25 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for file-based WP-Cron scheduled events.
  *
- * A schedule file returns a subclass instance. The Cron module wires it
- * (assigning the shared plugin, so `with()` reaches every module),
- * ensures its recurrence is scheduled with WordPress, and binds `run()` to
- * fire when WP-Cron's pseudo-cron eventually dispatches the hook.
+ * A schedule file returns a subclass instance. The Cron module wires it, so
+ * `with()` reaches every module. The module schedules the recurrence with
+ * WordPress and binds `run()` to the hook that WP-Cron's pseudo-cron
+ * dispatches.
  *
  * A file at `resources/schedules/cleanup-logs.php` registers under the hook
  * `{plugin-slug}_cleanup-logs` (see {@see Cron::get_schedule_slug()}).
  * `wp zt make schedule <name>` generates a starting point.
  *
- * `recurrence()` returns a WordPress built-in (`'hourly'`, `'twicedaily'`,
- * `'daily'`, `'weekly'`) or a key from {@see Cron::get_custom_interval_slug()}, for an
- * interval the plugin registered itself with
- * {@see Cron::add_custom_interval()}. Either way the Cron module checks the
- * key resolves before scheduling anything, so a typo or a missing
- * `add_custom_interval()` call throws rather than failing silently later. The
- * check runs where events are scheduled -- in wp-admin, during a cron run and
- * under WP-CLI -- not on an ordinary front-end request.
+ * `recurrence()` returns one of:
+ *
+ * - a WordPress built-in: `'hourly'`, `'twicedaily'`, `'daily'` or `'weekly'`;
+ * - a key from {@see Cron::get_custom_interval_slug()}, for an interval you
+ *   registered with {@see Cron::add_custom_interval()}.
+ *
+ * The Cron module checks that the key resolves before it schedules anything. A
+ * typo or a missing `add_custom_interval()` call throws. The check runs in
+ * wp-admin, during a cron run and under WP-CLI, and not on an ordinary
+ * front-end request.
  *
  * @stub schedule.php.stub
  */
@@ -57,10 +59,11 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * The recurrence this event repeats on.
 	 *
-	 * Either a WordPress built-in (`'hourly'`, `'twicedaily'`, `'daily'`,
-	 * `'weekly'`) or a
-	 * key obtained from {@see Cron::get_custom_interval_slug()} for an
-	 * interval registered via {@see Cron::add_custom_interval()}.
+	 * Return one of:
+	 *
+	 * - a WordPress built-in: `'hourly'`, `'twicedaily'`, `'daily'` or `'weekly'`;
+	 * - a key from {@see Cron::get_custom_interval_slug()}, for an interval
+	 *   registered with {@see Cron::add_custom_interval()}.
 	 *
 	 * @return string
 	 */
@@ -69,11 +72,10 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * Run the scheduled work.
 	 *
-	 * Called when WP-Cron's pseudo-cron dispatches this event's hook. An
-	 * exception thrown here is caught and logged by the Cron module rather
-	 * than propagating — a failed occurrence does not stop other due hooks
-	 * from firing in the same request, and does not affect the next
-	 * scheduled occurrence.
+	 * Called when WP-Cron's pseudo-cron dispatches this event's hook. The Cron
+	 * module catches and logs an exception thrown here. A failed occurrence
+	 * does not stop other due hooks in the same request, and does not affect
+	 * the next occurrence.
 	 *
 	 * @return void
 	 */
@@ -82,20 +84,16 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * The timestamp of this event's first occurrence.
 	 *
-	 * Defaults to as soon as possible (`time()`). Override to anchor a
-	 * recurring event to a specific time of day (for example, the next
-	 * occurrence of 6am) — every later occurrence falls at
-	 * `initial_run_at() + N * recurrence_seconds`, so anchoring the first one
-	 * anchors all of them.
+	 * The default is as soon as possible (`time()`). Override it to anchor a
+	 * recurring event to a time of day, such as the next 6am. Every later
+	 * occurrence falls at `initial_run_at() + N * recurrence_seconds`, so
+	 * anchoring the first one anchors all of them.
 	 *
 	 * > [!NOTE]
-	 * > **Read only when an occurrence is actually created.** That means first
-	 * > registration, and again on the re-schedule a changed `recurrence()`
-	 * > forces, since the old occurrence is cleared and replaced. Change this
-	 * > alone in a later release, with the recurrence untouched, and a site
-	 * > that already has the event keeps its existing anchor. `recurrence()` is
-	 * > the opposite -- it is re-checked on every admin page, cron run and WP-CLI
-	 * > command.
+	 * > **The Cron module reads this method only when it creates an
+	 * > occurrence.** That happens at first registration, and again when a
+	 * > changed `recurrence()` replaces the occurrence. A later release that
+	 * > changes only this method does not move an event a site already has.
 	 *
 	 * @return int Unix timestamp of the first occurrence.
 	 */
@@ -106,15 +104,16 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * Whether more than one occurrence of this event may run concurrently.
 	 *
-	 * Defaults to false: the Cron module wraps `run()` in a lock, so an
-	 * occurrence that is still running when the next one becomes due is skipped
-	 * rather than overlapping it. The lock is trusted for the recurrence's
-	 * interval, an hour at most: a run longer than that is taken for one that
-	 * died, and the next occurrence starts beside it. WP-Cron itself has no
-	 * built-in concurrency protection — a slow task or a burst of near
-	 * simultaneous pseudo-cron requests can otherwise dispatch the same hook
-	 * twice at once. Override to return true only for work that is genuinely
-	 * safe to run concurrently with itself.
+	 * The default is false. The Cron module wraps `run()` in a lock:
+	 *
+	 * - An occurrence still running when the next one is due is skipped.
+	 * - The lock is released when `run()` returns.
+	 * - A lock left by a request that died expires after the recurrence's interval,
+	 *   an hour at most. The next occurrence then starts beside the dead one.
+	 *
+	 * WP-Cron has no concurrency protection of its own. A slow task or a burst
+	 * of simultaneous pseudo-cron requests can dispatch the same hook twice.
+	 * Return true only for work that is safe to run concurrently with itself.
 	 *
 	 * @return bool
 	 */
@@ -125,10 +124,10 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * The hook this event is scheduled under.
 	 *
-	 * Your filename with the plugin slug prefixed, since WP-Cron's event list is
-	 * shared by every plugin on the site: `resources/schedules/cleanup.php` runs as
-	 * `{plugin-slug}_cleanup`. This is the name `wp cron event list` shows, and
-	 * what `wp_next_scheduled()` and `wp_clear_scheduled_hook()` take.
+	 * Your filename with the plugin slug prefixed, because every plugin on the
+	 * site shares WP-Cron's event list. `resources/schedules/cleanup.php` runs
+	 * as `{plugin-slug}_cleanup`. `wp cron event list` shows this name, and
+	 * `wp_next_scheduled()` and `wp_clear_scheduled_hook()` take it.
 	 *
 	 * @return string
 	 */

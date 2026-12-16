@@ -7,9 +7,16 @@
 
 Contract for objects the plugin can wire.
 
-An object implementing this interface can be given the shared plugin, which is what lets it reach every module through `with()`. The `WithPlugin` trait provides a conforming implementation, so a class using the trait only has to declare that it implements this.
+An object implementing this interface can be given the shared plugin. With the plugin, the object reaches every module through `with()`.
 
-`Module` already does both. This is for everything else the plugin wires but does not build — a CLI command, an AJAX action, an admin page, anything a discovered file returns — which reaches its dependencies exactly the way a module does.
+The `WithPlugin` trait implements it. A class using the trait only declares `implements PluginAware`.
+
+`Module` already does both. Everything else that the plugin wires and does not build implements this interface:
+
+- a CLI command
+- an AJAX action
+- an admin page
+- anything else a discovered file returns
 
 ## Methods
 

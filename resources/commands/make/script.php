@@ -16,9 +16,9 @@ return new class() extends MakeCommand {
 	/**
 	 * Whether this run writes a shared package rather than an entry.
 	 *
-	 * Set from `--shared` before anything else runs, since the stub, the
-	 * directory and the name rule all depend on it and none of those hooks is
-	 * handed the command's arguments.
+	 * Set from `--shared` before anything else runs. The stub, the directory and
+	 * the name rule depend on it, and none of those hooks receives the command's
+	 * arguments.
 	 *
 	 * @var bool
 	 */
@@ -34,36 +34,44 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a script of this plugin's own, or a package its scripts share.
 	 *
-	 * Without `--shared`, writes an entry under `src/entries/<name>/`, which the
-	 * build compiles to `build/entries/<name>` and the `assets` module registers
-	 * on `init`. Using it is then one call, from an admin page, a shortcode,
-	 * anywhere:
+	 * Without `--shared`, the command writes an entry under
+	 * `src/entries/<name>/`. The build compiles it to `build/entries/<name>`, and
+	 * the `assets` module registers it on `init`. One call enqueues it, from an
+	 * admin page, a shortcode or anywhere else:
 	 *
 	 *     $this->with( Assets::class )->enqueue_entry( 'settings' );
 	 *
-	 * The stylesheet beside `index.ts` is imported by it, which is what gets it
-	 * built; it is registered under the same handle, so enqueuing the script
-	 * brings it along.
+	 * The stylesheet beside `index.ts` is imported by it, which gets it built.
+	 * It is registered under the same handle, so enqueuing the script brings it
+	 * along.
 	 *
-	 * With `--shared`, writes an npm workspace under `src/shared/<name>/`,
-	 * imported by name from anywhere in the plugin — an entry, a block, another
-	 * shared package:
+	 * With `--shared`, the command writes an npm workspace under
+	 * `src/shared/<name>/`. You import it by name from anywhere in the plugin: an
+	 * entry, a block or another shared package:
 	 *
 	 *     import { greet } from '@acme-plugin/formatting';
 	 *
-	 * Nothing that imports it bundles a copy: the build compiles it once into
-	 * `build/shared/` and makes every importer declare it as a dependency
-	 * instead, the same treatment `@wordpress/element` already gets. The scope
-	 * is your plugin slug. A package name is an npm one and takes no capitals or
-	 * spaces, so a name holding either is written as the one npm accepts and the
-	 * command says what it wrote. Run `npm install` afterwards: npm is what links
-	 * the new directory into `node_modules/`, and until it has, the import
-	 * resolves to nothing.
+	 * Nothing that imports it bundles a copy. The build compiles it once into
+	 * `build/shared/`. Every importer declares it as a dependency, the way
+	 * `@wordpress/element` is treated.
 	 *
-	 * Either one is built by the `webpack.config.js` that `wp zt add assets`
-	 * writes, which is what lets one build produce blocks, entries and shared
-	 * packages together. A stock `@wordpress/scripts` setup cannot; the
-	 * JavaScript guide covers why.
+	 * - The scope is your plugin slug.
+	 * - A package name is an npm name, so it takes no capitals or spaces. The
+	 *   command writes any other name as the one npm accepts and says what it
+	 *   wrote.
+	 * - Run `npm install` afterwards. npm links the new directory into
+	 *   `node_modules/`, and until then the import resolves to nothing.
+	 *
+	 * The `webpack.config.js` that `wp zt add assets` writes builds both kinds,
+	 * so one build produces blocks, entries and shared packages together. A stock
+	 * `@wordpress/scripts` setup cannot do that. The JavaScript guide says why.
+	 *
+	 * `--kind=module` registers an ES module:
+	 *
+	 * - For an entry, it holds Interactivity API code outside a block.
+	 * - For a shared package, its importers must be modules themselves.
+	 *
+	 * An entry defaults to `script`. A shared package asks when you omit the flag.
 	 *
 	 * ## OPTIONS
 	 *
@@ -74,11 +82,8 @@ return new class() extends MakeCommand {
 	 * : Write a package other scripts import, rather than an entry you enqueue.
 	 *
 	 * [--kind=<kind>]
-	 * : How WordPress loads it. `script` registers a classic handle and works
-	 * everywhere. `module` registers an ES module, which needs WordPress 6.5 or
-	 * newer: for an entry, that is Interactivity API code outside a block; for a
-	 * shared package, its importers must be modules themselves. An entry
-	 * defaults to `script`; a shared package asks when omitted.
+	 * : How WordPress loads it. `script` registers a classic handle. `module`
+	 * registers an ES module and needs WordPress 6.5 or newer.
 	 * ---
 	 * options:
 	 *   - script
@@ -140,11 +145,10 @@ return new class() extends MakeCommand {
 		$kind = $this->resolve_kind( $assoc_args );
 
 		/*
-		 * Only `kind`. A script package's handle and the global it publishes are
-		 * composed by the generated `webpack.config.js`, from this same slug and
-		 * the directory name -- and the handle it composes is the string it
-		 * writes into every importer's own `.asset.php`. Writing either here too
-		 * would be a second opinion that can disagree with the one that counts.
+		 * Only `kind`. The generated `webpack.config.js` composes a package's
+		 * handle and global from this slug and the directory name, and writes the
+		 * handle into every importer's `.asset.php`. A second copy here could
+		 * disagree with the one that counts.
 		 */
 		$wordpress = sprintf( "{\n\t\t\"kind\": \"%s\"\n\t}", $kind );
 
@@ -216,12 +220,11 @@ return new class() extends MakeCommand {
 	/**
 	 * The npm scope this plugin's shared packages sit under.
 	 *
-	 * The plugin's own slug, which the generated `webpack.config.js` also carries
-	 * -- so the name a package is imported by and the handle the build registers
-	 * it under are composed from one string. `wp zt make block` takes a block
-	 * namespace from the same place, and `add assets` writes the build
-	 * configuration from it, so all three agree without any of them reading the
-	 * others.
+	 * The plugin's own slug, which the generated `webpack.config.js` also carries.
+	 * The import name of a package and the handle the build registers it under
+	 * both come from that one string. `wp zt make block` takes a block namespace
+	 * from the same place, and `add assets` writes the build configuration from
+	 * it.
 	 *
 	 * Not the text domain: that names a translation catalogue, and is free to
 	 * differ from the slug.

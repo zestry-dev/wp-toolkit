@@ -7,7 +7,9 @@
 
 Generate a new cron schedule.
 
-The Cron module discovers it. It walks your `resources/schedules/` directory, requires every file in it and binds the `Schedule` each one returns to its own hook. In wp-admin, during a cron run and under WP-CLI (not on an ordinary front-end request) it also calls `wp_schedule_event()` for each one that is not already on the calendar. Writing the file is the whole registration; nothing has to be declared anywhere.
+The Cron module discovers it. It walks your `resources/schedules/` directory and requires every file in it. Writing the file is the whole registration.
+
+The module binds the `Schedule` each file returns to its own hook. It also calls `wp_schedule_event()` for each schedule not yet on the calendar. That call runs only in wp-admin, during a cron run and under WP-CLI, never on an ordinary front-end request.
 
 Needs the `cron` module, so run `wp zt add cron` first if you have not already.
 
@@ -24,7 +26,7 @@ Needs the `cron` module, so run `wp zt add cron` first if you have not already.
   Overwrite an existing file without asking, for an unattended run.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace; the generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
 
 ## Examples
 

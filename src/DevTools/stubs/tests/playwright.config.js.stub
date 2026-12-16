@@ -1,13 +1,15 @@
 /**
  * Playwright configuration for the {{title}} end-to-end tests.
  *
- * Everything comes from `@wordpress/scripts`: a logged-in admin, one worker,
- * a trace and a screenshot kept for a failing test. Two things are this
- * plugin's own. The site is the one `.wp-env.test.json` describes, on its
- * port, unless `WP_BASE_URL` names another. And it is started with
- * `npm run env:start` rather than the default `npm run wp-env start`, which
- * is the development site. If something already answers on the port, it is
- * reused and nothing is started.
+ * `@wordpress/scripts` provides a logged-in admin, one worker, and a trace and
+ * a screenshot for each failing test. This file changes two things.
+ *
+ * - The site is the one `.wp-env.test.json` describes, on its port. Set
+ *   `WP_BASE_URL` to use another site.
+ * - `npm run env:start` starts the site, not the default `npm run wp-env start`,
+ *   which starts the development site.
+ *
+ * If something already answers on the port, Playwright reuses it.
  */
 
 /**
@@ -18,7 +20,7 @@ const { join } = require( 'node:path' );
 
 const WP_ENV_CONFIG = join( __dirname, '..', '..', '.wp-env.test.json' );
 
-// Before the base config is read: it takes its URL and port from this.
+// Set this before the base config loads. The base config reads its URL from it.
 if ( ! process.env.WP_BASE_URL && existsSync( WP_ENV_CONFIG ) ) {
 	const { port = 8889 } = JSON.parse( readFileSync( WP_ENV_CONFIG, 'utf8' ) );
 

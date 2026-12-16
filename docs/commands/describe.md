@@ -9,24 +9,33 @@
 
 Report what this plugin has, where each module looks, and what it expects.
 
-Answers the questions someone arriving at an unfamiliar plugin has to answer before touching anything: which features are installed, which of them are actually built, which directory each one reads, and what a file dropped in there has to return. All of it is derived — from `registry.php`, your `zestry.json`, your `bootstrap.php` and the classes on disk — so it cannot describe a plugin that is not the one you have.
+The report answers what you need to know about an unfamiliar plugin before you touch it:
 
-`--format=json` is the same answer for a script or an agent, which is why this exists as well as the documentation: a page describes the toolkit, this describes *your* plugin.
+- which features are installed;
+- which of them are built;
+- which directory each one reads;
+- what a file in that directory has to return.
 
-Reads only. Nothing here edits a file, and no module is ever built.
+The command derives all of it from `registry.php`, your `zestry.json`, your `bootstrap.php` and the classes on disk. It describes the plugin you have.
+
+`--format=json` gives the same answer for a script or an agent. A docs page describes the toolkit, and this command describes your plugin.
+
+The command edits no file and builds no module.
 
 ## What it cannot tell you
 
-What a module was configured to do. A module whose entry names a configurator is marked `configured`, but what that callback does is only found by running it — which this command does not do, for the same reason `wp zt doctor` does not. The report says where to look rather than guessing.
+The command cannot tell what a module was configured to do. A module whose entry names a configurator is marked `configured`.
+
+Only running that callback shows what it does. This command does not run it, as `wp zt doctor` does not. The report says where to look.
 
 ## Options
 
 - **`[--format=<format>]`**  
-  Render output in a particular format. `report` is the default read by a person; the rest are the same rows for a script.  
+  Render output in a particular format. `report` is the default, for a person. The other formats print the same rows for a script.  
   Accepts `report`, `table`, `csv`, `json`, `yaml`.
 
 - **`[--installed]`**  
-  Only what is actually in this plugin. Without it, everything installable is listed, so you can see what you have not added yet.
+  Only what is in this plugin. Without the flag, everything installable is listed, so you can see what you have not added yet.
 
 ## Examples
 

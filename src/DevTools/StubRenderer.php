@@ -21,12 +21,13 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Renders a `wp zt make` stub file into a new, ready-to-edit PHP file.
  *
- * Unlike {@see Copier} (which rewrites real, already-valid PHP source with a
- * `token_get_all()`-based parser), a stub is not valid PHP on its own — it
- * contains `{{placeholder}}` tokens a real PHP tokenizer would choke on — so
- * rendering here is a plain string substitution instead. This is
- * deliberately not shared machinery with Copier: a stub is authored content
- * being filled in, not existing source being namespace-rewritten.
+ * Unlike {@see Copier}, which rewrites valid PHP source with `token_get_all()`,
+ * a stub is not valid PHP on its own. It contains `{{placeholder}}` tokens that
+ * a PHP tokenizer cannot parse. This class renders by plain string substitution
+ * instead.
+ *
+ * It shares no code with Copier. A stub is authored content being filled in,
+ * not existing source being namespace-rewritten.
  */
 class StubRenderer extends Module {
 
@@ -69,9 +70,10 @@ class StubRenderer extends Module {
 	 * Normalize a name into the lowercase, hyphenated form a slug has to take.
 	 *
 	 * An npm scope, a block namespace and an ability name accept the same narrow
-	 * character set, and a plugin slug or a name typed on the command line need
-	 * not already satisfy it. {@see \Zestry\WPToolkit\Kernel\Helpers\Str::slug()} does the work,
-	 * so a name reduced for a stub and a name reduced anywhere else agree.
+	 * character set. A plugin slug or a name typed on the command line may not
+	 * satisfy it. {@see \Zestry\WPToolkit\Kernel\Helpers\Str::slug()} does the
+	 * work, so a name reduced for a stub and a name reduced anywhere else
+	 * agree.
 	 *
 	 * @param string $name The name to normalize.
 	 * @return string The slug form.
@@ -83,10 +85,12 @@ class StubRenderer extends Module {
 	/**
 	 * Convert a kebab-case or snake_case name into a camelCase identifier.
 	 *
-	 * A JavaScript global has to be a valid identifier, and neither a hyphen nor
-	 * a leading digit is one, so `acme-plugin` becomes `acmePlugin`. Anything else
-	 * outside `[A-Za-z0-9_$]` is dropped rather than escaped -- a name that
-	 * needed escaping would be a poor global whatever it was turned into.
+	 * A JavaScript global has to be a valid identifier. A hyphen is not valid,
+	 * so `acme-plugin` becomes `acmePlugin`. A leading digit is not valid
+	 * either.
+	 *
+	 * Anything else outside `[A-Za-z0-9_$]` is dropped, not escaped. A name
+	 * that needed escaping would be a poor global in any form.
 	 *
 	 * @param string $name The local name, e.g. `acme-plugin`.
 	 * @return string The camelCase form.

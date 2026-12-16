@@ -8,13 +8,13 @@ For the absolutes alone, with the tables and the caveats stripped out, see [Rule
 
 Everything is a **[`Module`](modules/module.md)**, and `bootstrap.php` lists every one. Nothing outside that list is ever built — asking for an undeclared module throws.
 
-**Does it do anything without being called?** If yes, it implements [`Bootable`](kernel/bootable.md), its `on_boot()` runs once when the plugin builds it, and its entry goes under the hook it acts on. If no, it has no `on_boot()`, sits there until something calls it, and its entry goes at the top level. Reached the same way either way.
+**Should `on_boot()` run when a hook fires?** If yes, it implements [`Bootable`](kernel/bootable.md), and its entry goes under that hook. When the hook fires, the plugin builds the module and calls `on_boot()`. If no, it runs only when your code calls it, and its entry goes at the top level. Reached the same way either way.
 
 Reach any module with `$this->with( X::class )` — the same instance every time, from a module or from any file a module discovers.
 
 ## `bootstrap.php`
 
-The top level is for modules that do nothing until something asks. A module that acts on its own goes under the hook it acts on.
+A `Bootable` module goes under the hook that should run its `on_boot()`. Any other module goes at the top level.
 
 ```php
 return array(
@@ -38,7 +38,7 @@ return array(
 );
 ```
 
-Leaving a module that acts on its own at the top level throws, naming the headings. Asking for a module before its heading fires throws, naming the hook; a hook that has already fired builds it immediately, so a heading reads as "not before".
+Leaving a `Bootable` module at the top level throws, naming the headings. Asking for a module before its heading fires throws, naming the hook; a hook that has already fired builds it immediately, so a heading reads as "not before".
 
 ## Namespaces
 
@@ -261,7 +261,7 @@ Each type writes one file into the directory its module discovers, so the genera
 
 | Exception | Raised when |
 |---|---|
-| [`ModuleException`](kernel/module-exception.md) | Base class for every declaration, resolution and boot failure, so one `catch` covers all of them. Thrown directly for a `bootstrap.php` it cannot read, a module that acts on its own left at the top level, a module nothing declared, and a module asked for before the hook it is listed under |
+| [`ModuleException`](kernel/module-exception.md) | Base class for every declaration, resolution and boot failure, so one `catch` covers all of them. Thrown directly for a `bootstrap.php` it cannot read, a `Bootable` module left at the top level, a module nothing declared, and a module asked for before the hook it is listed under |
 | [`DiscoveryException`](kernel/discovery-exception.md) | A discovered file returned something other than the base class that module expects, two files claim one registered name, a filename a destination cannot carry, an SVG icon WordPress would strip, or WordPress refused the registration |
 | [`ModuleNotFoundException`](kernel/module-not-found-exception.md) | `with()`, `get()` or `make()` named a class that does not exist or does not extend `Module` |
 | [`CircularDependencyException`](kernel/circular-dependency-exception.md) | Two modules built with `make()` reached for each other while building. `get()` cannot cycle |

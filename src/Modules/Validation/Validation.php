@@ -22,9 +22,9 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
 /**
  * Describe data with a class, then check it, clean it and build it.
  *
- * A class whose properties are typed and declared is the whole description:
- * the schema a caller reads, the checks a value must pass, and the object you
- * get back. Nothing to extend and nothing to register:
+ * A class with typed, declared properties is the whole description. It gives
+ * the schema a caller reads, the checks a value passes and the object you get
+ * back. Nothing to extend and nothing to register:
  *
  * ```
  * final class Booking extends Structure {
@@ -52,7 +52,7 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * ```
  *
  * A route, an ability and an AJAX action use the same declarations on their
- * own properties, and check what arrives before your code runs -- so most of
+ * own properties. They check what arrives before your code runs, so most of
  * the time you declare and never call this.
  *
  * ## Declaring a property
@@ -71,49 +71,52 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * | `object`, `\stdClass` | any object | a `\stdClass` |
  * | {@see UploadedFile} | an upload, on a REST route or an AJAX action | the file |
  *
- * **No default makes it required.** A default makes it optional, and is what a
- * caller is told leaving it out gets them; `?Type $x = null` is the way to say
- * "optional, with no value".
+ * **No default makes a property required.** A default makes it optional, and
+ * callers are told the default is what they get when they leave it out. Write
+ * `?Type $x = null` for "optional, with no value".
  *
- * **Types shape, rules narrow.** A rule never changes what kind of value a
- * property holds; it only limits which values of that kind pass. Something
- * with properties of its own -- an address, a guest -- is a {@see Structure}, not a rule.
- *
- * **Something with properties of its own extends {@see Structure}.** Its
- * constructor is private, so the only way to get one is to have it built and
- * checked: by a request, or by {@see parse()}.
+ * **A value with properties of its own extends {@see Structure}.** Its
+ * constructor is private. A request or {@see parse()} builds one, and every
+ * property has been checked.
  *
  * ## In what order
  *
- * For each value: its type and the schema of its rules are checked against
- * what was sent, then it is cast, then each rule's `sanitize()` runs, then each
- * rule's `check()`, in the order written, and last an enum, a date or an
- * object is built from it. So a `check()` sees the value `handle()` gets: a
- * `check()` typed `int` gets 5 where a query string sent `"5"`, and one that
- * looks a slug up gets it already cleaned. A class, a list or a map is checked
- * from the inside out -- every property, item and entry first, then the rules
- * on the whole -- and a level whose contents failed is not checked as a whole.
+ * Each value goes through these steps, in this order:
+ *
+ * 1. Its type and the schema of its rules are checked against what was sent.
+ * 2. It is cast.
+ * 3. Each rule's `sanitize()` runs.
+ * 4. Each rule's `check()` runs, in the order written.
+ * 5. An enum, a date or an object is built from it.
+ *
+ * A `check()` therefore sees the value `handle()` gets. A `check()` typed
+ * `int` gets 5 where a query string sent `"5"`. A `check()` that looks a slug
+ * up gets it already cleaned.
+ *
+ * A class, a list or a map is checked from the inside out. Every property,
+ * item and entry is checked first, then the rules on the whole. A level whose
+ * contents failed is not checked as a whole.
  *
  * Every problem is reported, one per place, keyed by a path such as
- * `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error` whose
- * data holds them under `errors`, keyed by path, with the names of the
- * top-level properties involved under `params`. Its code is that of the
- * surface: `rest_invalid_param` from a route and from an AJAX action,
- * `ability_invalid_input` from an ability, and `validation_failed` from
- * {@see parse()}.
+ * `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error`:
  *
- * On a route, an ability or an AJAX action, the permission check comes in
- * between: the schema, the cast and each rule's `sanitize()` run before it, so
- * it can decide on the values `handle()` gets, and each rule's `check()` runs
- * once the caller is allowed in, just before `handle()`. That is why a
- * `sanitize()` has to be a pure clean -- see {@see Rule}.
+ * - Its data holds the problems under `errors`, keyed by path.
+ * - Its data holds the names of the top-level properties involved under
+ *   `params`.
+ * - Its code is `rest_invalid_param` from a route or an AJAX action,
+ *   `ability_invalid_input` from an ability, `validation_failed` from
+ *   {@see parse()}.
+ *
+ * On a route, an ability or an AJAX action, the permission check runs before
+ * each `check()`. Each `check()` then runs directly before `handle()`. See
+ * {@see Rule} for what that means for a `sanitize()`.
  *
  * ## Translating
  *
  * An attribute takes only constant expressions, so `__()` cannot go in one.
- * State what needs working out at runtime as a partial schema over the derived
- * one -- `$overrides` here, `args()` on a route, `input_schema()` on an
- * ability:
+ * State what is worked out at runtime as a partial schema over the derived
+ * one. It goes in `$overrides` here, `args()` on a route and `input_schema()`
+ * on an ability:
  *
  * ```
  * array(
@@ -123,17 +126,25 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  * )
  * ```
  *
- * A keyed map is merged into, so naming one description leaves the type, the
- * rules and the required-ness alone. A list -- `required`, an `enum` -- is
- * replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An
- * empty schema -- `properties` naming nothing, a property or `items` given as
- * `array()` -- changes nothing.
+ * The overrides merge like this:
  *
- * What you state is enforced, not only published, at any depth: `properties`,
- * `patternProperties`, `additionalProperties` and `required` on a
- * {@see MapOf}, `items` on a {@see ListOf}, and any schema on a value declared
- * as `'mixed'`, which WordPress checks whole and which is kept as sent. A
- * wrong shape is refused with the schema, before the permission check.
+ * - A keyed map is merged into, so naming one description leaves the type, the
+ *   rules and the required-ness alone.
+ * - A list, such as `required` or an `enum`, is replaced whole.
+ * - An empty schema changes nothing: `properties` naming nothing, or a
+ *   property or `items` given as `array()`.
+ *
+ * See [`Arr::replace_recursive()`](../../kernel/arr.md).
+ *
+ * What you state is enforced, not only published, at any depth:
+ *
+ * - `properties`, `patternProperties`, `additionalProperties` and `required`
+ *   on a {@see MapOf};
+ * - `items` on a {@see ListOf};
+ * - any schema on a value declared as `'mixed'`, which WordPress checks whole
+ *   and which is kept as sent.
+ *
+ * A wrong shape is refused with the schema, before the permission check.
  */
 class Validation extends Module {
 
@@ -155,8 +166,8 @@ class Validation extends Module {
 	/**
 	 * The keywords WordPress checks on one kind of value only, by that kind.
 	 *
-	 * Any other rule keyword -- `enum`, `anyOf`, `oneOf`, `title`,
-	 * `description` -- applies to every value.
+	 * Any other rule keyword (`enum`, `anyOf`, `oneOf`, `title`,
+	 * `description`) applies to every value.
 	 */
 	private const KEYWORD_KINDS = array(
 		'format'           => 'string',
@@ -178,11 +189,14 @@ class Validation extends Module {
 	/**
 	 * Every JSON Schema type, which is what `'mixed'` accepts.
 	 *
-	 * In this order because WordPress cleans a value to the first type listed
-	 * that it fits, and an ability's input is cleaned against what is
-	 * published. Text fits `array` (`a, b` is a list to `wp_parse_list()`) and
-	 * 1 fits `boolean`, so each type comes before the looser one that would
-	 * also take its values: the value reaches `handle()` as it was sent.
+	 * The order matters. WordPress cleans a value to the first listed type that
+	 * it fits. An ability's input is cleaned against what is published.
+	 *
+	 * - Text fits `array`, because `wp_parse_list()` reads `a, b` as a list.
+	 * - `1` fits `boolean`.
+	 * - Each type comes before the looser one that would also take its values.
+	 *
+	 * The value then reaches `handle()` as it was sent.
 	 */
 	private const ANY_TYPE = array( 'string', 'null', 'integer', 'number', 'boolean', 'array', 'object' );
 
@@ -247,12 +261,11 @@ class Validation extends Module {
 	private const CHECK_NOTHING = 0;
 
 	/**
-	 * Check each value against its schema, and run none of a rule's code:
-	 * neither its `check()` nor its `sanitize()`.
+	 * Check each value against its schema, running no rule's `check()` or `sanitize()`.
 	 *
-	 * For a walk whose values reach no handler -- one checking a single value
-	 * for the platform, or deciding whether a method is allowed. WordPress's
-	 * own checks have no side effects, while a rule is the plugin's code.
+	 * The walk's values never reach a handler. WordPress's own checks have no
+	 * side effects, while a rule is the plugin's code. It checks a single value
+	 * for the platform, for example, or decides whether a method is allowed.
 	 */
 	private const CHECK_SCHEMA = 1;
 
@@ -262,12 +275,11 @@ class Validation extends Module {
 	private const CHECK_ALL = 2;
 
 	/**
-	 * Check what was sent against its schema, run none of a rule's code, and
-	 * let a required value be missing at the top level.
+	 * Check the schema only, running no rule code, and allow a missing top-level required value.
 	 *
-	 * For a route asked whether a request it was not matched to would be
-	 * allowed: a GET never carries the fields a POST requires, and that says
-	 * nothing about whether the caller may POST.
+	 * A route asked whether a request it was not matched to would be allowed
+	 * gets this mode. A GET never carries the fields a POST requires, and that
+	 * says nothing about whether the caller may POST.
 	 */
 	private const CHECK_SENT = 3;
 
@@ -322,9 +334,9 @@ class Validation extends Module {
 	/**
 	 * The uploads a class declares, and whether each must be present.
 	 *
-	 * Apart from every other property because no schema can describe a file:
-	 * only a REST route or an AJAX action can take one, read from the request's
-	 * own file params.
+	 * A file is separate from every other property, because no schema can
+	 * describe it. Only a REST route or an AJAX action can take one. It is read
+	 * from the request's own file params.
 	 *
 	 * @param object|string $target The object, or its class name.
 	 * @return array<string, bool> Whether each file must be present, keyed by name.
@@ -347,12 +359,13 @@ class Validation extends Module {
 	/**
 	 * The JSON Schema describing everything a class accepts.
 	 *
-	 * `$overrides` is a partial schema stated over the derived one, for what an
-	 * attribute cannot carry: a translated description, an `enum` worked out at
-	 * runtime. Anything you state wins; everything you leave out keeps what the
-	 * declarations gave it.
+	 * `$overrides` is a partial schema stated over the derived one. It carries
+	 * what an attribute cannot, such as a translated description or an `enum`
+	 * worked out at runtime.
 	 *
-	 * A file is left out: no schema can describe one.
+	 * - Anything you state wins.
+	 * - Everything you leave out keeps what the declarations gave it.
+	 * - A file is left out, because no schema can describe one.
 	 *
 	 * @param object|string        $target    The object, or its class name.
 	 * @param array<string, mixed> $overrides A partial schema stated over the derived one.
@@ -406,9 +419,9 @@ class Validation extends Module {
 	 * }
 	 * ```
 	 *
-	 * The refusal's message reads every problem as one sentence each, its code is
-	 * `validation_failed`, and its data carries the problems under `errors`,
-	 * keyed by path, and the top-level names involved under `params`.
+	 * The refusal's message reads every problem as one sentence. Its code is
+	 * `validation_failed`. Its data carries the problems under `errors`, keyed by
+	 * path, and the top-level names involved under `params`.
 	 *
 	 * @template T of object
 	 * @param class-string<T>      $class_name     The class describing the data.
@@ -431,14 +444,15 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Check and build the values for an object's own declared properties.
+	 * Check and build the values for an object's declared properties.
 	 *
-	 * The step before {@see bind()}, for an object that is built once and
-	 * answers many calls -- a route, an ability, an action. The values are
-	 * returned rather than assigned, so the object is untouched when they fail.
+	 * It returns the values instead of assigning them, so the object is
+	 * untouched when they fail. {@see bind()} then assigns them. A route, an
+	 * ability or an action is built once and answers many calls, so it uses
+	 * this pair.
 	 *
-	 * Pass `$check` false when the platform has already checked them, and only
-	 * the casting, cleaning and building is left.
+	 * Pass `$check` false when the platform has already checked the values. Only
+	 * the casting, cleaning and building is then left.
 	 *
 	 * @param object               $target     The object declaring the properties.
 	 * @param array<string, mixed> $values     The values, as they arrived.
@@ -455,14 +469,15 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Check and build the values for an object's own declared properties,
-	 * holding each rule's `check()` back until the caller is authorized.
+	 * Check and build an object's values, holding each rule's `check()` until authorization.
 	 *
-	 * One walk, as {@see resolve()} makes, except that a rule's `check()` --
-	 * the plugin's own code, which may look something up -- is not run but
-	 * held, with the value it would have seen. The second item runs what was
-	 * held, once the caller is allowed in. A value that fails its rule there
-	 * skips the rules on whatever contains it, as the walk would have.
+	 * It makes one walk, as {@see resolve()} does. A rule's `check()` is the
+	 * plugin's own code and may look something up. The walk holds it with the
+	 * value it would have seen, and does not run it.
+	 *
+	 * The second item of the result runs what was held, once the caller is
+	 * allowed in. A value that fails its rule there skips the rules on whatever
+	 * contains it, as the walk would have.
 	 *
 	 * @param object               $target     The object declaring the properties.
 	 * @param array<string, mixed> $values     The values, as they arrived.
@@ -486,14 +501,14 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Check the values for an object's own declared properties against their
-	 * schema, and build them without running any rule.
+	 * Check an object's values against their schema and build them, running no rule.
 	 *
-	 * For values that only decide something and are never handled: a route
-	 * asked whether a request it was not matched to would be allowed. Neither
-	 * a rule's `check()` nor its `sanitize()` runs, since the plugin's code has
-	 * no reason to see a request it will not answer, and a required property
-	 * that was not sent is left unset rather than refused.
+	 * The values only decide something and are never handled. A route asked
+	 * whether a request it was not matched to would be allowed is an example.
+	 *
+	 * - Neither a rule's `check()` nor its `sanitize()` runs. The plugin's code
+	 *   has no reason to see a request it will not answer.
+	 * - A required property that was not sent is left unset, not refused.
 	 *
 	 * @param object               $target     The object declaring the properties.
 	 * @param array<string, mixed> $values     The values, as they arrived.
@@ -532,7 +547,7 @@ class Validation extends Module {
 
 		/*
 		 * The arg as the platform registered it: a schema plus how to process
-		 * it. Only the processing half goes -- `items`, `properties` and a
+		 * it. Only the processing half is removed. `items`, `properties` and a
 		 * class's `required` list are what the walk checks the contents against.
 		 */
 		$schema = \array_diff_key( $schema, \array_flip( array( 'validate_callback', 'sanitize_callback', 'arg_options' ) ) );
@@ -548,21 +563,24 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Refuse a default that what is stated for its property would refuse, in
-	 * plugin debug mode.
+	 * In plugin debug mode, throw for a default its own schema refuses.
 	 *
-	 * WordPress checks a REST parameter's default as if it were sent, so a
-	 * default its own schema refuses fails every request that leaves the
-	 * parameter out -- `public array $meta = array()` with a stated
-	 * `required` key, for one. Saying so once, as the route registers, beats
-	 * a 400 for every caller. Out of debug mode WordPress still refuses each
-	 * such request, so nothing is let through.
+	 * WordPress checks a REST parameter's default as if it were sent. A default
+	 * its own schema refuses therefore fails every request that leaves the
+	 * parameter out. `public array $meta = array()` with a stated `required` key
+	 * is one.
 	 *
-	 * The schema only: no rule's code runs here, since a route registers on
-	 * every REST request. A map whose key rules clean is held to its
-	 * `required` keys only once cleaned, in the build, except an empty one,
-	 * which has nothing to clean -- and `= array()` is the default this is
-	 * about.
+	 * Throwing once, as the route registers, beats a 400 for every caller. Out
+	 * of debug mode WordPress still refuses each such request, so nothing is let
+	 * through.
+	 *
+	 * The method checks the schema only. No rule's code runs, since a route
+	 * registers on every REST request.
+	 *
+	 * - A map with key-cleaning rules is checked for its `required` keys after
+	 *   its keys are cleaned, in the build.
+	 * - An empty map has no keys to clean, so it is checked at once.
+	 * - `= array()` is the default this method is about.
 	 *
 	 * @param object|string        $target The object, or its class name.
 	 * @param array<string, mixed> $schema The schema it publishes, overrides and all.
@@ -597,7 +615,7 @@ class Validation extends Module {
 			if ( array() !== $errors ) {
 				throw new \InvalidArgumentException(
 					\sprintf(
-						'%1$s defaults to a value what is stated for it refuses: %2$s WordPress checks a default as if it were sent, so every request leaving %3$s out would be refused. Give it a default that fits, or make it nullable with a null default to mean "optional, but complete when sent".',
+						'%1$s has a default its own schema refuses, so every request that leaves %3$s out is refused: %2$s Give it a default that fits, or make it nullable with a null default.',
 						\esc_html( $slot['property']->class . '::$' . $name ),
 						\esc_html( \implode( ' ', $errors ) ),
 						\esc_html( (string) $name )
@@ -611,13 +629,15 @@ class Validation extends Module {
 	 * Return an object's declared properties to what a first call would see.
 	 *
 	 * A route, an ability and an action are each built once and answer many
-	 * calls. Without this, a property left out of the second call still
-	 * holds what the first one sent.
+	 * calls. Without this, a property left out of the second call still holds
+	 * what the first one sent.
 	 *
-	 * A property with a default goes back to it. One without goes back to
-	 * uninitialized, so a required one that is missing fails as it would on a
-	 * first call rather than reusing a stale value. {@see bind()} calls this
-	 * first, so binding is enough on its own.
+	 * - A property with a default goes back to it.
+	 * - A property without one goes back to uninitialized. A required one that
+	 *   is missing then fails as on a first call, and never reuses a stale
+	 *   value.
+	 *
+	 * {@see bind()} calls this first, so binding is enough on its own.
 	 *
 	 * @internal
 	 * @param object $target The object whose properties to clear.
@@ -628,8 +648,8 @@ class Validation extends Module {
 		foreach ( $this->get_slots( $target::class ) as $name => $slot ) {
 			if ( $slot['property']->isReadOnly() ) {
 				// Left alone. PHP refuses to unset an initialized readonly
-				// property, and assign() refuses one in a message that says what
-				// to do about it -- clearing it here would replace that with a fatal.
+				// property, and assign() refuses one with a message saying what to
+				// do. Clearing it here would replace that message with a fatal.
 				continue;
 			}
 
@@ -671,9 +691,12 @@ class Validation extends Module {
 	/**
 	 * Reduce an object to the data that would build it again.
 	 *
-	 * An enum becomes its value, a date an RFC 3339 string, and an object of a
-	 * declared class an array of its declared properties: what a caller would
-	 * send, and what JSON can carry.
+	 * - An enum becomes its value.
+	 * - A date becomes an RFC 3339 string.
+	 * - An object of a declared class becomes an array of its declared
+	 *   properties.
+	 *
+	 * The result is what a caller would send, and what JSON can carry.
 	 *
 	 * @param mixed $value The object, or any value.
 	 * @return mixed
@@ -947,12 +970,11 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Refuse a type stated for a map's entries or a list's items that their
-	 * declaration does not allow.
+	 * Throw for a stated type its map entries or list items do not allow.
 	 *
-	 * A stated schema may narrow what was declared -- `object` for a `mixed`
-	 * value, `integer` for a `float` -- never change it: the built array would
-	 * then hold what the property says it never does.
+	 * A stated schema may narrow what was declared, such as `object` for a
+	 * `mixed` value or `integer` for a `float`. It may never change it, because
+	 * the built array would then hold what the property says it never does.
 	 *
 	 * @param string               $class_name The class the overrides are stated over.
 	 * @param array<string, mixed> $overrides  What is stated for it.
@@ -1128,12 +1150,11 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Refuse a rule whose schema says something WordPress never checks, or
-	 * whose callback could not take the value alone.
+	 * Throw for a rule schema WordPress ignores, or a callback needing more than the value.
 	 *
-	 * A callback is checked here, as the declaration is read, rather than when
-	 * it first runs: a sanitizer on an optional property runs only once a
-	 * caller sends it, so a mistake no test reached would ship.
+	 * A callback is checked here, as the declaration is read, not when it first
+	 * runs. A sanitizer on an optional property runs only when sent, so a
+	 * mistake no test reached would ship.
 	 *
 	 * @param Rule   $rule  The rule.
 	 * @param string $label Where it was declared, for a message.
@@ -1176,7 +1197,7 @@ class Validation extends Module {
 		if ( array() !== $unknown ) {
 			throw new \InvalidArgumentException(
 				\sprintf(
-					'The rule %1$s on %2$s states "%3$s", which a rule cannot say. The shape -- type, items, properties, required -- comes from the property\'s type, ListOf and MapOf; a rule says only what WordPress checks: %4$s.',
+					'The rule %1$s on %2$s states "%3$s", which a rule cannot say. A rule may state only %4$s; declare the shape with the property\'s type, ListOf or MapOf.',
 					$rule::class,
 					\esc_html( $label ),
 					\esc_html( \implode( '", "', $unknown ) ),
@@ -1229,11 +1250,13 @@ class Validation extends Module {
 	 * @throws \InvalidArgumentException When two rules state one keyword.
 	 *
 	 * @rationale
-	 * A schema has one slot per keyword, so merging the two kept whichever came
-	 * last: `#[Slug, Length( max: 100 )]` published 100 over Slug's 64, and the
-	 * tighter limit was lost without a word. Keeping the stricter value needs an
-	 * answer per keyword, and two patterns have none; WordPress does not check
-	 * `allOf`, which would have kept both. So the declaration is refused.
+	 * A schema has one slot per keyword, so merging two rules would keep the
+	 * last. `#[Slug, Length( max: 100 )]` would publish 100 over Slug's 64 and
+	 * lose the tighter limit.
+	 *
+	 * Keeping the stricter value needs an answer per keyword, and two patterns
+	 * have none. WordPress does not check `allOf`, which would keep both. The
+	 * declaration is therefore refused.
 	 */
 	private function assert_one_rule_per_keyword( array $rules, string $label ): void {
 		$stated_by = array();
@@ -1268,12 +1291,13 @@ class Validation extends Module {
 	 *
 	 * @rationale
 	 * WordPress checks `maxLength` on strings, `minimum` on numbers and
-	 * `minItems` on arrays, and skips each everywhere else -- so
-	 * `#[Length( max: 3 )] public int $code` was published and never enforced.
-	 * Zod cannot express that (`.min()` lives on each type), and Pydantic
-	 * refuses it when the model is built; this does the latter. A rule also may
-	 * not restate what the type already says: `#[Email]` on a date replaced its
-	 * `date-time` format, and the value then failed to become a date.
+	 * `minItems` on arrays, and skips each on other types.
+	 * `#[Length( max: 3 )] public int $code` would be published and never
+	 * enforced, so it throws.
+	 *
+	 * A rule also may not restate what the type already says. `#[Email]` on a
+	 * date would replace its `date-time` format, and the value would fail to
+	 * become a date.
 	 */
 	private function assert_rules_fit( array $node, array $rules, string $label ): void {
 		$kind = $this->get_keyword_kind( $node );
@@ -1497,7 +1521,7 @@ class Validation extends Module {
 	private function get_class_schema( string $class_name, int $depth ): array {
 		if ( array() === $this->get_slots( $class_name ) ) {
 			// A schema saying "an object" and nothing more would accept anything
-			// and build an empty instance -- worse than refusing to publish one.
+			// and build an empty instance. Throwing is better than publishing one.
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'%s declares no properties, so nothing describes it. Give its properties #[Property] or a rule, or type the value as object.',
@@ -1613,9 +1637,9 @@ class Validation extends Module {
 
 				/*
 				 * A value with no contents: checking it as a whole is all there
-				 * is. The rules check what the handler will get -- cast, since a
-				 * query string sends `"5"` for 5, and cleaned -- so a lookup in
-				 * a check is about the value that is then used.
+				 * is. The rules check what the handler will get: cast, since a
+				 * query string sends `"5"` for 5, and cleaned. A lookup in a
+				 * check is therefore about the value that is then used.
 				 */
 				[ $cleaned, $cast ] = $this->get_cleaned_value( $node['rules'], $cast, $path, $check, $errors );
 
@@ -1687,13 +1711,15 @@ class Validation extends Module {
 	/**
 	 * Check, clean and build each entry of a map.
 	 *
-	 * Each entry is walked with its own schema, picked the way WordPress picks
-	 * it: `properties` by name, else the first `patternProperties` pattern its
-	 * key matches, else `additionalProperties`, where `false` refuses it. Then
-	 * every key `required` names must be present. Each key is first checked
-	 * and cleaned by the map's Keys rules, and its schema is picked by the key
-	 * they leave. The map as a whole is checked
-	 * by the caller, against what is left of its schema.
+	 * Each key is first checked and cleaned by the map's Keys rules. The key they
+	 * leave picks the entry's schema, as WordPress picks it:
+	 *
+	 * - `properties` by name;
+	 * - else the first `patternProperties` pattern the key matches;
+	 * - else `additionalProperties`, where `false` refuses the key.
+	 *
+	 * Every key that `required` names must then be present. The caller checks
+	 * the map as a whole, against what is left of its schema.
 	 *
 	 * @param array<string, mixed>  $node   The map's node.
 	 * @param mixed                 $value  The map, as it arrived.
@@ -1706,8 +1732,8 @@ class Validation extends Module {
 	private function walk_map( array $node, mixed $value, array $schema, string $path, int $check, array &$errors ): array {
 		/*
 		 * PHP decodes `{ "0": "a", "1": "b" }` and `[ "a", "b" ]` to the same
-		 * array, so nothing here can tell the two apart -- and refusing both
-		 * would refuse a map whose keys happen to be numbers.
+		 * array, so nothing here can tell the two apart. Refusing both would
+		 * refuse a map whose keys happen to be numbers.
 		 */
 		$entries = \rest_sanitize_object( $value );
 		$named   = \is_array( $schema['properties'] ?? null ) ? $schema['properties'] : array();
@@ -1849,10 +1875,13 @@ class Validation extends Module {
 	 *
 	 * Free while its schema only describes it. A schema that limits it is
 	 * checked whole by WordPress, since nothing was declared to walk it by.
-	 * WordPress never cleans it: a `format` would rewrite text inside it, `"5"`
-	 * would become 5 and `additionalProperties: false` would drop keys, so what
-	 * reached `handle()` would no longer be what was sent. Its own rules still
-	 * run, as on any other value: they are the plugin's explicit choice.
+	 *
+	 * WordPress never cleans it. Otherwise a `format` would rewrite text inside
+	 * it, `"5"` would become 5, and `additionalProperties: false` would drop
+	 * keys. What reached `handle()` would no longer be what was sent.
+	 *
+	 * Its own rules still run, as on any other value. They are the plugin's
+	 * explicit choice.
 	 *
 	 * @param array<string, mixed>  $node   What the value was declared as.
 	 * @param mixed                 $value  The value, as it arrived.
@@ -1905,13 +1934,14 @@ class Validation extends Module {
 	}
 
 	/**
-	 * The schema for one entry of a map, or null when the map refuses its key.
+	 * The schema for one map entry, or null when the map refuses its key.
 	 *
 	 * A schema stated for a key or a pattern is laid over the one the map's
-	 * values were declared with, so it narrows an entry without retyping it:
+	 * values were declared with. It narrows an entry without retyping it:
 	 * `properties` saying `maxLength` on a map of strings still wants a string.
-	 * A pattern the map's Keys rules state is tried after every other pattern:
-	 * those rules already held each key to it, so it would match them all.
+	 *
+	 * A pattern the map's Keys rules state is tried after every other pattern.
+	 * Those rules already held each key to it, so it would match them all.
 	 *
 	 * The key is the one its Keys rules cleaned, which is the key `handle()`
 	 * sees. WordPress has no such cleaning to follow.
@@ -1969,8 +1999,9 @@ class Validation extends Module {
 	}
 
 	/**
-	 * The pattern a map's Keys rules hold each key to, if any: the last one
-	 * stated, as the published schema has it.
+	 * Return the pattern a map's Keys rules hold each key to, if any.
+	 *
+	 * It is the last pattern stated, as the published schema has it.
 	 *
 	 * @param Rule[] $rules The rules in Keys.
 	 * @return string|null
@@ -1986,8 +2017,10 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Whether any of these rules changes the value it is given: an inline
-	 * `sanitize`, or a rule class of its own overriding `sanitize()`.
+	 * Whether any of these rules changes the value it is given.
+	 *
+	 * A rule does when it states an inline `sanitize`, or when its own class
+	 * overrides `sanitize()`.
 	 *
 	 * @param Rule[] $rules The rules.
 	 * @return bool
@@ -2003,8 +2036,10 @@ class Validation extends Module {
 	}
 
 	/**
-	 * A `patternProperties` pattern, delimited once for every key it is
-	 * matched against, exactly as `rest_validate_json_schema_pattern()` does.
+	 * Return a `patternProperties` pattern, delimited as
+	 * `rest_validate_json_schema_pattern()` delimits it.
+	 *
+	 * The result is cached per pattern.
 	 *
 	 * @param string $pattern The pattern, as written.
 	 * @return string
@@ -2194,8 +2229,8 @@ class Validation extends Module {
 	/**
 	 * A node's schema, without the keywords that describe its contents.
 	 *
-	 * A container's contents are walked one by one, so each problem in them is
-	 * reported where it is rather than as the first one WordPress stops at.
+	 * A container's contents are walked one by one. Each problem in them is
+	 * reported where it is, and not as the first one WordPress stops at.
 	 *
 	 * @param array<string, mixed> $schema The schema.
 	 * @return array<string, mixed>
@@ -2211,9 +2246,9 @@ class Validation extends Module {
 	/**
 	 * Build the value of a file property from what the uploads hold.
 	 *
-	 * Only an array can be one, as `$_FILES` holds it, and building it asks
-	 * PHP whether the file really arrived ({@see UploadedFile::from_array()}).
-	 * An `UploadedFile` your own code built is taken as it is.
+	 * Only an array can be one, as `$_FILES` holds it. Building it asks PHP
+	 * whether the file arrived ({@see UploadedFile::from_array()}). An
+	 * `UploadedFile` your own code built is taken as it is.
 	 *
 	 * @param string                $kind   `file`, or `files` for a list.
 	 * @param mixed                 $value  The value.
@@ -2291,9 +2326,9 @@ class Validation extends Module {
 	 * Turn a decoded JSON object back into an object.
 	 *
 	 * `{}` and `[]` both decode to an empty array, so `$declared` carries what
-	 * the declaration knows: where it says object, the value is cast whatever its
-	 * shape. A value nested inside, which nothing declared, stays a list when it
-	 * is one.
+	 * the declaration knows. Where it says object, the value is cast whatever
+	 * its shape. A nested value that nothing declared stays a list when it is
+	 * one.
 	 *
 	 * @param mixed $value    The value.
 	 * @param bool  $declared Whether a declared type says this is an object.
@@ -2333,7 +2368,7 @@ class Validation extends Module {
 
 		if ( array() !== $this->class_rules[ $class_name ] ) {
 			// A rule on the class checks the finished object, and this one is
-			// never built here -- it is the handler, filled in by bind().
+			// never built here. It is the handler, filled in by bind().
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'%s carries a rule of its own, and it answers calls rather than being built from one. Move the properties into a Structure, and the rule onto that.',
@@ -2357,8 +2392,8 @@ class Validation extends Module {
 	/**
 	 * Run a walk, holding the rules' checks it reaches or not.
 	 *
-	 * The list is swapped in and back out, so a rule that itself parses
-	 * something mid-walk runs its own rules rather than adding to these.
+	 * The list is swapped in and back out. A rule that parses something
+	 * mid-walk therefore runs its own rules and does not add to these.
 	 *
 	 * @param array<int, mixed>|null $held An empty list to hold the checks in, or null to run them.
 	 * @param \Closure               $walk The walk.
@@ -2378,8 +2413,9 @@ class Validation extends Module {
 	/**
 	 * Run the rules' checks a walk held back, and name every problem.
 	 *
-	 * In the order the walk reached them, which is inside out: a value that
-	 * fails skips the rules on whatever contains it, and on anything inside it.
+	 * They run in the order the walk reached them, which is inside out. A value
+	 * that fails skips the rules on whatever contains it, and on anything inside
+	 * it.
 	 *
 	 * @param array<int, array{0: Rule, 1: mixed, 2: string}> $held       What was held: each rule, the value it would have seen, and where.
 	 * @param string                                          $error_code The code a refusal carries.
@@ -2444,7 +2480,7 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Run a rule's check, hold it for later, or skip it, by how much to check.
+	 * Run, hold or skip a rule's check, by how much to check.
 	 *
 	 * @param Rule   $rule    The rule.
 	 * @param mixed  $subject The value it checks.
@@ -2465,12 +2501,15 @@ class Validation extends Module {
 	/**
 	 * Run a rule's check, refusing a value it cannot take.
 	 *
-	 * Which values reach a rule is the caller's choice, so one its callback is
-	 * not typed for is refused like any other bad value rather than ending the
-	 * request. The plugin's mistake is reported to its developer instead, when
-	 * the plugin is in debug mode. That includes a callback expecting more
-	 * than the value, which the declaration is checked for but a callback can
-	 * still pass on to one.
+	 * The caller chooses which values reach a rule. A value its callback is not
+	 * typed for is refused like any other bad value. It does not end the
+	 * request.
+	 *
+	 * In plugin debug mode it also triggers a `_doing_it_wrong()` notice.
+	 *
+	 * The declaration check refuses a callback that needs more than the value.
+	 * A callback can still call a function that does, and the `TypeError` from
+	 * there is refused the same way.
 	 *
 	 * @param Rule   $rule  The rule.
 	 * @param mixed  $value The value.
@@ -2512,11 +2551,12 @@ class Validation extends Module {
 	/**
 	 * Run each rule's `sanitize()` on a value, in the order written.
 	 *
-	 * None runs in a walk that checks only the schema. One that cannot take a
-	 * value its schema accepted refuses it rather than ending the request:
-	 * this may run before the caller is authorized, and an exception there is
-	 * a 500 anyone could cause. The plugin's mistake is reported to its
-	 * developer instead, when the plugin is in debug mode.
+	 * None runs in a walk that checks only the schema.
+	 *
+	 * A sanitizer that cannot take a value its schema accepted refuses the value
+	 * and does not end the request. This may run before the caller is
+	 * authorized, and an exception there is a 500 anyone could cause. In plugin
+	 * debug mode the plugin's mistake is reported to its developer.
 	 *
 	 * @param Rule[]                $rules  The rules.
 	 * @param mixed                 $value  The value.
@@ -2556,11 +2596,12 @@ class Validation extends Module {
 	/**
 	 * Run one rule's `sanitize()`, and stop when it did more than clean.
 	 *
-	 * A sanitizer may run before the caller is authorized, so a query or a
-	 * request it makes answers callers with no permission. Watched only in
-	 * debug mode, where it throws naming the query or the address: a filter
-	 * another plugin hooks into `sanitize_title()` may be the one querying,
-	 * and the message has to make that visible.
+	 * A sanitizer may run before the caller is authorized. A query or request it
+	 * makes would answer callers with no permission.
+	 *
+	 * Only debug mode watches for this. It throws, naming the query or the
+	 * address. A filter another plugin hooks into `sanitize_title()` may be the
+	 * one querying, and the message has to make that visible.
 	 *
 	 * @param Rule   $rule  The rule.
 	 * @param mixed  $value The value.
@@ -2595,7 +2636,7 @@ class Validation extends Module {
 		if ( $wpdb->num_queries > $queries || null !== $fetched ) {
 			throw new \LogicException(
 				\sprintf(
-					'The rule %1$s on "%2$s" %3$s while cleaning a value. A sanitizer can run before the permission check, so it has to be a pure clean: look things up in check(), which runs after it. If the rule does not do this itself, a filter on a WordPress sanitizer it calls does.',
+					'The rule %1$s on "%2$s" %3$s while cleaning a value, itself or through a filter on a WordPress sanitizer it calls. A sanitizer can run before the permission check, so look things up in check(), which runs after it.',
 					\esc_html( $rule::class ),
 					\esc_html( $path ),
 					null !== $fetched
@@ -2641,8 +2682,9 @@ class Validation extends Module {
 	/**
 	 * Put one value onto its property, saying which one if it will not go.
 	 *
-	 * Assigned from the declaring class's own scope, so a readonly property
-	 * on a freshly built object can be filled as its constructor would have.
+	 * The value is assigned from the declaring class's own scope. A readonly
+	 * property on a freshly built object can then be filled as its constructor
+	 * would.
 	 *
 	 * @param object              $target   The object.
 	 * @param \ReflectionProperty $property The property.
@@ -2683,7 +2725,8 @@ class Validation extends Module {
 	 * Return a typed property to uninitialized.
 	 *
 	 * `unset()` obeys the visibility of the scope it runs in, so a protected
-	 * property is out of reach from here; the closure runs in the object's own.
+	 * property is out of reach from here. The closure runs in the object's own
+	 * scope.
 	 *
 	 * @param object $target The object.
 	 * @param string $name   The property's name.
@@ -2710,14 +2753,16 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Overrides, without the maps that name nothing.
+	 * Remove the empty schemas and maps from the overrides.
 	 *
 	 * An empty array replaces whole, which is what lets `'enum' => array()`
-	 * empty an enum. An empty schema or map of names would do the same --
-	 * `array( 'properties' => array() )` dropped every property -- while what
-	 * it says is "nothing to change": the shape `array( 'properties' =>
-	 * $route->args() )` takes for a route with no args. So an empty schema,
-	 * written or left by this, is removed rather than merged.
+	 * empty an enum. An empty schema or map of names would empty its key the
+	 * same way, but it means "nothing to change".
+	 *
+	 * For a route with no args, `array( 'properties' => $route->args() )` is
+	 * `array( 'properties' => array() )`. An empty schema is therefore removed,
+	 * not merged. That includes a schema left empty after its own empty parts
+	 * are removed.
 	 *
 	 * @param array<string, mixed> $overrides A partial schema.
 	 * @return array<string, mixed>
@@ -2770,8 +2815,9 @@ class Validation extends Module {
 	}
 
 	/**
-	 * Where one entry of a map is: `skin.name`, or `styles['main.css']` for a
-	 * key that is not a plain name.
+	 * Return the path of one map entry, such as `skin.name` or `styles['main.css']`.
+	 *
+	 * A key that is not a plain name goes in brackets.
 	 *
 	 * @param string $path Where the map is.
 	 * @param string $key  The entry's key.
@@ -2782,8 +2828,10 @@ class Validation extends Module {
 	}
 
 	/**
-	 * The keys a map's schema requires, said either way WordPress reads it: a
-	 * `required` list, or `required: true` on a named key.
+	 * Return the keys a map's schema requires.
+	 *
+	 * WordPress reads two forms: a `required` list, or `required: true` on a
+	 * named key.
 	 *
 	 * @param array<string, mixed> $schema The map's schema.
 	 * @param array<string, mixed> $named  Its `properties`.

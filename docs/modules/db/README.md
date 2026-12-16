@@ -7,9 +7,16 @@
 
 Names a plugin's own database tables, and WordPress's.
 
-A custom table is `{$wpdb->prefix}{plugin_prefix}_{name}`, so it carries both the site's prefix and the plugin's, and cannot collide with another plugin's table of the same local name. The plugin's half defaults to its slug and is settable with `set_table_prefix()`. `get_table()` builds the whole name; nothing else in a plugin should build it by hand.
+A custom table is named `{$wpdb->prefix}{plugin_prefix}_{name}`:
 
-`Migrations` uses this module to create tables, and every other module, route, block or command uses it to find them afterwards — which is the point of it being a module every one of them can reach rather than a method on `Migration`: a table created in a migration is queried everywhere else.
+- Two prefixes, the site's and the plugin's, keep it from colliding with
+another plugin's table.
+- The plugin's prefix defaults to its slug. `set_table_prefix()` changes
+it.
+- `get_table()` builds the whole name. Nothing else in a plugin should
+build it by hand.
+
+`Migrations` uses this module to create tables. Every other module, route, block or command uses it to find them afterwards. The naming lives here and not in a method on `Migration`, because a migration's tables are queried everywhere else.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Naming a table](#naming-a-table) &nbsp;·&nbsp; [Reading and writing rows](#reading-and-writing-rows) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -20,7 +27,7 @@ wp zt add db
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `DB` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( DB::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `DB` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( DB::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -40,9 +47,9 @@ $db->get_core_table( 'users' );    // wp_users
 
 ## Reading and writing rows
 
-`$wpdb` does the querying; this module names the table it runs against. `get_wpdb()` hands you the handle so there is no `global` line — assign it to `$wpdb`, and read that method for why the name of the variable matters.
+`$wpdb` does the querying, and this module names the table. Assign `get_wpdb()` to a variable named `$wpdb`: that method explains why.
 
-Pass the table through `%i`, WordPress's identifier placeholder (6.2+), rather than interpolating it: `%i` backtick-quotes what it is given, so the query is correct even for a name that would need quoting. `%s` is for values and would wrap the table in single quotes, which is a string, not a table.
+Pass the table through `%i`, WordPress's identifier placeholder (6.2+), and do not interpolate it. `%i` backtick-quotes what it is given, so the query is correct even for a name that needs quoting. `%s` takes a value: it wraps the table in single quotes, which makes a string, not a table.
 
 ```php
 $wpdb = $this->with( DB::class )->get_wpdb();
@@ -58,15 +65,17 @@ $wpdb->get_results(
 $wpdb->insert( $this->with( DB::class )->get_table( 'submissions' ), array( 'status' => 'unread' ), array( '%s' ) );
 ```
 
-There is no `query()`, `insert()` or `get_results()` on this class. Naming a table and running a query are two jobs, and only the first is ambiguous enough to need help: a local name says nothing about whether it is one of yours or one of WordPress's, which is the difference between `get_table()` and `get_core_table()`. A wrapper taking that name would have to guess.
+This class has no `query()`, `insert()` or `get_results()`: only naming needs help. A local name does not say whether a table is yours or WordPress's. `get_table()` and `get_core_table()` answer that.
 
 ## Changing the defaults
 
-Configure it only to shorten the table prefix. It defaults to the plugin slug, which is usually right — but MySQL caps a table name at 64 characters, and a long slug can leave too little room for the table's own name. Set a shorter prefix rather than renaming the plugin.
+Configure it only to shorten the table prefix, which defaults to the plugin slug. MySQL caps a table name at 64 characters. A long slug can leave too little room for the table's own name.
 
-Decide it before the first migration runs: changing it later renames nothing, so the existing tables stay under the old name and your plugin stops finding them.
+Set a shorter prefix rather than renaming the plugin.
 
-The configurator is this module's `bootstrap.php` entry, and runs when the plugin builds it — which for a top-level entry is as `run()` reaches it, so the prefix is set before anything can ask for a table name.
+Decide it before the first migration runs. Changing it later renames nothing, so the existing tables stay under the old name and your plugin stops finding them.
+
+A top-level entry's configurator runs as `run()` reaches it. The prefix is set before anything asks for a table name.
 
 ```php
 // bootstrap.php
@@ -105,7 +114,9 @@ public function set_table_prefix( string $prefix ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the prefix is empty or not a legal identifier fragment |
 
-Call this from the module's `bootstrap.php` entry, or from `configure()` in your entry file. Rejected outright if it is not a legal SQL identifier fragment, hyphens included: a slug is normalised because a plugin inherits it from its directory name, but a prefix is one you chose here, so silently rewriting it would hide that choice from you. Write the underscore.
+Call this from the module's `bootstrap.php` entry, or from `configure()` in your entry file. It throws for a prefix that is not a legal SQL identifier fragment, hyphens included. Write the underscore.
+
+The slug's hyphens are replaced because a plugin inherits its slug from its directory name. You choose this prefix, so the module does not rewrite it.
 
 <br>
 
@@ -123,7 +134,12 @@ public function get_table( string $name ): string
 | **Return** | The `{$wpdb->prefix}{plugin_prefix}_{name}` table name |
 | **Throws** | `InvalidArgumentException` — When the name is empty, illegal, or too long for MySQL |
 
-The plugin's prefix is normalised on the way in: a hyphen is the convention for a WordPress plugin slug (`contact-form-7`, `woocommerce-admin`) and is not legal in an unquoted SQL identifier, which is what `dbDelta()` needs — an unquoted `wp_contact-form-7_entries` fails to create, and `dbDelta()` reports success regardless.
+Each hyphen in the plugin slug becomes an underscore:
+
+- A hyphen is common in a plugin slug (`contact-form-7`).
+- It is not legal in an unquoted SQL identifier, which `dbDelta()` needs.
+- `wp_contact-form-7_entries` fails to create, and `dbDelta()` reports
+success anyway.
 
 <br>
 
@@ -141,9 +157,9 @@ public function get_core_table( string $name ): string
 | **Return** | The table name for the current site |
 | **Throws** | `InvalidArgumentException` — When WordPress declares no such table |
 
-Read off `$wpdb` rather than built from its prefix, because the two disagree on multisite: `posts` is per-site (`wp_2_posts`) while `users` and `usermeta` are shared network-wide (`wp_users`, never `wp_2_users`). Composing `$wpdb->prefix . 'users'` by hand is correct on a single site and silently wrong on a network.
+The name is read from `$wpdb`, not built from its prefix, because the two differ on multisite. `posts` is per site (`wp_2_posts`), while `users` and `usermeta` are shared by the network (`wp_users`, never `wp_2_users`). `$wpdb->prefix . 'users'` is correct on a single site and wrong on a network, with no error.
 
-Only a name WordPress declares as a table is accepted. Anything else throws, including a `$wpdb` property that is not one.
+Only a name WordPress declares as a table is accepted. Any other name throws, including the name of a `$wpdb` property that is not a table.
 
 <br>
 
@@ -161,13 +177,13 @@ public function table_exists( string $name ): bool
 | **Return** | True when the table is present |
 | **Throws** | `InvalidArgumentException` — When the name is empty, illegal, or too long for MySQL |
 
-Worth checking after a migration rather than trusting it: `dbDelta()` reports the statements it decided to run, not the ones that succeeded.
+Call it after a migration: `dbDelta()` reports the statements it decided to run, not the ones that succeeded.
 
 <br>
 
 ### `get_wpdb()`
 
-WordPress's own `$wpdb`, so a caller needs no `global` line.
+Returns WordPress's `$wpdb`, so your code needs no `global` line.
 
 ```php
 public function get_wpdb(): \wpdb
@@ -179,7 +195,8 @@ public function get_wpdb(): \wpdb
 | **Return** | WordPress's database handle |
 | **Throws** | — |
 
-**Assign it to a variable called `$wpdb`. Do not chain off this call.**
+> [!CAUTION]
+> **Assign the result to a variable named `$wpdb`.** Do not chain a call off it. The `WordPress.DB.PreparedSQL` sniff matches that variable name, so a chained query with an interpolated value passes `composer lint`.
 
 ```php
 $wpdb = $this->with( DB::class )->get_wpdb();
@@ -189,9 +206,9 @@ $rows = $wpdb->get_results(
 );
 ```
 
-`WordPress.DB.PreparedSQL` is what catches a value interpolated into a query instead of prepared, and it finds a query by the *variable name* `$wpdb` — `WPDBTrait::is_wpdb_method_call()` tests the token, and there is no setting for another. So `$wpdb->query( "... $value ..." )` is flagged and `$this->with( DB::class )->get_wpdb()->query( "... $value ..." )` is not. Chaining is the one form that turns `composer lint` green over an injection; the assignment costs the same line the `global` did and keeps every sniff working.
+`WordPress.DB.PreparedSQL` catches a value interpolated into a query. It finds the query through `WPDBTrait::is_wpdb_method_call()`, which tests the variable name `$wpdb`, and no setting changes that. So `$wpdb->query( "... $value ..." )` is flagged, and `$this->with( DB::class )->get_wpdb()->query( "... $value ..." )` is not.
 
-Which is also why there is no `query()`, `prepare()`, `get_var()`, `get_row()`, `get_col()` or `get_results()` on this class, and will not be.
+This class has no `query()`, `prepare()`, `get_var()`, `get_row()`, `get_col()` or `get_results()`, for the same reason. The assignment costs one line, as the `global` did, and keeps every sniff working.
 
 <br>
 
@@ -209,13 +226,13 @@ public function get_charset_collate(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-`dbDelta()` expects each `CREATE TABLE` statement to end with this, so a new table matches the site's own configured charset and collation rather than the server's default.
+`dbDelta()` expects each `CREATE TABLE` statement to end with this clause. A new table then matches the site's configured charset and collation, not the server's default.
 
 <br>
 
 ### `get_table_prefix()`
 
-The plugin's own table-name prefix, normalised for SQL.
+The plugin's own table-name prefix, normalized for SQL.
 
 ```php
 public function get_table_prefix(): string
@@ -227,7 +244,7 @@ public function get_table_prefix(): string
 | **Return** | The configured prefix, or the slug, with a trailing underscore |
 | **Throws** | — |
 
-Public so you can build a name this module does not cover — an index name, say — against the same prefix your tables use.
+Build names this module does not cover, such as an index name, with the same prefix.
 
 <br>
 
@@ -235,7 +252,7 @@ Public so you can build a name this module does not cover — an index name, say
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

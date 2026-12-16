@@ -28,9 +28,10 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public string $event_id;
  * ```
  *
- * Any version by default; name one to accept only that version. Upper and
- * lower case are both accepted, and the value reaches your code in lower case,
- * so two spellings of one UUID compare equal.
+ * Any version is accepted by default. Name one to accept only that version.
+ *
+ * Upper and lower case are both accepted. The value reaches your code in lower
+ * case, so two spellings of one UUID compare equal.
  *
  * @rationale
  * Not `format: uuid`: WordPress checks it with `wp_is_uuid()`, whose pattern

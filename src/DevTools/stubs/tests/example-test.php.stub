@@ -18,8 +18,8 @@ final class ExampleTest extends TestCase {
 	/**
 	 * The throwaway plugin is built, and carries the test slug.
 	 *
-	 * Every name a module registers is composed from that slug, which is what
-	 * keeps a test's option rows, hooks and actions clear of the real plugin's.
+	 * Every name a module registers starts with that slug. A test's option rows,
+	 * hooks and actions cannot collide with the real plugin's.
 	 *
 	 * @return void
 	 */
@@ -31,10 +31,9 @@ final class ExampleTest extends TestCase {
 	/**
 	 * A fixture written into the throwaway directory is discovered.
 	 *
-	 * The shape almost every test here takes: write the file, then resolve the
-	 * module. Order is the whole thing -- a discovery module walks its directory
-	 * inside on_boot(), and on_boot() runs inside the get() call, so a fixture
-	 * written afterwards is never seen.
+	 * Write the file first, then resolve the module. A discovery module walks
+	 * its directory inside on_boot(), which runs inside get(). A fixture written
+	 * after get() is never seen.
 	 *
 	 * @return void
 	 */

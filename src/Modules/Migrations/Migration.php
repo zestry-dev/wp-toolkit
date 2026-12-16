@@ -22,25 +22,28 @@ use Zestry\WPToolkit\Modules\DB;
 /**
  * Base class for a file-based, one-time database migration.
  *
- * A migration file returns a subclass instance. The Migrations module wires it,
- * assigning the shared plugin so `with()` reaches every module, then
- * calls `up()` exactly once for a given site. Once it has run successfully it
- * never runs again, tracked by the migration's own identifier -- see
- * {@see Migrations} for how that identifier comes from the filename.
+ * A migration file returns a subclass instance. The Migrations module:
  *
- * Forward-only: there is no `down()`. A WordPress plugin has no
- * staging/production migration pipeline to roll back through the way a
- * Rails or Laravel app might -- a schema change either ships forward in a
- * later migration or is left alone. Write a new migration to undo a mistake,
- * rather than reversing an old one in place.
+ * - wires it, so `with()` reaches every module;
+ * - calls `up()` once for a given site;
+ * - never runs a migration again after it succeeds.
  *
- * A file at `resources/migrations/20260115120000-create-books-table.php` runs once, in
- * filename order. `wp zt make migration <name>` generates a starting point,
- * timestamp prefix included.
- * A migration doing something `dbDelta()` cannot express (a data backfill, an
- * index `dbDelta()` cannot parse, a one-off `UPDATE`) uses `$wpdb` directly --
- * reach it with `$this->with( DB::class )` like any other module, or
- * reach `$GLOBALS['wpdb']` the way WordPress code ordinarily does.
+ * {@see Migrations} explains how the identifier comes from the filename.
+ *
+ * A migration only goes forward, with no `down()`:
+ *
+ * - A WordPress plugin has no staging pipeline to roll back through, unlike a Rails or Laravel app.
+ * - A schema change ships forward in a later migration or is left alone.
+ * - Write a new migration to undo a mistake. Do not reverse an old one in place.
+ *
+ * A file at `resources/migrations/20260115120000-create-books-table.php` runs
+ * once, in filename order. `wp zt make migration <name>` generates a starting
+ * point, timestamp prefix included.
+ *
+ * A migration that needs something `dbDelta()` cannot express uses `$wpdb`
+ * directly. Examples are a data backfill, an index `dbDelta()` cannot parse and
+ * a one-off `UPDATE`. Reach `$wpdb` with `$this->with( DB::class )` like any
+ * other module, or through `$GLOBALS['wpdb']` as WordPress code does.
  *
  * @stub migration.php.stub
  */
@@ -58,36 +61,42 @@ abstract class Migration implements PluginAware {
 	/**
 	 * Run this migration's schema or data change.
 	 *
-	 * Called at most once, ever, per site -- the Migrations module records
-	 * this migration's identifier as run immediately after this returns
-	 * without throwing, and never calls it again. Throwing leaves the
-	 * migration unrecorded, so it is retried the next time migrations run.
+	 * Called at most once, ever, per site. The Migrations module records this
+	 * migration's identifier as run immediately after this returns without
+	 * throwing, and never calls it again. Throwing leaves the migration
+	 * unrecorded, so it is retried the next time migrations run.
 	 *
 	 * @return void
 	 */
 	abstract public function up(): void;
 
 	/**
-	 * Run one or more `CREATE TABLE`/`ALTER TABLE` statements through
-	 * WordPress core's own `dbDelta()`.
+	 * Run one or more `CREATE TABLE`/`ALTER TABLE` statements through WordPress
+	 * core's own `dbDelta()`.
 	 *
-	 * Loads `wp-admin/includes/upgrade.php` on demand, since `dbDelta()` is
-	 * not available on an ordinary front-end request. `dbDelta()` has strict,
-	 * well-documented formatting requirements of its own (two spaces between
-	 * `PRIMARY KEY` and the column list, each `KEY`/`UNIQUE KEY` on its own
-	 * line, ...) that this method does not validate or relax -- write the SQL
-	 * the way WordPress's own Codex documents `dbDelta()` requiring it.
+	 * The method loads `wp-admin/includes/upgrade.php` on demand, since
+	 * `dbDelta()` is not available on an ordinary front-end request.
 	 *
-	 * Name the table with {@see get_table()} rather than composing it: the
-	 * plugin slug is hyphenated by convention and a hyphen is illegal in an
-	 * unquoted SQL identifier, which is what `dbDelta()` needs.
+	 * `dbDelta()` has strict formatting requirements, and this method does not
+	 * validate or relax them:
 	 *
-	 * Verifies afterwards that every table `dbDelta()` claimed to create really
-	 * exists, and throws when one does not. `dbDelta()`'s return value reports
-	 * the statements it decided to run rather than the ones that succeeded, so
-	 * without this check a `CREATE TABLE` that MySQL rejected would report
-	 * success, create nothing, and -- because `up()` returned without throwing
-	 * -- be recorded as run and never retried.
+	 * - two spaces between `PRIMARY KEY` and the column list;
+	 * - each `KEY`/`UNIQUE KEY` on its own line;
+	 * - others, as the WordPress Codex documents.
+	 *
+	 * Name the table with {@see get_table()}, and do not compose the name
+	 * yourself. The plugin slug is hyphenated by convention. A hyphen is
+	 * illegal in an unquoted SQL identifier, which `dbDelta()` needs.
+	 *
+	 * Afterwards the method checks that every table `dbDelta()` claimed to
+	 * create exists, and throws when one does not. The check is needed because:
+	 *
+	 * - `dbDelta()` reports the statements it decided to run, not the ones that
+	 *   succeeded;
+	 * - a `CREATE TABLE` that MySQL rejected would report success and create
+	 *   nothing;
+	 * - `up()` would return without throwing, so the migration would be recorded as
+	 *   run and never retried.
 	 *
 	 * @param string[]|string $queries One or more `CREATE TABLE` statements.
 	 * @return string[] dbDelta()'s own per-statement result strings.
@@ -127,9 +136,9 @@ abstract class Migration implements PluginAware {
 	/**
 	 * The full, plugin-namespaced name of a custom table.
 	 *
-	 * Delegates to {@see DB::get_table()}, which is also what everything
-	 * outside a migration uses: a table created here is queried from routes,
-	 * blocks and commands, and all of them have to agree on its name.
+	 * The method delegates to {@see DB::get_table()}, which everything outside
+	 * a migration uses too. Routes, blocks and commands query a table created
+	 * here, so all of them must agree on its name.
 	 *
 	 * @param string $name The local table name, e.g. 'books'.
 	 * @return string The `{$wpdb->prefix}{plugin_slug}_{name}` table name.
@@ -142,9 +151,9 @@ abstract class Migration implements PluginAware {
 	/**
 	 * The `DEFAULT CHARACTER SET ... COLLATE ...` clause for the current site.
 	 *
-	 * `dbDelta()` expects each `CREATE TABLE` statement to end with this, so
-	 * a new table matches the site's own configured charset/collation rather
-	 * than silently defaulting to the server's.
+	 * `dbDelta()` expects each `CREATE TABLE` statement to end with this. A new
+	 * table then matches the site's configured charset and collation, and does
+	 * not default to the server's.
 	 *
 	 * @return string
 	 */

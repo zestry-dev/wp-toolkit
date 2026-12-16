@@ -20,18 +20,17 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Resolves and renders PHP view templates from the plugin directory.
  *
- * A view is an ordinary PHP file under `resources/views/`. Each key in the data array
- * becomes a local variable inside the template. Only names beginning
- * `__include_` are reserved -- the render scope holds two of them and nothing
- * else -- so every ordinary key reaches the template, `view` and `data`
- * included.
+ * A view is an ordinary PHP file under `resources/views/`. Each key in the data
+ * array becomes a local variable in the template. Only names that begin
+ * `__include_` are reserved, so every ordinary key reaches the template, `view`
+ * and `data` included.
  *
- * The `.php` extension is optional, and a name may address a subdirectory, so
+ * The `.php` extension is optional, and a name may address a subdirectory.
  * `'emails/receipt'` and `'emails/receipt.php'` resolve to the same file. A
- * name that escapes the views root is rejected.
+ * name that escapes the views root throws an `InvalidArgumentException`.
  *
  * @example Rendering a view
- * `render()` echoes the template; `get()` returns it as a string.
+ * `render()` echoes the template, and `get()` returns it as a string.
  *
  * ```
  * $views = $plugin->get( Views::class );
@@ -48,8 +47,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * @example Writing a template
  * The template is plain PHP, with the passed data as local variables. Inside
- * one, `$this` is this module, so a template renders a subview with the same
- * `render()` everything else uses -- and it costs no variable name to do it.
+ * it, `$this` is this module. A template renders a subview with the same
+ * `render()` everything else uses, and that costs no variable name.
  *
  * ```
  * <!-- resources/views/emails/receipt.php -->
@@ -57,9 +56,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * <?php $this->render( 'emails/-lines', array( 'lines' => $order->lines ) ); ?>
  * ```
  *
- * A template is included rather than called, so nothing tells your editor what
- * is in scope. Say so at the top and you get completion for all of it,
- * `$this` included -- which is what the generated templates do:
+ * A template is included and not called, so nothing tells your editor what is
+ * in scope. Declare the variables at the top and your editor completes all of
+ * them, `$this` included. The generated templates do this:
  *
  * ```
  * @var \Acme\Plugin\Core\Modules\Views $this
@@ -67,11 +66,12 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Rendering an admin page
- * This is the case most plugins reach for first, and it has a shortcut: an
- * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage} calls `$this->view()` rather than
- * resolving this module. `wp zt make page` writes both files, and the
- * template gets exactly what the `render()` call names -- nothing of the page
- * itself, so its inputs are readable without opening it.
+ * An {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage} calls
+ * `$this->view()` and does not resolve this module. `wp zt make page` writes
+ * both files. The template gets exactly what the `render()` call names and
+ * nothing of the page.
+ *
+ * You can read its inputs without opening it.
  *
  * ```
  * // resources/admin-pages/settings.php
@@ -79,7 +79,6 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *     $this->view( 'admin-pages/settings', array( 'items' => $this->items ) );
  * }
  * ```
- *
  */
 class Views extends Module {
 
@@ -89,7 +88,7 @@ class Views extends Module {
 	const VIEWS_ROOT = 'resources/views';
 
 	/**
-	 * Cached real (symlink-resolved) absolute path of the views root.
+	 * The absolute path of the views root, with symlinks resolved, cached.
 	 *
 	 * @var string|false|null
 	 */
@@ -110,30 +109,31 @@ class Views extends Module {
 	/**
 	 * Render a view and return its output as a string.
 	 *
-	 * Each key in `$data` becomes a template variable. For example,
+	 * Each key in `$data` becomes a template variable.
 	 * `get( 'card', array( 'title' => 'Hello' ) )` makes `$title` available to
-	 * `resources/views/card.php`. Escape the data in the template according to context.
+	 * `resources/views/card.php`. Escape the data in the template for its
+	 * context.
 	 *
-	 * The including is {@see \Zestry\WPToolkit\Modules\Path::include_file()}, which is
-	 * also what reserves the names: only keys beginning `__include_` are, and
-	 * every ordinary name reaches the template, `view` and `data` included.
-	 * Rendering a subview costs no name at all, since a template reaches this
-	 * module as `$this`.
+	 * {@see \Zestry\WPToolkit\Modules\Path::include_file()} includes the
+	 * template and reserves the names. Only keys that begin `__include_` are
+	 * reserved. A subview costs no name, because a template reaches this module
+	 * as `$this`.
 	 *
 	 * @param string               $view Logical view name.
 	 * @param array<string, mixed> $data Variables made available to the view.
 	 * @return string Rendered template output.
-	 * @throws \InvalidArgumentException When the views root or the view is missing, or the view resolves outside the root.
+	 * @throws \InvalidArgumentException When the views root or the view is
+	 *      missing, or the view resolves outside the root.
 	 */
 	public function get( string $view, array $data = array() ): string {
 		return $this->with( Path::class )->include_file( $this->normalize_view_path( $view ), $data, $this )['buffer'];
 	}
 
 	/**
-	 * Resolve and cache the real absolute path of the views root.
+	 * Resolve and cache the absolute path of the views root.
 	 *
-	 * Only a successful resolution is cached, so a root created after a first miss
-	 * still resolves on a later call.
+	 * Only a successful resolution is cached, so a root created after a first
+	 * miss resolves on a later call.
 	 *
 	 * @return string|false The resolved root, or false when the directory is absent.
 	 */
@@ -150,23 +150,25 @@ class Views extends Module {
 	}
 
 	/**
-	 * Convert a logical view name into an existing absolute PHP file path.
+	 * Convert a view name into the absolute path of an existing PHP file.
 	 *
-	 * Both `account/profile` and `account/profile.php` identify the same view.
-	 * The resolved file must lie inside the views root: the real,
-	 * symlink-resolved path is compared against the real path of the root, so a
-	 * caller cannot escape it with `..` segments or a symlink and include an
-	 * arbitrary file. An exception is thrown before rendering when the view is
-	 * missing or resolves outside the root.
+	 * `account/profile` and `account/profile.php` identify the same view. The
+	 * file must lie inside the views root.
 	 *
-	 * When the resolved path falls outside the root, the exception message is
-	 * deliberately generic ("Invalid view name.") rather than including the
-	 * resolved path: disclosing the real filesystem path would leak server
-	 * layout information to whatever surface eventually displays the error.
+	 * The method compares the real path of the file with the real path of the
+	 * root, symlinks resolved. `..` segments and symlinks cannot reach an
+	 * arbitrary file.
+	 *
+	 * The method throws when the view is missing or resolves outside the root.
+	 *
+	 * For a path outside the root, the message is the generic "Invalid view
+	 * name." It omits the resolved path. The real path would show the server
+	 * layout to whatever displays the error.
 	 *
 	 * @param string $view Logical view name relative to the views root.
 	 * @return string Absolute path to the template file.
-	 * @throws \InvalidArgumentException When the views root is missing, the view is missing, or the view resolves outside the root.
+	 * @throws \InvalidArgumentException When the views root is missing, the
+	 *      view is missing, or the view resolves outside the root.
 	 */
 	private function normalize_view_path( string $view ): string {
 		if ( \str_ends_with( $view, '.php' ) ) {
@@ -181,10 +183,10 @@ class Views extends Module {
 		$real_view = \realpath( $full_path );
 		$real_root = $this->get_real_root();
 
-		// Both messages name the plugin-relative value, never the resolved
-		// absolute path: unlike a discovery root, a view name can come from
-		// request input, so this can surface to an attacker. Reported
-		// separately so a mistyped root is not blamed on the view name.
+		// Both messages name the plugin-relative value and never the resolved
+		// absolute path. A view name can come from request input, unlike a
+		// discovery root, so the message can reach an attacker. The two cases are
+		// separate so a mistyped root is not blamed on the view name.
 		if ( false === $real_root ) {
 			throw new \InvalidArgumentException( 'Views root directory does not exist: ' . \esc_html( self::VIEWS_ROOT ) );
 		}

@@ -22,8 +22,8 @@ return new class() extends MakeCommand {
 	/**
 	 * Whether the block renders in PHP, once resolved.
 	 *
-	 * Memoised because it is read once per generated file, and a prompt asked
-	 * repeatedly would be a different question every time.
+	 * Memoised, because the value is read once per generated file. A repeated
+	 * prompt would ask a different question each time.
 	 *
 	 * @var bool|null
 	 */
@@ -46,60 +46,72 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a new editor block.
 	 *
-	 * The Blocks module discovers it, but only after a build. What this command
-	 * writes is source: a `block.json` and the scripts, styles and optional PHP
-	 * it points at, under `src/blocks/{name}/`. `npm run build` compiles that
-	 * into `build/blocks/`, which is the directory the module walks and registers
-	 * from -- so a block that has never been built registers nothing.
+	 * The Blocks module discovers it, but only after a build. The command writes
+	 * source under `src/blocks/{name}/`: a `block.json` and the scripts, styles
+	 * and optional PHP it points at.
+	 *
+	 * `npm run build` compiles that source into `build/blocks/`. The module walks
+	 * that directory and registers from it, so a block that has never been built
+	 * registers nothing.
 	 *
 	 * Needs the `blocks` module, so run `wp zt add blocks` first if you
-	 * have not already; that is also what writes the npm scripts this build
+	 * have not already. That command also writes the npm scripts this build
 	 * runs through.
 	 *
-	 * WordPress matches both halves of a block name against `^[a-z0-9-]+$`, so a
-	 * name holding anything else is written as the one it accepts and the command
-	 * says what it wrote.
+	 * WordPress matches both halves of a block name against `^[a-z0-9-]+$`. The
+	 * command writes a name outside that pattern as the one WordPress accepts
+	 * and says what it wrote.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The local name, e.g. 'hero'. Becomes the directory (`src/blocks/{name}/`)
-	 * and the second half of the block's own name, `{plugin-slug}/{name}`.
+	 * : The local name, e.g. 'hero'. It becomes the directory
+	 * (`src/blocks/{name}/`) and the second half of the block's own name,
+	 * `{plugin-slug}/{name}`.
 	 *
 	 * **The slug, not the text domain.** Your slug is the plugin's directory
-	 * name; the text domain is what you answered at `wp zt init`. They are often
-	 * equal, and `wp zt describe` reports the slug if you are unsure. It matters
-	 * because the module decides a block is yours by comparing the namespace in
-	 * its name against your slug, and looks for its PHP under a
-	 * `supports.{plugin-slug}-php` entry. A block namespaced anything else
-	 * registers, works in the editor, and renders nothing on the front end.
+	 * name, and the text domain is what you answered at `wp zt init`. The two are
+	 * often equal, and `wp zt describe` reports the slug.
 	 *
+	 * The module decides a block is yours by comparing the namespace in its name
+	 * with your slug. It looks for the block's PHP under a
+	 * `supports.{plugin-slug}-php` entry. A block with any other namespace
+	 * registers and works in the editor, but renders nothing on the front end.
 	 *
 	 * [--dynamic]
 	 * : Render the block in PHP. Adds a `block.php` returning a Block subclass,
-	 * and the `supports.{plugin-slug}-php` entry pointing at it. Without this the block is
-	 * static: its markup is whatever the editor saved. Prompted for when omitted.
+	 * and the `supports.{plugin-slug}-php` entry pointing at it. Without the
+	 * flag the block is static, and its markup is whatever the editor saved.
 	 *
-	 * Two questions settle it. Does the output depend on anything outside the
-	 * block's own attributes -- a query, an option, the current user, another
-	 * post? Then it has to be dynamic. Otherwise, is the markup settled? Static
-	 * markup is saved into `post_content`, so it survives the plugin being
-	 * deactivated, but changing it later means owing a `deprecated` entry and a
-	 * migration or every saved post shows "This block contains unexpected or
-	 * invalid content". Dynamic markup is free to change forever, and renders
-	 * nothing at all once the plugin is gone.
+	 * Prompted for when omitted.
+	 *
+	 * Two questions settle it:
+	 *
+	 * - Does the output depend on anything beyond the block's own attributes?
+	 *   A query, an option, the current user or another post all count. Then the
+	 *   block has to be dynamic.
+	 * - Otherwise, is the markup settled? Static markup is saved into
+	 *   `post_content`, so it survives deactivating the plugin.
+	 * - Changing static markup later needs a `deprecated` entry and a
+	 *   migration. Without them, every saved post shows "This block contains
+	 *   unexpected or invalid content".
+	 *
+	 * Dynamic markup is free to change and renders nothing once the plugin is
+	 * gone.
 	 *
 	 * [--view=<kind>]
-	 * : Give the block front-end JavaScript. `module` writes an Interactivity
-	 * API store and registers it as a script module; `script` writes a classic
-	 * script that runs against the rendered markup; `none` writes neither.
-	 * Prompted for when omitted -- as two questions, since the choice between
-	 * `script` and `module` only arises once you have said you want JavaScript
-	 * at all.
+	 * : Give the block front-end JavaScript. Prompted for when omitted, as two
+	 * questions. The choice between `script` and `module` arises only once you
+	 * have said you want JavaScript.
 	 *
-	 * The two are not interchangeable source: the Interactivity API is itself a
-	 * script module, and a classic script cannot depend on one -- so each mode
-	 * generates the code its registration can actually load.
+	 * - `module` writes an Interactivity API store and registers it as a script
+	 *   module.
+	 * - `script` writes a classic script that runs against the rendered markup.
+	 * - `none` writes neither.
+	 *
+	 * The two modes do not share source. The Interactivity API is itself a script
+	 * module, and a classic script cannot depend on one. Each mode generates the
+	 * code that its registration can load.
 	 * ---
 	 * options:
 	 *   - none
@@ -112,13 +124,13 @@ return new class() extends MakeCommand {
 	 *
 	 * [--yes]
 	 * : Overwrite an existing file without asking, and take the default for
-	 * `--dynamic` and `--view` rather than asking -- a static block with no
-	 * front-end script. Pass those flags to choose otherwise.
+	 * `--dynamic` and `--view` rather than asking. The defaults give a static
+	 * block with no front-end script. Pass those flags to choose otherwise.
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     # Neither flag given, so both are asked for. A run with no terminal --
-	 *     # CI, a script, an agent -- must pass both, or it will hang here.
+	 *     # Neither flag given, so both are asked for. A run with no terminal
+	 *     # (CI, a script, an agent) must pass both, or it will hang here.
 	 *     $ wp zt make block hero
 	 *     Render this block in PHP (dynamic)? [y/N] n
 	 *     Give this block front-end JavaScript? [y/N] n
@@ -142,7 +154,7 @@ return new class() extends MakeCommand {
 	 *     $ wp zt make block toggle --dynamic --view=module
 	 *     Success: Created src/blocks/toggle (7 files)
 	 *
-	 *     # Nothing registers until the block is built: the Blocks module reads
+	 *     # Nothing registers until the block is built. The Blocks module reads
 	 *     # `build/blocks`, not the `src/blocks` written here.
 	 *     $ npm run build
 	 *
@@ -155,8 +167,7 @@ return new class() extends MakeCommand {
 	}
 
 	/**
-	 * Ask for anything not given as a flag, then derive the metadata that
-	 * depends on the answers.
+	 * Ask for what no flag gave, then derive the answer-dependent metadata.
 	 *
 	 * @param string $name       The local name given on the command line.
 	 * @param array  $assoc_args WP-CLI's named arguments.
@@ -194,9 +205,9 @@ return new class() extends MakeCommand {
 	/**
 	 * Skip the files the answers did not ask for.
 	 *
-	 * A `block.json` field is only ever written alongside the file it names (see
-	 * get_extra_metadata()), so a block never points at something absent -- a
-	 * missing target registers a dead handle without any warning from WordPress.
+	 * A `block.json` field is only written beside the file it names (see
+	 * get_extra_metadata()). A block therefore never points at a missing file.
+	 * A missing target registers a dead handle, and WordPress gives no warning.
 	 *
 	 * @param string $relative_stub The stub file's path relative to the stub directory.
 	 * @param array  $assoc_args    WP-CLI's named arguments.
@@ -243,14 +254,14 @@ return new class() extends MakeCommand {
 	/**
 	 * Give each stub the name it is written under.
 	 *
-	 * Both view stubs become `view.ts`, since only one of them is ever written
+	 * Both view stubs become `view.ts`, because only one of them is ever written
 	 * and `block.json` names one file either way. The classic one has no types,
-	 * so under `--js` it is written as `view.js`; every other script has its own
+	 * so under `--js` it is written as `view.js`. Every other script has its own
 	 * `.js` stub.
 	 *
-	 * Under `--js` the component is `.js` rather than `.jsx`: `wp-scripts`
-	 * resolves JSX in a plain `.js` file, and `create-block`'s own JavaScript
-	 * variant names it that way too.
+	 * Under `--js` the component is `.js` and not `.jsx`. `wp-scripts` resolves
+	 * JSX in a plain `.js` file, and the JavaScript variant of `create-block`
+	 * names it the same way.
 	 *
 	 * @param string $relative_stub The stub file's path relative to the stub directory.
 	 * @return string
@@ -305,24 +316,15 @@ return new class() extends MakeCommand {
 	/**
 	 * The plugin's block namespace, normalized from its slug.
 	 *
-	 * WordPress validates a block name against `/^[a-z0-9-]+\/[a-z0-9-]+$/`,
-	 * which a slug need not satisfy -- an underscore is ordinary in one and
-	 * illegal in a block namespace. Normalized exactly as
-	 * `Blocks::get_block_namespace()` does, because the module decides a block
-	 * is the plugin's own by comparing the two: it looks for a `supports.{namespace}-php`
-	 * field, and ignores any block whose name is not `{namespace}/...`.
+	 * The Blocks module uses the slug as it is. `Plugin` accepts only a slug
+	 * that fits WordPress's block name pattern `/^[a-z0-9-]+\/[a-z0-9-]+$/`.
+	 * The module compares the namespace with the slug to decide whether a block
+	 * is the plugin's own.
 	 *
-	 * **From the slug, not the text domain.** This read the text domain until a
-	 * tester noticed the two are different things, and every example in the docs
-	 * uses a plugin where they happen to be equal. Where they are not, the block
-	 * registers, the editor works, and the front end renders nothing at all: the
-	 * module never recognises the block as its own and never finds the field
-	 * naming its PHP.
-	 *
-	 * The slug comes from the running plugin, which is the only thing that knows
-	 * it -- `zestry.json` does not record one, and it is the entry file's second
-	 * constructor argument. A plugin that is not running falls back to its
-	 * directory name, which is exactly what `Plugin` itself defaults to.
+	 * The slug comes from the running plugin, because `zestry.json` does not
+	 * record one. A plugin that is not running gives its directory name, which
+	 * nothing has validated. This method cleans that fallback to fit the block
+	 * name pattern.
 	 *
 	 * @param array{namespace: string, root: string, text_domain?: string} $config The project's zestry.json.
 	 * @return string
@@ -352,7 +354,7 @@ return new class() extends MakeCommand {
 	/**
 	 * Whether the block renders in PHP, asking when `--dynamic` was not given.
 	 *
-	 * Memoised because the answer is read once per generated file, and a prompt
+	 * Memoised, because the answer is read once per generated file. A prompt
 	 * asked several times would be a different question each time.
 	 *
 	 * @param array $assoc_args WP-CLI's named arguments.
@@ -410,9 +412,9 @@ return new class() extends MakeCommand {
 	/**
 	 * Whether the block is generated in TypeScript.
 	 *
-	 * TypeScript unless `--js` says otherwise, and never asked for: the choice
-	 * belongs to the project rather than to one block, and answering it per
-	 * block is how a plugin ends up with both in the same tree.
+	 * TypeScript unless `--js` says otherwise. The command never asks, because
+	 * the choice belongs to the project and not to one block. Asking per block
+	 * would leave a plugin with both languages in one tree.
 	 *
 	 * @param array $assoc_args WP-CLI's named arguments.
 	 * @return bool
@@ -426,22 +428,21 @@ return new class() extends MakeCommand {
 	/**
 	 * The `supports` entries this block adds, as a JSON fragment.
 	 *
-	 * Rendered inside the `supports` object the stub already declares, so each
-	 * entry brings its own leading comma.
+	 * The command renders these inside the `supports` object of the stub, so
+	 * each entry brings its own leading comma.
 	 *
-	 * **The PHP pointer lives here rather than at the top level**, because
-	 * `https://schemas.wp.org/trunk/block.json` sets `additionalProperties: false`
-	 * on the root and offers no vendor-extension key -- so a root
-	 * `{namespace}-php` is flagged by every editor that reads the `$schema` line
-	 * the stub declares. `supports` is `additionalProperties: true`, which is the
-	 * one object in that schema built to be extended. Composing a local schema
-	 * around the official one cannot help: `additionalProperties` is evaluated
-	 * against the properties of the object declaring it, so an `allOf` `$ref`
-	 * still rejects the extra key.
+	 * The PHP pointer lives here and not at the top level. The block.json schema
+	 * sets `additionalProperties: false` on the root, so editors would flag a
+	 * root `{namespace}-php`.
 	 *
 	 * @param bool   $dynamic Whether a block.php is being written.
 	 * @param string $view    The resolved `--view` value.
 	 * @return string A JSON fragment, or an empty string.
+	 *
+	 * @rationale A local schema composed around the official one does not help.
+	 * Validators evaluate `additionalProperties` against the properties of the
+	 * object that declares it. An `allOf` `$ref` therefore still rejects the
+	 * extra key.
 	 */
 	private function get_extra_supports( bool $dynamic, string $view ): string {
 		$entries = array();
@@ -462,8 +463,9 @@ return new class() extends MakeCommand {
 	/**
 	 * The block.json fields that only exist when their file does.
 	 *
-	 * Rendered into the stub's trailing `{{extra_metadata}}` placeholder, which
-	 * sits after the last fixed field so each addition brings its own comma.
+	 * The command renders these into the trailing `{{extra_metadata}}`
+	 * placeholder of the stub. It sits after the last fixed field, so each
+	 * addition brings its own comma.
 	 *
 	 * @param bool  $dynamic    Whether a block.php is being written.
 	 * @param string $view      The resolved `--view` value.
@@ -476,8 +478,8 @@ return new class() extends MakeCommand {
 
 		if ( 'module' === $view ) {
 			// `supports.interactivity` goes in via {{extra_supports}}, inside the
-			// supports object the stub already declares -- a second "supports"
-			// key here would silently replace the first.
+			// supports object the stub already declares. A second "supports" key
+			// here would replace the first without any error.
 			$fields[] = "\t\"viewScriptModule\": \"file:./view." . $extension . '"';
 		} elseif ( 'script' === $view ) {
 			$fields[] = "\t\"viewScript\": \"file:./view." . $extension . '"';
@@ -489,15 +491,16 @@ return new class() extends MakeCommand {
 	/**
 	 * The `save` the block registers with, which differs by render strategy.
 	 *
-	 * A dynamic block's markup comes from PHP on every request, so its `save`
-	 * persists only `InnerBlocks.Content` -- whatever the editor nested inside
-	 * it. That is what reaches the PHP `render()` as `$content`; returning
-	 * nothing at all would mean a block that can never wrap other blocks.
+	 * A dynamic block's markup comes from PHP on every request. Its `save`
+	 * persists only `InnerBlocks.Content`, the blocks the editor nested inside
+	 * it. They reach the PHP `render()` as `$content`.
 	 *
-	 * A static block has no PHP, so its `save` *is* the front end: what it
-	 * returns is written into the post content and served as-is. It mirrors
-	 * `edit.tsx` here, since the two are expected to agree -- a mismatch is
-	 * what triggers WordPress's block validation error.
+	 * A `save` that returned nothing would make a block that can never wrap
+	 * other blocks.
+	 *
+	 * A static block has no PHP, so its `save` is the front end. What it returns
+	 * is written into the post content and served as it is. It mirrors
+	 * `edit.tsx`, because a mismatch triggers WordPress's block validation error.
 	 *
 	 * @param bool   $dynamic    Whether the block renders in PHP.
 	 * @param string $pascal     The block's PascalCase name, for the attributes type.

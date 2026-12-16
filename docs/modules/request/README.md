@@ -9,9 +9,13 @@ Dependencies [`validation`](../validation/)
 
 Reads a request into the properties a route or an action declares.
 
-The declarations themselves are `Validation`'s: a typed property with `Property` or a rule. This module is the part only an HTTP request has — the parameters WordPress registers for a route, the order a value is looked up in, and uploads.
+`Validation` owns the declarations: a typed property with `Property` or a rule. This module adds what only an HTTP request has:
 
-You rarely call this. Declare the properties, and the module that discovered your route or action does the rest.
+- the parameters WordPress registers for a route;
+- the order a value is looked up in;
+- uploads.
+
+You rarely call it. The module that discovered your route or action does.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -22,7 +26,7 @@ wp zt add request
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Request` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Request::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Request` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Request::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -57,13 +61,13 @@ public function get_submitted_values( object $target ): array
 | **Return** | The values present, unslashed and otherwise raw |
 | **Throws** | `InvalidArgumentException` — When a declaration cannot be described |
 
-For a caller whose platform hands it no parameters of its own. A route gets them from `WP_REST_Request::get_param()` and an ability is passed them outright; an AJAX action is a plain hook, so this is the equivalent for it, resolving each name the same way a route does:
+A route gets its parameters from `WP_REST_Request::get_param()`, and an ability is passed them. An AJAX action is a plain hook. This method resolves each name for it as a route does, from the first source that holds the name:
 
-1. the **JSON body**, when the `Content-Type` says the body is one
-2. the **form body** — `$_POST`, on a method that carries one
-3. the **query string** — `$_GET`
+1. the **JSON body**, when the `Content-Type` says the body is one;
+2. the **form body**, `$_POST`, on a method that carries one;
+3. the **query string**, `$_GET`.
 
-An upload is read from `$_FILES`. First source holding the name wins, and a name no source holds is left out, so the property keeps its default. A **cookie and a header are never parameters**.
+An upload is read from `$_FILES`. A name no source holds is left out, so the property keeps its default. A **cookie and a header are never parameters**.
 
 <br>
 
@@ -71,7 +75,7 @@ An upload is read from `$_FILES`. First source holding the name wins, and a name
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

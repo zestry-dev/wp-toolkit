@@ -2,9 +2,12 @@
  * A first end-to-end test, to prove the suite runs.
  *
  * Delete this file once you have written a spec of your own. The fixtures
- * come from `@wordpress/e2e-test-utils-playwright`: `admin` visits wp-admin
- * screens, `editor` drives the block editor, `requestUtils` sets state up over
- * the REST API, and `page` is Playwright's own.
+ * come from `@wordpress/e2e-test-utils-playwright`:
+ *
+ * - `admin` visits wp-admin screens.
+ * - `editor` drives the block editor.
+ * - `requestUtils` sets state up over the REST API.
+ * - `page` is Playwright's own.
  */
 
 /**
@@ -12,14 +15,14 @@
  */
 const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 
-// The plugin's file, as WordPress identifies it.
+// The plugin's file path relative to wp-content/plugins.
 const PLUGIN_FILE = '{{plugin_file}}';
 
 test.describe( '{{title}}', () => {
-	// Activated here rather than relied on, so the spec passes however the
-	// plugin reached the site. By its file rather than through
-	// `requestUtils.activatePlugin()`, which looks a plugin up by a slug
-	// derived from its Plugin Name header.
+	// Activate the plugin here, so the spec passes however it reached the site.
+	//
+	// Activate by file. `requestUtils.activatePlugin()` looks up a slug
+	// derived from the Plugin Name header.
 	test.beforeAll( async ( { requestUtils } ) => {
 		await requestUtils.rest( {
 			method: 'PUT',

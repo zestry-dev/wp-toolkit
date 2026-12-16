@@ -5,9 +5,9 @@ import Edit from './edit';
 import './style.css';
 import './editor.css';
 
-// The name comes from block.json rather than being repeated here, so the two
-// can never disagree. `...metadata` carries the rest of it: the title, the
-// category and the attributes are written once, in block.json.
+// The name comes from block.json, so the two cannot disagree. `...metadata`
+// carries the title, the category and the attributes, which you write once, in
+// block.json.
 registerBlockType( metadata.name, {
 	...metadata,
 	edit: Edit,

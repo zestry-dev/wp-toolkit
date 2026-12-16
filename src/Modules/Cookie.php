@@ -20,30 +20,27 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Reads and writes this plugin's cookies, every one of them encrypted.
  *
- * Every name is prefixed with your plugin slug, so `set( 'seen_tour', '1' )`
- * writes `acme-plugin_seen_tour` -- the slug as it is, a dash and all, then `_`
- * and the name -- and cannot collide with WordPress's own cookies or another
- * plugin's. {@see get_cookie_name()} hands back the full name for the place you
- * need it verbatim, a caching plugin's exclusion list.
+ * Every cookie name starts with your plugin slug and an underscore.
+ * `set( 'seen_tour', '1' )` writes the cookie `acme-plugin_seen_tour`, a name
+ * that cannot collide with a WordPress cookie or another plugin's cookie.
+ * {@see get_cookie_name()} returns the full name.
  *
- * The defaults are the safe ones: `HttpOnly`, `Secure` whenever the site is on
- * HTTPS, and `SameSite=Lax`, which still sends the cookie when someone arrives
- * from another site, such as back from a payment page, where `Strict` would
- * not.
+ * Every cookie is sent with these attributes:
  *
- * Every value is sealed before it is sent: the browser holds ciphertext, so it
- * can neither read a value nor change it unnoticed, and a cookie that was
- * edited, written by hand or sealed under old salts reads as absent. Two
- * pairs:
+ * - `HttpOnly`, so no script can read it. To hand a value to your script, print
+ *   it into the page with `wp_add_inline_script()`.
+ * - `Secure` whenever the site is on HTTPS.
+ * - `SameSite=Lax`: the browser sends the cookie when someone arrives from
+ *   another site, such as a payment page.
+ *
+ * Every value is encrypted before it is sent, so the browser can neither read
+ * it nor change it. A cookie that was edited, written by hand or encrypted under
+ * old salts reads as absent.
  *
  * | Write | Read | Holds |
  * |---|---|---|
  * | {@see set()} | {@see get()} | an array or an object as itself, anything else as text |
- * | {@see set_flash()} | {@see get_flash()} | the same, for exactly one more request |
- *
- * None of them is readable from JavaScript: they are `HttpOnly`, and a script
- * could not open the seal anyway. A value your script needs goes into the page
- * with `wp_add_inline_script()`.
+ * | {@see set_flash()} | {@see get_flash()} | the same, for the next request only |
  *
  * @example Reading and writing
  * A lifetime of `0` is a session cookie, gone when the browser closes.
@@ -61,8 +58,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Storing something structured
- * Serialized and encrypted on the way out, decrypted and restored on the way
- * back, so an array survives the round trip and the browser sees ciphertext.
+ * An array is serialized and encrypted on the way out, and restored on the way
+ * back. The browser sees only the encrypted value.
  *
  * ```
  * $cookies->set( 'cart', array( 'items' => array( 12, 40 ) ), DAY_IN_SECONDS );
@@ -71,15 +68,13 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Carrying a notice across a redirect
- * A form handler redirects because the browser's current request is still the
- * POST -- a refresh resubmits it. But the redirect throws away everything the
- * handler knew, which is why a saved page so often comes back with `?updated=1`
- * in the URL: a query argument is the crude way to say one thing survived. It is
- * also bookmarkable, so the notice reappears on every refresh, for a save that
- * happened once.
+ * A form handler redirects after a POST, so a refresh does not submit the form
+ * again. The redirect loses everything the handler knew.
  *
- * {@see set_flash()} is the less crude way. The value survives exactly one
- * request, is read once, and never reaches the URL.
+ * A `?updated=1` in the URL carries one fact across. It is bookmarkable, so the
+ * notice shows again on every refresh.
+ *
+ * {@see set_flash()} carries a value to the next request, outside the URL.
  *
  * ```
  * public function handle_submit(): void {
@@ -99,74 +94,54 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage::set_flash()} and `get_flash()`
- * are the two-line version of this for a page, and need no wiring at all.
+ * do the same for an admin page, with no wiring.
  *
- * > [!WARNING]
- * > A sealed value proves this plugin wrote it and nobody changed it -- not
- * > whose it is. It is tied to no user, to no one site of a multisite network,
- * > and, except for a flash, to no expiry: a copy opens for whoever sends it,
- * > until the salts rotate. So never decide what someone may do from a cookie.
- * > Their role and their id come from `current_user_can()` and
- * > `get_current_user_id()`, which WordPress checks on every request.
+ * > [!CAUTION]
+ * > **Never decide what someone may do from a cookie's value.** A copied cookie
+ * > reads the same for any user, and on any site of a network, until the salts
+ * > change. Check `current_user_can()` and `get_current_user_id()` instead.
  *
  * > [!IMPORTANT]
- * > Encryption stops the browser reading or forging the contents, and does
- * > nothing about size: browsers cap a cookie near 4 KB and drop a longer one
- * > without saying so, and sealing adds about a third. {@see set_flash()}
- * > handles that for you by moving a large payload into a transient.
- * > {@see set()} cannot -- a cookie's lifetime is yours to choose and a
- * > transient could not honour it -- so it refuses and says so, past
- * > {@see MAX_COOKIE_BYTES}.
+ * > **A cookie value is limited to {@see MAX_COOKIE_BYTES} once encrypted.**
+ * > Browsers drop a cookie over about 4 KB without an error, and encryption adds
+ * > about a third. {@see set()} refuses a larger value with a
+ * > `_doing_it_wrong()` notice, and {@see set_flash()} moves it into a
+ * > transient.
  *
  * @rationale
- * The payload lives in the cookie, keyed by the cookie rather than by the
- * current user -- so a visitor who is not logged in, the case with no admin
- * notice API at all, is served the same way, and no table grows from traffic
- * that never comes back for its notice. A flash past {@see MAX_COOKIE_BYTES}
- * falls back to a transient with an unguessable id in the cookie; the
- * discriminator is a single leading character, so which of the two a cookie
- * holds is readable without a second cookie or a length heuristic.
+ * A flash travels in the cookie, not in a record per user. A visitor who is not
+ * logged in gets one too, and no table grows from requests that never come back.
  *
- * `sodium_crypto_secretbox()` does the work: authenticated encryption, so one
- * primitive covers both secrecy and tampering. It is always available --
- * WordPress loads `sodium_compat` from `compat.php` when the extension is not
- * -- which is what makes it preferable to an OpenSSL path that would need a
- * fallback anyway. Signing alone is not enough: a serialized payload the browser
- * can read is one that will eventually carry something private.
+ * A flash over MAX_COOKIE_BYTES goes to a transient instead, and one leading
+ * character tells the two forms apart.
  *
- * Every cookie, not only the ones a caller asks to protect: a plain one is
- * a value the browser can forge, and the reader of `get( 'last_tab' )` is not
- * the person who decided whether it needed protecting. It costs a third more bytes
- * and nothing else, since a cookie this module writes was never readable from
- * JavaScript anyway.
+ * `sodium_crypto_secretbox()` both hides and authenticates a value. Signing
+ * alone would leave it readable. WordPress loads `sodium_compat` when the
+ * extension is missing, so no fallback is needed.
  *
- * A flash seals its own expiry with its contents, because a browser is the only
- * thing that enforces a cookie's: a copied cookie replayed later would
- * otherwise open until the salts rotate.
+ * Every cookie is encrypted, not only those a caller thinks sensitive. A plain
+ * cookie can be forged, and the code that reads it cannot know whether it
+ * needed protecting.
  *
- * The key is derived per plugin, so two plugins built with this toolkit on one
- * site cannot read each other's cookies, and changing the site's secure-auth
- * key (`SECURE_AUTH_KEY`) invalidates every
- * outstanding value; the other keys and salts are not used. It is also derived per kind of value
- * and per cookie name, so a value opens only as what it was sealed as.
+ * A flash encrypts its own expiry, because only the browser enforces a cookie's
+ * expiry. The key is derived per plugin, kind of value and cookie name. One
+ * value cannot be decrypted as another.
  *
- * `maybe_serialize()` rather than `json_encode()`, so an object survives instead
- * of flattening to an array. `maybe_unserialize()` on untrusted input would be
- * an object-injection hole; the authentication is what makes it safe here, since
- * only what `set()` or `set_flash()` serialized ever reaches it -- and
- * `maybe_serialize()` serializes again a string that already looks
- * serialized, so text a visitor chose comes back as text. The per-kind key
- * keeps one kind of value from being opened as another: with one key for
- * everything, a plain string sealed by an earlier `set()` could be copied into
- * the flash and unserialized.
+ * `maybe_serialize()` keeps an object intact, where `json_encode()` turns it into
+ * an array.
+ *
+ * `maybe_unserialize()` is safe here because only a value this module encrypted
+ * reaches it. `maybe_serialize()` also serializes text that looks serialized a
+ * second time. Without the per-kind key, a string written by `set()` could be
+ * copied into the flash cookie and unserialized.
  */
 class Cookie extends Module {
 
 	/**
 	 * How long a flashed value waits to be read, in seconds.
 	 *
-	 * Long enough for the redirect that follows a form post, short enough that an
-	 * abandoned one is not still arriving on every request an hour later.
+	 * Long enough for the redirect after a form post. A flash nobody reads stops
+	 * arriving after that.
 	 *
 	 * @var int
 	 */
@@ -180,16 +155,15 @@ class Cookie extends Module {
 	public const FLASH_COOKIE = 'flash';
 
 	/**
-	 * The largest value this will ask a browser to hold, in bytes.
+	 * The largest cookie value this module asks a browser to keep, in bytes.
 	 *
-	 * Measured on the encoded cookie value, after the nonce, the authentication tag
-	 * and Base64 have all had their share, so it is the number the browser is
-	 * actually asked to store. The real cap is near 4096 including the name and the
-	 * attributes; the rest is headroom.
+	 * The limit applies to the encoded value, after the nonce, the authentication
+	 * tag and Base64 are added. Browsers keep about 4,096 bytes per cookie, counting
+	 * the name and the attributes. The difference is headroom for those.
 	 *
-	 * {@see set_flash()} treats this as the point where it moves the payload into a
-	 * transient instead. {@see set()} treats it as a limit and says so,
-	 * since a cookie's lifetime is the caller's and a transient could not honour it.
+	 * {@see set_flash()} moves a larger payload into a transient. {@see set()}
+	 * refuses a larger value with a `_doing_it_wrong()` notice. A transient could
+	 * not keep the lifetime you chose for the cookie.
 	 *
 	 * @var int
 	 */
@@ -210,29 +184,28 @@ class Cookie extends Module {
 	private const STORED_PREFIX = 't';
 
 	/**
-	 * What a value was sealed as, mixed into its key: anything, serialized,
-	 * from set().
+	 * The kind mixed into the key of a value written by set().
 	 *
 	 * @var string
 	 */
 	private const KIND_VALUE = 'value';
 
 	/**
-	 * What a value was sealed as: a flash carrying its own payload.
+	 * The kind mixed into the key of a flash that carries its own payload.
 	 *
 	 * @var string
 	 */
 	private const KIND_FLASH = 'flash';
 
 	/**
-	 * What a value was sealed as: a flash carrying the id of a stored payload.
+	 * The kind mixed into the key of a flash carrying a stored payload's id.
 	 *
 	 * @var string
 	 */
 	private const KIND_FLASH_ID = 'flash-id';
 
 	/**
-	 * What a value was sealed as: a flash payload stored in a transient.
+	 * The kind mixed into the key of a flash payload stored in a transient.
 	 *
 	 * @var string
 	 */
@@ -241,17 +214,19 @@ class Cookie extends Module {
 	/**
 	 * Read one of this plugin's cookies.
 	 *
-	 * Only a value {@see set()} wrote comes back. An array or an object comes
-	 * back as itself; anything else as the text it was written as: `5` as
-	 * `"5"`, `true` as `"1"`, and `false` or `null` as `""`. A cookie edited in the browser, written by
-	 * hand or left from before the salts were rotated does not authenticate, and
-	 * reads exactly as an absent one -- silently, since a truncated cookie, an
-	 * old one and an edited one are one event from here, and none of them is a
-	 * developer's mistake to warn about.
+	 * Returns only a value that {@see set()} wrote. An array or an object comes
+	 * back as itself. Any other value comes back as text: `5` as `"5"`, `true` as
+	 * `"1"`, and `false` or `null` as `""`.
+	 *
+	 * A cookie that fails to decrypt returns the fallback, without a notice. That
+	 * covers a cookie edited in the browser, written by hand, cut short, or written
+	 * before the salts changed.
 	 *
 	 * @param string $name     The local name, without the plugin prefix.
 	 * @param mixed  $fallback Returned when there is nothing to read.
 	 * @return mixed The value, or the fallback.
+	 *
+	 * @rationale Sodium cannot tell these cases apart, and none is a coding mistake, so get() gives no notice.
 	 */
 	public function get( string $name, mixed $fallback = null ): mixed {
 		$plain = $this->open( $this->get_raw( $name ), $this->get_context( self::KIND_VALUE, $name ) );
@@ -262,9 +237,9 @@ class Cookie extends Module {
 	/**
 	 * Whether the browser sent one of this plugin's cookies, intact.
 	 *
-	 * The way to tell an empty string apart from an absent cookie, which
-	 * {@see get()} reports the same when its fallback is null. A cookie that does
-	 * not authenticate counts as absent here too.
+	 * It tells an empty value from an absent cookie. {@see get()} returns `""` for
+	 * both when its fallback is `""`. A cookie that fails to decrypt counts as
+	 * absent.
 	 *
 	 * @param string $name The local name, without the plugin prefix.
 	 * @return bool
@@ -276,17 +251,11 @@ class Cookie extends Module {
 	/**
 	 * Write one of this plugin's cookies, encrypted.
 	 *
-	 * The browser holds ciphertext, so it can neither read the value nor change
-	 * it unnoticed. To hand a value to your JavaScript, print it into the page
-	 * with `wp_add_inline_script()` instead: the cookie itself is `HttpOnly`, so
-	 * no script could read it anyway.
+	 * Takes any value `maybe_serialize()` can store. {@see get()} returns an array
+	 * or an object as itself, and a number or a boolean as text.
 	 *
-	 * The value is also put into `$_COOKIE`, so the rest of *this* request reads it
-	 * back -- PHP's own `setcookie()` does not, which is a reliable half hour of
-	 * debugging for anyone who has not met it before.
-	 *
-	 * Any value `maybe_serialize()` can represent: an array or an object comes
-	 * back from {@see get()} as itself, and a number or a boolean as text.
+	 * The value is also put into `$_COOKIE`, so the rest of this request reads it
+	 * back. PHP's own `setcookie()` does not do that.
 	 *
 	 * @param string $name     The local name, without the plugin prefix.
 	 * @param mixed  $value    What to store.
@@ -315,10 +284,10 @@ class Cookie extends Module {
 	/**
 	 * Store a value for the next request only.
 	 *
-	 * Survives exactly one redirect, encrypted like {@see set()}, and
-	 * nothing of it reaches the URL. Its expiry is sealed in with it, so a
-	 * copied cookie replayed after {@see FLASH_TTL} is refused here, not only
-	 * dropped by a browser that honours the cookie's own expiry.
+	 * The value is encrypted like {@see set()}, and nothing of it reaches the URL.
+	 * Its expiry is encrypted with it. A copied cookie sent back after
+	 * {@see FLASH_TTL} returns nothing, even from a browser that ignores the
+	 * cookie's own expiry.
 	 *
 	 * @param mixed  $value Anything `maybe_serialize()` can represent.
 	 * @param string $name  The cookie to travel in, when one flash is not enough.
@@ -336,13 +305,10 @@ class Cookie extends Module {
 		}
 
 		/*
-		 * Too big for a cookie, so the cookie carries an unguessable id and the
-		 * payload waits in a transient -- still sealed, so the row is opaque too.
-		 * The transient expires on its own, which is why this is worth doing for a
-		 * flash and not for set(): a flash already has a lifetime measured
-		 * in seconds, where a cookie's is the caller's to choose and a transient
-		 * could not honour it. The id is sealed with the same expiry, so this cookie
-		 * is no more replayable than the inline one.
+		 * Too large for a cookie: the cookie carries a random id, and the encrypted
+		 * payload waits in a transient that expires after FLASH_TTL. The id is
+		 * encrypted with the same expiry, so this cookie can be replayed no longer
+		 * than an inline one.
 		 */
 		$id = \wp_generate_password( 20, false );
 
@@ -352,17 +318,19 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Take a flashed value, which can be read only once.
+	 * Take a flashed value and delete it, so a refresh does not show it again.
 	 *
-	 * The second call returns the fallback: reading deletes the cookie, so a
-	 * refresh does not show a notice again for something that already happened.
-	 * WordPress's own `get_settings_errors()` consumes its transient the same way.
+	 * Call this before anything is echoed, since deleting a cookie sends a header.
+	 * After output has started:
 	 *
-	 * Deleting a cookie means sending one, so call this before anything is echoed.
-	 * Past that the value still reads once, and the cookie lapses on its own
-	 * {@see FLASH_TTL} instead of being cleared outright. An
-	 * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage} has this handled: its own
-	 * `get_flash()` reads a value the module took while headers were still open.
+	 * - The cookie cannot be deleted. The next request returns the same flash
+	 *   again until {@see FLASH_TTL} has passed.
+	 * - A flash stored in a transient still reads once, because its transient is
+	 *   deleted on the first read.
+	 *
+	 * An {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage} handles this for
+	 * you. Its own `get_flash()` returns a value the module read while a header
+	 * could still be sent.
 	 *
 	 * @param mixed  $fallback Returned when nothing was flashed.
 	 * @param string $name     The cookie it travelled in.
@@ -376,12 +344,9 @@ class Cookie extends Module {
 		}
 
 		/*
-		 * Read once whatever the outcome, so a value that fails below is not
-		 * re-checked on every request until it expires. Dropping it from $_COOKIE
-		 * is what makes that true for this request; deleting it in the browser is
-		 * a header, so it is only attempted while one can still be sent. Past that
-		 * the cookie lapses on its own FLASH_TTL instead -- a short window, and
-		 * nothing a caller reading a flash could have done differently.
+		 * Removed before it is checked, so a flash that fails below is not checked
+		 * again in this request. Deleting it in the browser needs a header. After
+		 * output has started, the browser sends an inline flash again until FLASH_TTL.
 		 */
 		unset( $_COOKIE[ $this->get_cookie_name( $name ) ] );
 
@@ -396,7 +361,7 @@ class Cookie extends Module {
 			return $fallback;
 		}
 
-		// Null for a forged value, a value sealed as anything but this, and one
+		// Null for a forged value, a value encrypted as anything but this, and one
 		// whose time has passed.
 		$content = $this->open_unexpired( \substr( $carried, 1 ), $this->get_context( self::INLINE_PREFIX === $kind ? self::KIND_FLASH : self::KIND_FLASH_ID, $name ) );
 
@@ -417,11 +382,12 @@ class Cookie extends Module {
 	/**
 	 * The full name a cookie is stored under.
 	 *
-	 * Your slug joined to the local name with `_`, the separator WordPress uses for
-	 * its own cookies, and the slug is not rewritten: `acme-plugin` and `seen_tour`
-	 * give `acme-plugin_seen_tour`. Reach for this wherever the name is needed
-	 * outside PHP, such as a caching plugin's exclusion list. A script cannot read
-	 * the cookie itself, which is `HttpOnly`.
+	 * The name is your slug, an underscore, then the local name. WordPress uses the
+	 * underscore in its own cookie names too. The slug keeps its dashes:
+	 * `acme-plugin` and `seen_tour` give `acme-plugin_seen_tour`.
+	 *
+	 * Use it wherever the name is needed outside PHP, such as a caching plugin's
+	 * exclusion list.
 	 *
 	 * @param string $name The local name.
 	 * @return string The full cookie name.
@@ -431,11 +397,10 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * What a value is sealed as: its kind, and the cookie it travels in.
+	 * The key context of a value: its kind and the cookie it travels in.
 	 *
-	 * Mixed into the key, so a value opens only as what it was sealed as, and
-	 * only in the cookie it was written to: one cookie's value cannot stand in
-	 * for another's.
+	 * The context is mixed into the encryption key. A value then decrypts only as
+	 * the kind it was written as, and only in its own cookie.
 	 *
 	 * @param string $kind One of the KIND_* constants.
 	 * @param string $name The local name, without the plugin prefix.
@@ -454,18 +419,16 @@ class Cookie extends Module {
 	private function get_raw( string $name ): ?string {
 		$full = $this->get_cookie_name( $name );
 
-		// PHP makes `name[x]=…` an array, which no sealed value is: it reads
+		// PHP makes `name[x]=…` an array, which no encrypted value is: it reads
 		// as absent, like any other value that does not authenticate.
 		if ( ! isset( $_COOKIE[ $full ] ) || ! \is_string( $_COOKIE[ $full ] ) ) {
 			return null;
 		}
 
 		/*
-		 * Slashed on the way in like every other superglobal. Deliberately not
-		 * sanitised beyond that: a sealed value has to arrive byte for byte or it
-		 * will not authenticate, so sanitising here would turn every tampered
-		 * cookie and every intact one into the same unreadable thing. Opening it
-		 * is the check.
+		 * WordPress slashes every superglobal, so the value is unslashed here and
+		 * not sanitized further. An encrypted value must arrive byte for byte to
+		 * decrypt, and decrypting it is the check.
 		 */
 		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		return \wp_unslash( $_COOKIE[ $full ] );
@@ -473,7 +436,7 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Store a value as it is, already sealed, in this request and the browser.
+	 * Store an already encrypted value in this request and in the browser.
 	 *
 	 * @param string $name     The local name, without the plugin prefix.
 	 * @param string $raw      The cookie value, exactly as it is to be sent.
@@ -489,16 +452,16 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Seal a value and write it, unless the result is too big to be kept.
+	 * Encrypt a value and write it, unless the result is too large to keep.
 	 *
-	 * A browser drops an oversized cookie without saying so, and sealing adds
-	 * about a third and 40 bytes, so the limit is checked on what is sent.
+	 * A browser drops an oversized cookie without an error. Encryption adds about a
+	 * third plus 40 bytes, so the limit is checked on the encrypted value.
 	 *
 	 * @param string $method   The public method asked, for the notice.
 	 * @param string $name     The local name, without the plugin prefix.
-	 * @param string $plain    What to seal.
+	 * @param string $plain    What to encrypt.
 	 * @param int    $lifetime Seconds from now; 0 for a session cookie.
-	 * @param string $kind     What the value is sealed as, one of the KIND_* constants.
+	 * @param string $kind     What the value is encrypted as, one of the KIND_* constants.
 	 * @return bool Whether the header was sent.
 	 */
 	private function write_sealed( string $method, string $name, string $plain, int $lifetime, string $kind ): bool {
@@ -509,8 +472,9 @@ class Cookie extends Module {
 				\esc_html( $method ),
 				\esc_html(
 					\sprintf(
-						/* translators: 1: encrypted size in bytes, 2: the maximum in bytes. */
-						\__( 'The encrypted value is %1$d bytes, over the %2$d a cookie can carry, and the browser would drop it without saying so. Store an identifier and read the rest back from where it already lives.', 'zestry-toolkit' ),
+						/* translators: 1: cookie name, 2: encrypted size in bytes, 3: the maximum in bytes. */
+						\__( 'The cookie %1$s is %2$d bytes once encrypted, over the limit of %3$d bytes. Store an identifier in the cookie and keep the value elsewhere.', 'zestry-toolkit' ),
+						$this->get_cookie_name( $name ),
 						\strlen( $sealed ),
 						self::MAX_COOKIE_BYTES
 					)
@@ -525,10 +489,10 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Open a sealed value, treating nothing at all the same as a forged one.
+	 * Decrypt a cookie value, returning null for a missing, empty or forged one.
 	 *
 	 * @param string|null $sealed  The raw cookie value.
-	 * @param string      $context What it must have been sealed as, from get_context().
+	 * @param string      $context What it must have been encrypted as, from get_context().
 	 * @return string|null The plaintext, or null.
 	 */
 	private function open( ?string $sealed, string $context ): ?string {
@@ -536,10 +500,10 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Open a value sealed with its expiry, and refuse it once that has passed.
+	 * Decrypt a value stored with its expiry, returning null once it has passed.
 	 *
-	 * @param string $sealed  The sealed `{expires}:{content}`.
-	 * @param string $context What it must have been sealed as, from get_context().
+	 * @param string $sealed  The encrypted `{expires}:{content}`.
+	 * @param string $context What it must have been encrypted as, from get_context().
 	 * @return string|null The content, or null when it is forged, malformed or late.
 	 */
 	private function open_unexpired( string $sealed, string $context ): ?string {
@@ -554,15 +518,15 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Seal a string so the browser can neither read nor alter it.
+	 * Encrypt a string so the browser can neither read nor change it.
 	 *
 	 * @param string $plain   What to encrypt.
-	 * @param string $context What it is sealed as, from get_context().
+	 * @param string $context What it is encrypted as, from get_context().
 	 * @return string The nonce and ciphertext, Base64 encoded.
 	 *
-	 * @rationale No `sodium_memzero()` on the key, as WordPress core uses none: the
-	 * salts it is derived from stay in memory for the whole request anyway, and
-	 * sodium_compat's version, loaded where the extension is missing, throws.
+	 * @rationale No `sodium_memzero()` on the key, as WordPress core uses none.
+	 * The salts it is derived from stay in memory for the whole request anyway.
+	 * The `sodium_compat` version, loaded where the extension is missing, throws.
 	 */
 	private function encrypt( string $plain, string $context ): string {
 		$key   = $this->get_key( $context );
@@ -576,10 +540,10 @@ class Cookie extends Module {
 	}
 
 	/**
-	 * Open a string sealed by {@see encrypt()}.
+	 * Decrypt a string encrypted by {@see encrypt()}.
 	 *
 	 * @param string $sealed  The Base64 value from the cookie.
-	 * @param string $context What it must have been sealed as, from get_context().
+	 * @param string $context What it must have been encrypted as, from get_context().
 	 * @return string|null The plaintext, or null when it does not authenticate.
 	 */
 	private function decrypt( string $sealed, string $context ): ?string {
@@ -592,8 +556,8 @@ class Cookie extends Module {
 		$key   = $this->get_key( $context );
 		$nonce = \substr( $raw, 0, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
 
-		// False on any tampering, truncation or a key that no longer matches --
-		// sodium makes no distinction between them, and neither does the caller.
+		// False on tampering, truncation or a key that no longer matches. Sodium
+		// does not tell them apart, and the caller does not need to.
 		$plain = \sodium_crypto_secretbox_open(
 			\substr( $raw, \SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ),
 			$nonce,
@@ -606,15 +570,17 @@ class Cookie extends Module {
 	/**
 	 * The encryption key for one kind of value in one cookie.
 	 *
-	 * Derived from the site's own salts and this plugin's slug, so nothing has to
-	 * be generated, stored or rotated by hand -- and two plugins built with this
-	 * toolkit on one site cannot read each other's cookies. Changing the
-	 * secure-auth key (`SECURE_AUTH_KEY`) invalidates every outstanding value.
+	 * The key comes from the site's salts and this plugin's slug. Nothing is
+	 * generated, stored or rotated by hand.
 	 *
-	 * The context makes it a different key for every kind of value and every
-	 * cookie, so a value sealed as one opens as nothing else.
+	 * - Two plugins built with this toolkit on one site cannot read each other's
+	 *   cookies.
+	 * - Changing the secure-auth key (`SECURE_AUTH_KEY`) makes every cookie
+	 *   written before unreadable.
+	 * - Each kind of value and each cookie gets its own key. A value decrypts
+	 *   only as what it was written as.
 	 *
-	 * @param string $context What the value is sealed as, from get_context().
+	 * @param string $context What the value is encrypted as, from get_context().
 	 * @return string A 32-byte key.
 	 */
 	private function get_key( string $context ): string {
@@ -638,11 +604,10 @@ class Cookie extends Module {
 	private function send( string $full, string $value, int $expires ): bool {
 		if ( \headers_sent() ) {
 			/*
-			 * Not thrown: the value is already in $_COOKIE, so this request behaves,
-			 * and taking a site down over a notice would be worse than the notice
-			 * going missing. But it is a mistake with no other symptom -- the cookie
-			 * silently never reaches the browser -- so it says so where a developer
-			 * will see it.
+			 * Not thrown: the value is already in $_COOKIE, so this request still
+			 * works, and a missing notice is better than a site that is down. The
+			 * cookie never reaches the browser and nothing else shows it, so the
+			 * notice is the only sign.
 			 */
 			\_doing_it_wrong(
 				__METHOD__,

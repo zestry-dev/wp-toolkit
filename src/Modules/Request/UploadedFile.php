@@ -29,20 +29,21 @@ namespace Zestry\WPToolkit\Modules\Request;
  * ```
  *
  * **Only a route or an AJAX action can take one.** An upload arrives as
- * `multipart/form-data`, which is not JSON and has no place in a JSON Schema —
- * so WordPress keeps uploads out of a request's parameters entirely, and an
- * {@see \Zestry\WPToolkit\Modules\Abilities\Ability} declaring one is refused
- * at registration rather than left waiting for input that can never come.
+ * `multipart/form-data`, which is not JSON and has no place in a JSON Schema.
+ * WordPress therefore keeps uploads out of a request's parameters entirely.
  *
- * A file is therefore not validated against a schema the way every other
- * argument is: it is absent from the route's published `args`, and all the
- * checking there is to do is yours.
+ * An {@see \Zestry\WPToolkit\Modules\Abilities\Ability} that declares one
+ * throws at registration, since its input can never arrive.
+ *
+ * A file is therefore not checked against a schema the way every other
+ * argument is. It is absent from the route's published `args`, and all the
+ * checking is yours.
  *
  * @api
  *
  * @example Storing one
- * {@see store()} does the checking, so a route that just wants the file kept
- * has three lines and no WordPress trivia in them.
+ * {@see store()} checks the upload, so a route that keeps the file needs three
+ * lines.
  *
  * ```
  * public function handle( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
@@ -90,9 +91,9 @@ final class UploadedFile {
 	 * Build one from a `$_FILES` entry.
 	 *
 	 * A file PHP did not receive in this request reads as never uploaded,
-	 * whatever the entry says: {@see is_ok()} is false and {@see store()}
-	 * refuses it, so an array shaped like an upload can never point a handler
-	 * at a file the caller chose.
+	 * whatever the entry says. {@see is_ok()} is false and {@see store()}
+	 * refuses it. An array shaped like an upload can therefore never point a
+	 * handler at a file the caller chose.
 	 *
 	 * @param array<string, mixed> $file One entry of `WP_REST_Request::get_file_params()`.
 	 * @return self
@@ -119,17 +120,18 @@ final class UploadedFile {
 	/**
 	 * Move the file into the uploads directory.
 	 *
-	 * Everything WordPress needs to be told for this to work from a REST
-	 * request, told for you: the upload functions live in `wp-admin`, which a
-	 * REST request has not loaded, and `wp_handle_upload()` otherwise looks for
-	 * a form field REST never sends and refuses the file for missing it.
-	 * {@see is_ok()} is checked first, so a file that never arrived comes back as
-	 * an error rather than a confusing one from deeper down.
+	 * It makes a REST request work with WordPress's upload code:
 	 *
-	 * Returns WordPress's own array on success — `file` (the absolute path),
-	 * `url` and `type` — or a `WP_Error` carrying the status to answer with.
-	 * Both error codes are core's own, so a client written against the media
-	 * endpoints handles yours the same way.
+	 * - It loads the upload functions, which live in `wp-admin`.
+	 * - It turns off the form-field test. `wp_handle_upload()` otherwise looks
+	 *   for a form field that REST never sends.
+	 * - It checks {@see is_ok()} first, so a file that never arrived returns a
+	 *   clear error.
+	 *
+	 * On success it returns WordPress's own array: `file` (the absolute path),
+	 * `url` and `type`. Otherwise it returns a `WP_Error` carrying the status to
+	 * answer with. Both error codes are core's own, so a client written against
+	 * the media endpoints handles them the same way.
 	 *
 	 * ```
 	 * $stored = $this->image->store();
@@ -143,10 +145,10 @@ final class UploadedFile {
 	 * accepted and `unique_filename_callback` names the result. `test_form` is
 	 * always false, whatever you pass.
 	 *
-	 * **In a test** no request carries a real upload, so under WordPress's
-	 * PHPUnit bootstrap (which defines `DIR_TESTDATA`) a file that merely exists
-	 * is accepted, as it is in core's own media endpoint tests. Build one from a
-	 * fixture and store it:
+	 * **In a test** no request carries a real upload. Under WordPress's PHPUnit
+	 * bootstrap (which defines `DIR_TESTDATA`), a file that exists is accepted,
+	 * as in core's own media endpoint tests. Build one from a fixture and store
+	 * it:
 	 *
 	 * ```
 	 * $file   = new UploadedFile( 'logo.png', 'image/png', $fixture, UPLOAD_ERR_OK, filesize( $fixture ) );
@@ -207,10 +209,10 @@ final class UploadedFile {
 	}
 
 	/**
-	 * Whether the file actually arrived.
+	 * Whether the file arrived.
 	 *
-	 * A request can carry a file that did not: too large for the server, cut off
-	 * part way, nowhere to write it. Ask before reading it.
+	 * A request can carry a file that did not arrive. It may be too large for the
+	 * server, cut off part way, or have nowhere to be written. Ask before reading.
 	 *
 	 * @return bool
 	 */
@@ -247,10 +249,10 @@ final class UploadedFile {
 	/**
 	 * The five keys back in the shape WordPress's own upload handling expects.
 	 *
-	 * {@see store()} is the way to keep the file: WordPress checks it again
-	 * there. If you hand this array to `media_handle_sideload()` instead, ask
-	 * {@see is_ok()} first, which confirms PHP received the file in this
-	 * request; the sideload functions do not.
+	 * {@see store()} keeps the file, and WordPress checks it again there. Before
+	 * you hand this array to `media_handle_sideload()`, ask {@see is_ok()}. It
+	 * confirms PHP received the file in this request, which the sideload
+	 * functions do not.
 	 *
 	 * @return array{name: string, type: string, tmp_name: string, error: int, size: int}
 	 */
@@ -268,9 +270,10 @@ final class UploadedFile {
 	 * Split a multi-file `$_FILES` entry into one array per file.
 	 *
 	 * PHP transposes them: `name` becomes a list, `tmp_name` becomes a list, and
-	 * a single file is indistinguishable from a list of one until you look at
-	 * whether the keys hold arrays. Nothing else in a request is shaped this way,
-	 * which is why it is untangled here rather than left to a route.
+	 * so on. A single file looks like a list of one until you check whether the
+	 * keys hold arrays.
+	 *
+	 * No other part of a request has this shape, so a route need not untangle it.
 	 *
 	 * @param array<string, mixed> $file One entry of `WP_REST_Request::get_file_params()`.
 	 * @return array<int, self> One per file, in the order they were sent.

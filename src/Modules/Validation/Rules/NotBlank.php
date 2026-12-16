@@ -25,21 +25,23 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public string $name;
  * ```
  *
- * Like every rule's check, it judges the value once cleaned, so with
- * `Sanitize( 'trim' )` three spaces reach it as an empty name and are refused.
- * `Length( min: 1 )` cannot do that: a schema keyword judges what was sent.
- * Any kind of space counts as blank, the non-breaking one pasted from a
- * document included.
+ * Like every rule's check, it judges the value once cleaned. With
+ * `Sanitize( 'trim' )`, three spaces reach it as an empty name and are refused.
+ * `Length( min: 1 )` cannot do that, because a schema keyword judges what was
+ * sent.
  *
- * It states no schema keyword, so it combines with `Length` and `Pattern`
- * freely, and a caller learns of it from the refusal rather than the schema.
- * `null` passes where the property's type allows it, and a value that is not
- * a string is left to its type.
+ * Any kind of space counts as blank, including the non-breaking space pasted
+ * from a document.
+ *
+ * - It states no schema keyword, so it combines with `Length` and `Pattern`.
+ * - A caller learns of it from the refusal, not from the schema.
+ * - `null` passes where the property's type allows it.
+ * - A value that is not a string is left to its type.
  *
  * @rationale
- * Not `Pattern( '\S' )`: it reads like a riddle, takes the one `pattern`
- * slot a property has, and PCRE's `\S` does not count a non-breaking space as
- * a space.
+ * The rule is not `Pattern( '\S' )`. That pattern reads like a riddle and takes
+ * the one `pattern` slot a property has. PCRE's `\S` also does not count a
+ * non-breaking space as a space.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class NotBlank extends Rule {

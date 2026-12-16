@@ -9,14 +9,18 @@ Discovers `resources/abilities/` &nbsp;·&nbsp; Each file returns [`Ability`](ab
 
 Publishes what your plugin can do, for the REST API and for AI agents.
 
-A file in `resources/abilities/` returns an `Ability`, and its filename is the name it registers under: `create-order.php` becomes `{plugin-slug}/create-order`. Each one carries a description and JSON Schemas for its input and output — enough for something that has never seen your code to call it correctly.
+A file in `resources/abilities/` returns an `Ability`. Its filename is the name it registers under: `create-order.php` becomes `{plugin-slug}/create-order`.
 
-WordPress gives every public ability a REST endpoint at `wp-json/wp-abilities/v1/abilities/{ability}/run` for free. An MCP adapter installed on the site turns the same registration into a tool an AI agent can call, also for free: there is no protocol code to write on your side, which is the point of the API. Requires WordPress 7.1 or newer.
+Each ability carries a description and JSON Schemas for its input and output. A program that has never seen your code can call it from them.
+
+WordPress gives every ability that is shown in REST an endpoint at `wp-json/wp-abilities/v1/abilities/{ability}/run`. An MCP adapter installed on the site turns the same registration into a tool for an AI agent. You write no protocol code.
+
+Requires WordPress 7.1 or newer.
 
 > [!IMPORTANT]
-> **No adapter ships with WordPress, and you do not need one to be finished.** An ability is a registry entry first. WordPress serves the REST half itself, so that half is testable today; the MCP half is a separate plugin somebody installs, and whether one is present is a property of the site rather than of your code. Write and verify against REST, and an adapter picks the same registration up when it arrives.
+> **No adapter ships with WordPress, and your ability does not need one.** WordPress serves the REST half itself, so you can test against REST today. An adapter is a separate plugin, and it picks up the same registration when a site installs it.
 
-Three commands prove the REST half end to end, and are worth running once:
+Three commands check the REST half end to end:
 
 ```bash
 # Every ability registered on this site, yours among them.
@@ -29,9 +33,18 @@ curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities"
 curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities/acme-plugin/list-orders/run?input[status]=open"
 ```
 
-An ability missing from the first is not registered; one missing from the second is registered but not `Ability::is_public()`. The third is a `GET` because that ability reads; `Effect` decides both the method and whether `input` rides in the query string or the JSON body.
+- An ability missing from the first output is not registered.
+- An ability missing from the second is registered but not shown in REST (see
+`Ability::is_shown_in_rest()`, which follows `is_public()`).
+- The third is a `GET` because that ability reads. `Effect` decides the
+method, and whether `input` travels in the query string or the JSON body.
 
-Abilities are worth writing even when nothing external calls them yet. One ability is one operation, described once, reachable from a REST client, an agent, a WP-CLI command and your own PHP through `run()` — instead of the same operation written four times.
+One operation, described once, is reachable from these callers:
+
+- a REST client
+- an AI agent
+- a WP-CLI command
+- your own PHP, through `run()`
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [An ability](#an-ability) &nbsp;·&nbsp; [Calling one from your own code](#calling-one-from-your-own-code) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an Ability](#writing-an-ability) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -42,7 +55,7 @@ wp zt add abilities
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Abilities` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Abilities` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -55,7 +68,7 @@ return array(
 
 ## An ability
 
-A typed property carrying a [`#[Property]`](../validation/property.md) is both the input schema and the value: it is described once, validated by WordPress, and bound before your code runs. The property says the type, and whether it is required — one with no default has to be supplied.
+A typed property with a [`#[Property]`](../validation/property.md) is both the input schema and the value. You describe it once, WordPress checks it, and the module binds it before your code runs. The property states the type and whether the input is required: a property with no default must be supplied.
 
 ```php
 // resources/abilities/publish-post.php
@@ -124,7 +137,7 @@ return array(
 );
 ```
 
-The callback runs on that hook, right before the module registers anything, which is what makes the `__()` calls safe — one running at plugin load would report `_load_textdomain_just_in_time` on every request.
+The callback runs on that hook, right before the module registers anything. That makes the `__()` calls safe. A call that ran at plugin load would report `_load_textdomain_just_in_time` on every request.
 
 ## Writing an Ability
 
@@ -162,9 +175,9 @@ public function add_categories( array $categories ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When an entry is an array without a label |
 
-Every ability belongs to exactly one category, and WordPress refuses to register one whose category does not exist. You already have a category named after your plugin, registered for you and used by default — this is for splitting a larger plugin into groups a client can show separately, or for a category shared with another plugin of yours.
+WordPress refuses to register an ability whose category does not exist. The toolkit already registers a category named after your plugin and uses it by default. Declare your own to split a larger plugin into groups, or to share a category with another plugin of yours.
 
-Keyed by slug, the same shape `bootstrap.php` uses for modules. A plain string is the label, and an array carries a description alongside it:
+Key the array by slug. A string is the label. An array carries a description beside the label:
 
 ```php
 // bootstrap.php
@@ -190,11 +203,15 @@ public function category(): string {
 }
 ```
 
-The description is worth writing. A client listing categories shows it to decide which group to look in, so "Reads sales figures. Changes nothing." earns its place where the generated fallback does not.
+A client that lists categories shows the description, so write one.
 
-A slug is registered exactly as given and is not namespaced to the plugin: WordPress's own `site` and `user` are unprefixed, and an ability naming a category has to match it verbatim. So choose slugs distinctive enough not to collide — a category already registered by WordPress or another plugin is left as it is rather than replaced.
+- The module registers a slug exactly as given, with no plugin prefix, like
+WordPress's own `site` and `user`.
+- An ability's `category()` must return the slug verbatim.
+- Choose slugs distinctive enough not to collide. A category already
+registered by WordPress or another plugin stays as it is.
 
-**Call it from the entry's callback, as the example does.** A label and a description are both user-visible, so they usually want translating, and that callback runs on the boot hook, where ordinary `__()` is correct — which is why both are plain strings and nothing here is lazy. Calling it from somewhere that runs at plugin load would ask for the text domain before WordPress is ready, reporting `_load_textdomain_just_in_time` on every request.
+**Call this method from the entry's callback, as the example does.** The callback runs on the boot hook, where `__()` is correct. Calling it at plugin load would report `_load_textdomain_just_in_time` on every request.
 
 <br>
 
@@ -224,19 +241,19 @@ public function get_ability_name( string $name ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The ability's local name — its filename without `.php` |
+| **Parameters** | `$name` — The ability's local name, its filename without `.php` |
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced to the plugin, since abilities share one registry with every other plugin on the site, and joined with the `/` that registry expects. Both halves are read exactly as written, so `create-order.php` in a plugin slugged `acme-plugin` registers as `acme-plugin/create-order`.
+The name is your plugin slug and the filename, joined with `/`. The module reads both as written: `create-order.php` in a plugin slugged `acme-plugin` registers as `acme-plugin/create-order`.
 
-WordPress accepts only lowercase letters, digits and dashes in either half. A file whose name it would refuse is refused here first, when the ability is discovered — see `DiscoveryException::unregistrable_ability_name()`.
+WordPress accepts only lowercase letters, digits and dashes in either half. At discovery the module refuses a file whose name has any other character (see `DiscoveryException::unregistrable_ability_name()`).
 
 <br>
 
 ### `get_name_of( $ability )`
 
-This ability's full name, from the file it was discovered in.
+The full name of an ability, from the file it was discovered in.
 
 ```php
 public function get_name_of( Ability $ability ): string
@@ -264,7 +281,7 @@ public function get_category_slug(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your plugin slug, in the form WordPress accepts. It is what `Ability::category()` returns unless an ability says otherwise, and it is registered only if at least one ability actually uses it.
+Your plugin slug, in the form WordPress accepts. `Ability::category()` returns it unless the ability returns another category. The module registers it only if at least one ability uses it.
 
 <br>
 
@@ -282,9 +299,13 @@ public function run( string $name, mixed $input = null ): mixed
 | **Return** | The ability's result, or a `WP_Error` |
 | **Throws** | `InvalidArgumentException` — When this plugin has no such ability |
 
-Takes the local name — the filename — and applies your namespace, so `run( 'publish-post', … )` calls `{plugin-slug}/publish-post`. Everything an outside caller gets happens here too: the input is validated against the schema, `Ability::permission_check()` is checked, and the result is validated on the way out.
+Pass the local name, which is the filename. The method adds your namespace, so `run( 'publish-post', … )` calls `{plugin-slug}/publish-post`. The call goes through the same steps as an outside caller:
 
-Returns whatever the ability returned, or a `WP_Error` for any of those three failing. That makes an ability the one implementation of an operation, called the same way from a CLI command, an admin page or a cron schedule as from an agent.
+- WordPress checks the input against the schema.
+- `Ability::permission_check()` runs.
+- WordPress checks the result on the way out.
+
+Returns what the ability returned, or a `WP_Error` if any step fails.
 
 <br>
 
@@ -292,7 +313,7 @@ Returns whatever the ability returned, or a `WP_Error` for any of those three fa
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

@@ -7,9 +7,9 @@
 
 Writes namespaced, levelled messages to wherever WordPress sends errors.
 
-Records go to `error_log()`, which WordPress already routes for the site — `WP_DEBUG_LOG` decides whether that is `wp-content/debug.log`, a path of the site's choosing, or the server's own error log.
+Records go to `error_log()`, which WordPress already routes for the site. `WP_DEBUG_LOG` decides whether that is `wp-content/debug.log`, a path of the site's choosing, or the server's own error log.
 
-Every line carries the plugin slug and the level, so one plugin's records stay greppable in a log every other plugin also writes to.
+Every line carries the plugin slug and the level. One plugin's records stay greppable in a log that other plugins also write to.
 
 The levels are PSR-3's names. The PSR-3 interface is not implemented.
 
@@ -22,7 +22,7 @@ wp zt add log
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Log` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Log` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -37,7 +37,7 @@ return array(
 
 ## Recording something
 
-The context array is for the values that make a message worth reading. It is JSON-encoded onto the line, so it lands in the log with the message rather than being dropped on the way.
+The context array holds the values that make a message worth reading. It is JSON-encoded onto the line, so it lands in the log with the message.
 
 ```php
 $log = $plugin->get( Log::class );
@@ -50,7 +50,7 @@ $log->debug( 'Raw gateway response', array( 'body' => $body ) );
 
 ## Sending records somewhere else
 
-There is no hook to attach to, because this file belongs to the plugin: edit `write()` and every record goes wherever it says. Add to the method rather than replacing it, or the records you did not name stop being written anywhere at all.
+There is no hook to attach to, because this file belongs to your plugin. Edit `write()`, and every record goes wherever it says. Add to the method and do not replace it, or the records you did not name are no longer written.
 
 ```php
 private function write( string $level, string $message, array $context = array() ): void {
@@ -63,7 +63,12 @@ private function write( string $level, string $message, array $context = array()
 }
 ```
 
-The one hook this module does bind is for its siblings, not for extension. `Cron` announces a failed event on a `{plugin-slug}_log` action because it must keep working for a plugin that never added this module — naming a hook rather than a class is what keeps the two independent. When nothing is listening, it falls back to `error_log()` rather than lose the message.
+The one hook this module binds is for its siblings, not for extension:
+
+- `Cron` announces a failed event on a `{plugin-slug}_log` action.
+- `Cron` names a hook and not a class, so it works for a plugin that never
+added this module.
+- When nothing listens, `Cron` falls back to `error_log()`.
 
 ## Changing the defaults
 
@@ -152,7 +157,7 @@ Detailed debugging information.
 const HOOK = 'log';
 ```
 
-The action sibling modules announce their failures on, before the plugin slug is added. A record made through this module's own methods does not travel it: `log()` writes directly.
+The action name sibling modules announce their failures on, without the plugin slug. A record made through this module's own methods does not use it: `log()` writes directly.
 
 ## Methods
 
@@ -170,7 +175,7 @@ public function set_min_level( string $level ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the level is not one this module knows |
 
-Call this from the module's entry in `bootstrap.php`, as its callback. Anything less severe than the given level is dropped before it is written, so raising the threshold costs nothing for the records it excludes.
+Call this from the module's entry in `bootstrap.php`, as its callback. A record below the given level is dropped before it is written, so it costs nothing.
 
 <br>
 
@@ -300,7 +305,7 @@ public function debug( string $message, array $context = array() ): void
 | **Return** | — |
 | **Throws** | — |
 
-Written only when `WP_DEBUG` is on, unless `set_min_level()` says otherwise.
+Written only when `WP_DEBUG` is on, unless `set_min_level()` sets a level.
 
 <br>
 
@@ -318,7 +323,7 @@ public function log( string $level, string $message, array $context = array() ):
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the level is not one this module knows |
 
-The level-named methods all call this. Use it directly when the level is computed — mapping an exception's severity, say — rather than known where the call is written.
+The level-named methods all call this. Call it directly when the level is computed at runtime, for example from an exception's severity.
 
 <br>
 
@@ -333,10 +338,10 @@ public function get_hook(): string
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | The action name, e.g. `acme-plugin-log` |
+| **Return** | The action name, e.g. `acme-plugin_log` |
 | **Throws** | — |
 
-Your slug joined to `log` with an underscore, so the plugin `acme-plugin` gets `acme-plugin_log`. Call this rather than composing the name yourself — `do_action( $log->get_hook(), ... )` — so a module of your own reports on the same hook this one listens to.
+The name is your slug, an underscore and `log`: the plugin `acme-plugin` gets `acme-plugin_log`. Call this method to get the hook this module listens to, and do not compose the name yourself: `do_action( $log->get_hook(), ... )`.
 
 <br>
 
@@ -344,7 +349,7 @@ Your slug joined to `log` with an underscore, so the plugin `acme-plugin` gets `
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

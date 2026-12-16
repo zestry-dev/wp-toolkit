@@ -40,73 +40,85 @@ return new class() extends Command {
 	/**
 	 * Re-copy the toolkit source this plugin already has.
 	 *
-	 * Copying is one-way: a later release of the toolkit does not reach a
-	 * plugin that has already run `wp zt init`. This is how you go and get
-	 * one. It looks at everything under your `Core/` directory -- the kernel,
-	 * and each module you have added -- and replaces it with what
-	 * the currently installed `zestry-dev/wp-toolkit` would write.
+	 * A later release of the toolkit does not reach a plugin that has already run
+	 * `wp zt init`. This command fetches it. It replaces everything under your
+	 * `Core/` directory with what the installed toolkit writes.
 	 *
-	 * Nothing outside `Core/` is touched. Your own modules live
-	 * beside it, and this command cannot see them.
+	 * `Core/` holds the kernel and each module you added.
+	 *
+	 * The command touches nothing outside `Core/`. Your own modules live beside
+	 * it, and the command cannot see them.
 	 *
 	 * ## WHAT IT REPORTS
 	 *
-	 * Every file is one of five things, and the distinction is the point:
+	 * Every file is in one of five states:
 	 *
-	 * - **unchanged** -- matches what was copied, and upstream has not moved.
+	 * - **unchanged**: matches what was copied, and upstream has not moved.
 	 *   Nothing to do.
-	 * - **upstream** -- upstream changed it and you have not. This is the
-	 *   update; taking it loses nothing.
-	 * - **missing** -- recorded as copied, and no longer on disk. Written back
-	 *   along with the upstream changes, without needing `--force`. A file whose
-	 *   whole module you deleted is reported as removed instead, and named with
-	 *   the command that puts it back: this copies what the plugin has, so it
-	 *   never reintroduces a module you took out.
-	 * - **edited** -- you changed it and upstream has not. Replacing it would
-	 *   discard your work for no gain, so it is **kept as it is**.
-	 * - **conflict** -- both. Only these need a decision. A file the toolkit
-	 *   writes that is on disk but missing from `zestry.lock.json`, as after a
-	 *   merge that took one side of it, is a conflict when it differs from what
-	 *   would be written, and unchanged (and recorded) when it matches.
+	 * - **upstream**: upstream changed it and you have not. This is the update,
+	 *   and taking it loses nothing.
+	 * - **missing**: recorded as copied and no longer on disk. The command writes
+	 *   it back with the upstream changes, without `--force`.
+	 * - **edited**: you changed it and upstream has not. Replacing it would
+	 *   discard your work for no gain, so the command **keeps it as it is**.
+	 * - **conflict**: both changed. Only these need a decision.
 	 *
-	 * A file a later release no longer ships -- removed or renamed upstream,
-	 * inside a module you still have -- is deleted, and dropped from
-	 * `zestry.lock.json`, as long as you have not edited it. One you have edited
-	 * is kept and named on every run, until you delete it or `--force` does.
+	 * A missing file whose whole module you deleted is reported as removed, with
+	 * the command that puts the module back. The command copies what the plugin
+	 * has, so it never reintroduces a module you took out.
 	 *
-	 * Only conflicted files are named individually: they are the ones where a
-	 * fix from upstream is waiting behind something of yours. Upstream and
-	 * missing files are counted, and so are edited ones, which have nothing to
-	 * take -- they are named only with `--force`, the run that would discard
-	 * them.
+	 * Some files are on disk and written by the toolkit, but missing from
+	 * `zestry.lock.json`. A merge that took one side can cause this.
 	 *
-	 * Telling the two apart needs `zestry.lock.json`, written by `init` and every
-	 * `add` since. A plugin that never committed it has none: the command says
-	 * so, and every file that differs counts as `upstream` -- **so your edits
-	 * are replaced, not kept**. Run `--dry-run` first, and commit or set aside
-	 * what you changed.
+	 * Such a file is a conflict when it differs from what the command would
+	 * write. When it matches, it is unchanged and the command records it.
 	 *
-	 * A module you have copied that needs another one you have not is named too,
-	 * one line each, with the `wp zt add` that fixes it: update never adds a
-	 * module, so it only tells you.
+	 * Upstream may remove or rename a file in a module you still have. A later
+	 * release then no longer ships it. The command deletes such a file and drops
+	 * it from `zestry.lock.json`, as long as you have not edited it.
 	 *
-	 * A conflicted file is kept with its entry in `zestry.lock.json` as it was:
-	 * the hash and toolkit version from when it was copied. So it is named again
-	 * on every run, until `--force` replaces it with the upstream version. A file
-	 * the toolkit has not changed since it was copied is never reported, however
-	 * many releases ago that was, and whether or not you edited it.
+	 * It keeps an edited one and names it on every run, until you delete it or
+	 * `--force` does.
+	 *
+	 * The command names conflicted files individually, because a fix from
+	 * upstream waits behind something of yours. It only counts upstream, missing
+	 * and edited files. It names edited files only with `--force`, the run that
+	 * would discard them.
+	 *
+	 * Telling edited from upstream needs `zestry.lock.json`, written by `init`
+	 * and every `add` since. A plugin that never committed it has none:
+	 *
+	 * - The command says so.
+	 * - Every file that differs counts as `upstream`, **so your edits are
+	 *   replaced, not kept**.
+	 * - Run `--dry-run` first, and commit or set aside what you changed.
+	 *
+	 * The command names each module you copied that needs a module you have not
+	 * copied. Each line carries the `wp zt add` command that fixes it. `update`
+	 * never adds a module, so it only tells you.
+	 *
+	 * The command keeps the lock entry of a conflicted file as it was. That is
+	 * the hash and toolkit version of the copy. The command names the file on
+	 * every run until `--force` replaces it.
+	 *
+	 * The command never reports a file the toolkit has not changed since you
+	 * copied it. That holds however many releases ago it was, and whether or not
+	 * you edited it.
 	 *
 	 * ## WHAT YOU CHANGE YOURSELF
 	 *
-	 * Some releases need a change no copy can make: a renamed command, a file the
-	 * toolkit generated once and now writes differently, a behaviour your own
-	 * code relied on. When your copied files are older than such a release, the
-	 * report lists each change on one line, with a link to the Upgrading page for
-	 * the details. A dry run shows them too, so you can read them before
-	 * anything is written.
+	 * Some releases need a change no copy can make:
 	 *
-	 * They stop showing once the update has run. A conflicted file you keep still
-	 * dates from the old release, so they show again on each run until you take it.
+	 * - a renamed command;
+	 * - a file the toolkit generated once and now writes differently;
+	 * - behavior your own code relied on.
+	 *
+	 * When your copied files predate such a release, the report lists each
+	 * change on one line. Each line links to the Upgrading page. A dry run lists
+	 * them too.
+	 *
+	 * The changes stop showing once the update has run. A conflicted file you keep
+	 * still dates from the old release, so they show again until you take it.
 	 *
 	 * ## OPTIONS
 	 *
@@ -114,15 +126,19 @@ return new class() extends Command {
 	 * : Report and stop. Writes nothing, and exits zero whatever it finds.
 	 *
 	 * [--force]
-	 * : Replace edited and conflicted files too, discarding those changes, and
-	 * delete an edited file the toolkit no longer ships. Without this they are
-	 * kept. With it, edited files are named too, since this is the run that
-	 * would discard them.
+	 * : Replace edited and conflicted files too, discarding those changes.
+	 *
+	 * - The command also deletes an edited file the toolkit no longer ships.
+	 * - Without the flag, the command keeps all of these files.
+	 * - With the flag, the command names edited files too, because this run
+	 *   would discard them.
 	 *
 	 * [--diff]
-	 * : Show what replacing each named file would change, as a unified diff: an
-	 * upstream file's changes, and for a conflict, what `--force` would do to
-	 * your version. With `--force`, edited files too.
+	 * : Show what replacing each named file would change, as a unified diff:
+	 *
+	 * - An upstream file shows the upstream change.
+	 * - A conflict shows what `--force` would do to your version.
+	 * - With `--force`, the diff includes edited files.
 	 *
 	 * [--yes]
 	 * : Answer the confirmation prompt affirmatively, for an unattended run.
@@ -146,8 +162,8 @@ return new class() extends Command {
 	 *     @@ -40,7 +40,7 @@
 	 *     ...
 	 *
-	 *     # A module deleted from the plugin. This copies what you have, so it
-	 *     # says so rather than offering to put back what you took out.
+	 *     # A module deleted from the plugin. The command copies what you have, so it
+	 *     # says so and does not offer to put back what you took out.
 	 *     $ wp zt update
 	 *     Everything matches the installed toolkit.
 	 *     2 files removed with the "ajax" module. `wp zt add ajax` puts it back.
@@ -256,9 +272,9 @@ return new class() extends Command {
 	private function apply( string $plugin_root, array $config, array $sources, array $grouped, array $gone, array $assoc_args, array $rendered ): void {
 		$force = $this->is_flag( $assoc_args, 'force' );
 
-		// The files carrying local work, which --force is the decision to
-		// discard. Kept separate from $keep: emptying that to force them would
-		// also empty what gets replaced, which is the opposite of forcing.
+		// The files carrying local work, which --force discards. They stay
+		// separate from $keep, because emptying $keep to force them would also
+		// empty what gets replaced.
 		$risky  = array_merge( $grouped[ Manifest::EDITED ] ?? array(), $grouped[ Manifest::CONFLICT ] ?? array() );
 		$keep   = $force ? array() : $risky;
 		$change = array_merge( $grouped[ Manifest::UPSTREAM ] ?? array(), $grouped[ Manifest::MISSING ] ?? array() );
@@ -268,19 +284,19 @@ return new class() extends Command {
 		}
 
 		// Files whose copy the installed toolkit still writes byte for byte, so
-		// their entry is as current as anything copied today -- an edited one
-		// included, since its entry describes the copy, not the edit.
+		// their entry is as current as anything copied today. An edited file
+		// counts, because its entry describes the copy and not the edit.
 		$current = array_merge( $grouped[ Manifest::UNCHANGED ] ?? array(), $force ? array() : $grouped[ Manifest::EDITED ] ?? array() );
 
-		// Files the toolkit no longer writes. One left as it was copied is the
-		// toolkit's to take back; an edited one is yours, unless --force.
+		// Files the toolkit no longer writes. The toolkit takes back one left as
+		// it was copied. An edited one stays yours, unless --force.
 		$delete = array_merge( $grouped[ self::RETIRED ] ?? array(), $force ? $grouped[ self::RETIRED_EDITED ] ?? array() : array() );
 
 		/*
-		 * The lock records what was copied here, and the files of a deleted
-		 * module no longer are -- left in, they are reported again on every run
-		 * for as long as the plugin exists. Dropped with the other writes, so a
-		 * cancelled run leaves the lock as it was.
+		 * The lock records what was copied here, and the files of a deleted module
+		 * no longer are. Left in the lock, they would be reported on every run.
+		 * They are dropped with the other writes, so a cancelled run leaves the
+		 * lock as it was.
 		 */
 		if ( array() === $change && array() === $delete ) {
 			$this->with( Manifest::class )->forget( $plugin_root, $gone );
@@ -303,11 +319,10 @@ return new class() extends Command {
 		}
 
 		/*
-		 * One count answers the prompt and the result, because it is one piece of
-		 * work: every file left in $change belongs to a module that is installed,
-		 * so the copy below writes it. What that copy *returns* is every file in
-		 * every tree it walked -- the right input for the manifest a few lines
-		 * down, and never a count of what changed.
+		 * One count answers the prompt and the result: every file left in $change
+		 * belongs to an installed module, so the copy writes it. The copy returns
+		 * every file in every tree it walked, which suits the manifest and is
+		 * never a count of what changed.
 		 */
 		$question = sprintf( 'Replace %d file%s', count( $change ), 1 === count( $change ) ? '' : 's' )
 			. ( array() === $delete ? '?' : sprintf( ' and delete %d the toolkit no longer ships?', count( $delete ) ) );
@@ -318,10 +333,10 @@ return new class() extends Command {
 		}
 
 		/*
-		 * Everything is rendered before anything is written, by the same
-		 * `Copier` mapping a copy uses, and every file is written except the
-		 * ones being kept -- so a kept file is never touched, and an update cut
-		 * short leaves it as it was with nothing to put back.
+		 * The command renders everything before it writes anything, with the same
+		 * `Copier` mapping a copy uses. It writes every file except the ones being
+		 * kept. A kept file is never touched, and an update cut short leaves it as
+		 * it was.
 		 */
 		$target   = Copier::get_target_namespace( $config['namespace'] );
 		$contents = array();
@@ -435,10 +450,9 @@ return new class() extends Command {
 	/**
 	 * Which of this package's directories this plugin has copied in.
 	 *
-	 * The kernel is always there, since `init` wrote it. Everything else is a
-	 * registry entry whose destination exists -- so what gets updated is exactly
-	 * what was added, and a module the consumer never wanted is never introduced
-	 * by an update.
+	 * The kernel is always there, because `init` wrote it. Everything else is a
+	 * registry entry whose destination exists. The update therefore covers exactly
+	 * what was added, and never introduces a module you did not add.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string> $config      The project's zestry.json.
@@ -469,9 +483,9 @@ return new class() extends Command {
 	/**
 	 * Name each module a copied one depends on that is not copied in.
 	 *
-	 * `add` brings a module's dependencies with it, but one deleted later, or a
-	 * dependency a later release added, is not here: update copies only what
-	 * the plugin has.
+	 * `add` brings a module's dependencies with it. A dependency is missing here
+	 * when you deleted it later, or when a later release added it. `update`
+	 * copies only what the plugin has.
 	 *
 	 * @param string                $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string> $config      The project's zestry.json.
@@ -569,12 +583,10 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Report the files the toolkit has changed since they were copied, by the
-	 * release each was copied from.
+	 * Report the files the toolkit changed since copying, by release copied from.
 	 *
-	 * Only those. A file the installed toolkit still writes exactly as it was
-	 * copied is not behind, however old its `from` -- nothing upstream has
-	 * happened to it -- so it is left out rather than shown as an old release.
+	 * A file the installed toolkit still writes exactly as it was copied is not
+	 * behind, however old its `from` is. The report leaves it out.
 	 *
 	 * @param string                  $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string[]> $grouped     Status => plugin-relative paths.
@@ -694,9 +706,9 @@ return new class() extends Command {
 	/**
 	 * Name the files that need a decision.
 	 *
-	 * Conflicted ones: an upstream change is waiting behind an edit of yours.
-	 * An edited file has no upstream change to take, so it is only counted --
-	 * unless `--force` is about to discard it, when it is named too.
+	 * The conflicted files, where an upstream change waits behind an edit of
+	 * yours. An edited file has no upstream change to take, so it is only
+	 * counted. With `--force`, which discards it, the report names it too.
 	 *
 	 * @param array<string, string[]> $grouped Status => plugin-relative paths.
 	 * @param bool                    $force   Whether edited files are about to be replaced.
@@ -721,12 +733,13 @@ return new class() extends Command {
 	/**
 	 * Print what the update would do to each file it names, as a unified diff.
 	 *
-	 * From the file on disk to what the installed toolkit writes, which is
-	 * exactly what replacing it does. For an upstream file that is the upstream
-	 * change alone, since the file on disk is still the copy. For a conflict it
-	 * is what `--force` would do: your edit going, the upstream change arriving,
-	 * in one diff. An edited file has nothing to take and is shown only under
-	 * `--force`, which would discard it.
+	 * The diff runs from the file on disk to what the toolkit writes now. That
+	 * is the same change as replacing the file.
+	 *
+	 * - An upstream file shows the upstream change alone.
+	 * - A conflict shows what `--force` would do: your edit going and the
+	 *   upstream change arriving.
+	 * - An edited file shows only under `--force`, which would discard it.
 	 *
 	 * @param string                  $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string[]> $grouped     Status => plugin-relative paths.
@@ -771,9 +784,9 @@ return new class() extends Command {
 	/**
 	 * Colour a diff line the way `git diff` does, when the terminal takes colour.
 	 *
-	 * The line is cleaned of control characters before it gets here, so the only
-	 * escape codes in the output are the ones added now. WP-CLI drops them when
-	 * the output is not a terminal.
+	 * The line is cleaned of control characters before it gets here. The only
+	 * escape codes in the output are therefore the ones added now. WP-CLI drops
+	 * them when the output is not a terminal.
 	 *
 	 * @param string $line One line of a unified diff.
 	 * @return string
@@ -798,9 +811,11 @@ return new class() extends Command {
 	 * Move the recorded files the installed toolkit no longer writes into
 	 * groups of their own.
 	 *
-	 * A file the lock recorded, inside a tree this plugin still has, that no
-	 * render produces: removed or renamed upstream. Judged on the disk alone it
-	 * read as unchanged, and stayed -- shipping a class nothing loads any more.
+	 * Such a file is recorded in the lock and sits inside a tree this plugin
+	 * still has. No render produces it. It was removed or renamed upstream.
+	 *
+	 * Judged on the disk alone it reads as unchanged and stays. The plugin then
+	 * ships a class nothing loads.
 	 *
 	 * @param string                  $plugin_root Absolute path to the plugin root.
 	 * @param array<string, string>   $sources     Source path => destination path.

@@ -1,9 +1,9 @@
 /**
  * {{title}} block: styles for both the front end and the editor.
  *
- * Named style.css deliberately -- wp-scripts bundles this one file to
- * style-index.css, which is what block.json's "style" field points at.
- * Anything else imported bundles to index.css, the editor-only stylesheet.
+ * Keep the name style.css. wp-scripts bundles this file to style-index.css,
+ * which the "style" field of block.json points at. Any other imported
+ * stylesheet is bundled to index.css, the editor-only stylesheet.
  */
 .wp-block-{{slug}}-{{name}} {
 	/* Styles here apply wherever the block renders. */

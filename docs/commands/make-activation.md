@@ -7,9 +7,9 @@
 
 Generate an activation handler.
 
-Writes a class extending `ActivationHandler`, which runs when your plugin is activated and deactivated, and declares it in `bootstrap.php` so the plugin builds it. A plugin usually has one.
+Writes a class extending `ActivationHandler` and declares it in `bootstrap.php`, so the plugin builds it. The class runs when your plugin is activated and deactivated. A plugin usually has one.
 
-Being declared matters more here than for other modules: WordPress fires the activation hook immediately after your plugin file loads, so the class has to be built at load for `activate()` to bind in time. Listing it in `bootstrap.php` and calling `run()` from your entry file does that.
+WordPress fires the activation hook right after your plugin file loads. The plugin must build the class at load for `activate()` to bind in time. Listing it in `bootstrap.php` and calling `run()` from your entry file does that.
 
 ## Options
 

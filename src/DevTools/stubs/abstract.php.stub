@@ -14,10 +14,11 @@ namespace {{class_namespace}};
 /**
  * What every {{class_name}} shares.
  *
- * Put here what would otherwise be repeated in each file: a method every one of
- * them answers the same way, a helper they all reach for, a property the plugin
- * writes once. Leave abstract what each one has to decide for itself, and the
- * generator fills those in:
+ * Put here what each file would otherwise repeat. Examples are a method they
+ * all answer the same way, a helper, or a property.
+ *
+ * Leave abstract what each file decides for itself. The generator writes those
+ * methods into each new file:
  *
  * ```bash
  * wp zt make {{type}} example --extends={{class_name}}
@@ -25,9 +26,9 @@ namespace {{class_namespace}};
  */
 abstract class {{class_name}}{{extends}} {
 
-	// Reach any declared module with `$this->with( Path::class )` -- here, or in
-	// any file extending this.
+	// Reach any declared module with `$this->with( Path::class )`, here or in
+	// any file built on this class.
 
-	// An abstract method here is one each file must answer. A concrete one is an
-	// answer they all share, and the reason this class exists.
+	// An abstract method is one each file must answer. A concrete method is an
+	// answer all the files share.
 }

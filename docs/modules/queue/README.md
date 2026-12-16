@@ -9,7 +9,9 @@ Discovers `resources/jobs/` &nbsp;·&nbsp; Each file returns [`Job`](job.md) &nb
 
 Runs work outside the request that asked for it: a durable job queue backed by a table of its own.
 
-A jobs directory contains PHP files, one per kind of work. Each file returns a `Job` instance — the *handler*, discovered by filename exactly like a schedule or a route. The *work* is a row: `dispatch()` writes the job's name and a payload to the queue table and returns immediately, and some later process picks the row up and calls `handle()` with that payload.
+A jobs directory contains PHP files, one per kind of work. Each file returns a `Job` instance, the handler, discovered by filename.
+
+The work is a row. `dispatch()` writes the job's name and a payload to the queue table and returns at once. A later process picks up the row and calls `handle()` with that payload.
 
 ```php
 // Anywhere in the request -- a form handler, a REST route, a webhook.
@@ -17,11 +19,16 @@ $this->with( Queue::class )->dispatch( 'send-receipt', array( 'order_id' => 42 )
 ```
 
 > [!IMPORTANT]
-> **Nothing here runs on its own. You decide when.** Booting this module only registers the `wp {slug} queue` commands. Call `process()` from a schedule, a real crontab, or a worker command — see *Draining the queue* below.
+> **Nothing in this module runs by itself.** Booting the module only registers the `wp {slug} queue` commands. Call `process()` from a schedule, a real crontab, or a worker command.
 
 ## Named queues
 
-Every job belongs to a queue, named by its own `Job::queue()` and defaulting to `default`. A queue is not a separate table or a separate anything — it is a label you drain independently, which is the point: receipts that must go out within the minute and a nightly report rebuild want different intervals, and one drained queue must not be held up behind the other's slow work.
+Every job belongs to a queue, named by `Job::queue()` and defaulting to `default`. A queue is a label that is drained independently, not a separate table.
+
+- `process( 'mail' )` drains one queue.
+- `process()` drains every queue together.
+- Each queue can run on its own interval, and slow work in one queue does not
+hold up another.
 
 ```php
 // resources/schedules/drain-mail.php  -- every five minutes
@@ -31,35 +38,48 @@ $this->with( Queue::class )->process( 'mail' );
 $this->with( Queue::class )->process( 'reports' );
 ```
 
-`process()` with no argument drains every queue together, which is the right answer until one kind of work starts starving another.
-
 ## Draining the queue
 
-`process()` claims and runs jobs until the queue is empty or a budget runs out — `set_batch_size()`, `set_time_limit()` and `set_memory_limit_fraction()` — and returns what it did, so a caller can tell "nothing left" from "ran out of time". It is safe to call from anywhere; the three usual triggers are:
+`process()` claims and runs jobs until the queue is empty or a budget runs out. The budgets are `set_batch_size()`, `set_time_limit()` and `set_memory_limit_fraction()`. It returns what it did, so a caller can tell "nothing left" from "ran out of time".
 
-- **A schedule.** `resources/schedules/drain.php` calling `process()`. Easiest,
-and inherits WP-Cron's own limitation: an event fires only when a page load notices it is due, so on a quiet site it fires late.
-- **A real crontab** running `wp {slug} queue work`, which is the same thing
-without the pseudo-cron.
-- **Your own code**, immediately after dispatching, when you happen to know the
-work is short and the request can carry it.
+Call it from one of these:
+
+- **A schedule.** It has WP-Cron's limit: an event fires only when a page
+load notices it is due. On a quiet site it fires late.
+- **A real crontab** running `wp {slug} queue work`.
+- **Your own code**, right after dispatching, when the work is short.
 
 > [!NOTE]
-> **Two workers running at once is fine, and needs no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win, so overlapping runs divide the queue rather than duplicating it. That is the whole reason the claim is decided by that conditional update, not by the read before it.
+> **Two workers running at once need no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win. Overlapping runs divide the queue instead of duplicating it.
 
 ## Failure
 
-**`handle()` returns `true` when the work is done, and anything else asks to be retried** — `false`, a `WP_Error`, or a thrown exception, which are all turned into one `WP_Error` by `get_error_for()`. Returning the `WP_Error` WordPress already handed you is usually the whole of a job's error handling.
+`handle()` returns `true` when the work is done. `false`, a `WP_Error` or a thrown exception asks for a retry. `get_error_for()` turns all three into one `WP_Error`.
 
-Nothing propagates: one bad job does not stop the rest of the batch. The row goes back to `pending` with its attempt counted and a delay from `Job::get_retry_delay()`, until `Job::get_max_attempts()` is reached; then it is marked `failed`, the error message is recorded, and `Job::failed()` is called so you can react. Nothing deletes a failed row: it stays for `wp {slug} queue list --status=failed` to show and `wp {slug} queue retry` to put back.
+After a failed attempt:
 
-The attempt is counted **as the job is claimed**, not after it returns, which is what makes a job that kills the whole PHP process — a fatal error, a timeout, an OOM — survivable. Nothing can catch that, so the row is left `reserved` with no worker behind it; `release_stale_reservations()` reclaims it on the next run, and because the attempt was already counted it eventually reaches `failed` instead of crashing every worker forever.
+- The row goes back to `pending` at once. The next drain runs it once
+`Job::get_retry_delay()` has passed.
+- When `Job::get_max_attempts()` is reached, the row is marked `failed`
+and the error message is recorded.
+- Then `Job::failed()` is called.
+- Nothing deletes a failed row automatically.
+`wp {slug} queue list --status=failed` shows it, `wp {slug} queue retry` puts it back, and `purge()` deletes it.
+
+The attempt is counted **when the job is claimed**. A job that kills the PHP process still reaches `failed`. `release_stale_reservations()` reclaims its `reserved` row, and the count is already spent.
 
 ## The table
 
-One table, `{$wpdb->prefix}{plugin_prefix}_queue`, created by the migration `wp zt add queue` writes into your `resources/migrations/` directory. Nothing creates it behind your back, so **run your migrations before dispatching anything** — until then every call that touches the table (dispatching, processing, counting, listing rows, retrying, cancelling) throws `MissingQueueTableException`, which names the command to run. Asking which jobs and queues exist reads only your job files, so it works before the table does.
+The queue uses one table, `{$wpdb->prefix}{plugin_prefix}_queue`. The migration that `wp zt add queue` writes creates it.
 
-A payload is stored as JSON, so it holds what JSON holds: scalars, arrays and nested arrays. Objects are deliberately not serialized into it — a queue row can outlive the code that wrote it, and a `serialize()`d object whose class has since changed comes back as something that fails far away from here. Put an id in the payload and load the thing in `handle()`.
+Run your migrations before dispatching anything. Until then, every call that touches the table throws `MissingQueueTableException`, which names the command to run. Asking which jobs and queues exist reads only your job files, so it works before the table does.
+
+A payload is stored as JSON, so it holds scalars and arrays:
+
+- A queue row can outlive the code that wrote it.
+- A `serialize()`d object whose class has changed fails far from where it was
+written.
+- Put an id in the payload and load the object in `handle()`.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Job](#writing-a-job) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -70,7 +90,7 @@ wp zt add queue
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Queue` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Queue` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -181,7 +201,7 @@ The `WP_Error` code for a job whose worker died mid-run.
 
 ### `set_batch_size( $jobs )`
 
-How many jobs one `process()` call runs before stopping.
+Set how many jobs one `process()` call runs before stopping.
 
 ```php
 public function set_batch_size( int $jobs ): void
@@ -193,13 +213,13 @@ public function set_batch_size( int $jobs ): void
 | **Return** | — |
 | **Throws** | — |
 
-The batch exists so a run ends predictably rather than when the work does: a queue that is filled faster than it drains would otherwise keep one worker busy indefinitely. Pass 0 to drain until the queue is empty or another budget stops it.
+The batch makes a run end at a predictable point. A queue filled faster than it drains would otherwise keep one worker busy indefinitely. Pass 0 to drain until the queue is empty or another budget stops it.
 
 <br>
 
 ### `set_time_limit( $seconds )`
 
-How long one `process()` call may spend before stopping.
+Set how long one `process()` call may spend before stopping.
 
 ```php
 public function set_time_limit( int $seconds ): void
@@ -211,15 +231,18 @@ public function set_time_limit( int $seconds ): void
 | **Return** | — |
 | **Throws** | — |
 
-Checked between jobs, never during one — a single job that runs longer than this is not interrupted, because there is no safe point to interrupt it at. The default is deliberately well under a typical PHP time limit, so the run ends by choice rather than by being killed halfway through a job.
-
-Capped at 80% of `max_execution_time` when PHP has one, which is why a generous value here is harmless on a web request and still useful under WP-CLI, where there is no limit to cap against.
+- The check runs between jobs, never during one, because there is no safe
+point to interrupt a job.
+- The default is well under a typical PHP time limit. The run ends by
+choice and not by being killed.
+- PHP's `max_execution_time` caps the value at 80% when PHP has one. A
+generous value is harmless on a web request, and stays in effect under WP-CLI, which has no limit.
 
 <br>
 
 ### `set_memory_limit_fraction( $fraction )`
 
-The share of PHP's memory limit a run may reach before stopping.
+Set the share of PHP's memory limit a run may reach before stopping.
 
 ```php
 public function set_memory_limit_fraction( float $fraction ): void
@@ -231,13 +254,18 @@ public function set_memory_limit_fraction( float $fraction ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the fraction is not between 0 and 1 |
 
-Checked between jobs, like the time limit. A worker that exhausts memory is killed mid-job, which costs an attempt and leaves a reserved row for `release_stale_reservations()` to clean up — stopping short is cheaper.
+The check runs between jobs. A worker that exhausts memory is killed mid-job:
+
+- the kill costs an attempt;
+- it leaves a reserved row for `release_stale_reservations()` to clean up.
+
+Stopping short is cheaper.
 
 <br>
 
 ### `set_stale_reservation_timeout( $seconds )`
 
-How long a claimed job is trusted to still be running.
+Set how long a claimed job is trusted to still be running.
 
 ```php
 public function set_stale_reservation_timeout( int $seconds ): void
@@ -249,9 +277,9 @@ public function set_stale_reservation_timeout( int $seconds ): void
 | **Return** | — |
 | **Throws** | — |
 
-A worker that dies without catching anything — a fatal error, a timeout, a killed process — leaves its row `reserved` forever. After this long, `release_stale_reservations()` takes it back.
+A worker that dies uncaught leaves its row `reserved` forever. After this long, `release_stale_reservations()` takes the row back.
 
-Make it comfortably longer than your slowest job: reclaiming a job that is genuinely still running lets a second worker run it concurrently with the first.
+Make it longer than your slowest job. Reclaiming a job that is still running lets a second worker run it at the same time.
 
 <br>
 
@@ -269,9 +297,7 @@ public function dispatch( string $job, array $payload = array(), int $delay = 0 
 | **Return** | The queued row's id |
 | **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job<br>`RuntimeException` — When the row could not be inserted |
 
-The name is the job file's own, without `.php` — `resources/jobs/send-receipt.php` is `send-receipt`. It is resolved here rather than when the row is claimed, so a name with a typo in it fails at the call that made the mistake instead of sitting in the table unclaimed.
-
-Returns the new row's id, which `cancel()` takes.
+The name is the job file's name without `.php`: `resources/jobs/send-receipt.php` is `send-receipt`. The method resolves it at once, so a typo fails at the call that made it. It returns the new row's id, which `cancel()` takes.
 
 <br>
 
@@ -289,7 +315,7 @@ public function dispatch_at( string $job, array $payload, int $timestamp ): int
 | **Return** | The queued row's id |
 | **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job<br>`RuntimeException` — When the row could not be inserted |
 
-The same as `dispatch()` with a delay, for when you have the time rather than the interval. A timestamp already past means "as soon as the queue is next drained", not "now" — nothing here runs a job itself.
+It works like `dispatch()` with a delay, for when you have the time and not the interval. A timestamp already past means "as soon as the queue is next drained", because nothing here runs a job itself.
 
 <br>
 
@@ -307,15 +333,17 @@ public function process( ?string $queue = null ): array
 | **Return** | What the run did |
 | **Throws** | `MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When a job file returns something other than a Job |
 
-Pass a queue name to drain only that one, which is how two kinds of work get two intervals; pass nothing to drain them all together.
+Pass a queue name to drain only that queue, or nothing to drain every queue. The method reclaims abandoned reservations first, so a worker that died needs one drain to recover.
 
-Reclaims abandoned reservations first, so a worker that died takes at most one drain to recover from rather than needing anything called by hand.
+A `handle()` that throws is caught, retried or failed, and the run continues. It throws only for a queue problem, such as a missing table or a job file returning the wrong type.
 
-Never throws on account of a job: a `handle()` that throws is caught, retried or failed, and the run continues. What it does throw is a problem with the queue itself — a missing table, a job file returning the wrong type.
+The result counts attempts, not rows:
 
-The three counts are of *attempts*, not of rows: a job that throws and is put back counts once under `retried` and counts again when it next runs. `failed` is only the terminal kind — a job that has run out of attempts and will not be tried again.
+- `processed` counts jobs that finished;
+- `retried` counts jobs put back, and counts them again when they next run;
+- `failed` counts terminal failures only.
 
-The `stopped` key says why the run ended: `empty` (nothing left to claim), `batch`, `time` or `memory`. Anything but `empty` means there is more waiting, so a worker loop knows to come straight back.
+The `stopped` key says why the run ended: `empty` (nothing left to claim), `batch`, `time` or `memory`. Any value but `empty` means more work is waiting.
 
 <br>
 
@@ -333,9 +361,9 @@ public function release_stale_reservations( ?string $queue = null ): int
 | **Return** | How many reservations were taken back |
 | **Throws** | `MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When a job file returns something other than a Job |
 
-Called by `process()` before it claims anything, so this is rarely worth calling yourself — it is public because a row stuck `reserved` is the one state you cannot see your way out of from the outside.
+`process()` calls this before it claims anything. It is public so you can put back a row stuck `reserved` without waiting for the next drain.
 
-A reclaimed job goes back to `pending` and runs again. Its attempt was already counted when it was claimed, so a job that kills the process every time it runs reaches `failed` after `Job::get_max_attempts()` rather than being retried forever.
+A reclaimed job goes back to `pending`. Its attempt was already counted, so a job that kills the process every time reaches `failed` after `Job::get_max_attempts()`.
 
 <br>
 
@@ -353,7 +381,7 @@ public function cancel( int $id ): bool
 | **Return** | True when a pending row was found and deleted |
 | **Throws** | `MissingQueueTableException` — When the queue table does not exist |
 
-Only a `pending` row can be cancelled: one already claimed is running, and deleting it from under its worker would not stop it.
+Only a `pending` row can be cancelled. A claimed row is already running, and deleting it from under its worker would not stop it.
 
 <br>
 
@@ -389,7 +417,7 @@ public function purge( string $status, ?string $queue = null ): int
 | **Return** | How many rows were deleted |
 | **Throws** | `InvalidArgumentException` — When the status is not one this module uses<br>`MissingQueueTableException` — When the queue table does not exist |
 
-For clearing out failures you have read and dealt with, or a queue of pending work a release made meaningless. There is no "delete everything": a status is always named, so this cannot quietly take the running ones with it.
+A status is always named, so there is no "delete everything", and the call cannot delete running rows by accident. For example, it clears failures you have dealt with, or pending work that a release made meaningless.
 
 <br>
 
@@ -407,7 +435,7 @@ public function get_counts( ?string $queue = null ): array
 | **Return** | Status => row count |
 | **Throws** | `MissingQueueTableException` — When the queue table does not exist |
 
-Every status this module uses is present in the return, zeroes included, so a caller never has to check a key before reading it.
+The return holds every status this module uses, zeroes included. A caller never has to check a key before reading it.
 
 <br>
 
@@ -425,7 +453,7 @@ public function get_rows( ?string $status = null, ?string $queue = null, int $li
 | **Return** | `array` |
 | **Throws** | `InvalidArgumentException` — When the status is not one this module uses<br>`MissingQueueTableException` — When the queue table does not exist |
 
-The payload comes back decoded, so a row reads the way it was dispatched. For inspection — an admin screen, `wp {slug} queue list`, a Site Health check counting failures — rather than for running anything.
+The payload comes back decoded. The method only reads and runs no job. For example, an admin screen or a Site Health check can call it.
 
 <br>
 
@@ -443,13 +471,13 @@ public function get_queues(): array
 | **Return** | Queue names, in alphabetical order |
 | **Throws** | `DiscoveryException` — When a job file returns something other than a Job |
 
-Read off the job files rather than off the table, so a queue that is currently empty is still listed — which is what makes this the right thing to write a schedule against.
+Read from the job files and not from the table, so a queue that is currently empty is still listed. A schedule can pass these names to `process()`.
 
 <br>
 
 ### `get_orphaned_jobs()`
 
-Every job name with work waiting that nothing on disk can run.
+Return every job name with work waiting that nothing on disk can run.
 
 ```php
 public function get_orphaned_jobs(): array
@@ -461,11 +489,9 @@ public function get_orphaned_jobs(): array
 | **Return** | Job name => rows waiting, most first |
 | **Throws** | `MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When a job file returns something other than a Job |
 
-A job's identity is its filename, so deleting or renaming a job file abandons every row already dispatched under the old name. Those rows are never claimed — a worker only claims work it has a handler for, which is what stops a missing handler from failing rows a deploy is about to restore — so they simply wait, and this is what says so.
+A job's identity is its filename. Deleting or renaming a job file abandons every row dispatched under the old name. A worker claims only work it has a handler for, so those rows wait, and this method reports them.
 
-A job switched off with `is_enabled()` is reported here too, for the same reason: its rows are waiting on something that is not going to happen until you change your mind.
-
-This reports; nothing acts on it. Restore the file, or `purge()` the rows.
+A job switched off with `is_enabled()` is reported too. The method only reports: restore the file, or `purge()` the rows.
 
 <br>
 
@@ -505,7 +531,7 @@ public function get_name_of( Job $job ): string
 
 ### `get_table()`
 
-This module's table, named the way everything else names one.
+Return the full table name, and throw when the table does not exist.
 
 ```php
 public function get_table(): string
@@ -521,7 +547,7 @@ public function get_table(): string
 
 ### `get_error_for( $failure )`
 
-However a job reported failure, as one `WP_Error`.
+Return one `WP_Error` for however a job reported failure.
 
 ```php
 public static function get_error_for( \Throwable|\WP_Error|bool $failure ): \WP_Error
@@ -533,9 +559,14 @@ public static function get_error_for( \Throwable|\WP_Error|bool $failure ): \WP_
 | **Return** | `\WP_Error` |
 | **Throws** | — |
 
-Three things can arrive here and they are all the same request — try again — so they are made one type before anything acts on them: your `Job::failed()` branches on a code rather than on whichever of the three the job happened to use, and `last_error` is filled the same way either way.
+A thrown exception, a returned `WP_Error` and a bare `false` all mean: try again. This method turns them into one type before anything acts on them.
 
-A thrown exception keeps everything: it goes under the `exception` key of the error's data, so the stack trace is still there for whoever wants it.
+The result is the same for all three:
+
+- `Job::failed()` branches on a code;
+- `last_error` is filled the same way.
+
+A thrown exception keeps everything. It goes under the `exception` key of the error's data, so the stack trace is still there.
 
 <br>
 
@@ -559,7 +590,7 @@ public static function get_statuses(): array
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

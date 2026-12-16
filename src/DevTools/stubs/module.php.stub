@@ -18,9 +18,9 @@ class {{class_name}} extends Module{{bootable_clause}} {
 	// Reach any other declared module with `$this->with( Path::class )`.
 
 	/*
-	 * A module is built with no arguments -- the constructor is final -- so
-	 * anything this needs comes in through a `set_*()` called from the callback
-	 * its bootstrap.php entry names:
+	 * A module is built with no arguments, because its constructor is final.
+	 * Pass in what the module needs with a `set_*()` method, called from the
+	 * callback of its bootstrap.php entry:
 	 *
 	 * ```
 	 * public function set_api_key( string $key ): void { ... }
@@ -31,10 +31,9 @@ class {{class_name}} extends Module{{bootable_clause}} {
 	 * },
 	 * ```
 	 *
-	 * A class that wants constructor arguments is a value object, not a module.
-	 * Make it a plain class; if it also needs the plugin, have it implement
-	 * PluginAware, `use WithPlugin`, and pass it through
-	 * `$this->get_plugin()->wire( $object )`.
+	 * A class that needs constructor arguments is a value object, not a module.
+	 * Make it a plain class. If it also needs the plugin, implement PluginAware,
+	 * `use WithPlugin`, and call `$this->get_plugin()->wire( $object )`.
 	 */
 {{bootable_body}}
 }

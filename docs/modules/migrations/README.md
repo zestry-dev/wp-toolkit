@@ -10,20 +10,42 @@ Discovers `resources/migrations/` &nbsp;·&nbsp; Each file returns [`Migration`]
 Discovers plugin database migrations and runs each one, at most once, in filename order.
 
 > [!IMPORTANT]
-> **Nothing here runs on its own. You decide when.** Booting this module only registers the `wp {slug} migrations run`/`migrations list` commands, and those are invoked by hand. Call `run_pending()` from whatever fits your release process.
+> **Nothing in this module runs by itself.** Booting the module only registers the `wp {slug} migrations run` and `migrations list` commands. Call `run_pending()` from whatever fits your release process.
 
-A hook cannot close the gap between new code and its migration: WordPress swaps the code in first, so a request landing mid-migration runs new code against the old schema. A release process can. Put the site in maintenance mode, migrate, then let requests back in — or migrate as a deploy step before the new code goes live at all.
+A hook cannot close the gap between new code and its migration. WordPress swaps the code in first, so a request landing mid-migration runs new code against the old schema. Instead:
 
-A migrations directory contains PHP files named `{timestamp}-{description}.php`, e.g. `20260115120000-create-books-table.php`. The leading timestamp is the sort key, so migrations run in the order you authored them — not alphabetically by description, and not in filesystem order. Each file returns a `Migration` instance. The module wires it and calls `up()` exactly once per site, recording the whole filename without its `.php` extension in a dedicated `Options` group so a later run skips it.
+- put the site in maintenance mode, migrate, then let requests back in; or
+- migrate as a deploy step before the new code goes live.
 
-That recorded name is the migration's identity, description and all, so renaming any part of the file — not only its timestamp — makes it a migration your site has never run, and the next run runs it again.
+A migrations directory contains PHP files named `{timestamp}-{description}.php`, such as `20260115120000-create-books-table.php`.
 
-That consequence is visible rather than silent. The identifier that ran is still recorded, so a rename leaves an *orphan*: a recorded name with no file. `migrations list` reports one as `orphaned`, next to the new filename's `pending` row and sharing its timestamp prefix, and `run_pending()` refuses the whole batch when it sees that pair rather than running the migration a second time. Both are reporting only — identity is still the filename, and a migration still cannot name itself.
+- The timestamp is the sort key, so migrations run in the order you authored
+them.
+- Each file returns a `Migration` instance.
+- The module calls `up()` once per site.
+- It records the filename without `.php` in a dedicated `Options` group, so a
+later run skips it.
 
-The two registered commands are `wp {slug} migrations run`, which runs every pending migration and takes `--force`, and `wp {slug} migrations list`, which prints each identifier with a `ran`, `pending` or `orphaned` status and takes `--format=<table|csv|json|yaml|count>`, defaulting to `table`. A third, `wp zt migrations squash`, writes a [`Baseline`](baseline.md) from the schema your migrations have produced. It is part of the devtools rather than of this module, because it writes into your plugin's own directory, which nothing a plugin ships may do.
+That recorded name is the migration's identity. Renaming any part of the file, not only the timestamp, makes it a migration your site has never run. The next run runs it again.
 
-> [!WARNING]
-> **Keep every migration's timestamp the same width.** Filenames are sorted as plain strings, with no numeric-aware pass, so mixing widths (some zero-padded, some not) silently sorts them wrong. `wp zt make migration` generates a correct `YYYYMMDDHHmmss` prefix — in UTC, so migrations authored from different timezones still sort against each other correctly.
+A rename leaves an orphan: a recorded name with no file.
+
+- `migrations list` shows the orphan as `orphaned`, next to the new filename's
+`pending` row with the same timestamp prefix.
+- `run_pending()` refuses the whole batch when it sees that pair.
+
+The status and the refusal only detect a rename. The identity is still the filename, and a `Migration` cannot declare its own identifier.
+
+The module registers two commands:
+
+- `wp {slug} migrations run` runs every pending migration. It takes `--force`.
+- `wp {slug} migrations list` prints each identifier with the status `ran`,
+`pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`, default `table`.
+
+`wp zt migrations squash` writes a [`Baseline`](baseline.md) from the schema your migrations produced. It belongs to the devtools, not to this module. It writes into your plugin's directory, which nothing a plugin ships may do.
+
+> [!IMPORTANT]
+> **Give every migration's timestamp the same width.** Filenames sort as plain strings, so mixing widths (some zero-padded, some not) sorts them wrong without an error. `wp zt make migration` writes a `YYYYMMDDHHmmss` prefix in UTC, which sorts correctly across time zones.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Triggering a run](#triggering-a-run) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Migration](#writing-a-migration) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -34,7 +56,7 @@ wp zt add migrations
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Migrations` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Migrations` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -49,11 +71,11 @@ return array(
 
 ## Triggering a run
 
-Call `run_pending()` from wherever fits your release process — here, immediately on activation. Or trigger it from `wp {slug} migrations run` as an explicit deploy step, from a reviewed action on an admin screen, or from anything else that lets you decide exactly when migrations run relative to the new code.
+Call `run_pending()` from wherever fits your release process, here on activation. Other triggers are `wp {slug} migrations run` as a deploy step, or a reviewed action on an admin screen.
 
-A PHP timeout can still cut `run_pending()` off partway through a batch (some migrations recorded as run, some not) — see `maybe_resume_interrupted_run()` for the opt-in recovery mechanism a periodic hook of your own can call to detect and resume that.
+A PHP timeout can cut `run_pending()` off partway through a batch. `maybe_resume_interrupted_run()` detects and resumes that when a periodic hook of your own calls it.
 
-[`wp zt make activation`](../../commands/make-activation.md) writes the class and declares it. `ActivationHandler` makes both `activate()` and `deactivate()` abstract, so neither can be forgotten — even when, as here, there is nothing to undo. Its one timing rule is that your entry file must call `run()` as it loads: see [`ActivationHandler`](../activation-handler.md).
+[`wp zt make activation`](../../commands/make-activation.md) writes the class and declares it. `ActivationHandler` makes both `activate()` and `deactivate()` abstract, so neither is forgotten, even when there is nothing to undo. Your entry file must call `run()` as it loads: see [`ActivationHandler`](../activation-handler.md).
 
 ```php
 class MyActivation extends ActivationHandler {
@@ -100,7 +122,7 @@ The plugin-relative directory of migration files.
 
 ### `get_ran_migrations()`
 
-Every migration identifier — its filename without the `.php` extension, e.g. `20260115120000-create-books-table` — already recorded as run, in the order they ran.
+Return the identifiers recorded as run, in the order they ran.
 
 ```php
 public function get_ran_migrations(): array
@@ -112,11 +134,13 @@ public function get_ran_migrations(): array
 | **Return** | `array` |
 | **Throws** | — |
 
+An identifier is the filename without `.php`, such as `20260115120000-create-books-table`.
+
 <br>
 
 ### `get_discovered_migrations()`
 
-Every migration identifier discovered in the migrations directory, in filename order, regardless of whether it has run.
+Return every migration identifier in the migrations directory, in filename order.
 
 ```php
 public function get_discovered_migrations(): array
@@ -128,13 +152,13 @@ public function get_discovered_migrations(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Exposed for `wp {slug} migrations list` (`ListMigrationsCommand`), separate from `run_pending()` so listing never requires (and cannot accidentally trigger) requiring or running any migration file.
+The list includes migrations that have already run. `ListMigrationsCommand` uses it. It requires no migration file, so listing cannot run one.
 
 <br>
 
 ### `get_pending_migrations()`
 
-Every discovered migration that has not run on this site yet.
+Return every discovered migration that has not run on this site.
 
 ```php
 public function get_pending_migrations(): array
@@ -146,17 +170,15 @@ public function get_pending_migrations(): array
 | **Return** | Pending identifiers, in run order |
 | **Throws** | — |
 
-What the next `run_pending()` would execute, in the order it would execute them, and an empty array when the database is level with the code.
+The result is what the next `run_pending()` would run, in run order. It is empty when the database is level with the code. The method compares filenames against the recorded list and requires no migration file.
 
-Worth asking from an [`UpdateHandler`](../update-handler.md): that compares plugin versions, which answers whether the *code* changed rather than whether the *schema* is behind. The two diverge whenever a migration is added without a version bump — routine in development — and the migration then waits for a release that may be days away.
-
-Requires no migration file, like `get_discovered_migrations()`: this is filenames against a recorded list, and nothing here runs anything.
+An [`UpdateHandler`](../update-handler.md) compares plugin versions, which says whether the code changed and not whether the schema is behind. This method says whether the schema is behind. The two differ when a migration is added without a version bump.
 
 <br>
 
 ### `get_orphaned_migrations()`
 
-Every migration identifier recorded as run for which no file exists.
+Return every identifier recorded as run for which no file exists.
 
 ```php
 public function get_orphaned_migrations(): array
@@ -168,15 +190,19 @@ public function get_orphaned_migrations(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-An orphan means one of exactly two things, and nothing here tries to tell them apart: the file was renamed, or it was deleted. The first is dangerous — the migration is about to run a second time under its new name — and the second is usually deliberate. Both are worth seeing.
+An orphan's file was renamed or deleted, and this method cannot tell which:
 
-Returned in the order the identifiers ran, since that is the order the ran-list already holds them in.
+- A rename is dangerous, because the migration is about to run a second time
+under its new name.
+- A deletion is usually deliberate.
+
+The identifiers come in the order they ran.
 
 <br>
 
 ### `get_baseline()`
 
-The baseline on disk, if the plugin has one.
+Return the baseline on disk, if the plugin has one.
 
 ```php
 public function get_baseline(): ?string
@@ -188,15 +214,15 @@ public function get_baseline(): ?string
 | **Return** | The baseline's identifier, or null when there is none |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the plugin has more than one baseline |
 
-Unlike `get_discovered_migrations()`, this **requires every migration file**: a baseline is one by its class, not by its name, and nothing on the outside of a file says which it is. That is deliberate — a filename convention would be a second source of truth, and the one that drifts.
+Unlike `get_discovered_migrations()`, this requires every migration file. A baseline is identified by its class, not its name. A filename convention would be a second source of truth that drifts.
 
-Reads no database, so it answers in a build with no MySQL: the question is about files, and the baseline is committed source like any migration.
+The method reads no database, so it works in a build with no MySQL.
 
 <br>
 
 ### `get_migrations_after_baseline()`
 
-Every migration a baseline does not already stand in for.
+Return every migration the baseline does not stand in for.
 
 ```php
 public function get_migrations_after_baseline(): array
@@ -208,15 +234,19 @@ public function get_migrations_after_baseline(): array
 | **Return** | Identifiers the baseline does not cover, in run order |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the plugin has more than one baseline |
 
-What a fresh install still runs one by one after the baseline has done its work — everything on disk that `Baseline::subsumes()` does not name. An empty return means a squash is current, and a long one means it is worth running again. Reads no database, which is what lets a build check it.
+A fresh install runs these one by one after the baseline: everything on disk that `Baseline::subsumes()` does not name.
 
-Every migration when the plugin has no baseline at all: with nothing standing in for anything, a fresh install runs all of them.
+- An empty return means the squash is current.
+- A long return means a new squash is worthwhile.
+- With no baseline, the method returns every migration.
+
+It reads no database, so a build can check it.
 
 <br>
 
 ### `get_probable_renames()`
 
-Pending migrations that look like a rename of one that has already run.
+Return the pending migrations that look like a rename of one that has run.
 
 ```php
 public function get_probable_renames(): array
@@ -228,17 +258,15 @@ public function get_probable_renames(): array
 | **Return** | Each pending identifier, mapped to the orphan it probably renames |
 | **Throws** | — |
 
-A pending migration is a probable rename when an orphan (`get_orphaned_migrations()`) shares its timestamp prefix and differs in the rest. That is precise because the prefix is the one part of a filename this module documents as never safe to change: a rename in practice keeps it and edits the description, which is exactly this shape.
+A pending migration is a probable rename when an orphan has the same timestamp prefix and a different rest. `get_orphaned_migrations()` lists the orphans. A rename usually keeps the prefix and edits the description.
 
-A heuristic all the same. Two migrations authored in the same second would match, which is why `run_pending()` refuses rather than repairs, and why it takes a `$force` to go ahead anyway.
-
-An identifier with no leading digits has no timestamp to compare and never matches — a plugin naming migrations some other way gets no guesses rather than wrong ones.
+The match is a heuristic, because two migrations authored in the same second would match. So `run_pending()` refuses and does not repair, and `$force` goes ahead anyway. An identifier with no leading digits has no timestamp and never matches.
 
 <br>
 
 ### `run_pending( $force )`
 
-Discover every migration file, in filename order, and run each one not already recorded as run.
+Run every pending migration in filename order, once each.
 
 ```php
 public function run_pending( bool $force = false ): bool
@@ -250,22 +278,27 @@ public function run_pending( bool $force = false ): bool
 | **Return** | False when another run was in progress, so nothing ran here |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`RenamedMigrationException` — When a pending migration looks like a rename and $force is false<br>`RuntimeException` — When one migration ran past the threshold and another run took over |
 
-Public because nothing calls it automatically. Call it from wherever the plugin decides migrations should run: an `ActivationHandler::activate()`, a reviewed action on an admin screen, a deploy script, `wp {slug} migrations run`, or a hook of the plugin's own.
+Nothing calls this method automatically. Call it from an `ActivationHandler::activate()`, a reviewed admin action, a deploy script, `wp {slug} migrations run`, or a hook of your own.
 
 > [!IMPORTANT]
-> **A failing migration stops the batch, and its exception propagates.** The schema is now not what the plugin assumes, and later migrations likely build on the one that just failed — continuing would compound the damage silently. Cron's dispatch catches and logs instead, because one failed schedule must not stop the others.
+> **A failing migration stops the batch, and its exception propagates.** Later migrations likely build on the failed one, so continuing would compound the damage silently. Cron's dispatch catches and logs instead, because one failed schedule must not stop the others.
 
-A probable rename (`get_probable_renames()`) stops the batch before anything runs at all, since running a renamed migration a second time is the damage rather than a symptom of it. Pass `$force` to go ahead: that runs the rename as the new migration it now looks like, and leaves the old identifier recorded.
+Special cases:
 
-A `Baseline` among the pending migrations changes what happens here, and only on a site where nothing has ever run: it runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history the baseline is recorded without being executed instead, and everything else runs one by one as it always did. Nothing about the call changes either way.
-
-Two runs never overlap. A call made while another request is running migrations runs nothing and returns false, and that other run finishes the work. A run whose request was killed holds that place for `get_stale_run_threshold()` after its last migration finished; the next call after that takes over.
+- A probable rename (`get_probable_renames()`) stops the batch before
+anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
+- A `Baseline` changes the run only on a site where nothing has ever run.
+The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
+- Two runs never overlap. A call made while another request is running
+migrations runs nothing and returns false.
+- A run whose request was killed holds its place for
+`get_stale_run_threshold()` after its last migration finished. The next call after that takes over.
 
 <br>
 
 ### `maybe_resume_interrupted_run()`
 
-Re-run `run_pending()` if a previous run never reached its own end.
+Run `run_pending()` again if a previous run never reached its end.
 
 ```php
 public function maybe_resume_interrupted_run(): void
@@ -277,19 +310,22 @@ public function maybe_resume_interrupted_run(): void
 | **Return** | — |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
-`run_pending()` records a `running_since` timestamp before it starts and clears it only once every pending migration has run. A migration that throws leaves it set, so the run is resumed later. If PHP is killed mid-run — `max_execution_time`, an OOM kill — neither of which a `try`/`finally` can trap, that timestamp is left behind: proof migrations 1-3 of 5 ran but 4 and 5 did not.
+`run_pending()` records a `running_since` timestamp before it starts and clears it when every pending migration has run. A migration that throws leaves it set, so a later call resumes the run. PHP killed mid-run, by `max_execution_time` or an out-of-memory kill, leaves it set too, because no `try`/`finally` catches those.
 
-This module never calls it for you, the same way it never calls `run_pending()` for you. For automatic recovery, hook something periodic of your own — `admin_init`, a cron schedule, whatever fits — and call this from there. Without that, an interrupted run stays incomplete until your own trigger calls `run_pending()` again.
+The module never calls this method, as it never calls `run_pending()`. For automatic recovery, call it from a periodic hook of your own, such as `admin_init` or a cron schedule. Without that, an interrupted run stays incomplete until your own trigger calls `run_pending()` again.
 
-A `running_since` younger than five minutes is left alone, so a migration that keeps failing is retried every few minutes rather than on every request. Override `get_stale_run_threshold()` in a subclass to move that line. A run still going on another request is never resumed beside it: `run_pending()` waits for its lock to go stale first.
+A `running_since` younger than `get_stale_run_threshold()` (five minutes by default) is left alone:
 
-Exempt from the probable-rename refusal, which is why this forces the run rather than repeating it. This exists to finish a batch a timeout cut in half, and that batch's pending set was already vetted when it started; blocking a resume on a heuristic would strand a half-migrated site, which is the one state worse than either outcome the heuristic guards against.
+- A failing migration is retried every few minutes, not on every request.
+- A run still going on another request is never resumed beside it.
+
+The resume forces the run, skipping the probable-rename refusal. That batch's pending set was checked when it started. Blocking the resume on a heuristic would strand a half-migrated site.
 
 <br>
 
 ### `get_stale_run_threshold()`
 
-Seconds one migration may take before its run is treated as abandoned.
+Return the seconds one migration may take before its run is treated as abandoned.
 
 ```php
 protected function get_stale_run_threshold(): int
@@ -301,7 +337,7 @@ protected function get_stale_run_threshold(): int
 | **Return** | Seconds; five minutes unless a subclass overrides it |
 | **Throws** | — |
 
-The run's lock is renewed after each migration, so this bounds a single migration rather than the batch. Past it, another call to `run_pending()` takes over, and `maybe_resume_interrupted_run()` resumes a run that left its `running_since` behind. Raise it above your longest migration: a migration still running when another run takes over is run twice at once.
+The run's lock is renewed after each migration, so this bounds a single migration and not the batch. Past it, another `run_pending()` call takes over, and `maybe_resume_interrupted_run()` resumes a run that left its `running_since` behind. Raise it above your longest migration: a migration still running when another run takes over runs twice at once.
 
 <br>
 
@@ -309,7 +345,7 @@ The run's lock is renewed after each migration, so this bounds a single migratio
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

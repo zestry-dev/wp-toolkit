@@ -1,9 +1,9 @@
 /**
  * Styles for {{title}}.
  *
- * Imported from `index.ts`, which is what gets it built. The `assets` module
+ * `index.ts` imports this file, which is what builds it. The `assets` module
  * registers it under the same handle as the script, so enqueuing the script
- * brings it along -- there is no second name to remember.
+ * also enqueues the stylesheet.
  */
 
 .{{slug}}-{{name}} {

@@ -7,7 +7,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 ## What a plugin is made of
 
 1. **Everything is a `Module`.** One base class for everything a plugin is made of. — [Modules](modules/)
-2. **A module that acts on its own implements `Bootable`.** Its `on_boot()` runs once, when the plugin builds it. A module without it works only when you call it. — [`Bootable`](kernel/bootable.md)
+2. **A module that implements `Bootable` has its `on_boot()` run by the plugin.** It runs once, when the hook the module is listed under fires. A module without it runs only when your code calls it. — [`Bootable`](kernel/bootable.md)
 3. **`bootstrap.php` is the whole inventory.** Every module is listed there, and nothing outside it is ever built. — [Getting started](getting-started.md)
 4. **Asking for an undeclared module throws.** That is what keeps the inventory true. — [Errors](errors.md)
 5. **An entry is a class name, or a class name keyed to its configurator.** When a module boots is a heading above it — `'init' => array( … )`, optionally `'init:20'`. — [`Plugin`](plugin.md)
@@ -19,7 +19,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 8. **A module may not declare a constructor.** `Module::__construct()` is `final` and takes nothing. A class you construct yourself inside a discovered file may have one. — [`Module`](modules/module.md)
 9. **`$this->with( X::class )` is how anything reaches anything.** The same instance every time, in a module and in every discovered file. — [`WithPlugin`](kernel/with-plugin.md)
 10. **A module listed under a heading cannot be reached before that hook fires.** Asking early throws, naming the hook. — [Errors](errors.md)
-11. **A module that acts on its own must be under a heading.** Left at the top level it throws — the top level is for modules that do nothing until asked. — [`Bootable`](kernel/bootable.md)
+11. **A `Bootable` module must be under a heading.** Left at the top level it throws, since no hook would run it. — [`Bootable`](kernel/bootable.md)
 
 ## Files that are features
 

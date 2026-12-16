@@ -11,28 +11,28 @@ declare( strict_types=1 );
 use {{copied_namespace}}\Modules\AdminPages\AdminPage;
 use {{copied_namespace}}\Modules\AdminPages\ParentMenu;
 
-// Rendering your own full-width UI rather than the usual WordPress "wrap"
-// layout? Swap AdminPage for ModernAdminPage above and below -- same class plus
-// a critical-CSS reset of wp-admin's padding and legacy chrome, so a custom
-// shell gets the full canvas without a layout shift while its stylesheet loads.
+// For a full-width UI instead of the usual WordPress "wrap" layout, use
+// ModernAdminPage in place of AdminPage above and below. It adds a critical-CSS
+// reset of wp-admin's padding and legacy chrome. A custom shell then fills the
+// screen without a layout shift while its stylesheet loads.
 return new class() extends AdminPage {
 
-	// The page slug is this file's name -- ?page={plugin-slug}_{{name}}.
-	// Renaming the file changes the URL, so every bookmark, link and redirect
-	// to the old one stops working.
+	// The page slug is this file's name: ?page={plugin-slug}_{{name}}. If you
+	// rename the file, the URL changes, and every bookmark, link and redirect to
+	// the old URL stops working.
 
-	// Page title: shown in the browser tab and as the <h1> if render() uses it.
+	// The page title, shown in the browser tab and as the <h1> if render() uses it.
 	public function title(): string {
 		return \__( '{{title}}', '{{text_domain}}' );
 	}
 
-	// WP capability required to see and open this page -- enforced by the
-	// AdminPages module before render()/handle_submit() ever run.
+	// The WordPress capability needed to see and open this page. The AdminPages
+	// module enforces it before render() and handle_submit() run.
 	//
-	// It covers the page, not what the page acts on. A page that edits one
-	// thing named in the URL (?id=12) checks that thing itself, in both
-	// render() and handle_submit(), or anyone who can open the page can edit
-	// any row by changing the id:
+	// It covers the page, not what the page acts on. A page that edits one item
+	// named in the URL (?id=12) must check that item itself, in both render()
+	// and handle_submit(). Otherwise anyone who can open the page can edit any
+	// row by changing the id:
 	//
 	// if ( ! \current_user_can( 'edit_post', $id ) ) {
 	//     \wp_die( \esc_html__( 'You cannot edit this item.', '{{text_domain}}' ), 403 );
@@ -41,47 +41,48 @@ return new class() extends AdminPage {
 		return 'manage_options';
 	}
 
-	// null (default): placed by folder structure (a file inside a folder
-	// nests under that folder's own page, which must exist as index.php in the
-	// folder or <folder>.php beside it, or discovery throws; otherwise it's
-	// top-level). Return a
-	// ParentMenu case (e.g. ParentMenu::Settings) to nest under a core
-	// WordPress menu instead, or a page slug (build a sibling's via
-	// $this->get_page_slug( 'other-file' )) to nest under that.
+	// Null (default): the folder structure places the page.
+	//
+	// - A file inside a folder nests under that folder's page. That page must
+	//   exist as index.php in the folder or <folder>.php beside it, or
+	//   discovery throws.
+	// - A file at the root is a top-level page.
+	// - A ParentMenu case, such as ParentMenu::Settings, nests the page under a
+	//   core WordPress menu.
+	// - A page slug nests the page under that page. Build a sibling's slug with
+	//   $this->get_page_slug( 'other-file' ).
 	public function parent(): ParentMenu|string|null {
 		return null;
 	}
 
-	// null (default): WordPress's own default ordering among sibling menu items.
+	// Null (default): WordPress orders the page among its sibling menu items.
 	public function position(): ?int {
 		return null;
 	}
 
-	// Top-level menu icon only -- ignored entirely if parent() nests this
-	// page under something. A dashicon class name or an image URL.
+	// The icon of a top-level menu: a dashicon class name or an image URL.
+	// WordPress ignores it when parent() nests the page under another menu.
 	public function icon(): string {
 		return 'dashicons-admin-generic';
 	}
 
-	// Enqueue this page's own CSS/JS here -- called only when this specific
-	// page is being displayed, not on every admin request.
+	// Enqueue this page's own CSS and JS here. It runs only when this page is
+	// displayed, not on every admin request.
 	public function enqueue_assets(): void {}
 
-	// Runs only after the module has verified the POST request's nonce and
-	// capability(), before render() would run in the same request.
+	// Runs after the module has verified the POST request's nonce and
+	// capability(), and before render() in the same request.
 	//
-	// Redirect once you have saved, rather than falling through to render():
-	// without it the browser's current request is still the POST, so a refresh
-	// resubmits the form and your user gets "Confirm Form Resubmission" instead
-	// of their page -- and a second save.
+	// Redirect after you save, instead of falling through to render(). Otherwise
+	// the browser's current request is still the POST, and a refresh resubmits
+	// the form and saves a second time.
 	//
-	// The redirect throws away everything this method knew, so anything the next
-	// request should say goes through set_flash(). It reads once, which is what
-	// keeps the notice off a refresh -- and off a bookmark, as `?updated=1` in
-	// the URL would not.
+	// The redirect discards everything this method knew. Pass what the next
+	// request should say through set_flash(). A flash is read once, so the notice
+	// does not return on a refresh or a bookmark, as `?updated=1` would.
 	public function handle_submit(): void {
-		// The nonce and capability are already checked; reading and sanitising is
-		// yours. An upload is $_FILES, handed to WordPress's own mover:
+		// The module has checked the nonce and capability. You read and clean the
+		// input. An upload is in $_FILES, and WordPress's own mover handles it:
 		//
 		// $name = isset( $_POST['name'] ) ? \sanitize_text_field( \wp_unslash( $_POST['name'] ) ) : '';
 		//
@@ -98,8 +99,8 @@ return new class() extends AdminPage {
 		throw new \LogicException( '{{name}}: handle_submit() is not written yet.' );
 	}
 
-	// Outputs the page's markup, wrapped in the admin container. Called on
-	// every GET view, and again after handle_submit() unless that redirected.
+	// Outputs the page's markup inside the admin container. It runs on every GET,
+	// and again after handle_submit() unless that method redirected.
 	//
 {{render_note}}
 	public function render(): void {

@@ -18,75 +18,71 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
 /**
  * Thrown when a module's file-based discovery cannot proceed.
  *
- * Catch this to handle any malformed discovery layout, in any module that reads
- * files, without also catching unrelated failures. It arrives in these shapes:
+ * Catch this to handle a malformed discovery layout in any module that reads files,
+ * without catching unrelated failures. It is thrown in these cases:
  *
- * - **A discovered file returned the wrong thing.** Usually a missing `return`,
- *   since `require` yields `1` for a file that returns nothing.
- * - **Two files resolve to one registered name**, which only happens where the
- *   name is built from more than the filename -- `reports.php` and
- *   `reports/index.php` are two paths meaning one admin page.
- * - **An admin page nested under one that cannot hold it**: a page whose
- *   folder has no page of its own (add `index.php` in it, or `<folder>.php`
- *   beside it, or return a `parent()`), or whose parent is hidden or in the
- *   other admin menu. Each would load by its URL and be listed nowhere.
- * - **A filename the destination could not carry**: an admin page slug a URL
- *   would have to encode, an ability name outside WordPress's `[a-z0-9-]`, or an
- *   icon name outside its own.
- * - **A file WordPress would quietly alter rather than refuse**: an SVG icon
- *   drawn with anything its sanitizer removes, which registers and then renders
- *   as less than it is.
- * - **A folder named like a file**: a directory called `reports.php` is handed
- *   to discovery as a file. Checked in plugin debug mode only.
- * - **An icon that draws nothing or points nowhere**: a template that produces
- *   no output, or one that asks for a collection nothing has registered.
- * - **WordPress refused the registration**, for the calls that report a refusal
- *   by returning something falsy rather than by saying anything.
+ * - **A discovered file returned the wrong thing.** The usual cause is a missing
+ *   `return`, because `require` yields `1` for a file that returns nothing.
+ * - **Two files resolve to one registered name.** This needs a name built from
+ *   more than the filename: `reports.php` and `reports/index.php` are two paths
+ *   for one admin page.
+ * - **An admin page is nested under a page that cannot hold it.** No menu lists
+ *   the page, which happens in two cases:
+ *   - its folder has no page of its own
+ *   - its parent is hidden or in the other admin menu
  *
- * **A name is refused, never repaired.** Neither naming failure above rewrites
- * your filename into something acceptable: a name spelled for you is a name you
- * cannot find again, and the file would keep looking like working code. Rename
- * the file -- `wp zt make` writes an acceptable name in the first place, and
- * says when it had to.
+ *   Add `index.php` in the folder, add `<folder>.php` beside it, or return a
+ *   `parent()`.
+ * - **A filename the destination cannot carry.** These names fail:
+ *   - an admin page slug that a URL would have to encode
+ *   - an ability name outside `[a-z0-9-]`
+ *   - an icon name outside the icon pattern
+ * - **An SVG icon that WordPress would change without refusing.** It registers and
+ *   then renders incomplete.
+ * - **A folder named like a file.** A directory called `reports.php` is handed to
+ *   discovery as a file. Only plugin debug mode checks for this.
+ * - **An icon that draws nothing or points nowhere.** The template produces no
+ *   output, or it asks for a collection that nothing has registered.
+ * - **WordPress refused the registration.** The `register_*` call returned
+ *   `false`, `null` or a `WP_Error` and did not throw.
  *
- * Extends {@see ModuleException}, and therefore `\RuntimeException`: a discovery
- * failure depends on which files exist on disk and what they return at boot, not
- * on an argument you passed. That also puts it in the same hierarchy as the
- * registration, resolution and boot failures it happens alongside, so one
- * `catch ( ModuleException $e )` around boot covers every way a module can fail
- * to come up.
+ * **The toolkit refuses a name and never repairs it.** A name spelled for you is
+ * a name you cannot find again. Rename the file.
  *
- * Writing a discovery module of your own? {@see name_collision()} raises the same
- * sentence the built-in modules do, so yours fails the way the rest of the plugin
- * already does.
+ * `wp zt make` writes an acceptable name and says when it changed yours.
+ *
+ * The class extends {@see ModuleException}, and therefore `\RuntimeException`.
+ * One `catch ( ModuleException $e )` around boot covers every way a module can fail
+ * to come up. To write a discovery module of your own, call {@see name_collision()}
+ * to build the same message the built-in modules use.
  *
  * @rationale
- * `\RuntimeException` over `\InvalidArgumentException`: nothing is passed to
- * these guards -- the offending value is what `require` returned -- and
- * `\LogicException` is documented for errors detectable by reading the code,
- * whereas which files exist on disk is the definition of a runtime error. Bad
- * arguments that are not discovery -- an unsafe path, an unknown schedule name,
- * a placeholder that binds to nothing -- stay `\InvalidArgumentException`.
+ * The class extends `\RuntimeException` and not `\InvalidArgumentException`.
+ *
+ * - The guards receive no argument: the offending value is what `require`
+ *   returned.
+ * - `\LogicException` covers errors that reading the code detects. Which files
+ *   exist on disk is a runtime fact.
+ * - A bad argument that is not discovery stays `\InvalidArgumentException`.
+ *   Examples: an unsafe path, an unknown schedule name, a placeholder that binds
+ *   to nothing.
  */
 class DiscoveryException extends ModuleException {
 
 	/**
-	 * The message every module raises when WordPress refuses a registration.
+	 * Returns the exception for a registration that WordPress refused.
 	 *
-	 * Most of WordPress's `register_*` functions report failure by returning
-	 * something falsy rather than by throwing -- `false`, `null`, a `WP_Error`
-	 * -- so an unchecked call leaves the thing simply absent. No post type, no
-	 * route, no meta field, and nothing said anywhere: the feature reads as
-	 * broken code rather than as a refused registration, which is the most
-	 * expensive way for this to fail.
+	 * Most of WordPress's `register_*` functions return `false`, `null` or a
+	 * `WP_Error` on failure and do not throw. An unchecked call leaves the feature
+	 * absent with no message, and it looks like broken code.
 	 *
-	 * **Only where WordPress is silent.** `register_post_type()`,
-	 * `register_taxonomy()` and `register_block_type()` refuse without saying
-	 * anything, so a module that does not check leaves the feature absent and
-	 * unexplained. `register_meta()`, `register_rest_route()` and
-	 * `wp_register_ability()` call `_doing_it_wrong()` on every refusal they can
-	 * make, so those are left to say it themselves rather than turning a notice
-	 * WordPress chose into a fatal that takes the site down.
+	 * **Only where WordPress is silent.**
+	 *
+	 * - `register_post_type()`, `register_taxonomy()` and `register_block_type()`
+	 *   refuse without any message, so a module checks them.
+	 * - `register_meta()`, `register_rest_route()` and `wp_register_ability()` call
+	 *   `_doing_it_wrong()` on every refusal. The module leaves those to WordPress,
+	 *   because a fatal error instead of a notice would take the site down.
 	 *
 	 * @param string $kind   What was being registered, e.g. `post type`.
 	 * @param string $name   The name, which is the file's name.
@@ -107,7 +103,7 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message every module raises when two files claim one name.
+	 * Returns the exception for two files that claim one name.
 	 *
 	 * @param string $label What the module discovers, e.g. `commands`.
 	 * @param string $name  The name both files resolved to.
@@ -118,7 +114,7 @@ class DiscoveryException extends ModuleException {
 	public static function name_collision( string $label, string $name, string $first, string $other ): self {
 		return new self(
 			\sprintf(
-				'Two %1$s resolve to the name "%2$s": %3$s and %4$s. Only one of them can be it,'
+				'Two %1$s resolve to the name "%2$s": %3$s and %4$s. Only one file can have that name,'
 					. ' so rename the other.',
 				$label,
 				$name,
@@ -129,14 +125,12 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for an ability whose name WordPress would not accept.
+	 * Returns the exception for an ability whose name WordPress does not accept.
 	 *
-	 * The abilities registry matches `^[a-z0-9-]+/[a-z0-9-]+$` and refuses
-	 * anything else, so `resources/abilities/create_order.php` asks to register a name that
-	 * cannot exist. The refusal is `_doing_it_wrong()` inside WordPress, arriving
-	 * long after boot and naming no file.
-	 *
-	 * `$abilities->run()` takes the local name, so it has to be the one on disk.
+	 * The abilities registry matches `^[a-z0-9-]+/[a-z0-9-]+$` and refuses anything
+	 * else. Its `_doing_it_wrong()` notice arrives long after boot and names no
+	 * file. `$abilities->run()` takes the local name, so the name on disk must be
+	 * valid.
 	 *
 	 * @param string $file The discovered path, relative to the abilities root.
 	 * @param string $name The full name it asked to register under.
@@ -157,12 +151,11 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for a folder named like a file discovery loads.
+	 * Returns the exception for a folder named like a file that discovery loads.
 	 *
-	 * Discovery takes a name ending in the extension it wants for a file
-	 * without asking the filesystem, so a folder named `reports.php` is handed
-	 * on as one, and PHP's error for loading it never says it is a folder.
-	 * Checked while debugging, where finding it costs nothing anyone notices.
+	 * Discovery treats a name that ends in the extension it wants as a file, without
+	 * asking the filesystem. PHP's error for loading a folder does not say that it is
+	 * a folder. The check runs only in plugin debug mode (`{SLUG}_DEBUG`).
 	 *
 	 * @param string $path The folder's absolute path.
 	 * @return self
@@ -179,13 +172,12 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for a page whose slug cannot survive a URL.
+	 * Returns the exception for a page whose slug cannot appear in a URL.
 	 *
-	 * An admin page's slug is what WordPress puts after `?page=`, and what it
-	 * appends to the `{parent}_page_` hook it fires. A character a URL has to
-	 * encode does not survive that round trip: `settings&more.php` asks for
-	 * `?page={slug}_settings&more`, where the `&` ends the query argument and the
-	 * page answers with a permissions error instead of itself.
+	 * WordPress puts an admin page's slug after `?page=`. A character that a URL has to
+	 * encode does not survive. `settings&more.php` asks for
+	 * `?page={slug}_settings&more`, where the `&` ends the query argument, and the
+	 * page answers with a permissions error.
 	 *
 	 * @param string $file The discovered path, relative to the pages root.
 	 * @param string $slug The slug it asked to register under.
@@ -205,15 +197,11 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for an icon whose name WordPress would not accept.
+	 * Returns the exception for an icon whose name WordPress does not accept.
 	 *
-	 * Both icon registries match `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`, so
-	 * `resources/svg-icons/Arrow Right.svg` asks to register a name that cannot exist. The
-	 * refusal is `_doing_it_wrong()` inside WordPress, arriving on `init` and
-	 * naming no file.
-	 *
-	 * Underscores are allowed here, unlike in an ability name -- so this fires for
-	 * capitals, spaces and punctuation rather than for the separator you chose.
+	 * Both icon registries match `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`, and WordPress
+	 * refuses anything else with a `_doing_it_wrong()` notice on `init` that names no
+	 * file. Unlike an ability name, an icon name may contain underscores.
 	 *
 	 * @param string $file The discovered path, relative to the icons root.
 	 * @param string $name The full name it asked to register under.
@@ -234,12 +222,10 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for an icon template that rendered nothing.
+	 * Returns the exception for an icon template that rendered nothing.
 	 *
-	 * An icon component echoes its SVG and returns its label, so a template
-	 * producing no output has said what it is called and drawn nothing. Usually a
-	 * `return` above the markup rather than below it, which ends the file before
-	 * the picture.
+	 * An icon component echoes its SVG and returns its label. A template with no
+	 * output draws nothing. The usual cause is a `return` above the markup.
 	 *
 	 * @param string $file The discovered path, relative to the icons root.
 	 * @return self
@@ -257,13 +243,11 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for an icon filed under a collection nobody registered.
+	 * Returns the exception for an icon filed under an unregistered collection.
 	 *
-	 * WordPress groups the editor's picker by collection, and one that does not
-	 * exist has no group to appear in. The collection is checked against the
-	 * registry rather than against what this plugin declared, so `core` and a
-	 * collection another plugin registered are both accepted -- arriving here
-	 * means nothing anywhere registered this slug.
+	 * WordPress groups the editor's picker by collection, so an icon in a missing
+	 * collection has no group. The check uses WordPress's registry, so `core` and a
+	 * collection that another plugin registered both pass.
 	 *
 	 * @param string $file       The discovered path, relative to the icons root.
 	 * @param string $collection The collection it asked for.
@@ -283,19 +267,18 @@ class DiscoveryException extends ModuleException {
 	}
 
 	/**
-	 * The message raised for an icon WordPress would sanitize down.
+	 * Returns the exception for an icon that WordPress would sanitize down.
 	 *
-	 * WordPress runs every icon through `wp_kses()` with a list allowing `<svg>`,
-	 * `<path>` and `<polygon>` and a handful of attributes on each. Anything else
-	 * is removed and the rest kept, so the icon registers, renders, and is wrong
-	 * -- usually invisible, since an outline icon loses `stroke` and keeps
-	 * `fill="none"`. WordPress says something only when the file sanitizes away
-	 * entirely.
+	 * WordPress runs every icon through `wp_kses()`. The list allows `<svg>`,
+	 * `<path>` and `<polygon>` and a few attributes on each. WordPress removes
+	 * anything else and keeps the rest.
 	 *
-	 * Raised while the plugin's own `{SLUG}_DEBUG` is on -- `wp zt debug on` --
-	 * which is where a picture that renders blank is still cheap to fix. Redraw the
-	 * icon with filled paths; most vector editors offer this as "outline stroke" or
-	 * "expand".
+	 * The icon registers but renders wrongly, often invisibly: an outline icon
+	 * loses `stroke` and keeps `fill="none"`.
+	 *
+	 * The exception is thrown while `{SLUG}_DEBUG` is on (`wp zt debug on`). Redraw
+	 * the icon with filled paths. Most vector editors offer this as "outline stroke"
+	 * or "expand".
 	 *
 	 * @param string   $file The discovered path, relative to the icons root.
 	 * @param string[] $lost The element and attribute names that would not survive.
@@ -306,9 +289,9 @@ class DiscoveryException extends ModuleException {
 	public static function stripped_icon_markup( string $file, array $lost ): self {
 		return new self(
 			\sprintf(
-				'WordPress would remove %1$s from the icon "%2$s", which leaves it rendering as less than'
-					. ' it is. Only the svg, path and polygon elements survive, plus rect and circle from'
-					. ' WordPress 7.2, with a few attributes each: redraw the icon with filled paths.',
+				'WordPress would remove %1$s from the icon "%2$s", so it would render incomplete.'
+					. ' Redraw it with filled paths: only the svg, path and polygon elements survive, plus'
+					. ' rect and circle from WordPress 7.2, with a few attributes each.',
 				\implode( ', ', $lost ),
 				$file
 			)

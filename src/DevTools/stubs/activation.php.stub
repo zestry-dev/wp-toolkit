@@ -18,31 +18,34 @@ class {{class_name}} extends ActivationHandler {
 	// Reach any declared module with `$this->with( Migrations::class )`.
 
 	/**
-	 * Set this plugin up, for one site.
+	 * Set this plugin up for one site.
 	 *
-	 * Always called with one site active, so it never has to think about
-	 * networks. On a network activation it runs for the current site, and for
-	 * every other site on its first request afterwards, so it can run on a
-	 * front-end request: no redirects, and nothing that assumes wp-admin. If it throws there, the page still loads and the
-	 * site is tried again about ten minutes later.
+	 * Each call handles one site, so it never loops over a network. On a network
+	 * activation it runs for the current site. It then runs for every other site
+	 * on that site's first request.
 	 *
-	 * $network_wide is context, not instruction: use it to seed something once
-	 * rather than per site. The per-site work is the same either way.
+	 * It can therefore run on a front-end request, so do not redirect and do not
+	 * assume wp-admin. If it throws there, the page still loads. The site is
+	 * tried again about ten minutes later.
+	 *
+	 * Use $network_wide to seed something once for the network. The per-site work
+	 * is the same either way.
 	 *
 	 * @param bool $network_wide Whether the plugin was activated network-wide.
 	 * @return void
 	 */
 	public function activate( bool $network_wide ): void {
-		// dbDelta( ... ) to create a table, seed a default option, flush
+		// Create a table with dbDelta(), seed a default option, or flush
 		// rewrite rules after registering a post type.
 	}
 
 	/**
-	 * Wind back what activation started, for one site.
+	 * Undo what activation started, for one site.
 	 *
-	 * Deactivation is not uninstallation. A plugin is switched off to debug a
-	 * conflict, or by accident, and switched back on expecting its data -- so
-	 * undo what costs nothing to rebuild, and leave the user's data alone:
+	 * Deactivation is not uninstallation. People switch a plugin off to debug a
+	 * conflict, and expect their data when it is back on.
+	 *
+	 * Undo what is cheap to rebuild, and leave the user's data alone:
 	 *
 	 * ```
 	 * $this->with( Cron::class )->unschedule_all();  // yes

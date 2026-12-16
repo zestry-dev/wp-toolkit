@@ -14,7 +14,7 @@ namespace {{class_namespace}};
 use {{copied_namespace}}\Modules\Validation\Rule;
 
 /**
- * Narrows a property it is put on:
+ * Narrows the property it is put on:
  *
  * ```php
  * #[{{class_name}}]
@@ -24,11 +24,16 @@ use {{copied_namespace}}\Modules\Validation\Rule;
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class {{class_name}} extends Rule {
 
-	// Whether the value is fine: what a schema cannot say, such as that a name
-	// is free or a post exists. Return null when it is, or the message the
-	// caller reads -- or a WP_Error a WordPress function gave you. It runs only
-	// once the caller is allowed in, so it may query the database. It gets the
-	// value sanitize() returned, the one handle() gets:
+	// Checks the value, for what a schema cannot say, such as that a name is free
+	// or a post exists.
+	//
+	// - Return null when the value is fine.
+	// - Otherwise return the message the caller reads, or a WP_Error that a
+	//   WordPress function gave you.
+	// - It runs after the caller is allowed in, so it may query the database.
+	// - It receives the value that sanitize() returned, which handle() also gets.
+	//
+	// For example:
 	//
 	// if ( \username_exists( $value ) ) {
 	//     return \__( 'That name is taken.', '{{text_domain}}' );
@@ -39,17 +44,19 @@ final class {{class_name}} extends Rule {
 		throw new \LogicException( '{{class_name}}::check() is not written yet.' );
 	}
 
-	// Optional. What JSON Schema can say, published so a caller can read the
-	// limit before sending anything: `maxLength`, `pattern`, `enum`, `minimum`.
-	// WordPress enforces it.
+	// Optional. The limit as JSON Schema, such as `maxLength`, `pattern`, `enum`
+	// or `minimum`. It is published, so a caller can read the limit before
+	// sending, and WordPress enforces it.
 	//
 	// public function get_schema(): array {
 	//     return array( 'maxLength' => 60 );
 	// }
 
-	// Tidy the value your code receives -- trim it, lowercase it -- or return it
-	// as it is. A pure clean, never a refusal: no lookups, and nothing that
-	// assumes check() passed, since it runs first.
+	// Cleans the value your code receives, for example by trimming or lowercasing
+	// it. Return the value unchanged when there is nothing to clean.
+	//
+	// This method never refuses a value and never does a lookup. It runs before
+	// check(), so do not assume check() passed.
 	public function sanitize( mixed $value ): mixed {
 		return $value;
 	}

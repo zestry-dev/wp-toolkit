@@ -13,68 +13,69 @@ use {{copied_namespace}}\Modules\Ajax\AjaxAction;
 
 return new class() extends AjaxAction {
 
-	// The action is this file's name -- {plugin-slug}_{{name}}. That is the
-	// `action` your JavaScript posts, so renaming the file leaves every caller
-	// still sending the old one answered with WordPress's bare `0`.
+	// The action is this file's name: {plugin-slug}_{{name}}. Your JavaScript
+	// posts that name as `action`.
+	//
+	// If you rename the file, callers that still send the old name get
+	// WordPress's bare `0`.
 
-	// What this action takes, declared once. The value is checked against its
-	// declared type, unslashed and cast, and bound before the methods below
-	// run -- so read $this->post_id rather than $_POST['post_id']. A rule on it
-	// refuses the request after the permission check. Uncomment to use:
+	// Declare what the action takes. The value is checked against its type,
+	// unslashed, cast and bound before the methods below run, so read
+	// $this->post_id, not $_POST['post_id']. A rule on the property refuses the
+	// request after permission_check(). Uncomment to use:
 	//
 	// #[Property( 'Which post to act on.' )]
 	// public int $post_id;
 
 
-	// Authorization check, run before the nonce check and before handle().
-	// Return false to reject the request with a 403, or a WP_Error to say
-	// why (its 'status' data, or 403) -- a nonce proves the
-	// request was intended, not that the user is permitted, so both checks
-	// run independently. Replace 'manage_options' with whatever capability
-	// this action actually requires.
+	// Authorization check, run before the nonce check and handle(). Return false
+	// to refuse with a 403, or a WP_Error to give the reason (its 'status' data,
+	// or 403).
 	//
-	// An action that acts on one thing asks about that thing, not only the
-	// kind: 'edit_posts' lets any author through to every post, including
-	// another author's, by changing the id. Properties are bound before this
-	// runs, so:
+	// A nonce proves the user meant the request, not that the user is allowed,
+	// so both checks run. Replace 'manage_options' with the capability this
+	// action needs.
+	//
+	// For an action on one item, ask about that item. 'edit_posts' lets any
+	// author act on any post by changing the id. Properties are bound before
+	// this runs:
 	//
 	// return \current_user_can( 'edit_post', $this->post_id );
 	//
-	// If it is not a post, check that the row belongs to the current user.
+	// If the item is not a post, check that it belongs to the current user.
 	public function permission_check(): bool|\WP_Error {
 		return \current_user_can( 'manage_options' );
 	}
 
-	// false (default): only logged-in users may call this action at all --
-	// wp_ajax_nopriv_ requests are rejected with a 403 before permission_check()
-	// even runs. Return true only for an endpoint meant for logged-out
-	// visitors, and if you do: a nonce provides NO protection for it (WordPress
-	// mints anonymous nonces under user id 0, effectively shared by every
-	// logged-out visitor), so treat every request to it as hostile input.
+	// False (default): only logged-in users may call this action. A logged-out
+	// request is refused with a 403 before permission_check() runs.
+	//
+	// Return true to let logged-out visitors call the action. A nonce does not
+	// protect it, because WordPress mints every anonymous nonce under user id 0.
+	// Treat every request to it as hostile input.
 	public function is_public(): bool {
 		return false;
 	}
 
-	// Optional value that scopes this action's nonce to a specific resource
-	// (e.g. return a post ID) so the nonce cannot be reused for a different
-	// one. null scopes the nonce to just the action name. Whatever is
-	// returned here must also be passed when creating the nonce via
+	// Scopes this action's nonce to one resource, such as a post ID, so the
+	// nonce cannot be reused for another. Null scopes it to the action name.
+	// Pass the same value when you create the nonce:
 	// $ajax->create_action_nonce( $action_name, $context ).
 	public function get_nonce_context(): string|int|null {
 		return null;
 	}
 
-	// true (default): the request must carry a valid nonce (verified after
-	// permission_check(), before handle()) or it is rejected with a 403.
-	// Nonces protect logged-in users against CSRF; they do nothing for a
-	// public endpoint (see is_public()) -- return false
-	// only for a deliberately nonce-free endpoint such as a public webhook.
+	// True (default): the request must carry a valid nonce, or it is refused
+	// with a 403. The nonce is checked after permission_check(), before handle().
+	//
+	// Return false for an action that cannot carry a nonce, such as a public
+	// webhook.
 	public function is_nonce_required(): bool {
 		return true;
 	}
 
-	// Runs only once both checks above pass. Return what the caller gets --
-	// sent as {"success":true,"data":...} -- or a WP_Error for a failure it
+	// Runs after both checks pass. Return what the caller gets, sent as
+	// {"success":true,"data":...}. Return a WP_Error for a failure the caller
 	// should see (its 'status' data, or 500).
 	public function handle(): mixed {
 		throw new \LogicException( '{{name}}: handle() is not written yet.' );

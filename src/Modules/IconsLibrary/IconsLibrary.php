@@ -26,29 +26,38 @@ use Zestry\WPToolkit\Modules\Path;
  * Publishes your plugin's SVG icons, for the Icon block and for your own markup.
  *
  * An icon is a file in `resources/svg-icons/`. `arrow-right.php` registers as
- * `{plugin-slug}/arrow-right` -- offered in the editor's icon picker under a
- * collection named after your plugin, served on the REST API at `wp/v2/icons`,
- * and rendered in PHP as `$icons->get( 'arrow-right' )`. Requires
- * WordPress 7.1 or newer.
+ * `{plugin-slug}/arrow-right`. Requires WordPress 7.1 or newer.
+ *
+ * A registered icon is available in three places:
+ *
+ * - The editor's icon picker, under a collection named after your plugin.
+ * - The REST API, at `wp/v2/icons`.
+ * - PHP, through `$icons->get( 'arrow-right' )`.
+ *
+ * WordPress cleans every icon through `wp_kses()`, which keeps a few SVG elements
+ * and removes the rest:
+ *
+ * - WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`. An
+ *   icon drawn as outlines renders empty.
+ * - WordPress 7.2 adds `<rect>`, `<circle>` and the stroke attributes.
+ * - On both versions, `<g>`, `<use>`, `<ellipse>` and any attribute outside a
+ *   short list are removed.
+ *
+ * Export icons as filled paths if the plugin supports 7.1.
  *
  * > [!IMPORTANT]
- * > **WordPress keeps a few SVG elements and throws the rest away.** It
- * > sanitizes every icon through `wp_kses()`. WordPress 7.1 keeps `<svg>`,
- * > `<path>` and `<polygon>`, and drops `stroke`, which silently empties an icon
- * > drawn as outlines rather than fills. WordPress 7.2 adds `<rect>`, `<circle>`
- * > and the stroke attributes. On both, a `<g>`, a `<use>` or an `<ellipse>` is
- * > removed, as is any attribute outside a short list. Export icons as filled
- * > paths if the plugin supports 7.1.
- * >
- * > With your plugin's own debug mode on — `wp zt debug on` — an icon that would
- * > lose anything throws a {@see DiscoveryException} naming the file and what it
- * > lost, rather than registering something that renders as a blank square.
+ * > **An icon registers even when WordPress removes parts of it.** It then
+ * > renders as a fragment or as nothing. In your plugin's debug mode
+ * > (`wp zt debug on`), a lossy icon throws a {@see DiscoveryException} naming the
+ * > file and the loss.
  *
  * @example An icon
- * **Write icons as `.php`.** The template echoes the SVG and returns what the
- * icon is called, which is the only shape that lets the label be translated: one
- * derived from a filename cannot be, and one kept in a second file has to be kept
- * in step with the first.
+ * **Write icons as `.php`.** The template echoes the SVG and returns the icon's
+ * label.
+ *
+ * This is the only shape that lets the label be translated. A label from a
+ * filename is not translated. A label kept in a second file has to be kept in
+ * step with the first.
  *
  * ```
  * <!-- resources/svg-icons/arrow-right.php -->
@@ -61,18 +70,14 @@ use Zestry\WPToolkit\Modules\Path;
  * );
  * ```
  *
- * The label is what the picker shows and what a screen reader announces, so it
- * is worth writing. Return nothing and it is built from the filename instead --
- * `arrow-right.php` becomes "Arrow Right", which is serviceable and
- * untranslated.
- *
- * An array rather than the label alone, so an icon can say a second thing later
- * without every template that names itself having to change shape.
+ * The label is what the picker shows and what a screen reader announces. Return
+ * nothing and the label is built from the filename: `arrow-right.php` becomes
+ * "Arrow Right", which is not translated.
  *
  * @example A plain `.svg`, when that is all you need
- * A bare `.svg` in the same directory is registered too, straight from the file
- * a designer exported -- nothing to write, and WordPress reads it only when the
- * icon is actually rendered.
+ * A bare `.svg` in the same directory is registered too, straight from the file a
+ * designer exported. You write nothing, and WordPress reads the file only when it
+ * renders the icon.
  *
  * ```
  * resources/svg-icons/
@@ -80,14 +85,16 @@ use Zestry\WPToolkit\Modules\Path;
  *   logo.svg           a file: label built from the filename, read on demand
  * ```
  *
- * The label is the whole of the difference. `logo.svg` is announced as "Logo" in
- * every language, so reach for `.svg` where nobody reads the name -- and rename
- * the file to `.php` the moment somebody does. Both spellings of one name is an
- * error rather than a preference: `arrow.php` and `arrow.svg` are one icon.
+ * The label is the only difference. `logo.svg` is announced as "Logo" in every
+ * language. Use `.svg` where nobody reads the name, and rename the file to `.php`
+ * when somebody does.
+ *
+ * `arrow.php` and `arrow.svg` are one icon. Two files with one name throw a
+ * DiscoveryException.
  *
  * @example Using one
- * A module is asked for where it is needed rather than declared as a property,
- * since building one boots it.
+ * Ask for the module where you need it, not in a property, because building a
+ * module boots it.
  *
  * ```
  * public function render(): string {
@@ -98,8 +105,8 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  *
  * @example Naming one something other than its file
- * `name` replaces the one taken from the filename, which is how an icon keeps a
- * name a filename could not carry:
+ * `name` replaces the name taken from the filename, so an icon can have a name a
+ * filename cannot carry:
  *
  * ```
  * <!-- resources/svg-icons/logo-2024.php -->
@@ -111,15 +118,14 @@ use Zestry\WPToolkit\Modules\Path;
  * );
  * ```
  *
- * **Do not put your plugin slug in it.** WordPress names an icon
- * `collection/icon-name`, and the collection *is* your plugin -- so the name
- * here is the bare half after the slash, and `{plugin-slug}/brand_mark` is what
- * gets registered. A name you prefix yourself registers as
+ * **Do not put your plugin slug in `name`.** WordPress names an icon
+ * `collection/icon-name`, and the collection is your plugin. The `name` is the half
+ * after the slash, so `{plugin-slug}/brand_mark` is what registers.
+ *
+ * A name you prefix yourself registers as
  * `{plugin-slug}/{plugin-slug}-brand_mark`.
  *
- * The filename stays the default, and stays the thing to reach for. A declared
- * name is a second place the answer lives, so it earns its keep only when the
- * file cannot be called what the icon is.
+ * Declare a name only when the file cannot be called what the icon is.
  *
  * @setup-hook init
  * @setup Group them
@@ -142,9 +148,9 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  *
  * You have one collection already, slugged with your plugin slug and labelled
- * `{slug} icons` until you say otherwise. The callback runs on that hook, right
- * before the module registers anything -- which is what makes the `__()` calls
- * safe, and why this module names a hook at all.
+ * `{slug} icons` until you say otherwise. The callback runs on `init`, right
+ * before the module registers anything. That is what makes the `__()` calls
+ * safe, and why this module is listed under a hook.
  *
  * An icon may name a collection another plugin registers, and this module
  * refuses one it cannot find. If yours does, list it under `'init:20'` so that
@@ -190,14 +196,13 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Declare icon collections of your own.
 	 *
-	 * Every icon belongs to exactly one collection, and WordPress groups the
-	 * editor's picker by them. You already have one named after your plugin,
-	 * registered for you and used by default -- this is for splitting a larger set
-	 * into groups a designer can find things in, or for a collection shared with
-	 * another plugin of yours.
+	 * Every icon belongs to one collection, and the editor's picker groups icons by
+	 * collection. Your plugin already has a collection named after it. Declare more to
+	 * split a large set into groups, or to share a collection with another plugin of
+	 * yours.
 	 *
-	 * Keyed by slug, the same shape `bootstrap.php` uses for modules. A plain
-	 * string is the label, and an array carries a description alongside it:
+	 * Pass an array keyed by slug. A plain string is the label, and an array carries a
+	 * description alongside it:
 	 *
 	 * ```
 	 * // bootstrap.php
@@ -224,15 +229,17 @@ class IconsLibrary extends Module implements Bootable {
 	 * );
 	 * ```
 	 *
-	 * A slug is registered exactly as given and is not namespaced to the plugin,
-	 * matching WordPress's own unprefixed `core` -- so choose slugs distinctive
-	 * enough not to collide. One another plugin already registered is left as it
-	 * is rather than replaced, and an icon may file itself under it.
+	 * A slug is registered as given and is not prefixed with your plugin slug, like
+	 * WordPress's own `core`. Choose slugs distinctive enough not to collide. A
+	 * collection that another plugin already registered is left as it is, and an icon
+	 * may file itself under it.
 	 *
-	 * **Call it from the entry's callback, as the example does.** A label and a
-	 * description are both user-visible, so they want translating, and that
-	 * callback runs on the boot hook rather than at plugin load, where a `__()`
-	 * reports `_load_textdomain_just_in_time` on every request.
+	 * > [!IMPORTANT]
+	 * > **Call `add_collections()` from the entry's callback, as the example does.**
+	 * > The callback runs right before the module registers collections, on `init`
+	 * > for an entry under `'init'`. A call at plugin load logs
+	 * > `_load_textdomain_just_in_time` every request, and one after boot registers
+	 * > nothing.
 	 *
 	 * @param array<string, string|array{label: string, description?: string}> $collections Labels or configuration, keyed by slug.
 	 * @return void
@@ -258,17 +265,14 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Name the collection your plugin gets by default.
 	 *
-	 * Its slug is your plugin slug and stays that way -- this is the label a
-	 * designer reads in the picker, and the description under it. Without one the
-	 * label is `{slug} icons`, which is accurate and says nothing.
+	 * Its slug stays your plugin slug. This sets the label the picker shows and the
+	 * description under it.
 	 *
-	 * The description is empty by default and stays out of the registration
-	 * entirely when it is: an absent description is honest, where a generated
-	 * sentence occupies the space a real one would go in.
+	 * - Without a label, the label is `{slug} icons`.
+	 * - An empty description is left out of the registration.
 	 *
-	 * **Call it from the entry's callback**, for the reason
-	 * {@see add_collections()} gives -- both of these are read by a person, so
-	 * both want translating.
+	 * Call this from the entry's callback, for the reason {@see add_collections()}
+	 * gives. A call after the module boots registers nothing.
 	 *
 	 * @param string $label       What the picker calls this collection.
 	 * @param string $description One sentence under it, or '' for none.
@@ -326,13 +330,12 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * The full name an icon registers under.
 	 *
-	 * Namespaced to the plugin, since icons share one registry with every other
-	 * plugin on the site, and joined with the `/` that registry expects. Both
-	 * halves are read exactly as written, so `arrow-right` in a plugin slugged
-	 * `acme-plugin` registers as `acme-plugin/arrow-right`.
+	 * Prefixed with your plugin slug and joined with the `/` the registry expects.
+	 * Neither half is rewritten, so `arrow-right` in a plugin slugged `acme-plugin`
+	 * registers as `acme-plugin/arrow-right`.
 	 *
-	 * An icon in a collection of its own is named for that collection instead,
-	 * since the collection *is* the half before the slash.
+	 * An icon in a collection of its own is named for that collection instead. The
+	 * collection is the half before the slash.
 	 *
 	 * @param string      $name       The icon's local name.
 	 * @param string|null $collection The collection it belongs to, or null for the plugin's own.
@@ -347,9 +350,8 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * The slug of the icon collection registered for this plugin.
 	 *
-	 * Your plugin slug, which WordPress accepts as a collection slug by
-	 * construction. It is what groups your icons in the editor's picker, and it is
-	 * registered only if you actually have an icon to put in it.
+	 * Your plugin slug, which WordPress accepts as a collection slug. It is
+	 * registered only when you have an icon to put in it.
 	 *
 	 * @return string
 	 */
@@ -362,19 +364,19 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * The markup for one of this plugin's icons.
 	 *
-	 * Takes the local name and applies your namespace, so `get( 'arrow-right' )`
-	 * renders `{plugin-slug}/arrow-right`. The markup comes back sanitized and
-	 * ready to echo.
+	 * Takes the local name and adds your namespace, so `get( 'arrow-right' )` renders
+	 * `{plugin-slug}/arrow-right`. The markup comes back sanitized and ready to echo.
+	 * `$args` takes these keys:
 	 *
-	 * `size` is width and height in pixels, 24 by default; pass `null` to leave
-	 * the SVG's own dimensions alone. `class` adds class names, and `label` is the
-	 * text a screen reader announces -- without one the icon is marked
-	 * `aria-hidden`, which is right for an icon sitting beside its own label and
-	 * wrong for one standing alone.
+	 * - `size`: width and height in pixels, 24 by default. Pass `null` to keep the
+	 *   SVG's own dimensions.
+	 * - `class`: class names to add.
+	 * - `label`: the text a screen reader announces. Without one, the icon is marked
+	 *   `aria-hidden`. That suits an icon beside its own label and not one standing
+	 *   alone.
 	 *
-	 * The collection is worked out for you: an icon that filed itself under one of
-	 * your own is still reached by its local name. Name the collection yourself
-	 * only to tell two icons of the same name apart.
+	 * An icon filed under one of your collections is still reached by its local
+	 * name. Pass a collection only to tell two icons of the same name apart.
 	 *
 	 * @param string               $name       The icon's local name.
 	 * @param array<string, mixed> $args       `size`, `class` and `label`, as `wp_get_icon()` takes them.
@@ -392,9 +394,8 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Register this plugin's collections and every discovered icon with WordPress.
 	 *
-	 * Read first and registered second, in two passes: an icon may name a
-	 * collection, so which collections exist is not known until every icon has
-	 * been read -- and a collection has to exist before an icon points at it.
+	 * Works in two passes. Which collections exist is known only after every icon
+	 * is read. A collection must exist before an icon points at it.
 	 *
 	 * @return void
 	 * @throws DiscoveryException When discovery fails, or an icon renders nothing, names a collection that does not exist, or would not survive sanitizing.
@@ -404,32 +405,31 @@ class IconsLibrary extends Module implements Bootable {
 	public function register_icons(): void {
 		$icons = $this->read_icons();
 
-		// Declaring a collection is a deliberate act, so the declared ones are
-		// registered whether or not an icon uses them -- a plugin that has named
-		// its groups and drawn nothing yet still gets them.
+		// Register the declared collections whether or not an icon uses them.
+		// Declaring one is deliberate, so a plugin that named its groups and drew
+		// nothing yet still gets them.
 		$this->register_collections();
 
 		if ( array() === $icons ) {
 			return;
 		}
 
-		// The plugin's own is derived rather than asked for, so it waits until
-		// there is something to put in it. Before the icons, which may name it.
+		// The plugin's own collection is derived, not declared, so it waits until
+		// there is an icon to put in it. Register it before the icons, which may name it.
 		$this->register_default_collection();
 
 		/*
-		 * This plugin's own switch, not `WP_DEBUG`: the check reads every icon on
-		 * every request, and that is a cost to ask for while working on this
-		 * plugin rather than one to impose on every site with debugging on.
+		 * Use this plugin's own debug switch, not `WP_DEBUG`. The check reads every
+		 * icon on every request, which is a cost to opt into while working on this
+		 * plugin, not one to impose on every site with debugging on.
 		 */
 		$debugging = $this->get_plugin()->is_plugin_debug();
 		$registry  = \WP_Icon_Collections_Registry::get_instance();
 
 		foreach ( $icons as $icon ) {
-			// Checked against the registry rather than against what this module
-			// declared, so an icon may join `core` or a collection another plugin
-			// of yours registered -- and one naming nothing at all is refused
-			// here, while the file that asked for it is still in hand.
+			// Check the registry, not what this module declared, so an icon may join
+			// `core` or a collection another plugin of yours registered. An icon that
+			// names no registered collection is refused here, while its file is in hand.
 			if ( ! $registry->is_registered( $icon['collection'] ) ) {
 				throw DiscoveryException::unknown_icon_collection( \esc_html( $icon['file'] ), \esc_html( $icon['collection'] ) );
 			}
@@ -437,10 +437,9 @@ class IconsLibrary extends Module implements Bootable {
 			$icon_name = $this->get_icon_name( $icon['name'], $icon['collection'] );
 
 			/*
-			 * A template has already been run, so its markup is in hand. An
-			 * `.svg` is handed over as a path instead, which WordPress reads and
-			 * sanitizes only when the icon is actually rendered -- so a page
-			 * using none of them reads none of the files.
+			 * A template has already run, so its markup is in hand. An `.svg` is passed
+			 * as a path instead, which WordPress reads and sanitizes only when it
+			 * renders the icon. A page that uses none of them reads none of the files.
 			 */
 			\wp_register_icon(
 				$icon_name,
@@ -455,8 +454,8 @@ class IconsLibrary extends Module implements Bootable {
 					)
 			);
 
-			// First one wins, so a name in two collections still resolves through
-			// get() -- naming the collection is how the other is reached.
+			// The first one wins, so a name in two collections still resolves through
+			// get(). Name the collection to reach the other.
 			$this->registered[ $icon['name'] ] ??= $icon_name;
 
 			if ( $debugging ) {
@@ -472,9 +471,8 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Register the icons once WordPress is ready to take them.
 	 *
-	 * Built under the `init` heading in `bootstrap.php`, which is where WordPress
-	 * builds both icon registries -- its collections at priority 0 and its own
-	 * icons at 10 -- so both exist by the time this runs.
+	 * Runs under the `init` heading in `bootstrap.php`, after WordPress has built its
+	 * collections (priority 0) and its own icons (10).
 	 *
 	 * @return void
 	 *
@@ -491,12 +489,15 @@ class IconsLibrary extends Module implements Bootable {
 	}
 
 	/**
-	 * What an icon template said about itself, in the two shapes it may say it.
+	 * Read what an icon template returned about itself.
 	 *
-	 * `label`, `name` for an icon whose filename cannot be what it is called, and
-	 * `collection` for one belonging somewhere other than the plugin's own.
-	 * Anything that is not an array -- including the `1` PHP hands back for a
-	 * template that returns nothing -- says nothing, and the defaults stand.
+	 * The keys are `label`, `name` and `collection`:
+	 *
+	 * - `name` replaces the name taken from the filename.
+	 * - `collection` files the icon under a collection other than the plugin's own.
+	 *
+	 * A value that is not an array declares nothing, and the defaults stand. That
+	 * includes the `1` PHP returns for a template that returns nothing.
 	 *
 	 * @param mixed $returned Whatever the template returned.
 	 * @return array{label?: string, name?: string, collection?: string}
@@ -518,12 +519,11 @@ class IconsLibrary extends Module implements Bootable {
 	}
 
 	/**
-	 * Read every discovered icon, without registering anything.
+	 * Read every discovered icon without registering anything.
 	 *
-	 * A template is run here, which is what produces both its markup and what it
-	 * says about itself; an `.svg` says nothing and is left on disk. Two files
-	 * reaching one name in one collection is refused, which a declared `name` is
-	 * the only way to cause.
+	 * A template runs here, which produces its markup and what it says about itself.
+	 * An `.svg` stays on disk. Two files that reach one name in one collection throw
+	 * a DiscoveryException, which only a declared `name` can cause.
 	 *
 	 * @return array<int, array{file: string, path: string, name: string, label: string, collection: string, markup: string|null}>
 	 * @throws DiscoveryException When discovery fails, an icon renders nothing, or two reach one name.
@@ -550,9 +550,9 @@ class IconsLibrary extends Module implements Bootable {
 			$name       = $declared['name'] ?? $file_name;
 			$collection = $declared['collection'] ?? $this->get_collection_slug();
 
-			// Checked here rather than left to the registry: WordPress refuses a
-			// name outside its charset with a _doing_it_wrong() that names no
-			// file, and nothing here rewrites the name to fit.
+			// Check here, not in the registry: WordPress refuses a name outside its
+			// charset with a _doing_it_wrong() that names no file, and nothing here
+			// rewrites the name to fit.
 			if ( ! $this->is_registrable_segment( $name ) ) {
 				throw DiscoveryException::unregistrable_icon_name( \esc_html( $file ), \esc_html( $this->get_icon_name( $name, $collection ) ) );
 			}
@@ -579,12 +579,7 @@ class IconsLibrary extends Module implements Bootable {
 	}
 
 	/**
-	 * Register every collection this plugin's icons are grouped under.
-	 *
-	 * The ones {@see add_collections()} declared, and only those. Nothing here asks
-	 * which the icons actually use: declaring one is already a deliberate act, and
-	 * a usage check would earn a plugin nothing but a group it asked for going
-	 * missing.
+	 * Register every collection declared with {@see add_collections()}, and no others.
 	 *
 	 * @return void
 	 */
@@ -599,9 +594,8 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Register one collection, unless something already owns the slug.
 	 *
-	 * Left alone rather than replaced: registering over one WordPress or another
-	 * plugin already has is an error there, and the existing one is what icons
-	 * naming that slug reference.
+	 * An existing collection is left alone, because registering over one is an
+	 * error. Icons that name the slug use the existing collection.
 	 *
 	 * @param string                                     $slug       The collection slug.
 	 * @param array{label: string, description: string}  $collection Its label and description.
@@ -614,8 +608,8 @@ class IconsLibrary extends Module implements Bootable {
 
 		$args = array( 'label' => $collection['label'] );
 
-		// Omitted rather than empty: an absent description is honest, where one
-		// generated from the label occupies the space a real one goes in.
+		// Omit an empty description: an absent one is honest, where one generated
+		// from the label takes the place of a real one.
 		if ( '' !== $collection['description'] ) {
 			$args['description'] = $collection['description'];
 		}
@@ -626,13 +620,9 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Register the collection named after this plugin.
 	 *
-	 * Separate from {@see register_collections()} because it is derived rather than
-	 * asked for: registering it with no icons in it would put an empty group in
-	 * every picker for the sole reason that the module is installed.
-	 *
-	 * A declaration for the same slug wins, so naming it through
-	 * {@see add_collections()} and through {@see set_default_collection_details()}
-	 * cannot both apply.
+	 * The collection is derived, not declared. Registering it with no icons would put
+	 * an empty group in every picker only because the module is installed. A
+	 * declaration for the same slug in {@see add_collections()} wins.
 	 *
 	 * @return void
 	 */
@@ -663,18 +653,19 @@ class IconsLibrary extends Module implements Bootable {
 	}
 
 	/**
-	 * Refuse an icon WordPress would quietly cut down.
+	 * Throw for an icon that `wp_kses()` would strip parts from.
 	 *
-	 * `wp_kses()` removes what it does not recognise and keeps the rest, so an
-	 * icon using anything outside its short list registers without complaint and
-	 * renders as a fragment of itself -- on 7.1 most often as nothing at all,
-	 * since a stroked outline loses every attribute that drew it.
-	 * WordPress only says something when the whole file sanitizes away.
+	 * `wp_kses()` removes what it does not recognise and keeps the rest. An icon
+	 * with anything outside its short list registers without a warning and renders
+	 * as a fragment of itself.
 	 *
-	 * Asked by rendering the icon and comparing what came back against what the
-	 * template produced, rather than by holding a copy of the allowed list here:
-	 * the answer then comes from the same `wp_kses()` call that will run in
-	 * production, and cannot fall behind it.
+	 * On 7.1 it usually renders as nothing, because a stroked outline loses every
+	 * attribute that drew it. WordPress reports only when the whole file
+	 * sanitizes away.
+	 *
+	 * The check renders the icon and compares the result with the template's markup.
+	 * It uses the same `wp_kses()` call as production, so it holds no copy of the
+	 * allowed list.
 	 *
 	 * @param string $file      The template's path, for the message.
 	 * @param string $content   What the template rendered.
@@ -700,9 +691,8 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Every element and attribute name some markup uses.
 	 *
-	 * Names only -- `path` and `path[stroke]` -- since the comparison this feeds
-	 * is about what survived rather than about how it was written, and `wp_kses()`
-	 * rewrites quoting and spacing on everything it keeps.
+	 * Names only, such as `path` and `path[stroke]`, because `wp_kses()` rewrites
+	 * quoting and spacing on everything it keeps.
 	 *
 	 * @param string $markup The markup to read.
 	 * @return string[] Unique names, in the order they appear.
@@ -729,13 +719,12 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Whether WordPress would accept a value as one half of an icon name.
 	 *
-	 * Both registries match `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`, so a name takes
-	 * lowercase letters, digits, dashes and underscores, and has to start and end
-	 * with a letter or digit.
+	 * Both registries match `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`. A name takes
+	 * lowercase letters, digits, dashes and underscores. It starts and ends with a
+	 * letter or digit.
 	 *
-	 * A test rather than a converter: reducing the name to fit would register an
-	 * icon under something other than what it is called, and {@see get()} takes
-	 * the name as written.
+	 * This is a test, not a converter. A reduced name would register the icon
+	 * under a different name, and {@see get()} takes the name as written.
 	 *
 	 * @param string $value The half to check.
 	 * @return bool
@@ -745,7 +734,7 @@ class IconsLibrary extends Module implements Bootable {
 	}
 
 	/**
-	 * Say that this WordPress has no Icons API, so nothing was registered.
+	 * Send a `_doing_it_wrong()` notice that this WordPress has no Icons API.
 	 *
 	 * @return void
 	 */
@@ -755,7 +744,7 @@ class IconsLibrary extends Module implements Bootable {
 			// Deliberately not translated: this runs as the module is built,
 			// which is before `init` when it is declared under an earlier hook,
 			// and there a __() call reports _load_textdomain_just_in_time.
-			'The icons module requires the Icons API, added in WordPress 7.1. Nothing was registered.',
+			'The IconsLibrary module needs the Icons API from WordPress 7.1, so it registered no icons. Update WordPress to 7.1 or newer.',
 			'7.1.0'
 		);
 	}

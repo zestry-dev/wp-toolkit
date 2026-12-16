@@ -22,56 +22,68 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for file-based AJAX action handlers.
  *
- * Action files return a subclass instance. The Ajax module assigns the shared
- * plugin, checks authorization via `permission_check()`, verifies the nonce when
- * required, calls `handle()` and sends what it returns as JSON. For example, an
- * action named `save-profile.php` may return `current_user_can( 'edit_user', $id )`
+ * An action file returns a subclass instance. The Ajax module:
+ *
+ * - assigns the shared plugin,
+ * - checks authorization with `permission_check()`,
+ * - verifies the nonce when `is_nonce_required()` returns true,
+ * - calls `handle()` and sends what it returns as JSON.
+ *
+ * For example, `save-profile.php` can return `current_user_can( 'edit_user', $id )`
  * from `permission_check()`, override `get_nonce_context()` with the profile ID,
  * and implement `handle()`. A route and an ability have the same two methods.
  *
- * Authorization is deliberately not optional: `permission_check()` is abstract,
- * so every action must make an explicit allow/deny decision. A nonce proves the
- * request was intended (anti-CSRF); it does not prove the user is permitted, so
- * the two checks are separate and both run before `handle()`.
+ * `permission_check()` is abstract, so every action makes an explicit allow or
+ * refuse decision. A nonce proves the request was intended (CSRF protection),
+ * not that the user is permitted. Both checks run before `handle()`.
  *
  * A file at `resources/actions/save-profile.php` registers as
- * `wp_ajax_{plugin}-save-profile` (see {@see Ajax::get_action_slug()}).
+ * `wp_ajax_{plugin-slug}_save-profile` (see {@see Ajax::get_action_slug()}).
  * `wp zt make action <name>` generates a starting point.
- * The page that triggers this action gets its URL (with a nonce attached) from
- * the Ajax module: `$ajax->get_action_url( 'save-profile' )`. The request is
- * rejected before `handle()` runs if `permission_check()` refuses it, or (since
- * `is_nonce_required()` defaults to true) if the request's nonce does not verify.
+ *
+ * The page that triggers the action gets its URL, with a nonce attached, from
+ * the Ajax module: `$ajax->get_action_url( 'save-profile' )`. The module refuses
+ * the request before `handle()` runs in two cases:
+ *
+ * - `permission_check()` refuses it.
+ * - `is_nonce_required()` returns true, its default, and the nonce does not
+ *   verify.
  *
  * ## What it takes
  *
- * Declare each input with
- * {@see \Zestry\WPToolkit\Modules\Validation\Property} on a typed
- * property, the same way a route and an ability do, and read it as
- * `$this->post_id`:
+ * Declare each input as a typed property with
+ * {@see \Zestry\WPToolkit\Modules\Validation\Property}, as in a route and an
+ * ability. Read it as `$this->post_id`:
  *
  * ```
  * #[Property( 'Which post to act on.' )]
  * public int $post_id;
  * ```
  *
- * The value is checked against its schema, cast and cleaned by each rule's
- * `sanitize()`, then bound before `permission_check()` runs, so a capability
- * decision can name what it is deciding about: `current_user_can( 'edit_post',
- * $this->post_id )`. Its rules run once the capability and nonce checks have
- * passed, so a caller turned away never learns what a rule's `check()` would
- * have said. An argument that does not fit, or a required one left out, is
- * answered before `handle()` runs with a 400 and
- * `{"success":false,"data":{"code":"rest_invalid_param","message":…,"params":[…],"errors":{"guests[1].email":…}}}`.
- * Nothing publishes an action's schema, so its descriptions are never read and
- * need no translating.
+ * Before `permission_check()` runs, the module:
  *
- * It is also unslashed. WordPress hands an AJAX hook `$_REQUEST` exactly as it
- * arrived, slashes and all, where it unslashes a REST route's parameters first —
- * so an action reading the request itself has to remember `wp_unslash()`, and
- * one that declares its arguments does not.
+ * - checks the value against its schema,
+ * - casts it,
+ * - cleans it with each rule's `sanitize()`,
+ * - binds it.
  *
- * An action that declares none reads the request itself, and nothing here
- * touches it.
+ * A capability decision can then name what it decides about:
+ * `current_user_can( 'edit_post', $this->post_id )`.
+ *
+ * The rules' `check()` methods run after the capability and nonce checks pass.
+ *
+ * An argument that does not fit, or a required argument left out, is refused
+ * before `handle()` runs. The response is a 400 with this body:
+ *
+ * ```json
+ * {"success":false,"data":{"code":"rest_invalid_param","message":…,"params":[…],"errors":{"guests[1].email":…}}}
+ * ```
+ *
+ * Nothing publishes an action's schema, so its descriptions need no translation.
+ *
+ * A bound value is also unslashed. WordPress gives an AJAX hook `$_REQUEST`
+ * with its slashes, but unslashes a REST route's parameters. An action that
+ * declares no arguments reads the request itself and must call `wp_unslash()`.
  *
  * @stub action.php.stub
  */
@@ -88,38 +100,39 @@ abstract class AjaxAction implements PluginAware {
 	final public function __construct() {}
 
 	/**
-	 * Decide whether the current request is authorized to run this action.
+	 * Decide whether the current request may run this action.
 	 *
-	 * Runs before the nonce check and before `handle()`. Return false to reject
-	 * the request with a 403, or a `WP_Error` to say why -- its message reaches
-	 * the caller, with the `status` in its data or 403. Typical implementations
-	 * return a `current_user_can()` call, optionally with a resource id for meta
-	 * capabilities.
+	 * Runs before the nonce check and before `handle()`.
 	 *
-	 * Declared properties are already bound -- checked against their schema,
-	 * cast, and cleaned by each rule's `sanitize()` -- so a check can decide on
-	 * `$this->id`. No rule's `check()` has run yet: the rules run once this and
-	 * the nonce allow the request. This is required
-	 * so authorization is a conscious, per-action decision rather than an omission;
-	 * an action open to any logged-in user should `return true;` explicitly.
+	 * - Return false to refuse the request with a 403.
+	 * - Return a `WP_Error` to say why. Its message reaches the caller, with the
+	 *   `status` in its data, or 403.
+	 *
+	 * A typical implementation returns a `current_user_can()` call, with a resource
+	 * id for meta capabilities. The method is abstract, so every action makes its
+	 * own decision. An action open to any logged-in user returns `true`.
+	 *
+	 * Declared properties are already bound: checked against their schema, cast,
+	 * and cleaned by each rule's `sanitize()`. The check can decide on `$this->id`.
+	 *
+	 * No rule's `check()` has run yet. The rules run after this method and the
+	 * nonce check allow the request.
 	 *
 	 * @return bool|\WP_Error True when the current user may run the action.
 	 */
 	abstract public function permission_check(): bool|\WP_Error;
 
 	/**
-	 * Determine whether logged-out visitors may invoke the action.
+	 * Decide whether logged-out visitors may run the action.
 	 *
-	 * Return true only for endpoints designed for unauthenticated requests; the
-	 * default keeps the generated `wp_ajax_nopriv_` hook protected with a 403.
+	 * Return true only for endpoints designed for unauthenticated requests. The
+	 * default keeps the generated `wp_ajax_nopriv_` hook refusing with a 403.
 	 *
-	 * Security note: a nonce does NOT protect an unauthenticated endpoint. For a
-	 * logged-out visitor WordPress mints nonces under user id 0 with an empty
-	 * session token, so a nonce for a given action is effectively shared by every
-	 * anonymous visitor within the tick window and any attacker can generate one by
-	 * loading a page that embeds get_action_url(). A public action must therefore
-	 * treat every request as hostile: validate and sanitize all input, rate-limit,
-	 * and use its own per-request token where genuine CSRF protection is needed.
+	 * > [!CAUTION]
+	 * > **A nonce does not protect an unauthenticated action.** Every anonymous
+	 * > visitor shares the nonce for an action, and an attacker gets one from any
+	 * > page that embeds `get_action_url()`. Treat every request as hostile: check
+	 * > input, rate-limit, and add your own per-request token.
 	 *
 	 * @return bool Whether logged-out visitors may run this action.
 	 */
@@ -128,18 +141,20 @@ abstract class AjaxAction implements PluginAware {
 	}
 
 	/**
-	 * Return the optional value used to scope the action nonce.
+	 * Return the value that scopes the action's nonce, or null.
 	 *
-	 * Returning a resource identifier, such as a post ID, creates a nonce that
-	 * cannot be reused for a different resource. A raw int is accepted as-is --
-	 * `return $this->post_id;` works, since declared properties are bound before
-	 * this runs and the whole
-	 * `string|int|null` range survives dispatch into
-	 * {@see Ajax::verify_action_nonce()}. Whatever you return has to match the
-	 * value the nonce was minted with, either the third argument to
-	 * {@see Ajax::create_action_nonce()} or the argument
-	 * {@see Ajax::get_action_url()}'s `$context_key` names. Return null to
-	 * scope the nonce to the action name alone.
+	 * Return a resource identifier, such as a post ID, to create a nonce that
+	 * cannot be reused for another resource. A raw int is accepted as it is:
+	 * `return $this->post_id;` works. Declared properties are bound before this
+	 * method runs, and the whole `string|int|null` range reaches
+	 * {@see Ajax::verify_action_nonce()}.
+	 *
+	 * The value must match the one the nonce was created with:
+	 *
+	 * - the third argument to {@see Ajax::create_action_nonce()}, or
+	 * - the argument that the `$context_key` of {@see Ajax::get_action_url()} names.
+	 *
+	 * Return null to scope the nonce to the action name alone.
 	 *
 	 * @return string|int|null Nonce context, or null for the default scope.
 	 */
@@ -148,14 +163,15 @@ abstract class AjaxAction implements PluginAware {
 	}
 
 	/**
-	 * Determine whether the dispatcher must validate a nonce.
+	 * Decide whether the dispatcher must verify a nonce.
 	 *
-	 * Nonce verification protects state-changing endpoints against CSRF for
-	 * authenticated users. It provides no CSRF protection on the public
-	 * (`wp_ajax_nopriv_`) path — see is_public() — so requiring a nonce
-	 * on an action that also allows unauthenticated access is a false sense of
-	 * security. Override this only for deliberately nonce-free endpoints such as a
-	 * public webhook.
+	 * A nonce protects state-changing endpoints against CSRF for authenticated
+	 * users. It gives no CSRF protection on the public (`wp_ajax_nopriv_`) path,
+	 * see {@see is_public()}. Requiring a nonce on an action that also allows
+	 * unauthenticated access gives a false sense of security.
+	 *
+	 * Override this method only for an endpoint that takes no nonce on purpose,
+	 * such as a public webhook.
 	 *
 	 * @return bool Whether a request nonce is required.
 	 */
@@ -166,10 +182,10 @@ abstract class AjaxAction implements PluginAware {
 	/**
 	 * The action name this is dispatched under.
 	 *
-	 * Your filename with the plugin slug prefixed, since `wp_ajax_*` is one
-	 * namespace shared by every plugin: `resources/actions/save-draft.php` answers to
-	 * `{plugin-slug}_save-draft`. This is the value JavaScript sends as its
-	 * `action` parameter.
+	 * The name is your plugin slug, an underscore and your filename.
+	 * `resources/actions/save-draft.php` answers to `{plugin-slug}_save-draft`,
+	 * because `wp_ajax_*` is one namespace shared by every plugin. JavaScript
+	 * sends this value as its `action` parameter.
 	 *
 	 * @return string
 	 */
@@ -178,13 +194,15 @@ abstract class AjaxAction implements PluginAware {
 	}
 
 	/**
-	 * Do the thing, once the caller is authorized and every rule has passed.
+	 * Do the work, once the caller is authorized and every rule has passed.
 	 *
-	 * Return what the caller should get: it is sent as
-	 * `{"success":true,"data":…}`. Return a `WP_Error` for a failure the caller
-	 * should see, sent as `{"success":false,"data":[{"code":…,"message":…}]}`
-	 * with the `status` in its data, or 500. Like a route's and an ability's
-	 * `handle()`, nothing here needs to send a response or end the request.
+	 * Return what the caller should get. The module sends it as
+	 * `{"success":true,"data":…}`.
+	 *
+	 * Return a `WP_Error` for a failure the caller should see. The module sends
+	 * `{"success":false,"data":[{"code":…,"message":…}]}` with the `status` in its
+	 * data, or 500. As in a route and an ability, you do not send a response or
+	 * end the request yourself.
 	 *
 	 * @return mixed What to send back, or a `WP_Error`.
 	 */

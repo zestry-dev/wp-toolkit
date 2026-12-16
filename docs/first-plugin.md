@@ -171,11 +171,11 @@ return array(
 
 **Everything the plugin is made of is here, and the key says when each part starts.**
 
-- **The top level** is for modules that do nothing until something asks. `Options` is one: it reads its row when you call `get()`, and never before. So are `Path`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` — the six `add` brought along in section 1, each reached by one of the modules below it.
+- **The top level** is for modules without `Bootable`, which run only when your code calls them. `Options` is one: it reads its row when you call `get()`, and never before. So are `Path`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` — the six `add` brought along in section 1, each reached by one of the modules below it.
 - **`acme_books_loaded`** is this plugin's own action, fired at the end of `run()` once every module exists. `Log` goes here so its hook is bound before anything can log through it, and `Activation` because WordPress fires the activation hook right after the plugin file loads — this is the last moment that is still early enough.
 - **`init`** is WordPress's, and is where anything WordPress will not accept earlier belongs: the `book` post type, the REST routes, the script handles.
 
-A module that acts on its own has to be under a heading — left at the top level it throws, naming these two.
+A `Bootable` module has to be under a heading. Left at the top level it throws, naming these two.
 
 A class entry's value is the callback that configures it, and a heading takes the same shape, so a module needing a hook *and* configuration is one entry:
 

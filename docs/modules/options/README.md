@@ -7,11 +7,15 @@
 
 Persists plugin configuration in the WordPress options table.
 
-The whole plugin shares one `wp_options` row, so adding a setting costs no extra database row and no extra query. On multisite each site has its own row, and a change made while switched to another site stays unsaved until you switch back to that site and call `save()`. The row is read the first time you touch the group and not before, so a request that never asks for a setting never queries for one.
+The whole plugin shares one `wp_options` row, so a setting costs no extra row and no extra query. The row is read when you first touch the group. A request that never asks for a setting never queries for one.
 
-**Nothing is written until you call `save()`.** `set()` and `delete()` change the copy in memory; `save()` is the only thing that reaches the database. Call it once, at the point the work is finished and correct — after a form has validated, at the end of a migration step — so a request that dies halfway leaves the stored settings exactly as they were.
+On multisite each site has its own row. A change made while switched to another site stays unsaved until you switch back to that site and call `save()`.
 
-A key is a dotted path, so a group holds structure rather than a flat list: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot always means one level down in `set()`, `get()`, `has()` and `delete()`, so a top-level key with a dot in its name cannot be reached through a group.
+**Nothing is written until you call `save()`.** `set()` and `delete()` change the copy in memory. `save()` is the only method that reaches the database.
+
+Call it once, when the work is finished and correct. Good points are after a form has validated and at the end of a migration step. A request that dies halfway then leaves the stored settings as they were.
+
+A key is a dotted path, so a group holds structure rather than a flat list: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot always means one level down in `set()`, `get()`, `has()` and `delete()`. A top-level key with a dot in its name cannot be reached through a group.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Reading and writing settings](#reading-and-writing-settings) &nbsp;·&nbsp; [Isolating settings in a group](#isolating-settings-in-a-group) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -22,7 +26,7 @@ wp zt add options
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Options` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Options::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Options` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Options::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -61,9 +65,11 @@ $api->save();
 
 ## Changing the defaults
 
-**The plugin's own settings autoload; a group does not.** The default (ungrouped) row is what a plugin reads on ordinary requests, so it is loaded with the rest of WordPress's autoloaded options and costs no query. A `group()` is the opposite by construction — worth isolating means read by fewer requests — so it is written not-autoloaded and read on demand.
+**The plugin's own settings autoload; a group does not.**
 
-Name a group that *is* read on most requests through `add_autoloaded_groups()` — a static, per-request registry `save()` consults live at write time, so it can be declared from more than one place (a module declaring its own group, your own `configure( Options::class, ... )` declaring further groups) without either caller needing to know about the other's list.
+A plugin reads the default row on ordinary requests. It loads with WordPress's other autoloaded options and costs no query. A group exists because fewer requests read it, so it is not autoloaded and is read on demand.
+
+Name a group that *is* read on most requests through `add_autoloaded_groups()`. `save()` reads that list when it writes. A module and your own `bootstrap.php` entry can each add groups without knowing about the other.
 
 ```php
 // bootstrap.php
@@ -74,7 +80,12 @@ return array(
 );
 ```
 
-Both answers are written as WordPress's `auto-on`/`auto-off` rather than `on`/`off`: this module is choosing on your behalf from where the settings live, not stating a decision you made about this particular row, and the `auto-` values are the ones core is allowed to reconsider under its own autoloaded-size limits.
+Both answers are written as WordPress's `auto-on` or `auto-off`, not `on` or `off`:
+
+- The module chooses on your behalf, from where the settings live. You did
+not state a decision about this row.
+- Core may reconsider the `auto-` values under its own autoloaded-size
+limits.
 
 ## Constants
 
@@ -104,7 +115,7 @@ public function set( string $key, $value ): void
 
 Changes the copy in memory and marks the group dirty. Nothing reaches the database until `save()`.
 
-`$key` is a dotted path, so `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A path is always split, here and in `get()`, so `get( 'mail.from.name' )` reads back what this wrote.
+`$key` is a dotted path: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`.
 
 <br>
 
@@ -140,7 +151,7 @@ public function has( string $key ): bool
 | **Return** | True when the path resolves, whatever the value is |
 | **Throws** | — |
 
-Distinct from `null !== get( ... )`: a key stored as `null` answers true here, so a setting deliberately set to nothing is not mistaken for one that was never set.
+Unlike `null !== get( ... )`, it returns true for a key stored as `null`. A setting deliberately set to nothing is then not taken for one that was never set.
 
 <br>
 
@@ -158,9 +169,9 @@ public function delete( string $key ): void
 | **Return** | — |
 | **Throws** | — |
 
-Removing something that was never there is not an error, and leaves the group clean rather than queueing a write that would change nothing. Like `set()`, this only reaches the database through `save()`.
+Deleting a key that is not there is not an error, and queues no write. Like `set()`, it reaches the database only through `save()`.
 
-Like `set()` and `get()`, a dotted path is always split, so a key literally named `a.b` (written outside Options) cannot be deleted through it.
+A key literally named `a.b`, written outside Options, cannot be deleted here, because a dotted path is always split.
 
 <br>
 
@@ -190,7 +201,7 @@ public function set_group_name( string $group_name ): void
 | **Return** | — |
 | **Throws** | — |
 
-Used by `group()` through `make()`'s configurator, so the instance knows which option it is before anything asks it for a value. Setting it after a read has happened does not re-read: the values already in memory belong to the previous name, and `save()` would write them under the new one.
+`group()` calls it before anything reads a value. A call after the first read does not re-read. The values in memory still belong to the previous name, and `save()` would write them under the new name.
 
 <br>
 
@@ -208,28 +219,28 @@ public function add_autoloaded_groups( array $group_names ): void
 | **Return** | — |
 | **Throws** | — |
 
-Only groups: the default (ungrouped) row always autoloads, since it is the one a plugin reads on ordinary requests. A `group()` is the deliberate exception, so it does not autoload unless it is named here.
+It declares groups only. The default (ungrouped) row always autoloads, because a plugin reads it on ordinary requests. A `group()` is the exception, so it does not autoload unless it is named here.
 
-Adds to the registry rather than replacing it, since more than one caller may need to declare a group autoloaded independently. A module can name a group of its own worth autoloading — `Migrations` documents `Migrations::OPTIONS_GROUP_NAME` for that, leaving the call to you — while your own `configure( Options::class, ... )` declares further groups, neither call needing to know about the other's list. `save()` checks the registry live at write time (see there), so call order relative to `group()` does not matter — only that a name is registered before the save it should apply to.
+Each call adds to the registry and does not replace it, so several callers can declare groups independently. Register a name before the save it should apply to. The order relative to `group()` does not matter.
 
 ## Whether a group is worth autoloading
 
-Autoloading trades memory on *every* request for a query on the requests that read the group, so the question is what fraction of requests read it:
+Autoloading costs memory on *every* request and saves a query on the requests that read the group. The question is what share of requests read it:
 
-- **Read on most requests** — a setting the front end consults on every
-page — is worth autoloading. One row in the autoloaded bundle beats one query per request.
-- **Read on a few** — a setting only a form submission or an admin screen
-looks at — is not. It loads on every request including the ones that never touch it, and a query on the rare request that does is cheaper.
-- **Large either way** is not, whatever reads it. The autoloaded bundle is
-fetched and unserialized whole, so a big group taxes every request.
+- **Read on most requests** (a setting the front end reads on every page):
+autoload it.
+- **Read on a few** (a setting only a form submission or an admin screen
+reads): do not autoload it. A query on the rare request is cheaper.
+- **Large either way**: do not autoload it. WordPress unserializes the
+autoloaded bundle whole, so a big group slows every request.
 
-Not autoloading costs nothing but a query when the group is first read, so it is the safe answer for a group and this is the deliberate exception.
+When unsure, leave a group out: not autoloading costs one query, when the group is first read.
 
 <br>
 
 ### `group( $group_name )`
 
-Returns a separate configuration instance for the specified options group, allowing logical separation of configuration groups.
+Return a separate Options instance for one options group.
 
 ```php
 public function group( string $group_name ): self
@@ -240,6 +251,8 @@ public function group( string $group_name ): self
 | **Parameters** | `$group_name` — The namespace identifier |
 | **Return** | A separate Options instance backed by the group's own option row |
 | **Throws** | — |
+
+Each group keeps its own configuration, in its own option row.
 
 <br>
 
@@ -257,15 +270,22 @@ public function save(): void
 | **Return** | — |
 | **Throws** | `RuntimeException` — When the write fails for a value that is actually changing |
 
-**The only thing that writes.**
+This is the only method that writes to the database.
 
-Each group saves on its own; saving the default instance does not save a `group()` reached from it.
+Each group saves on its own. Saving the default instance does not save a `group()` reached from it.
 
 On multisite it writes the row of the site that is current. A change made while switched to another site stays in memory until you switch back to that site and save.
 
-**Only your own changes are written.** The row is read again from the database and each `set()` and `delete()` of this request is laid over it in order, so a key another request saved meanwhile is kept rather than undone. Two requests changing the same key: the last save wins. Two saving in the same instant can still race, so a value that must never be lost belongs under `$plugin->with_lock()`.
+Only this request's own changes are written:
 
-Does nothing when nothing changed, so calling it on every path out of a handler is free.
+- The row is read again from the database.
+- Each `set()` and `delete()` of this request is applied to it, in order.
+- A key another request saved meanwhile is kept.
+- If two requests change the same key, the last save wins.
+
+Two saves in the same instant can still race. Put a value that must never be lost under `$plugin->with_lock()`.
+
+It does nothing when nothing changed, so you can call it on every path out of a handler.
 
 <br>
 
@@ -273,7 +293,7 @@ Does nothing when nothing changed, so calling it on every path out of a handler 
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

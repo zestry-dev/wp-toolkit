@@ -24,19 +24,21 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * Puts your plugin on WordPress's Site Health screen.
  *
- * Two directories, one per tab. A file in `resources/health-checks/` returns a
- * {@see HealthCheck} and appears on **Status** with a verdict; a file in
- * `resources/debug-sections/` returns a {@see DebugSection} and appears on **Info** as a
- * panel of values, with no verdict. In both, the filename is the identifier:
- * `api-key.php` becomes `{plugin-slug}_api-key`.
+ * Two directories feed the two tabs:
  *
- * This is the supported way to see a site you cannot log into. A user copies the
- * report into a support ticket, so a check that reports "the API key is missing"
- * — or a panel listing which of your settings are set — answers the first
- * question you were going to ask anyway.
+ * - A file in `resources/health-checks/` returns a {@see HealthCheck}. It
+ *   appears on **Status** with a verdict.
+ * - A file in `resources/debug-sections/` returns a {@see DebugSection}. It
+ *   appears on **Info** as a panel of values, with no verdict.
  *
- * Checks run on the Site Health screen and on the weekly cron behind it, so keep
- * them quick and free of side effects.
+ * In both, the filename is the identifier: `api-key.php` becomes
+ * `{plugin-slug}_api-key`.
+ *
+ * A user copies the Site Health report into a support ticket. A check that
+ * reports "the API key is missing" answers the first question you would ask.
+ *
+ * Checks run on the Site Health screen and on the weekly cron behind it. Keep
+ * them fast and free of side effects.
  *
  * @discovers HealthCheck
  * @discovers DebugSection
@@ -95,8 +97,7 @@ class SiteHealth extends Module implements Bootable {
 	/**
 	 * Discovered checks by identifier, once the directory has been walked.
 	 *
-	 * Kept rather than rebuilt, so {@see get_id_of()} compares against the same
-	 * instances a caller is holding.
+	 * Kept, so {@see get_id_of()} compares against the instances a caller holds.
 	 *
 	 * @var array<string, HealthCheck>|null
 	 */
@@ -167,7 +168,7 @@ class SiteHealth extends Module implements Bootable {
 	 * every plugin on the site. Your slug and the filename are joined with an
 	 * underscore, both as written, so `api-key.php` gives `{plugin-slug}_api-key`.
 	 *
-	 * @param string $name The check's local name — its filename without `.php`.
+	 * @param string $name The check's local name: its filename without `.php`.
 	 * @return string
 	 */
 	public function get_check_id( string $name ): string {
@@ -177,10 +178,10 @@ class SiteHealth extends Module implements Bootable {
 	/**
 	 * The identifier a debug section file registers under.
 	 *
-	 * Namespaced the same way, and for the same reason: `debug_information` is
-	 * one array shared by every plugin. `status.php` gives `{plugin-slug}_status`.
+	 * Namespaced like {@see get_check_id()}: `status.php` gives
+	 * `{plugin-slug}_status`.
 	 *
-	 * @param string $name The section's local name — its filename without `.php`.
+	 * @param string $name The section's local name: its filename without `.php`.
 	 * @return string
 	 */
 	public function get_section_id( string $name ): string {
@@ -191,9 +192,9 @@ class SiteHealth extends Module implements Bootable {
 	 * Add every discovered check to WordPress's list.
 	 *
 	 * Registered as `direct` tests, which run in the same request as the screen.
-	 * WordPress's `async` alternative exists for tests that make an outbound
-	 * request; one of those belongs behind a {@see \Zestry\WPToolkit\Modules\Transients}
-	 * entry and a direct check reading it, rather than blocking the screen.
+	 * An outbound request would block the screen. Cache its result in a
+	 * {@see \Zestry\WPToolkit\Modules\Transients} entry and have a direct check
+	 * read the entry.
 	 *
 	 * @param array<string, array<string, mixed>> $tests The tests WordPress has so far.
 	 * @return array<string, array<string, mixed>> The tests with this plugin's added.
@@ -252,10 +253,9 @@ class SiteHealth extends Module implements Bootable {
 	/**
 	 * Run one check and stamp its identifier onto the result.
 	 *
-	 * WordPress requires the result's `test` key to match the key the check was
-	 * registered under, and uses it to attribute the result on screen. Filling it
-	 * here rather than in {@see HealthCheck} is what lets a check be written
-	 * without knowing its own identifier — which comes from its filename.
+	 * WordPress requires the result's `test` key to match the key the check
+	 * registered under. Filling it here lets a check be written without knowing its
+	 * own identifier.
 	 *
 	 * @param string      $id    The identifier the check is registered under.
 	 * @param HealthCheck $check The check to run.
@@ -270,7 +270,7 @@ class SiteHealth extends Module implements Bootable {
 	}
 
 	/**
-	 * Prefix and normalise one file's name into the identifier it registers under.
+	 * Prefix one file's name with the plugin slug, giving the identifier it registers under.
 	 *
 	 * @param string $name The local name — a filename without `.php`.
 	 * @return string
@@ -282,9 +282,9 @@ class SiteHealth extends Module implements Bootable {
 	/**
 	 * Walk one of this module's directories and wire what its files return.
 	 *
-	 * Checks and sections are discovered identically -- one flat directory,
-	 * filename as identifier -- and differ only in what a file must return and
-	 * where the result is offered to WordPress.
+	 * Checks and sections share one flat-directory walk, with the filename as the
+	 * identifier. They differ in what a file must return and in the filter that
+	 * offers the result to WordPress.
 	 *
 	 * @param string $root     The directory, relative to the plugin root.
 	 * @param string $expected The base class each file must return an instance of.

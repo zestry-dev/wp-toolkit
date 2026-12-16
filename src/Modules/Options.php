@@ -21,23 +21,25 @@ use Zestry\WPToolkit\Kernel\Helpers\Arr;
 /**
  * Persists plugin configuration in the WordPress options table.
  *
- * The whole plugin shares one `wp_options` row, so adding a setting costs no
- * extra database row and no extra query. On multisite each site has its own
- * row, and a change made while switched to another site stays unsaved until you
- * switch back to that site and call `save()`. The row is read the first time you
- * touch the group and not before, so a request that never asks for a setting
- * never queries for one.
+ * The whole plugin shares one `wp_options` row, so a setting costs no extra
+ * row and no extra query. The row is read when you first touch the group. A
+ * request that never asks for a setting never queries for one.
+ *
+ * On multisite each site has its own row. A change made while switched to
+ * another site stays unsaved until you switch back to that site and call
+ * `save()`.
  *
  * **Nothing is written until you call `save()`.** `set()` and `delete()` change
- * the copy in memory; `save()` is the only thing that reaches the database. Call
- * it once, at the point the work is finished and correct -- after a form has
- * validated, at the end of a migration step -- so a request that dies halfway
- * leaves the stored settings exactly as they were.
+ * the copy in memory. `save()` is the only method that reaches the database.
+ *
+ * Call it once, when the work is finished and correct. Good points are after a
+ * form has validated and at the end of a migration step. A request that dies
+ * halfway then leaves the stored settings as they were.
  *
  * A key is a dotted path, so a group holds structure rather than a flat list:
  * `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot
- * always means one level down in `set()`, `get()`, `has()` and `delete()`, so a
- * top-level key with a dot in its name cannot be reached through a group.
+ * always means one level down in `set()`, `get()`, `has()` and `delete()`.
+ * A top-level key with a dot in its name cannot be reached through a group.
  *
  * @example Reading and writing settings
  * `save()` writes; without it nothing leaves memory.
@@ -68,17 +70,16 @@ use Zestry\WPToolkit\Kernel\Helpers\Arr;
  * ```
  *
  * @setup
- * **The plugin's own settings autoload; a group does not.** The default
- * (ungrouped) row is what a plugin reads on ordinary requests, so it is loaded
- * with the rest of WordPress's autoloaded options and costs no query. A `group()`
- * is the opposite by construction -- worth isolating means read by fewer
- * requests -- so it is written not-autoloaded and read on demand.
+ * **The plugin's own settings autoload; a group does not.**
  *
- * Name a group that *is* read on most requests through `add_autoloaded_groups()`
- * — a static, per-request registry `save()` consults live at write time, so it
- * can be declared from more than one place (a module declaring its own group,
- * your own `configure( Options::class, ... )` declaring further groups)
- * without either caller needing to know about the other's list.
+ * A plugin reads the default row on ordinary requests. It loads with
+ * WordPress's other autoloaded options and costs no query. A group exists
+ * because fewer requests read it, so it is not autoloaded and is read on
+ * demand.
+ *
+ * Name a group that *is* read on most requests through `add_autoloaded_groups()`.
+ * `save()` reads that list when it writes. A module and your own `bootstrap.php`
+ * entry can each add groups without knowing about the other.
  *
  * ```
  * // bootstrap.php
@@ -89,11 +90,13 @@ use Zestry\WPToolkit\Kernel\Helpers\Arr;
  * );
  * ```
  *
- * Both answers are written as WordPress's `auto-on`/`auto-off` rather than
- * `on`/`off`: this module is choosing on your behalf from where the settings
- * live, not stating a decision you made about this particular row, and the
- * `auto-` values are the ones core is allowed to reconsider under its own
- * autoloaded-size limits.
+ * Both answers are written as WordPress's `auto-on` or `auto-off`, not `on` or
+ * `off`:
+ *
+ * - The module chooses on your behalf, from where the settings live. You did
+ *   not state a decision about this row.
+ * - Core may reconsider the `auto-` values under its own autoloaded-size
+ *   limits.
  */
 class Options extends Module {
 
@@ -108,14 +111,11 @@ class Options extends Module {
 	/**
 	 * Group names that autoload, declared via `add_autoloaded_groups()`.
 	 *
-	 * Deliberately `static`, not per-instance: `group()` is only ever called
-	 * on the plugin's default (ungrouped) Options instance, but a `static`
-	 * registry means every instance's `save()` consults the exact same list
-	 * regardless of which Options instance either runs on — a plain instance
-	 * property would only be visible through that exact object. Read live by
-	 * `save()` at write time rather than snapshotted into an instance property
-	 * at creation, so a name added to the registry later still takes effect on
-	 * that group's very next save.
+	 * The list is `static`, so every instance's `save()` reads the same list.
+	 * `group()` is called only on the default (ungrouped) instance, so an
+	 * instance property would be visible only through that object. `save()`
+	 * reads the list at write time, so a name added later takes effect on that
+	 * group's next save.
 	 *
 	 * @var string[]
 	 */
@@ -143,8 +143,10 @@ class Options extends Module {
 	private array $groups_instances = array();
 
 	/**
-	 * The changes not yet saved, in the order they were made: `set` with its
-	 * path and value, or `delete` with its path. Empty when nothing changed.
+	 * The unsaved changes, in the order they were made.
+	 *
+	 * Each is `set` with its path and value, or `delete` with its path. The list
+	 * is empty when nothing changed.
 	 *
 	 * @var array<int, array{0: string, 1: string, 2?: mixed}>
 	 */
@@ -158,8 +160,7 @@ class Options extends Module {
 	private ?int $loaded_site = null;
 
 	/**
-	 * Each other site's row and whether it has unsaved changes, kept while
-	 * another site is current.
+	 * The row and unsaved changes of each site this instance switched away from.
 	 *
 	 * @var array<int, array{0: array<string, mixed>, 1: array<int, array{0: string, 1: string, 2?: mixed}>}>
 	 */
@@ -171,9 +172,8 @@ class Options extends Module {
 	 * Changes the copy in memory and marks the group dirty. Nothing reaches the
 	 * database until {@see save()}.
 	 *
-	 * `$key` is a dotted path, so `set( 'mail.from.name', 'Acme' )` writes
-	 * `['mail']['from']['name']`. A path is always split, here and in
-	 * {@see get()}, so `get( 'mail.from.name' )` reads back what this wrote.
+	 * `$key` is a dotted path: `set( 'mail.from.name', 'Acme' )` writes
+	 * `['mail']['from']['name']`.
 	 *
 	 * @param string $key   The configuration key, or a dotted path.
 	 * @param mixed  $value The value to store.
@@ -206,9 +206,9 @@ class Options extends Module {
 	/**
 	 * Check whether a key is present.
 	 *
-	 * Distinct from `null !== get( ... )`: a key stored as `null` answers true
-	 * here, so a setting deliberately set to nothing is not mistaken for one
-	 * that was never set.
+	 * Unlike `null !== get( ... )`, it returns true for a key stored as `null`.
+	 * A setting deliberately set to nothing is then not taken for one that was
+	 * never set.
 	 *
 	 * @param string $key The configuration key, or a dotted path.
 	 * @return bool True when the path resolves, whatever the value is.
@@ -222,13 +222,11 @@ class Options extends Module {
 	/**
 	 * Remove a key.
 	 *
-	 * Removing something that was never there is not an error, and leaves the
-	 * group clean rather than queueing a write that would change nothing. Like
-	 * {@see set()}, this only reaches the database through {@see save()}.
+	 * Deleting a key that is not there is not an error, and queues no write. Like
+	 * {@see set()}, it reaches the database only through {@see save()}.
 	 *
-	 * Like {@see set()} and {@see get()}, a dotted path is always split, so a key
-	 * literally named `a.b` (written outside Options) cannot be deleted through
-	 * it.
+	 * A key literally named `a.b`, written outside Options, cannot be deleted
+	 * here, because a dotted path is always split.
 	 *
 	 * @param string $key The configuration key, or a dotted path.
 	 * @return void
@@ -273,11 +271,9 @@ class Options extends Module {
 	/**
 	 * Set the group namespace before the group is first read.
 	 *
-	 * Used by {@see group()} through `make()`'s configurator, so the instance
-	 * knows which option it is before anything asks it for a value. Setting it
-	 * after a read has happened does not re-read: the values already in memory
-	 * belong to the previous name, and {@see save()} would write them under the
-	 * new one.
+	 * {@see group()} calls it before anything reads a value. A call after the
+	 * first read does not re-read. The values in memory still belong to the
+	 * previous name, and {@see save()} would write them under the new name.
 	 *
 	 * @param string $group_name The namespace identifier.
 	 * @return void
@@ -289,36 +285,29 @@ class Options extends Module {
 	/**
 	 * Declare group names that autoload, for the whole plugin.
 	 *
-	 * Only groups: the default (ungrouped) row always autoloads, since it is the
-	 * one a plugin reads on ordinary requests. A `group()` is the deliberate
+	 * It declares groups only. The default (ungrouped) row always autoloads,
+	 * because a plugin reads it on ordinary requests. A `group()` is the
 	 * exception, so it does not autoload unless it is named here.
 	 *
-	 * Adds to the registry rather than replacing it, since more than one caller
-	 * may need to declare a group autoloaded independently. A module can name a
-	 * group of its own worth autoloading -- `Migrations` documents
-	 * `Migrations::OPTIONS_GROUP_NAME` for that, leaving the call to you --
-	 * while your own `configure( Options::class, ... )` declares further groups,
-	 * neither call needing to know about the other's list. `save()` checks the
-	 * registry live at write time (see there), so call order relative to
-	 * `group()` does not matter -- only that a name is registered before the
-	 * save it should apply to.
+	 * Each call adds to the registry and does not replace it, so several callers
+	 * can declare groups independently. Register a name before the save it should
+	 * apply to. The order relative to `group()` does not matter.
 	 *
 	 * ## Whether a group is worth autoloading
 	 *
-	 * Autoloading trades memory on *every* request for a query on the requests
-	 * that read the group, so the question is what fraction of requests read it:
+	 * Autoloading costs memory on *every* request and saves a query on the
+	 * requests that read the group. The question is what share of requests read
+	 * it:
 	 *
-	 * - **Read on most requests** -- a setting the front end consults on every
-	 *   page -- is worth autoloading. One row in the autoloaded bundle beats one
-	 *   query per request.
-	 * - **Read on a few** -- a setting only a form submission or an admin screen
-	 *   looks at -- is not. It loads on every request including the ones that
-	 *   never touch it, and a query on the rare request that does is cheaper.
-	 * - **Large either way** is not, whatever reads it. The autoloaded bundle is
-	 *   fetched and unserialized whole, so a big group taxes every request.
+	 * - **Read on most requests** (a setting the front end reads on every page):
+	 *   autoload it.
+	 * - **Read on a few** (a setting only a form submission or an admin screen
+	 *   reads): do not autoload it. A query on the rare request is cheaper.
+	 * - **Large either way**: do not autoload it. WordPress unserializes the
+	 *   autoloaded bundle whole, so a big group slows every request.
 	 *
-	 * Not autoloading costs nothing but a query when the group is first read, so
-	 * it is the safe answer for a group and this is the deliberate exception.
+	 * When unsure, leave a group out: not autoloading costs one query, when the
+	 * group is first read.
 	 *
 	 * @param string[] $group_names Group names that should autoload.
 	 * @return void
@@ -328,8 +317,9 @@ class Options extends Module {
 	}
 
 	/**
-	 * Returns a separate configuration instance for the specified options group,
-	 * allowing logical separation of configuration groups.
+	 * Return a separate Options instance for one options group.
+	 *
+	 * Each group keeps its own configuration, in its own option row.
 	 *
 	 * @param string $group_name The namespace identifier.
 	 * @return Options A separate Options instance backed by the group's own option row.
@@ -356,24 +346,27 @@ class Options extends Module {
 	/**
 	 * Write this group's pending changes to the database.
 	 *
-	 * **The only thing that writes.**
+	 * This is the only method that writes to the database.
 	 *
-	 * Each group saves on its own; saving the default instance does not save a
+	 * Each group saves on its own. Saving the default instance does not save a
 	 * `group()` reached from it.
 	 *
 	 * On multisite it writes the row of the site that is current. A change made
 	 * while switched to another site stays in memory until you switch back to
 	 * that site and save.
 	 *
-	 * **Only your own changes are written.** The row is read again from the
-	 * database and each `set()` and `delete()` of this request is laid over it in
-	 * order, so a key another request saved meanwhile is kept rather than undone.
-	 * Two requests changing the same key: the last save wins. Two saving in the
-	 * same instant can still race, so a value that must never be lost belongs
-	 * under `$plugin->with_lock()`.
+	 * Only this request's own changes are written:
 	 *
-	 * Does nothing when nothing changed, so calling it on every path out of a
-	 * handler is free.
+	 * - The row is read again from the database.
+	 * - Each `set()` and `delete()` of this request is applied to it, in order.
+	 * - A key another request saved meanwhile is kept.
+	 * - If two requests change the same key, the last save wins.
+	 *
+	 * Two saves in the same instant can still race. Put a value that must never
+	 * be lost under `$plugin->with_lock()`.
+	 *
+	 * It does nothing when nothing changed, so you can call it on every path out
+	 * of a handler.
 	 *
 	 * @throws \RuntimeException When the write fails for a value that is actually changing.
 	 */
@@ -413,9 +406,9 @@ class Options extends Module {
 
 		$this->value = $merged;
 
-		// update_option() returns false both for a genuine failure AND for a
-		// value identical to what is stored, so the no-op has to be recognized
-		// before calling it -- otherwise a harmless re-save throws.
+		// update_option() returns false both for a failure and for a value equal
+		// to the stored one. Recognize the no-op before calling it, or a harmless
+		// re-save throws.
 		if ( $stored === $merged ) {
 			$this->pending = array();
 			return;
@@ -433,9 +426,10 @@ class Options extends Module {
 	/**
 	 * Build the WordPress option name for the active group.
 	 *
-	 * Every instance is namespaced by group, so the ungrouped default stores under
-	 * `{slug}__options_` and a group named `api` under `{slug}_api`, keeping each
-	 * configuration array separate and the option name plugin-prefixed.
+	 * Every instance is namespaced by group. The ungrouped default stores under
+	 * `{slug}__options_` and a group named `api` under `{slug}_api`. Each
+	 * configuration array stays separate, and every option name carries the
+	 * plugin prefix.
 	 *
 	 * @return string The option name.
 	 */
@@ -450,9 +444,7 @@ class Options extends Module {
 	/**
 	 * Whether this group's row is written to autoload.
 	 *
-	 * The default (ungrouped) row always does: it holds the plugin's own
-	 * settings, which is what a request reads if it reads anything. A `group()`
-	 * exists to be read by fewer requests than that, so it does not unless
+	 * The default (ungrouped) row always does. A `group()` autoloads only when
 	 * {@see add_autoloaded_groups()} named it.
 	 *
 	 * @return bool
@@ -470,19 +462,20 @@ class Options extends Module {
 	/**
 	 * Read the current site's row, once per site.
 	 *
-	 * Called by every accessor rather than at boot, so a request that never asks
-	 * this group for anything never queries for it. A missing or non-array option
-	 * is treated as an empty configuration set, so a row corrupted or overwritten
-	 * from outside cannot break a read.
+	 * Every accessor calls it, and boot does not. A request that never asks this
+	 * group for anything never queries for it. A missing or non-array option is
+	 * treated as an empty configuration.
 	 *
-	 * Per site, because an instance outlives `switch_to_blog()`: activating a
-	 * plugin network-wide calls each site's handler in one request, and a row
-	 * kept from the first site would be read, and saved, as every other's. A
-	 * site switched away from keeps its row and any unsaved change until the
+	 * The row is kept per site, because an instance outlives `switch_to_blog()`.
+	 * A network-wide activation runs each site's handler in one request. Without
+	 * a row per site, the first site's row would be read and saved as every
+	 * other site's row.
+	 *
+	 * A site switched away from keeps its row and any unsaved change until the
 	 * request switches back.
 	 *
-	 * The site is recorded before the read, not after, so a `get_option()`
-	 * filter that calls back into this group cannot recurse.
+	 * The site is recorded before the read, so a `get_option()` filter that calls
+	 * back into this group cannot recurse.
 	 *
 	 * @return void
 	 */
@@ -514,8 +507,9 @@ class Options extends Module {
 	}
 
 	/**
-	 * Drop WordPress's cached copy of this group's row, so the next
-	 * `get_option()` reads the database.
+	 * Drop WordPress's cached copy of this group's row.
+	 *
+	 * The next `get_option()` then reads the database.
 	 *
 	 * @return void
 	 */
@@ -537,14 +531,16 @@ class Options extends Module {
 	}
 
 	/**
-	 * Hand the row to WordPress with the autoload value this module intends.
+	 * Write the row with the autoload value this module chooses.
 	 *
-	 * `update_option()` does not accept `auto-on`/`auto-off` as arguments --
+	 * `update_option()` does not accept `auto-on` or `auto-off`.
+	 *
 	 * {@see https://developer.wordpress.org/reference/functions/wp_determine_option_autoload_value/}
-	 * maps only booleans and `on`/`off`/`yes`/`no`, and anything else falls
-	 * through to plain `auto`. The `auto-` values are reachable only by passing
-	 * no preference and answering the filter core consults instead, which is what
-	 * this does, scoped to this one option name for the duration of the write.
+	 * maps only booleans and `on`, `off`, `yes`, `no`. It turns any other value,
+	 * `auto-on` and `auto-off` included, into plain `auto`.
+	 *
+	 * This method passes no preference. It answers core's filter for this one
+	 * option name, during the write.
 	 *
 	 * @param string $name The option name to write.
 	 * @return bool Whether WordPress reported the write.
@@ -553,12 +549,10 @@ class Options extends Module {
 		$autoloads = $this->autoloads();
 
 		$decide = static function ( $decided, string $option ) use ( $name, $autoloads ) {
-			// Scoped to this option: the filter fires for every option core
-			// writes, and answering for someone else's would move their row.
-			// A no that arrived first stands: core answers false for a row over
-			// its size limit at this same priority (and passes null through
-			// otherwise), and turning that into a yes would load the oversized
-			// row on every request.
+			// Answer only for this option: the filter fires for every option core
+			// writes, and answering for another would move that row. Keep a false
+			// that arrived first: core returns false for a row over its size limit
+			// at this priority, and a yes would load that row on every request.
 			if ( $option !== $name || false === $decided ) {
 				return $decided;
 			}

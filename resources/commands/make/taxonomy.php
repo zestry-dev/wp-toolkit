@@ -17,23 +17,23 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a new custom taxonomy.
 	 *
-	 * The PostTypes module discovers it. On `init` it walks your `resources/taxonomies/`
-	 * directory, requires every file in it, and hands the `Taxonomy` each one
-	 * returns to `register_taxonomy()`, attached to the post types the file
-	 * names. Writing the file is the whole registration; nothing has to be
-	 * declared anywhere.
+	 * The PostTypes module discovers it. On `init` it walks your
+	 * `resources/taxonomies/` directory and requires every file in it. Writing
+	 * the file is the whole registration.
 	 *
-	 * Needs the `post-types` module -- the same one that registers post types --
-	 * so run `wp zt add post-types` first if you have not already.
+	 * The module hands the `Taxonomy` each file returns to `register_taxonomy()`,
+	 * attached to the post types the file names.
+	 *
+	 * Needs the `post-types` module, the same one that registers post types.
+	 * Run `wp zt add post-types` first if you have not already.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The local name, e.g. 'genre'. Becomes both the filename
-	 * (`{name}.php`) under `resources/taxonomies/` and the registered taxonomy itself
-	 * -- this name is NOT namespaced to the
-	 * plugin slug (WordPress caps a taxonomy name at 32 characters), so pick
-	 * something short and globally unique.
+	 * : The local name, e.g. 'genre', which becomes the filename (`{name}.php`)
+	 * under `resources/taxonomies/` and the registered taxonomy itself.
+	 * The name is NOT namespaced to the plugin slug, because WordPress caps a
+	 * taxonomy name at 32 characters. Pick a short, globally unique one.
 	 *
 	 *
 	 * [--singular=<singular>]
@@ -49,12 +49,12 @@ return new class() extends MakeCommand {
 	 * own built-in 'post'). Prompted for when not given.
 	 *
 	 * [--yes]
-	 * : Overwrite an existing file without asking, and take the default for
-	 * every prompt below rather than asking, for an unattended run.
+	 * : Overwrite an existing file without asking and take each prompt's
+	 * default, for an unattended run.
 	 *
 	 * [--extends=<class>]
 	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace; the generated file stubs the
+	 * is looked for under your Abstracts\ namespace. The generated file stubs the
 	 * methods that class leaves abstract, and nothing it has already settled.
 	 *
 	 * ## EXAMPLES

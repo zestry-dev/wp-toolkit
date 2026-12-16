@@ -14,14 +14,14 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate an activation handler.
 	 *
-	 * Writes a class extending `ActivationHandler`, which runs when your plugin
-	 * is activated and deactivated, and declares it in `bootstrap.php` so the
-	 * plugin builds it. A plugin usually has one.
+	 * Writes a class extending `ActivationHandler` and declares it in
+	 * `bootstrap.php`, so the plugin builds it. The class runs when your plugin
+	 * is activated and deactivated. A plugin usually has one.
 	 *
-	 * Being declared matters more here than for other modules: WordPress fires
-	 * the activation hook immediately after your plugin file loads, so the class
-	 * has to be built at load for `activate()` to bind in time. Listing it in
-	 * `bootstrap.php` and calling `run()` from your entry file does that.
+	 * WordPress fires the activation hook right after your plugin file loads.
+	 * The plugin must build the class at load for `activate()` to bind in time.
+	 * Listing it in `bootstrap.php` and calling `run()` from your entry file does
+	 * that.
 	 *
 	 * ## OPTIONS
 	 *
@@ -50,12 +50,13 @@ return new class() extends MakeCommand {
 	/**
 	 * Declare the handler, booting as the plugin loads.
 	 *
-	 * The one generated module whose timing is not a preference. WordPress
-	 * fires `activate_{plugin}` immediately after the plugin file loads, so the
-	 * handler has to have registered its callback by then. The plugin's own
-	 * loaded action is the last moment that still is: `run()` fires it as its
-	 * final act, which is inside the entry file and so ahead of anything
-	 * WordPress does with the plugin afterwards. `init` would be too late.
+	 * The one generated module whose timing is not a preference. WordPress fires
+	 * `activate_{plugin}` right after the plugin file loads. The handler must
+	 * have registered its callback by then.
+	 *
+	 * The plugin's own loaded action is the last moment that is early enough.
+	 * `run()` fires it as its final act, inside the entry file. That is ahead of
+	 * anything WordPress does with the plugin later, and `init` is too late.
 	 *
 	 * @param string                                                          $name        The class name given on the command line.
 	 * @param string                                                          $plugin_root Absolute path to the consuming plugin's root.

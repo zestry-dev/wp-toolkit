@@ -20,27 +20,31 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Finds the `Plugin` the consuming plugin built for itself, if it built one.
  *
- * Every other devtool reader answers a question from files: `ZestryConfig` from
- * `zestry.json`, `BootstrapFile` from `bootstrap.php`, `Copier` from what is on
- * disk. Between them they describe what a plugin is *declared* to be, which is
- * all a file can say.
+ * Every other devtool reader answers a question from files:
+ *
+ * - `ZestryConfig` reads `zestry.json`.
+ * - `BootstrapFile` reads `bootstrap.php`.
+ * - `Copier` reads what is on disk.
+ *
+ * Between them they describe what a plugin is *declared* to be. A file can say
+ * nothing more.
  *
  * What no file says is what the plugin *became*. A slug can be passed to the
- * constructor and appear in no configuration at all, and the bootstrap file a
- * plugin reads is whatever path it handed `bootstrap()`. Both are decided at run
- * time, on an instance -- and by the time a `wp zt` command runs, WordPress
- * has already loaded the plugin and built it. There is nothing to construct
- * here, only something to find.
+ * constructor and appear in no configuration. The bootstrap file a plugin reads
+ * is the path it passed to `bootstrap()`.
+ *
+ * The plugin decides both at run time, on an instance. When a `wp zt` command
+ * runs, WordPress has already loaded and built the plugin. This class
+ * constructs nothing and only finds the instance.
  *
  * > [!IMPORTANT]
- * > **This is the only devtool reader that can return nothing.** A plugin that
- * > has not run, is not active, or builds no `Plugin` at all is an ordinary
- * > state rather than an error, and every caller has to have an answer without
- * > one. Treat it as detail a command can add, never as detail it needs.
+ * > **RuntimePlugin is the only devtool reader that can return nothing.** A plugin that
+ * > has not run, is not active, or builds no `Plugin` is an ordinary state, not an error.
+ * > Use the result as detail a command can add, never as detail it needs.
  *
- * The two-Plugin-instance separation still holds. This does not build the
- * consumer's plugin, resolve any of its modules, or run any initializer of
- * theirs -- WordPress did all of that before the command dispatched, and this
+ * The separation of the two Plugin instances still holds. This class does not build your
+ * plugin, resolve its modules, or run its initializers.
+ * WordPress did all of that before the command dispatched, and this class
  * reads the result.
  *
  * @example Adding what the files cannot say
@@ -55,12 +59,13 @@ class RuntimePlugin extends Module {
 	/**
 	 * The global every copied `Plugin` publishes itself into.
 	 *
-	 * A plain global, because a static would be per-copy: each plugin owns a
-	 * rewritten `Plugin` class of its own, so two plugins on a site have two
-	 * unrelated classes and two unrelated statics. The name is not rewritten
-	 * when the kernel is copied -- `Copier` rewrites namespaces and text-domain
-	 * literals, and this is neither -- so every plugin on a site publishes into
-	 * the same array.
+	 * This is a plain global, because a static would exist once per copy. Each
+	 * plugin owns a rewritten `Plugin` class. Two plugins on a site therefore
+	 * have two unrelated classes and two unrelated statics.
+	 *
+	 * `Copier` rewrites namespaces and text-domain literals, and this name is
+	 * neither. The name is the same in every copy of the kernel. Every plugin on a site
+	 * publishes into the same array.
 	 *
 	 * @var string
 	 */
@@ -76,18 +81,21 @@ class RuntimePlugin extends Module {
 	/**
 	 * The running plugin rooted at a directory, or null when there is none.
 	 *
-	 * Keyed by the plugin's own directory rather than by slug, since the slug is
-	 * one of the things being asked about -- and because that is what
-	 * {@see ConsumerPlugin::get_plugin_root()} resolves from the working
-	 * directory, so the lookup is exact rather than "whichever ran last".
+	 * The registry is keyed by the plugin's directory, not by slug. The slug is
+	 * one of the things being asked about.
 	 *
-	 * **Identified by what it can do, never by `instanceof`.** `Copier` rewrites
-	 * the namespace of every file it copies, so a consuming plugin publishes its
-	 * own `Acme\Plugin\Core\Kernel\Plugin` -- a class unrelated to this one, for
-	 * the same reason {@see REGISTRY} is a plain global rather than a static. A
-	 * nominal check here is false for every plugin this class exists to read, and
-	 * it fails silently: the key is present and correct, and the type test
-	 * discards it.
+	 * {@see ConsumerPlugin::get_plugin_root()} resolves the same key from the
+	 * working directory. The lookup is exact and never returns "whichever ran
+	 * last".
+	 *
+	 * **The method identifies the plugin by its methods, never by
+	 * `instanceof`.** `Copier` rewrites the namespace of every file it copies.
+	 * A plugin therefore publishes its own `Acme\Plugin\Core\Kernel\Plugin`.
+	 *
+	 * That class is unrelated to this package's class, as with {@see REGISTRY}.
+	 * An `instanceof` check is false for every plugin this class reads. It
+	 * fails silently: the key is present and correct, and the type test
+	 * discards the instance.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return object|null The running plugin, or null when there is none.
@@ -115,14 +123,15 @@ class RuntimePlugin extends Module {
 	}
 
 	/**
-	 * The slug that plugin actually registers everything under.
+	 * The slug the plugin registers everything under.
 	 *
-	 * Worth asking for on its own because nothing on disk holds it: it is the
-	 * entry file's second constructor argument, and defaults to the directory
-	 * name only when that argument is omitted. Every namespaced name a module
-	 * registers carries it -- `wp {slug} greet`, `?page={slug}_settings`,
-	 * `{slug}_sync` -- so reporting the directory name as though it were the
-	 * slug is wrong exactly when it matters.
+	 * Ask for it on its own, because no file holds it. It is the second
+	 * constructor argument in the entry file. It defaults to the directory name
+	 * only when that argument is omitted.
+	 *
+	 * Every namespaced name a module registers carries the slug, for example
+	 * `wp {slug} greet`, `?page={slug}_settings` and `{slug}_sync`. Reporting
+	 * the directory name as the slug is wrong exactly when the two differ.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string|null The slug, or null when the plugin is not running.
@@ -134,13 +143,12 @@ class RuntimePlugin extends Module {
 	/**
 	 * The slug, or the same default `Plugin` would apply if it were running.
 	 *
-	 * For a caller that has to name something either way -- an npm scope, a
-	 * webpack output name -- rather than report what it found. A plugin that has
-	 * not written its entry file yet cannot be asked, and the directory name is
-	 * what it will answer once it can.
+	 * Use this when a caller must name something either way, such as an npm scope or a
+	 * webpack output name. A plugin that has not written its entry file yet cannot be asked.
+	 * The directory name is what it will answer once it can.
 	 *
-	 * Not the text domain, which names a translation catalogue and is free to
-	 * differ from the slug. Anything built from it would not match what `Assets`
+	 * The text domain is not the slug. It names a translation catalogue and may
+	 * differ from the slug. A name built from it would not match what `Assets`
 	 * registers at runtime.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
@@ -153,12 +161,14 @@ class RuntimePlugin extends Module {
 	/**
 	 * The action a plugin fires at the end of its own `run()`.
 	 *
-	 * The heading almost every generated or copied module is declared under, so
-	 * the commands that write `bootstrap.php` need it before the plugin they are
-	 * writing for is necessarily running. Asked of the running plugin when there
-	 * is one, and composed the same way {@see \Zestry\WPToolkit\Kernel\Plugin::get_loaded_hook()}
-	 * composes it otherwise -- one rule, so a command cannot write a heading the
-	 * plugin will not fire.
+	 * Almost every generated or copied module is declared under this heading.
+	 * The commands that write `bootstrap.php` need it before the plugin they
+	 * write for is necessarily running. The method asks the running plugin when
+	 * there is one.
+	 *
+	 * Otherwise it composes the name the way {@see
+	 * \Zestry\WPToolkit\Kernel\Plugin::get_loaded_hook()} does. One rule
+	 * applies, so a command cannot write a heading the plugin will not fire.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string The action name.
@@ -176,17 +186,25 @@ class RuntimePlugin extends Module {
 	/**
 	 * The running plugin's own instance of a toolkit module, or null when it has none.
 	 *
-	 * For a devtool command that does a module's work from outside the plugin,
-	 * reading what the plugin's own instance knows: its table prefix, its
-	 * migrations, its paths. The module is the plugin's copy, under the namespace
-	 * `zestry.json` names, when there is one; otherwise this package's own class,
-	 * which is what a plugin requiring the package through Composer declares.
+	 * A devtool command uses this to do a module's work from outside the
+	 * plugin. It reads what the plugin's own instance knows, such as its table
+	 * prefix, its migrations and its paths.
 	 *
-	 * Asked for with `get()`, so it is the shared instance the plugin already
-	 * built. Null when the plugin is not running, never declared the module, or
-	 * has not yet reached the hook it is declared under. Use only the module's
-	 * public methods on what this returns: its class is the plugin's copy, so
-	 * `instanceof` against this package's class is false.
+	 * The module is the plugin's copy, under the namespace `zestry.json` names,
+	 * when there is one. Otherwise it is this package's own class, which a
+	 * plugin requiring the package through Composer declares.
+	 *
+	 * The method calls `get()`, so it returns the shared instance the plugin already
+	 * built. It returns null when:
+	 *
+	 * - The plugin is not running, or its instance has no `get()` method.
+	 * - No candidate class exists: neither the plugin's copy nor this package's class is loaded.
+	 * - The plugin never declared the module.
+	 * - The plugin has not reached the hook the module is declared under.
+	 * - `get()` returns something that is not an object.
+	 *
+	 * Call only the module's public methods on the result. Its class is the plugin's copy,
+	 * so `instanceof` against this package's class is false.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $class_name  This package's name for the module, e.g. `Migrations::class`.

@@ -531,7 +531,7 @@ final class RestApiTest extends TestCase {
 		$this->write_meta_route_defaulting_to_an_empty_map();
 
 		$this->expectException( \InvalidArgumentException::class );
-		$this->expectExceptionMessage( '$meta defaults to a value what is stated for it refuses: meta.name is required.' );
+		$this->expectExceptionMessage( '$meta has a default its own schema refuses, so every request that leaves meta out is refused: meta.name is required.' );
 
 		$this->boot_and_discover();
 	}
@@ -550,7 +550,7 @@ final class RestApiTest extends TestCase {
 		);
 
 		$this->expectException( \InvalidArgumentException::class );
-		$this->expectExceptionMessage( '$scores defaults to a value what is stated for it refuses: scores.speed is required.' );
+		$this->expectExceptionMessage( '$scores has a default its own schema refuses, so every request that leaves scores out is refused: scores.speed is required.' );
 
 		$this->boot_and_discover();
 	}

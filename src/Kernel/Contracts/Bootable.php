@@ -16,11 +16,17 @@ namespace Zestry\WPToolkit\Kernel\Contracts;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * Marks a module that does something without being called.
+ * Runs a module's `on_boot()` when a hook fires.
  *
- * Most of a plugin only works when called: `Path` resolves a path when asked,
- * `Views` renders when asked. A few act under their own steam -- binding a hook,
- * registering a post type, walking a directory -- and those implement this.
+ * List the module under a hook in `bootstrap.php`. When that hook fires, the
+ * plugin builds the module and calls `on_boot()`.
+ *
+ * `'init' => array( Shortcode::class )` runs it on `init`; `'init:20'` sets the
+ * priority. Listed at the top level, it throws, since no hook would run it.
+ *
+ * When the hook has already fired, `run()` builds the module at once.
+ *
+ * A module without this interface runs only when your code calls it.
  *
  * ```
  * class Shortcode extends Module implements Bootable {
@@ -31,18 +37,10 @@ namespace Zestry\WPToolkit\Kernel\Contracts;
  * }
  * ```
  *
- * **The `implements` clause is the declaration** -- so what a module does
- * without being asked is visible before you read the body.
- *
- * Every module is listed in `bootstrap.php` either way. What this changes is
- * *where*: a module implementing it goes under the hook it acts on, and the top
- * level throws for one that does -- because the top level is for modules that do
- * nothing until something asks, and this one cannot keep that promise.
- *
  * ```
  * // bootstrap.php
  * return array(
- *     'acme_plugin_loaded' => array(
+ *     'init' => array(
  *         Shortcode::class,
  *     ),
  * );
@@ -51,22 +49,20 @@ namespace Zestry\WPToolkit\Kernel\Contracts;
 interface Bootable {
 
 	/**
-	 * What this module does on its own.
+	 * Runs once, when the hook the module is listed under fires.
 	 *
-	 * Runs once, when the plugin builds the module -- which is what listing it in
-	 * `bootstrap.php` causes.
+	 * > [!IMPORTANT]
+	 * > **Under the plugin's loaded hook, `on_boot()` can run before `pluggable.php`
+	 * > and `init`.** That happens when your entry file calls `run()` as it loads.
+	 * > Then there is no current user, and `current_user_can()`, `wp_mail()` and the
+	 * > nonce functions are undefined.
 	 *
-	 * **Bind hooks here; do the work in them.** An entry file that calls `run()`
-	 * as it loads -- which is the documented shape, and what
-	 * {@see \Zestry\WPToolkit\Kernel\Abstracts\ActivationHandler} requires -- reaches this
-	 * before WordPress has required `pluggable.php`, so there is no current user
-	 * yet: `current_user_can()`, `wp_mail()` and the nonce functions are not
-	 * defined and calling one is a fatal. It is also before `init`, so `__()` here
-	 * asks for a text domain nothing has loaded. `$wpdb` *is* up, so a query works
-	 * -- but it runs on every request, including the ones that never needed it.
+	 * Bind hooks there and do the work in them. On the request that activates the
+	 * plugin, WordPress loads the file after `init`.
 	 *
-	 * {@see \Zestry\WPToolkit\Kernel\Abstracts\Module::on_wp_init()} is the way out of all
-	 * three, and where anything a module registers belongs.
+	 * Under the loaded hook, `__()` also finds no text domain. Under `init`, both
+	 * are ready. A query in `on_boot()` runs on every request that builds the
+	 * module.
 	 *
 	 * @return void
 	 */

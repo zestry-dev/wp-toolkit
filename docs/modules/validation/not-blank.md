@@ -12,9 +12,14 @@ A string with at least one character that is not a space.
 public string $name;
 ```
 
-Like every rule's check, it judges the value once cleaned, so with `Sanitize( 'trim' )` three spaces reach it as an empty name and are refused. `Length( min: 1 )` cannot do that: a schema keyword judges what was sent. Any kind of space counts as blank, the non-breaking one pasted from a document included.
+Like every rule's check, it judges the value once cleaned. With `Sanitize( 'trim' )`, three spaces reach it as an empty name and are refused. `Length( min: 1 )` cannot do that, because a schema keyword judges what was sent.
 
-It states no schema keyword, so it combines with `Length` and `Pattern` freely, and a caller learns of it from the refusal rather than the schema. `null` passes where the property's type allows it, and a value that is not a string is left to its type.
+Any kind of space counts as blank, including the non-breaking space pasted from a document.
+
+- It states no schema keyword, so it combines with `Length` and `Pattern`.
+- A caller learns of it from the refusal, not from the schema.
+- `null` passes where the property's type allows it.
+- A value that is not a string is left to its type.
 
 ## Methods
 
@@ -82,4 +87,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-It runs before `check()`, which sees what it returns, and on a route, an ability or an AJAX action before the permission check too. Keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes a check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

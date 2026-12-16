@@ -9,11 +9,18 @@ Discovers `resources/health-checks/`, `resources/debug-sections/` &nbsp;·&nbsp;
 
 Puts your plugin on WordPress's Site Health screen.
 
-Two directories, one per tab. A file in `resources/health-checks/` returns a `HealthCheck` and appears on **Status** with a verdict; a file in `resources/debug-sections/` returns a `DebugSection` and appears on **Info** as a panel of values, with no verdict. In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}_api-key`.
+Two directories feed the two tabs:
 
-This is the supported way to see a site you cannot log into. A user copies the report into a support ticket, so a check that reports "the API key is missing" — or a panel listing which of your settings are set — answers the first question you were going to ask anyway.
+- A file in `resources/health-checks/` returns a `HealthCheck`. It
+appears on **Status** with a verdict.
+- A file in `resources/debug-sections/` returns a `DebugSection`. It
+appears on **Info** as a panel of values, with no verdict.
 
-Checks run on the Site Health screen and on the weekly cron behind it, so keep them quick and free of side effects.
+In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}_api-key`.
+
+A user copies the Site Health report into a support ticket. A check that reports "the API key is missing" answers the first question you would ask.
+
+Checks run on the Site Health screen and on the weekly cron behind it. Keep them fast and free of side effects.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [A health check](#a-health-check) &nbsp;·&nbsp; [A debug section](#a-debug-section) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a HealthCheck](#writing-a-healthcheck) &nbsp;·&nbsp; [Writing a DebugSection](#writing-a-debugsection) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -24,7 +31,7 @@ wp zt add site-health
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `SiteHealth` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `SiteHealth` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -171,7 +178,7 @@ public function get_check_id( string $name ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The check's local name — its filename without `.php` |
+| **Parameters** | `$name` — The check's local name: its filename without `.php` |
 | **Return** | `string` |
 | **Throws** | — |
 
@@ -189,11 +196,11 @@ public function get_section_id( string $name ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The section's local name — its filename without `.php` |
+| **Parameters** | `$name` — The section's local name: its filename without `.php` |
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced the same way, and for the same reason: `debug_information` is one array shared by every plugin. `status.php` gives `{plugin-slug}_status`.
+Namespaced like `get_check_id()`: `status.php` gives `{plugin-slug}_status`.
 
 <br>
 
@@ -201,7 +208,7 @@ Namespaced the same way, and for the same reason: `debug_information` is one arr
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

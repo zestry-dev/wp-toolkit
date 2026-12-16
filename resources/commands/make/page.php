@@ -34,30 +34,32 @@ return new class() extends MakeCommand {
 	 * Generate a new admin page.
 	 *
 	 * The AdminPages module discovers it. On an admin request it walks your
-	 * `resources/admin-pages/` directory at any depth, requires every file in it,
-	 * and registers the `AdminPage` each one returns through `add_menu_page()` or
-	 * `add_submenu_page()` -- a file in a folder goes under the page of that
-	 * folder, and since WordPress menus are two levels deep, deeper folders land
-	 * under the top-level one. Writing the file is the whole registration;
-	 * nothing has to be declared anywhere.
+	 * `resources/admin-pages/` directory at any depth and requires every file in
+	 * it. Writing the file is the whole registration.
 	 *
-	 * The page's slug becomes `?page={plugin-slug}_{name}`, so it can hold only
-	 * what a URL does not have to encode: a name holding anything else is written
-	 * as one that survives, and the command says what it wrote.
+	 * The module registers the `AdminPage` each file returns through
+	 * `add_menu_page()` or `add_submenu_page()`:
 	 *
-	 * Two files, the way `make block` writes several: the page class, and the
-	 * template it renders. An admin page is mostly a form -- tables, fields,
-	 * notices, a second form further down -- and markup assembled by
-	 * concatenation stops being reviewable long before it stops growing. A page
-	 * with one field does not need a template, and costs nothing for having
-	 * one; the point is that nobody has to notice when the threshold passed.
+	 * - A file in a folder goes under the page of that folder.
+	 * - WordPress menus are two levels deep, so deeper folders land under the
+	 *   top-level page.
 	 *
-	 * Needs the `admin-pages` module, so run `wp zt add admin-pages`
-	 * first if you have not already. It brings `views` with it, which is what
-	 * renders the template.
+	 * The page's slug becomes `?page={plugin-slug}_{name}`. It can hold only what
+	 * a URL does not encode. The command writes any other name as one that
+	 * survives and says what it wrote.
 	 *
-	 * The page opens and draws as it stands, but submitting its form throws
-	 * "handle_submit() is not written yet" until you write that method, so a form
+	 * The command writes two files, as `make block` writes several: the page
+	 * class and the template it renders. A page is mostly a form with tables,
+	 * fields and notices.
+	 *
+	 * Markup built by concatenation stops being reviewable before it stops
+	 * growing. A template costs nothing, even for a page with one field.
+	 *
+	 * Requires the `admin-pages` module (`wp zt add admin-pages`), which brings
+	 * `views` with it. `views` renders the template.
+	 *
+	 * The page opens and draws as it stands. Submitting its form throws
+	 * "handle_submit() is not written yet" until you write that method. A form
 	 * that saves nothing cannot pass for one that does.
 	 *
 	 * ## OPTIONS
@@ -73,16 +75,16 @@ return new class() extends MakeCommand {
 	 *
 	 * [--views-dir=<dir>]
 	 * : Write the template under this plugin-relative directory instead of
-	 * `resources/views` -- pass it when you have changed `VIEWS_ROOT` in
-	 * your copy of the `views` module (`wp zt update` keeps that edit, and
-	 * reports the file as edited).
+	 * `resources/views`. Pass it when you have changed `VIEWS_ROOT` in your copy
+	 * of the `views` module. `wp zt update` keeps that edit and reports the file
+	 * as edited.
 	 *
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
 	 * [--extends=<class>]
 	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace; the generated file stubs the
+	 * is looked for under your Abstracts\ namespace. The generated file stubs the
 	 * methods that class leaves abstract, and nothing it has already settled.
 	 *
 	 * ## EXAMPLES
@@ -92,7 +94,7 @@ return new class() extends MakeCommand {
 	 *     Created resources/views/admin-pages/settings.php
 	 *     Success: Created resources/admin-pages/settings.php
 	 *
-	 *     # Just the class, for a page that renders almost nothing.
+	 *     # Only the class, for a page that renders almost nothing.
 	 *     $ wp zt make page ping --no-view
 	 *     Success: Created resources/admin-pages/ping.php
 	 *
@@ -111,13 +113,12 @@ return new class() extends MakeCommand {
 	/**
 	 * Write the template the generated page renders.
 	 *
-	 * Here rather than through the stub-directory mechanism `make block` uses,
-	 * because the two files do not land in one tree: the class goes under
-	 * `resources/admin-pages/` and the template under the views root, and a stub directory
-	 * writes everything into a single destination.
+	 * `make block` writes its files from a stub directory. That does not work
+	 * here. The class goes under `resources/admin-pages/`, the template under the
+	 * views root, and a stub directory writes into one destination.
 	 *
-	 * Skipped silently when the file is already there. Regenerating a page
-	 * should not overwrite markup someone has written.
+	 * The method skips the write, with no message, when the file exists. A
+	 * regenerated page then keeps the markup someone wrote.
 	 *
 	 * @param string                                                          $name        The local name given on the command line.
 	 * @param string                                                          $plugin_root Absolute path to the consuming plugin's root.
@@ -170,10 +171,10 @@ return new class() extends MakeCommand {
 	/**
 	 * Capture the answers `after_write()` needs, and pick the `render()` body.
 	 *
-	 * `after_write()` is handed none of the arguments, so the two flags are read
-	 * here. `--no-view` has to reach the stub as well as the template writer:
-	 * skipping the template while still generating a `render()` that calls one
-	 * writes a page that throws the first time anyone opens it.
+	 * `after_write()` receives none of the arguments, so this method reads the
+	 * two flags. `--no-view` has to reach the stub as well as the template
+	 * writer. A `render()` that calls a template nobody wrote throws the first
+	 * time anyone opens the page.
 	 *
 	 * @param string $name       The local name given on the command line.
 	 * @param array  $assoc_args WP-CLI's named arguments.
@@ -225,9 +226,9 @@ return new class() extends MakeCommand {
 			return implode(
 				"\n",
 				array(
-					"\t// No template: --no-view was given, so this echoes its own markup.",
-					"\t// That works for something tiny and stops working sooner than it looks",
-					"\t// -- an admin page grows a table, then a notice, then a second form.",
+					"\t// No template: --no-view was given, so this method echoes its own markup.",
+					"\t// Markup echoed from here gets hard to review as the page grows a table,",
+					"\t// a notice and a second form.",
 					"\t// `wp zt make view admin-pages/" . $name . '` writes one, and',
 					"\t// `\$this->view( 'admin-pages/" . $name . "', array( ... ) )` renders it.",
 				)
@@ -237,14 +238,13 @@ return new class() extends MakeCommand {
 		return implode(
 			"\n",
 			array(
-				"\t// The markup lives in resources/views/admin-pages/" . $name . '.php, generated alongside',
-				"\t// this file. The template gets exactly what is named here and nothing else",
-				"\t// of this page, so its inputs are readable without opening it. Add your own",
-				"\t// alongside these.",
+				"\t// The markup lives in resources/views/admin-pages/" . $name . '.php, generated beside',
+				"\t// this file. The template gets exactly the values named here and nothing else",
+				"\t// of this page, so you can read its inputs without opening it. Add your own",
+				"\t// values beside these.",
 				"\t//",
-				"\t// Echoing markup from here works for something tiny, and stops working",
-				"\t// sooner than it looks: an admin page grows a table, then a notice, then a",
-				"\t// second form.",
+				"\t// Markup echoed from here gets hard to review as the page grows a table,",
+				"\t// a notice and a second form.",
 			)
 		);
 	}
@@ -252,10 +252,9 @@ return new class() extends MakeCommand {
 	/**
 	 * The body of the generated `render()`, which `--no-view` changes.
 	 *
-	 * With a template, one `view()` call naming what the template gets. Without
-	 * one, markup echoed here -- which is what `--no-view` is asking for, and
-	 * the only shape that works, since the template it would otherwise render
-	 * was deliberately not written.
+	 * With a template, the body is one `view()` call naming what the template
+	 * gets. Without one, the body echoes markup, because the command did not
+	 * write the template. `--no-view` asks for that second shape.
 	 *
 	 * @param string $name The local name given on the command line.
 	 * @return string

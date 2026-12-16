@@ -9,13 +9,15 @@ Discovers `resources/post-types/`, `resources/taxonomies/` &nbsp;·&nbsp; Each f
 
 Discovers plugin custom post types and taxonomies and registers them with WordPress.
 
-A post types directory contains PHP files, one per post type; each file returns a `PostType` instance and registers under the file's own name (`resources/post-types/book.php` registers as `book`). A taxonomies directory works the same way with `Taxonomy` instances. Neither name is auto-namespaced to the plugin slug, the way a meta key and a block name are not either — see `PostType` for why, and prefix them yourself in the filename.
+The post types directory holds one PHP file per post type. Each file returns a `PostType` instance and registers under the file's name: `resources/post-types/book.php` registers as `book`. The taxonomies directory works the same way with `Taxonomy` instances.
 
-Taxonomies are always registered after every post type, regardless of file discovery order, so a taxonomy's `Taxonomy::object_types()` can safely name any post type this same plugin discovers.
+Neither name is prefixed with your plugin slug, like a meta key and a block name. See `PostType` for why, and put your own prefix in the filename.
 
-`get_discovered_post_types()` and `get_discovered_taxonomies()` hand back everything the two directories declare, switched on or off, so a plugin can build a screen over its own post types without keeping a second list of them somewhere. `is_enabled()` is read at registration instead: a file that switches itself off is one you can list and WordPress never hears about.
+Taxonomies are registered after every post type, whatever the file order. A taxonomy's `Taxonomy::object_types()` can therefore name any post type your plugin discovers.
 
-Both roots behave the same way, which is what lets a plugin with post types but no taxonomies skip `resources/taxonomies/` entirely. A directory that is not there is not an error: your plugin simply has none of those files yet.
+`get_discovered_post_types()` and `get_discovered_taxonomies()` return everything the two directories declare, switched on or off. A screen can list your post types without a second list. `is_enabled()` is read at registration: a file that switches itself off is listed, and WordPress never hears about it.
+
+A directory that does not exist is not an error: your plugin has none of those files yet.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a PostType](#writing-a-posttype) &nbsp;·&nbsp; [Writing a Taxonomy](#writing-a-taxonomy) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -26,7 +28,7 @@ wp zt add post-types
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `PostTypes` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the heading says when.** `PostTypes` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -115,9 +117,9 @@ public function get_discovered_post_types(): array
 | **Return** | Wired instances keyed by registered name |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
-Everything the directory holds, including any file whose `is_enabled()` returns false — so a screen offering to switch features on can list the ones currently switched off, which is the only case such a screen exists for. Ask an instance yourself when you need to tell them apart; only `register_all()` acts on the answer.
+Returns everything the directory holds, including any file whose `is_enabled()` returns false. A screen that switches features on can list the ones currently off. Call `is_enabled()` on an instance to tell them apart.
 
-The directory is walked once and the instances kept, so two calls hand back the same objects and `get_post_type_of()` recognises one you were given earlier.
+The directory is walked once, and two calls return the same objects.
 
 <br>
 
@@ -135,7 +137,7 @@ public function get_discovered_taxonomies(): array
 | **Return** | Wired instances keyed by registered name |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
-Everything the directory holds, on the same terms as `get_discovered_post_types()`: a file whose `is_enabled()` returns false is listed here and registered nowhere.
+Returns everything the directory holds, on the same terms as `get_discovered_post_types()`. A file whose `is_enabled()` returns false is listed here and registered nowhere.
 
 <br>
 
@@ -143,7 +145,7 @@ Everything the directory holds, on the same terms as `get_discovered_post_types(
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

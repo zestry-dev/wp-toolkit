@@ -192,7 +192,7 @@ final class TestSuiteTest extends TestCase {
 	}
 
 	/**
-	 * A module that acts on its own has to sit under a heading: one left at the
+	 * A Bootable module has to sit under a heading: one left at the
 	 * top level throws at run(), which would make the generated file the one
 	 * thing in the plugin that cannot be run.
 	 */

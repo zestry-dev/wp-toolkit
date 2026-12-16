@@ -75,7 +75,7 @@ abstract class TestCase extends WPTestCase {
 	 * Declaring is not building: each is constructed by the first `get()` that
 	 * asks for it, and a test that never asks pays nothing.
 	 *
-	 * A module that acts on its own has to be listed under the hook it acts on,
+	 * A Bootable module has to be listed under the hook that runs its on_boot(),
 	 * so those go under this plugin's own loaded action -- which `run()` fires
 	 * as its last act, meaning a test that calls `run()` gets them booted and
 	 * one that only calls `get()` builds them on the spot, exactly as before.

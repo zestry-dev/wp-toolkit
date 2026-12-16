@@ -12,70 +12,73 @@ use {{copied_namespace}}\Modules\PostTypes\Taxonomy;
 
 return new class() extends Taxonomy {
 
-	// The taxonomy name is this file's name -- {{name}}, with no plugin prefix
-	// (WordPress caps these at 32 characters). Renaming the file orphans every
-	// term already assigned under the old name.
+	// The taxonomy name is this file's name: {{name}}, with no plugin prefix
+	// (WordPress allows 32 characters).
+	//
+	// If you rename the file, every term already assigned keeps the old name.
+	// The terms stay in the database and appear nowhere.
 
-	// e.g. 'Genre'. Used to build every label WordPress needs.
+	// For example 'Genre'. The toolkit builds every label WordPress needs from it.
 	public function singular_name(): string {
 		return \__( '{{singular}}', '{{text_domain}}' );
 	}
 
-	// e.g. 'Genres'.
+	// For example 'Genres'.
 	public function plural_name(): string {
 		return \__( '{{plural}}', '{{text_domain}}' );
 	}
 
-	// Post type name(s) this taxonomy attaches to -- a name discovered from
-	// this same plugin's resources/post-types/ directory, or any other already
-	// registered post type (including WordPress's own built-in 'post').
+	// The post type names this taxonomy attaches to: a post type from this
+	// plugin's resources/post-types/ directory, or any registered post type,
+	// including WordPress's built-in 'post'.
 	public function object_types(): array {
 		return array( '{{object_type}}' );
 	}
 
-	// Empty array (default) means "just use the labels built from
-	// singular/plural above" -- it does NOT disable labels. If
-	// is_hierarchical() is true, add 'parent_item'/'parent_item_colon' here,
-	// since those are deliberately left out of the generated defaults
-	// (matching WordPress core's own behavior for a non-hierarchical taxonomy).
+	// An empty array (default) uses the labels built from the names above. It
+	// does not turn labels off.
+	//
+	// For a hierarchical taxonomy, add 'parent_item' and 'parent_item_colon'
+	// here. The defaults leave them out, as WordPress core does for a flat
+	// taxonomy.
 	public function labels(): array {
 		return array();
 	}
 
-	// false (default) = flat, comma-separated tag input, like Tags. true =
-	// parent/child terms with a checkbox-tree UI, like Categories.
+	// False (default) is flat, with comma-separated tag input, like Tags. True
+	// gives parent and child terms with a checkbox tree, like Categories.
 	public function is_hierarchical(): bool {
 		return false;
 	}
 
-	// Whether this taxonomy is exposed via the REST API and usable in the
-	// block editor.
+	// Whether the REST API exposes this taxonomy and the block editor can use it.
 	public function is_shown_in_rest(): bool {
 		return true;
 	}
 
-	// A bundle: WordPress derives publicly_queryable, show_ui and
-	// show_in_nav_menus from it, and show_in_menu, show_tagcloud and
-	// show_in_quick_edit from show_ui.
+	// A bundle. WordPress derives publicly_queryable, show_ui and
+	// show_in_nav_menus from it. show_in_menu, show_tagcloud and
+	// show_in_quick_edit follow show_ui.
 	public function is_public(): bool {
 		return true;
 	}
 
-	// Each argument in that bundle also has a method of its own --
-	// is_shown_in_ui(), is_shown_in_menu(), is_shown_in_nav_menus(),
-	// is_publicly_queryable(), is_shown_in_tagcloud() and
-	// is_shown_in_quick_edit(). They are left out here because null (their
-	// default) means "derive it", which is usually right. Add
-	// the ones you need for a mix is_public() alone can't express -- most
-	// often a taxonomy kept off the front end but still editable in the
-	// admin: is_public() false, is_shown_in_ui() true.
+	// Each argument in that bundle has a method of its own: is_shown_in_ui(),
+	// is_shown_in_menu(), is_shown_in_nav_menus(), is_publicly_queryable(),
+	// is_shown_in_tagcloud() and is_shown_in_quick_edit().
+	//
+	// They are left out here, and their default, null, derives the value. Add
+	// the ones you need for a mix that is_public() cannot express.
+	//
+	// For example, is_public() false with is_shown_in_ui() true gives a taxonomy
+	// that is off the front end and editable in the admin.
 	public function is_shown_in_ui(): ?bool {
 		return null;
 	}
 
-	// Permalink structure for this taxonomy's term archive URLs (e.g.
-	// /genre/sci-fi/), or false to disable pretty permalinks for it entirely.
-	// Takes WordPress's own `rewrite` keys.
+	// The permalink structure of this taxonomy's term archive URLs, such as
+	// /genre/sci-fi/. Return false to turn off pretty permalinks for it. It
+	// takes WordPress's own `rewrite` keys.
 	public function rewrite(): array|false {
 		return array( 'slug' => $this->get_taxonomy() );
 	}

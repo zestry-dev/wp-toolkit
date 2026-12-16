@@ -7,13 +7,13 @@
 
 What kind of thing a field is stored against.
 
-WordPress keeps a separate meta table per type, and every meta function takes this as its first argument. A field declares one of these rather than a string, because a typo would register meta against a table that does not exist and fail without saying so.
+WordPress keeps a separate meta table per type, and every meta function takes the type as its first argument. A field declares one of these cases and not a string. A typo in a string registers meta against a table that does not exist, and WordPress gives no error.
 
 ## Cases
 
 | Case | Value | Description |
 | --- | --- | --- |
-| `MetaType::Post` | `'post'` | Post meta — the common case, and the default. |
+| `MetaType::Post` | `'post'` | Post meta. This is the common case and the default. |
 | `MetaType::Term` | `'term'` | Term meta. Subtypes are taxonomy names. |
 | `MetaType::User` | `'user'` | User meta, which has no subtypes. |
 | `MetaType::Comment` | `'comment'` | Comment meta, which has no subtypes. |
@@ -22,7 +22,7 @@ WordPress keeps a separate meta table per type, and every meta function takes th
 
 ### `has_subtypes()`
 
-Whether meta of this type is divided into subtypes at all.
+Whether meta of this type has subtypes.
 
 ```php
 public function has_subtypes(): bool
@@ -34,4 +34,6 @@ public function has_subtypes(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-True for posts and terms, whose subtypes are post type and taxonomy names. False for users and comments: `get_object_subtype()` answers with the literal `user` and `comment` for every one of them, never a role or a `comment_type` — so a field naming a subtype there registers meta that nothing ever matches, and `Field::subtypes()` must be left empty.
+True for posts and terms, whose subtypes are post type and taxonomy names. False for users and comments.
+
+`get_object_subtype()` returns the literal `user` or `comment` for every user or comment, never a role or a `comment_type`. A field that names a subtype there registers meta that nothing matches. Leave `Field::subtypes()` empty.

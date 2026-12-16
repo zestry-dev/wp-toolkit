@@ -24,32 +24,29 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
 /**
  * The one object your plugin builds, in its entry file.
  *
- * It holds every module the plugin is made of, builds each one, and answers what
- * the plugin knows about itself -- its slug, its own directory, the headers its
- * entry file declares. Nothing has to be constructed by hand: a module reaches
- * another with `$this->with( Path::class )`, and this is what hands it over.
+ * It holds every module the plugin is made of and builds each one. It also
+ * answers what the plugin knows about itself: its slug, its directory and the
+ * headers of its entry file. A module reaches another module with
+ * `$this->with( Path::class )`.
  *
- * Every module is declared in a `bootstrap.php`, which {@see bootstrap()} reads
- * and {@see run()} builds. `wp zt init` creates that file and `wp zt add`
- * appends to it, so a module works as soon as it is copied and the entry file
- * never has to change.
+ * `bootstrap.php` declares every module. {@see bootstrap()} reads it and
+ * {@see run()} builds the modules. `wp zt init` creates the file and `wp zt add`
+ * appends to it, so the entry file never changes.
  *
- * **That file is the whole inventory.** Nothing is built without being listed
- * there, and asking for an undeclared class throws -- so reading it tells you
- * what the plugin is made of, and that stays true. To reach a module your plugin
- * may not have declared, emit a hook instead of asking for it: compose the name
- * with {@see get_namespaced_name()}, check `has_action()`, and fall back when
- * nothing is listening.
+ * The plugin builds nothing that `bootstrap.php` does not list, and asking for an
+ * undeclared class throws. To reach a module your plugin may not have declared,
+ * emit a hook instead of asking for the module. Compose the name with
+ * {@see get_namespaced_name()}, check `has_action()`, and fall back when nothing
+ * is listening.
  *
  * @example The entry file
- * Constructs the plugin and runs it. Module declarations live in
- * `bootstrap.php`, so this file is unchanged by how many modules the plugin
- * uses.
+ * Constructs the plugin and runs it. The number of modules does not change this
+ * file, because the declarations live in `bootstrap.php`.
  *
- * The accessor holds the instance for anything outside the module system --
- * a test, a template, a hand-registered callback -- since a module already
- * reaches every other one with `with()`. It stores the plugin before running
- * it, so code that asks for the plugin while it starts gets this one.
+ * The accessor stores the plugin before it runs it. Code that asks for the plugin
+ * while it starts receives this one. The accessor gives code outside the module
+ * system the plugin, for example a test, a template or a hand-registered
+ * callback.
  *
  * ```
  * // acme-plugin.php
@@ -73,22 +70,18 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * ```
  *
  * @example The bootstrap file
- * Declares every module the plugin uses, with the configuration each requires.
- * `wp zt init` creates the file and `wp zt add` appends to it, so a module
- * is active as soon as it is copied.
+ * Declares every module the plugin uses, with the configuration each one needs.
  *
- * With this in place, a file returned from `resources/actions/save-profile.php` becomes
- * an AJAX action (see {@see \Zestry\WPToolkit\Modules\Ajax\AjaxAction}), a file returned
- * from `resources/commands/greet.php` becomes the WP-CLI command `wp acme-plugin greet`
- * (see {@see \Zestry\WPToolkit\Modules\CLI\Command}), and a file returned from
- * `resources/admin-pages/settings.php` becomes an admin menu page (see
- * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage}) — none of them need registering
- * by hand.
+ * With this file in place, a file in a discovery folder registers itself:
  *
- * Every entry is a module, and listing one is what makes it exist. The top
- * level is for modules that do nothing until something asks; one that acts on
- * its own goes under the hook it acts on, and a class entry's value is the
- * callback that configures it.
+ * - `resources/actions/save-profile.php` becomes an AJAX action (see
+ *   {@see \Zestry\WPToolkit\Modules\Ajax\AjaxAction}).
+ * - `resources/commands/greet.php` becomes the WP-CLI command `wp acme-plugin greet`
+ *   (see {@see \Zestry\WPToolkit\Modules\CLI\Command}).
+ * - `resources/admin-pages/settings.php` becomes an admin menu page (see
+ *   {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage}).
+ *
+ * You register none of them by hand.
  *
  * ```
  * // bootstrap.php
@@ -126,9 +119,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * ```
  *
  * @example Declaring modules in the entry file instead
- * `bootstrap.php` is optional -- {@see bootstrap()} hands what it read to
- * {@see declare_multiple()}, which is public and takes the same entries, so a
- * plugin that prefers a single file calls it directly.
+ * `bootstrap.php` is optional. {@see bootstrap()} passes what it read to
+ * {@see declare_multiple()}, which is public and takes the same entries. A plugin
+ * that prefers one file calls `declare_multiple()` directly.
  *
  * ```
  * // acme-plugin.php
@@ -160,16 +153,18 @@ class Plugin {
 	/**
 	 * The longest slug a registered name can carry.
 	 *
-	 * A table name is `{wpdb->prefix}{slug}_{name}` inside MySQL's 64-character
-	 * identifier, so this leaves about as much of it to the plugin as it takes.
+	 * A table name is `{wpdb->prefix}{slug}_{name}`, inside MySQL's 64-character
+	 * identifier limit. This value leaves the plugin about as much room as the
+	 * slug takes.
 	 *
 	 * @var int
 	 */
 	public const MAX_SLUG_LENGTH = 32;
 
 	/**
-	 * WordPress's standard plugin headers: the key `get_plugin_data()` returns
-	 * each under, and the text an entry file writes.
+	 * WordPress's standard plugin headers, keyed as `get_plugin_data()` returns them.
+	 *
+	 * Each value is the text an entry file writes.
 	 *
 	 * The first {@see get_header()} call reads all of them, and either form
 	 * names one. It is the list `get_plugin_data()` keeps to itself.
@@ -247,39 +242,45 @@ class Plugin {
 	private array $headers = array();
 
 	/**
-	 * Construct the plugin and its module repository.
+	 * Constructs the plugin and its module repository.
 	 *
-	 * Pass `__FILE__` from your entry file. Everything else the plugin needs to
-	 * know about itself -- its own directory, and the headers it declares --
-	 * is read from that path.
+	 * Pass `__FILE__` from your entry file. The plugin reads its own directory and
+	 * its headers from that path.
 	 *
 	 * The slug is your plugin's namespace, and every name a module registers
-	 * carries it: option names, hook names, script and style handles, AJAX
-	 * action names, REST route namespaces, admin page slugs, WP-CLI commands
-	 * (`wp {slug} greet`), the default table prefix, and the
-	 * `{SLUG}_DEBUG` constant {@see is_plugin_debug()} reads. Omit it and it
-	 * defaults to the *directory* the entry file sits in, so
-	 * `plugins/acme-crm/plugin.php` gives `acme-crm`. Pass one explicitly when
-	 * the registered names should read differently from the directory name.
+	 * carries it:
 	 *
-	 * Choose it once: changing it later renames everything registered under
-	 * the old one, which orphans stored options and the schedules pointing at
-	 * the old hook names.
+	 * - option names, hook names and script handles
+	 * - AJAX action names, REST namespaces and admin page slugs
+	 * - WP-CLI commands (`wp {slug} greet`) and the default table prefix
 	 *
-	 * **Spell it `acme`, `acme-crm` or `acme-crm2`**: a lowercase letter, then
-	 * lowercase letters and digits, single dashes between them, up to
-	 * {@see MAX_SLUG_LENGTH} characters. Anything else throws. A directory named
-	 * otherwise is fine -- pass the slug you want as the second argument.
+	 * {@see is_plugin_debug()} reads the `{SLUG}_DEBUG` constant.
+	 *
+	 * Without a slug, the plugin uses the name of the directory that holds the
+	 * entry file: `plugins/acme-crm/plugin.php` gives `acme-crm`.
+	 *
+	 * Choose the slug once. Changing it renames everything registered under the
+	 * old slug. That orphans stored options and the schedules that point at the
+	 * old hook names.
+	 *
+	 * **Spell the slug `acme`, `acme-crm` or `acme-crm2`.** Any other slug throws.
+	 *
+	 * - Start with a lowercase letter.
+	 * - Continue with lowercase letters and digits, with single dashes between them.
+	 * - Use up to {@see MAX_SLUG_LENGTH} characters.
+	 *
+	 * Pass the slug as the second argument when the directory name does not fit.
 	 *
 	 * @rationale
-	 * Checked here rather than where each name is built, because this is the one
-	 * name every other name is composed from. Each half of the rule answers to a
-	 * destination that cannot take the alternative: WordPress matches an ability
-	 * name and a block namespace against `^[a-z0-9-]+$` and refuses anything
-	 * else; an admin page slug has to survive a URL; `wp {slug} greet` reads a
-	 * leading dash as a flag; a CSS class cannot begin with a digit; and every
-	 * composed name puts a separator after the slug, so a trailing dash would
-	 * register `acme--greet`.
+	 * The constructor checks the slug because every registered name is composed from
+	 * it. Each rule answers a destination that cannot take the alternative:
+	 *
+	 * - WordPress matches an ability name and a block namespace against `^[a-z0-9-]+$`.
+	 * - An admin page slug has to survive a URL.
+	 * - `wp {slug} greet` reads a leading dash as a flag.
+	 * - A CSS class cannot begin with a digit.
+	 * - Every composed name puts a separator after the slug, so a trailing dash
+	 *   would register `acme--greet`.
 	 *
 	 * @param string      $entry The absolute path to your plugin's entry file.
 	 * @param string|null $slug  The plugin slug; defaults to the entry file's directory name.
@@ -292,16 +293,14 @@ class Plugin {
 		$this->entry_file = $entry;
 		$this->slug       = $slug ? $slug : \basename( \dirname( $entry ) );
 
-		// One expression for four rules: a letter first, then alphanumeric runs
-		// joined by single dashes -- which leaves no way to lead with, end with,
-		// or double a dash.
+		// One expression holds four rules: a letter first, then alphanumeric runs joined by single dashes.
+		// A slug therefore cannot lead with a dash, end with a dash or double a dash.
 		if ( ! \preg_match( '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $this->slug ) ) {
 			throw new \InvalidArgumentException(
 				\sprintf(
-					'The plugin slug "%s" takes characters a registered name cannot: start with a'
-						. ' lowercase letter, then lowercase letters and digits, with single dashes'
-						. ' between them. It came from %s, so pass the slug you want as the second'
-						. ' argument to %s.',
+					'The plugin slug "%s" is not valid: it must start with a lowercase letter, then hold'
+						. ' lowercase letters and digits, with single dashes between them. It came from %s,'
+						. ' so pass the slug you want as the second argument to %s.',
 					\esc_html( $this->slug ),
 					null === $slug ? 'the directory "' . \esc_html( \basename( \dirname( $entry ) ) ) . '"' : 'the argument given',
 					\esc_html( self::class )
@@ -312,11 +311,12 @@ class Plugin {
 		if ( \strlen( $this->slug ) > self::MAX_SLUG_LENGTH ) {
 			throw new \InvalidArgumentException(
 				\sprintf(
-					'The plugin slug "%s" is %d characters; %d is the most a registered name can'
-						. ' carry and leave room for your own half of it.',
+					'The plugin slug "%s" is %d characters long, and the most allowed is %d.'
+						. ' Pass a shorter slug as the second argument to %s.',
 					\esc_html( $this->slug ),
 					(int) \strlen( $this->slug ),
-					(int) self::MAX_SLUG_LENGTH
+					(int) self::MAX_SLUG_LENGTH,
+					\esc_html( self::class )
 				)
 			);
 		}
@@ -325,12 +325,10 @@ class Plugin {
 	}
 
 	/**
-	 * Configure a module before the plugin builds it.
+	 * Configures a module before the plugin builds it.
 	 *
-	 * The callback runs when the module is built, after it has the plugin and
-	 * before `on_boot()`, so it can set what boot depends on. The same callback a
-	 * `bootstrap.php` class entry's value is -- this is for a plugin that prefers
-	 * to keep its configuration in the entry file.
+	 * The callback runs after the module has the plugin and before `on_boot()`. It is
+	 * the same callback as a `bootstrap.php` class entry's value.
 	 *
 	 * ```
 	 * $plugin->configure( Cron::class, function ( Cron $cron ) {
@@ -338,9 +336,8 @@ class Plugin {
 	 * } );
 	 * ```
 	 *
-	 * **This does not declare the module.** It remembers a callback against a
-	 * name and loads nothing; the module still has to be listed, either in
-	 * `bootstrap.php` or through {@see declare_multiple()}, for anything to build it.
+	 * **This does not declare the module.** List the module in `bootstrap.php` or
+	 * pass it to {@see declare_multiple()}, or nothing builds it.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name         The class name to configure.
@@ -353,10 +350,7 @@ class Plugin {
 	}
 
 	/**
-	 * Declare one module, and when the plugin should build it.
-	 *
-	 * Declaring is what makes a module exist: nothing outside what is declared
-	 * is ever built, and asking for an undeclared class throws.
+	 * Declares one module and sets when the plugin builds it.
 	 *
 	 * ```
 	 * $plugin->declare( Path::class );                  // built as run() reaches it
@@ -364,11 +358,13 @@ class Plugin {
 	 * $plugin->declare( Dashboard::class, 'init:20' );  // ordered behind the default 10
 	 * ```
 	 *
-	 * A module that acts on its own has to name a hook -- left without one it
-	 * throws, since the whole of what it does is decided by when it is built.
-	 * {@see get_loaded_hook()} is the earliest that still has the whole plugin
-	 * behind it, and where such a module belongs unless WordPress will not
-	 * accept its work that early.
+	 * A {@see Contracts\Bootable} module must name a hook, or it throws. Its
+	 * `on_boot()` runs when that hook fires.
+	 *
+	 * {@see get_loaded_hook()} is the earliest hook that has the whole plugin behind
+	 * it. It fires while the plugin file loads when your entry file calls `run()`
+	 * there. List a module under `'init'` when WordPress does not accept its work
+	 * that early.
 	 *
 	 * @param class-string $name     The module class to declare.
 	 * @param string|null  $hook     The hook to build it on, optionally `hook:priority`.
@@ -382,17 +378,13 @@ class Plugin {
 	}
 
 	/**
-	 * Declare everything a `bootstrap.php` returns.
+	 * Declares everything a `bootstrap.php` returns.
 	 *
-	 * What {@see bootstrap()} calls with the entries it read, and what an entry
-	 * file calls directly when it prefers to keep its declarations in one file.
-	 * Both take the same list, because they are the same declaration written in
-	 * different places.
+	 * {@see bootstrap()} calls it with the entries it read. Your entry file can call
+	 * it directly to keep declarations in one file.
 	 *
-	 * **A module that acts on its own is listed under the hook it acts on.** The
-	 * timing is a heading over the modules that share it, said once, rather than
-	 * repeated in every entry -- so reading the file top to bottom is reading
-	 * the order the plugin comes up in:
+	 * **List a `Bootable` module under the hook that should run its `on_boot()`.** The
+	 * hook is a heading over the modules that share it:
 	 *
 	 * ```
 	 * return array(
@@ -422,7 +414,7 @@ class Plugin {
 	 * );
 	 * ```
 	 *
-	 * Three shapes, and the key says which:
+	 * An entry has one of three shapes, and its key says which:
 	 *
 	 * | Written | Means |
 	 * |---|---|
@@ -430,24 +422,19 @@ class Plugin {
 	 * | `Options::class => $callable` | The same, with a configurator run before it boots. |
 	 * | `'init' => array( … )` | Everything in the list is built on `init`. |
 	 *
-	 * A heading takes the same two class shapes, so a module needing a hook
-	 * *and* configuration is `'init' => array( Assets::class => $callable )`
-	 * rather than a fourth shape.
-	 *
-	 * Nothing here loads a class. An entry remembers a name and a configurator
-	 * remembers a closure against it, so a list naming a dozen classes reads
-	 * without compiling any of them -- they compile when {@see run()} builds them.
+	 * A heading takes the same two class shapes: `'init' => array( Assets::class => $callable )`
+	 * builds `Assets` on `init` with a configurator. Reading the list does not load a
+	 * class, and each class compiles when {@see run()} builds it.
 	 *
 	 * @param array<array-key, mixed> $entries The entries `bootstrap.php` would hold.
 	 * @param string|null             $hook    The hook this list is listed under, when it is a group.
 	 * @return $this
-	 * @throws ModuleException When an entry names no class, or is written in a shape this does not take.
+	 * @throws ModuleException When an entry names no class, or has a shape this method does not accept.
 	 */
 	public function declare_multiple( array $entries = array(), ?string $hook = null ): self {
 		foreach ( $entries as $key => $value ) {
-			// A heading: `'init' => array( ... )`. A hook name never contains a
-			// backslash and a class name written `Foo::class` always does, so the
-			// two cannot be confused for one another.
+			// A heading looks like `'init' => array( ... )`. A hook name never contains a backslash,
+			// and a class name written `Foo::class` always does, so the two cannot be confused.
 			if ( \is_string( $key ) && \is_array( $value ) && ! \str_contains( $key, '\\' ) ) {
 				$this->declare_multiple( $value, $key );
 
@@ -476,11 +463,10 @@ class Plugin {
 	}
 
 	/**
-	 * Register and queue every module a `bootstrap.php` declares.
+	 * Declares every module that a `bootstrap.php` lists.
 	 *
-	 * The file is one list, so the entry file never changes as modules are added
-	 * -- and `wp zt add` has somewhere to register what it copies, meaning a
-	 * module works the moment it arrives rather than after a hand-edit:
+	 * `wp zt add` registers each module it copies in this file, so the module works
+	 * as soon as it arrives:
 	 *
 	 * ```
 	 * // bootstrap.php
@@ -496,19 +482,11 @@ class Plugin {
 	 * );
 	 * ```
 	 *
-	 * {@see declare_multiple()} has the whole grammar.
+	 * {@see declare_multiple()} describes every entry shape.
 	 *
-	 * A module under a heading cannot be built before that hook: asking for it
-	 * beforehand throws, naming the hook, rather than booting it on the wrong
-	 * side of whatever it was waiting for.
-	 *
-	 * A missing file is not an error. If there is no `bootstrap.php` the plugin
-	 * is returned unchanged, so you can call this unconditionally from a
-	 * template entry file and declare everything in the entry file itself.
-	 *
-	 * A plugin with a hand-written entry file needs none of this:
-	 * {@see declare_multiple()} takes the same entries directly, and the two
-	 * approaches can be mixed.
+	 * A missing file is not an error: the method returns the plugin unchanged. You
+	 * can call it unconditionally and declare everything in the entry file instead,
+	 * or mix both approaches.
 	 *
 	 * @param string|null $file Absolute path to the bootstrap file; defaults to `bootstrap.php` beside the entry file.
 	 * @return $this
@@ -517,13 +495,11 @@ class Plugin {
 	public function bootstrap( ?string $file = null ): self {
 		$file ??= \dirname( $this->entry_file ) . '/bootstrap.php';
 
-		// Recorded before the existence check, since this is the file this
-		// plugin reads declarations from whether or not it exists yet -- which
-		// is the question `wp zt add` asks when it needs somewhere to append.
+		// Record the file before the existence check. This is the file the plugin reads declarations from,
+		// whether or not it exists yet, and `wp zt add` asks for it when it needs a file to append to.
 		$this->bootstrap_file = $file;
 
-		// Absent is not an error: a plugin may configure everything in its entry
-		// file, and `bootstrap()` is worth calling unconditionally in a template.
+		// A missing file is not an error: a plugin may configure everything in its entry file.
 		if ( ! \is_file( $file ) ) {
 			return $this;
 		}
@@ -540,18 +516,15 @@ class Plugin {
 	}
 
 	/**
-	 * Tell WordPress where this plugin keeps its own translations.
+	 * Tells WordPress where this plugin keeps its own translations.
 	 *
-	 * Only needed for a plugin shipping a `languages/` directory of its own.
-	 * WordPress already looks in `wp-content/languages/plugins` without being
-	 * asked, which is where a wordpress.org-hosted plugin's translations are
-	 * installed -- so a plugin distributed that way needs no call at all.
+	 * Call it only for a plugin that ships its own `languages/` directory. WordPress
+	 * already looks in `wp-content/languages/plugins`, where translations of a
+	 * wordpress.org plugin are installed.
 	 *
-	 * The files load under get_text_domain(): the entry file's `Text Domain:`
-	 * header, else the plugin slug. That is the same order `wp zt init` uses
-	 * for the domain it stamps into every copied file, so the `.mo` files load
-	 * under the domain the strings ask for. A plugin whose domain is neither
-	 * declares it in that header.
+	 * The files load under get_text_domain(): the `Text Domain:` header of the entry
+	 * file, else the plugin slug. `wp zt init` writes the same domain into every
+	 * copied file, so the strings and the `.mo` files use one domain.
 	 *
 	 * ```
 	 * // acme-plugin.php, inside the accessor that builds the plugin.
@@ -561,11 +534,9 @@ class Plugin {
 	 * $plugin->run();
 	 * ```
 	 *
-	 * This registers a path rather than loading anything: translations load on
-	 * the first `__()` call that needs them. Calling it here, as the plugin file
-	 * loads, is therefore both early enough and not too early -- what WordPress
-	 * warns about is *using* a translation before `init`, not registering where
-	 * they live.
+	 * The method registers a path and loads nothing, so calling it as the plugin file
+	 * loads is early enough. WordPress warns about using a translation before
+	 * `init`, not about registering where translations live.
 	 *
 	 * @param string $path Plugin-relative directory holding the `.mo` files.
 	 * @return $this
@@ -576,9 +547,8 @@ class Plugin {
 		\load_plugin_textdomain(
 			$this->get_text_domain(),
 			false,
-			// load_plugin_textdomain() resolves this against WP_PLUGIN_DIR, so
-			// it wants the plugin's own directory name on the front rather than
-			// an absolute path.
+			// load_plugin_textdomain() resolves this path against WP_PLUGIN_DIR,
+			// so it needs the plugin's directory name in front, not an absolute path.
 			Str::join_path( \basename( \dirname( $this->entry_file ) ), $path )
 		);
 
@@ -586,17 +556,11 @@ class Plugin {
 	}
 
 	/**
-	 * Get a module the plugin declared.
+	 * Returns a module the plugin declared.
 	 *
-	 * The same instance every time. Inside a module or anything the plugin
-	 * wired, `$this->with( X::class )` is the shorter way to say this; use
-	 * `get()` from an entry file, a template, or anywhere holding the plugin
-	 * itself.
-	 *
-	 * **The module has to be declared.** Asking for one that is not throws,
-	 * because `bootstrap.php` is the whole inventory of what the plugin is made
-	 * of -- and that only holds while nothing is built without being listed
-	 * there.
+	 * Use `get()` from an entry file, a template or anywhere else that holds the
+	 * plugin. Inside a module, `$this->with( X::class )` is shorter. Asking for a
+	 * module that is not declared throws.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name The class name to get.
@@ -610,11 +574,11 @@ class Plugin {
 	}
 
 	/**
-	 * Build a fresh, unshared instance of a module class.
+	 * Builds a fresh, unshared instance of a module class.
 	 *
-	 * Unlike get(), never shared: every call returns a new instance. The
-	 * configurator runs before boot(). Use it for a second instance of a module,
-	 * such as a dedicated Options group:
+	 * Every call returns a new instance, unlike get(). The configurator runs before
+	 * boot(). For example, it builds a second instance of a module, such as a
+	 * dedicated Options group:
 	 *
 	 * ```
 	 * $api_options = $plugin->make( Options::class, function ( Options $o ) {
@@ -634,13 +598,12 @@ class Plugin {
 	}
 
 	/**
-	 * Give an object the plugin, so it can reach modules through `with()`.
+	 * Gives an object the plugin, so it can reach modules through `with()`.
 	 *
-	 * Lets an object the plugin did not build -- a CLI command, an AJAX action,
-	 * an admin page loaded from a file -- reach every module exactly the way a
-	 * module does, without being one itself. The object must implement
+	 * It serves an object that the plugin did not build, for example a CLI command
+	 * or an AJAX action. The object must implement
 	 * {@see PluginAware}, which the {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin}
-	 * trait satisfies.
+	 * trait does.
 	 *
 	 * @template T of PluginAware
 	 * @param T $instance The object to wire.
@@ -651,58 +614,47 @@ class Plugin {
 	}
 
 	/**
-	 * Get the plugin slug, used to namespace every module's registered names.
+	 * Returns the plugin slug, which namespaces every module's registered names.
 	 *
-	 * @return string The plugin identifier.
+	 * @return string The plugin slug.
 	 */
 	public function get_slug(): string {
 		return $this->slug;
 	}
 
 	/**
-	 * A local name, namespaced to this plugin.
+	 * Returns a local name, namespaced to this plugin.
 	 *
-	 * Every global name this plugin registers comes through here -- an action or
-	 * filter of your own, a script handle, a transient key, a meta box id, a cron
-	 * hook, a Site Health identifier, a REST namespace, a WP-CLI command, an
-	 * option name. One function, so anything this plugin puts
-	 * into a namespace it shares with every other plugin on the site is prefixed
-	 * the same way.
+	 * Every global name that the plugin registers comes through this method. Each
+	 * name in a namespace that all plugins share gets the same prefix.
 	 *
-	 * The two halves are joined with `_` by default, which a slug never holds:
-	 * `acme` + `pro-sync` is `acme_pro-sync`, and an add-on slugged `acme-pro`
-	 * gets `acme-pro_sync` for its `sync`, so a plugin and its add-on cannot
-	 * build the same name.
+	 * The method joins the two halves with `_` by default, and a slug never holds
+	 * `_`. `acme` and `pro-sync` give `acme_pro-sync`, and an add-on slugged
+	 * `acme-pro` gives `acme-pro_sync` for its `sync`. A plugin and its add-on
+	 * cannot build the same name.
 	 *
 	 * ```
 	 * do_action( $plugin->get_namespaced_name( 'import-finished' ), $count );
 	 * ```
 	 *
-	 * Both halves are passed through exactly as written, so your slug and your
-	 * local name appear in the result the way you spelled them. `$glue` is what
-	 * joins them; the destinations that want something else say so -- a REST
-	 * namespace joins with `/`, a WP-CLI command with a space.
+	 * Both halves appear in the result as you spelled them. A REST namespace joins
+	 * with `/` and a WP-CLI command with a space, so pass that as `$glue`.
 	 *
 	 * @param string $name The local name, without the plugin prefix.
 	 * @param string $glue What to join the two halves with.
 	 * @return string The namespaced name.
 	 */
 	public function get_namespaced_name( string $name, string $glue = '_' ): string {
-		// Nothing is rewritten here. A name you hand this is a name you have
-		// spelled somewhere else too -- in a filename, in a `fetch()` call, in a
-		// `wp_next_scheduled()` lookup -- and a method that silently respelled it
-		// would make the two disagree without saying so.
+		// Rewrite nothing. You spell the same name elsewhere, such as in a filename, a `fetch()` call
+		// or a `wp_next_scheduled()` lookup, and a respelled name would disagree with those.
 		return $this->slug . $glue . $name;
 	}
 
 	/**
-	 * Run a callback only while no other request is running it under the same
-	 * name, and skip it when one is.
+	 * Runs a callback only while no other request runs it under the same name.
 	 *
-	 * For work that must not run twice at once: a data migration, an update
-	 * step, a rebuild that two simultaneous requests would both start. Two
-	 * requests arriving together cannot both get the lock, so only one runs the
-	 * callback; the other gets `false` straight away and runs nothing.
+	 * When two requests arrive together, one runs the
+	 * callback. The other gets `false` at once and runs nothing.
 	 *
 	 * ```
 	 * $ran = $plugin->with_lock(
@@ -714,18 +666,18 @@ class Plugin {
 	 * );
 	 * ```
 	 *
-	 * The lock is let go when the callback returns or throws, and an exception
-	 * still reaches you. `$ttl` is how long the lock is trusted if it is never
-	 * let go -- the request was killed -- after which the next request takes it
-	 * over. Choose more than the work takes, or call {@see Lock::renew()} on the
-	 * lock you are handed between steps of a long run.
+	 * The method releases the lock when the callback returns or throws, and the
+	 * exception still reaches you.
 	 *
-	 * A lock holds the work back; it does not record that the work was done. A
-	 * callback that must run once ever checks, inside, whether it is still
-	 * needed, since the next request may arrive just after the work finished.
-	 * Check against the database rather than what this request read earlier:
-	 * an option read before the lock was taken may predate what the previous
-	 * holder saved. `Options::reload()` reads a group again.
+	 * `$ttl` is how long other requests trust a lock that is never released, for
+	 * example when the request was killed. Choose a time longer than the work takes,
+	 * or call {@see Lock::renew()} between steps.
+	 *
+	 * A lock does not record that the work was done. A callback that must run once
+	 * ever checks inside whether it is still needed.
+	 *
+	 * Check against the database, not against a value read before the lock was
+	 * taken. `Options::reload()` reads an option group again.
 	 *
 	 * @param string   $name     A name for the work, unique within this plugin.
 	 * @param callable $callback Called with the {@see Lock}.
@@ -749,17 +701,15 @@ class Plugin {
 	}
 
 	/**
-	 * The file this plugin reads its module declarations from.
+	 * Returns the file this plugin reads its module declarations from.
 	 *
-	 * The path `bootstrap()` read: `bootstrap.php` beside your entry file unless
-	 * you passed it another. Null until `bootstrap()` is called, which is also
-	 * the answer for a plugin declaring its modules in the entry file instead.
+	 * It is the path `bootstrap()` read: `bootstrap.php` beside your entry file,
+	 * unless you passed another. It is null until `bootstrap()` is called. It is
+	 * also null for a plugin that declares its modules in the entry file.
 	 *
 	 * @rationale
-	 * Nothing on disk records which file was used, so a tool reading the plugin
-	 * from outside would have to guess -- and guessing wrong means reporting
-	 * every module as undeclared, or appending a declaration to a file this
-	 * plugin never reads. `wp zt doctor` and `wp zt make module` both ask this.
+	 * Nothing on disk records which file the plugin used. `wp zt doctor` and
+	 * `wp zt make module` call this method, so they need not guess.
 	 *
 	 * @return string|null The path, or null when `bootstrap()` has not run.
 	 */
@@ -768,7 +718,7 @@ class Plugin {
 	}
 
 	/**
-	 * The plugin's entry file, as passed to the constructor.
+	 * Returns the plugin's entry file, as passed to the constructor.
 	 *
 	 * @return string
 	 */
@@ -777,7 +727,7 @@ class Plugin {
 	}
 
 	/**
-	 * The plugin's text domain: the `Text Domain:` header, else the slug.
+	 * Returns the plugin's text domain: the `Text Domain:` header, else the slug.
 	 *
 	 * @return string The text domain.
 	 */
@@ -786,40 +736,37 @@ class Plugin {
 	}
 
 	/**
-	 * The absolute languages directory set_languages_path() registered.
+	 * Returns the absolute languages directory that set_languages_path() registered.
 	 *
-	 * @return string|null The directory, or null when the plugin never named one
-	 *                     (WordPress then looks in `wp-content/languages/plugins`).
+	 * @return string|null The directory, or null when the plugin never set one.
+	 *                     WordPress then looks in `wp-content/languages/plugins`.
 	 */
 	public function get_languages_path(): ?string {
 		return $this->languages_path;
 	}
 
 	/**
-	 * Read a single plugin header field from the entry file's own docblock.
+	 * Returns one header of the plugin, read from the entry file's docblock.
 	 *
-	 * Reads the same header comment WordPress itself parses for the plugin list,
-	 * so nothing needs declaring twice. A standard header can be named as the
-	 * file writes it or by the key `get_plugin_data()` returns it under, so
-	 * `Plugin Name` and `Name` are the same header, as are `Text Domain` and
-	 * `TextDomain`. Any other header is named as the file writes it.
+	 * Name a standard header as the file writes it, or by its `get_plugin_data()` key.
+	 * `Plugin Name` and `Name` are the same header, and so are `Text Domain` and
+	 * `TextDomain`. Name any other header as the file writes it.
 	 *
-	 * The file is read once for WordPress's standard headers, together with any
-	 * your plugin registers through the `extra_plugin_headers` filter, and each
-	 * value is remembered for the rest of the request. A header outside both is
-	 * read on its own the first time it is asked for.
+	 * The first call reads the standard headers and the headers that your plugin
+	 * registers through the `extra_plugin_headers` filter. The plugin remembers each
+	 * value for the rest of the request. A header outside both is read on its own
+	 * the first time you ask for it.
 	 *
 	 * @param string $header The header as the entry file writes it, e.g. 'Text Domain', or its `get_plugin_data()` key, e.g. 'TextDomain'.
 	 * @return string|null The header's value, or null if absent or blank.
 	 *
-	 * @rationale Remembered because `Assets` asks for the text domain once per
-	 * built script and for the version on every style-only entry, on every
-	 * request: each was a `get_file_data()` read of the entry file. The one
-	 * request that does replace the file is an upgrade, and there the
-	 * remembered value is the right one: it describes the code in memory, which
-	 * is what `UpdateHandler` compares, while the file on disk is already the
-	 * next release. The standard headers are read together because a request
-	 * typically wants two of them; a later miss asks only for itself.
+	 * @rationale
+	 * `Assets` asks for the text domain and the version many times per request, and
+	 * each uncached read would call `get_file_data()`.
+	 *
+	 * During an upgrade the remembered value is the right one. It describes the code
+	 * in memory, which `UpdateHandler` compares. The file on disk is already the
+	 * next release.
 	 */
 	public function get_header( string $header ): ?string {
 		$header = self::HEADERS[ $header ] ?? $header;
@@ -827,8 +774,8 @@ class Plugin {
 		if ( ! \array_key_exists( $header, $this->headers ) ) {
 			$names = \array_unique( array() === $this->headers ? \array_merge( \array_values( self::HEADERS ), array( $header ) ) : array( $header ) );
 
-			// Added rather than assigned: the filtered headers come back on every
-			// read, and one already remembered keeps the value it was read with.
+			// Add with `+=` and do not assign: the filtered headers come back on every read,
+			// and a header already remembered keeps the value it was read with.
 			foreach ( \get_file_data( $this->entry_file, \array_combine( $names, $names ), 'plugin' ) as $name => $value ) {
 				$this->headers += array( $name => '' === $value ? null : $value );
 			}
@@ -838,9 +785,7 @@ class Plugin {
 	}
 
 	/**
-	 * Get the plugin's own declared version.
-	 *
-	 * Shorthand for `get_header( 'Version' )`.
+	 * Returns the plugin's declared version, the same as `get_header( 'Version' )`.
 	 *
 	 * @return string|null The plugin's `Version:` header value, or null if absent.
 	 */
@@ -849,9 +794,10 @@ class Plugin {
 	}
 
 	/**
-	 * Check if WordPress debug mode is enabled.
+	 * Returns whether WordPress debug mode is enabled.
 	 *
-	 * Read fresh, so a late `define( 'WP_DEBUG' )` is still reflected.
+	 * The method reads the constant on every call, so a late `define( 'WP_DEBUG' )`
+	 * counts.
 	 *
 	 * @return bool True if the WP_DEBUG constant is defined and set to true.
 	 */
@@ -860,7 +806,7 @@ class Plugin {
 	}
 
 	/**
-	 * Check if WP-CLI is active.
+	 * Returns whether WP-CLI is active.
 	 *
 	 * @return bool True if the WP_CLI constant is defined and set to true.
 	 */
@@ -869,15 +815,18 @@ class Plugin {
 	}
 
 	/**
-	 * Check if plugin debug mode is enabled.
+	 * Returns whether plugin debug mode is enabled.
 	 *
-	 * The plugin's own constant decides when it is defined: `{SLUG}_DEBUG`
-	 * (`ACME_PLUGIN_DEBUG` for a plugin slugged `acme-plugin`), on only when it
-	 * is exactly `true`. Without it, debug mode is on for a site that is only
-	 * ever its developer's -- {@see is_development_site()} -- and off
-	 * everywhere else. Define it as `false` to turn it off on such a site.
+	 * The plugin's own constant `{SLUG}_DEBUG` decides when it is defined. The
+	 * constant for a plugin slugged `acme-plugin` is `ACME_PLUGIN_DEBUG`.
 	 *
-	 * Read fresh each time, so a late `define()` is still reflected.
+	 * - Debug mode is on only when the constant is exactly `true`.
+	 * - Without the constant, debug mode is on for a development site (see
+	 *   {@see is_development_site()}) and off everywhere else.
+	 * - Define the constant as `false` to turn debug mode off on a development
+	 *   site.
+	 *
+	 * The method reads the constant on every call, so a late `define()` counts.
 	 *
 	 * @return bool
 	 */
@@ -892,14 +841,16 @@ class Plugin {
 	}
 
 	/**
-	 * Whether this install is only ever its developer's.
+	 * Returns whether this install belongs only to its developer.
 	 *
-	 * True when WordPress says so: `wp_get_environment_type()` is `local` or
-	 * `development`, which wp-env and Local set, and which `WP_ENVIRONMENT_TYPE`
-	 * sets anywhere else. The site's address is not asked: where `WP_HOME` is
-	 * built from the request, the visitor would choose the answer.
+	 * It is true when `wp_get_environment_type()` is `local` or `development`.
+	 * wp-env and Local set those values. `WP_ENVIRONMENT_TYPE` sets them
+	 * anywhere else.
 	 *
-	 * Worked out once per request.
+	 * The method does not look at the site's address. Where `WP_HOME` is built from
+	 * the request, the visitor would choose the answer.
+	 *
+	 * The method works the answer out once per request.
 	 *
 	 * @return bool
 	 */
@@ -910,28 +861,24 @@ class Plugin {
 	}
 
 	/**
-	 * Build every declared module, then announce the plugin on its loaded hook.
+	 * Builds every declared module, then fires {@see get_loaded_hook()}.
 	 *
-	 * Call this from the plugin entry file once the modules are declared. It runs
-	 * synchronously, so the caller controls timing: invoke it directly at plugin
-	 * load, or from inside a `plugins_loaded`/`init` hook when a later point is
-	 * needed. Every declared class is built first -- booting as it goes, unless
-	 * it is listed under a hook -- and the plugin then announces itself on
-	 * {@see get_loaded_hook()}, which is where anything waiting for it listens.
+	 * Call it from your entry file after you declare the modules. It runs
+	 * synchronously, so you control the timing. Each declared class is built and
+	 * booted as it goes, unless the class is listed under a hook.
 	 *
-	 * An {@see \Zestry\WPToolkit\Kernel\Abstracts\ActivationHandler} subclass is the one case where
-	 * *when* this is called is load-bearing: WordPress fires `activate_{plugin}`
-	 * immediately after the entry file loads, so a `run()` deferred to a later
-	 * hook is already too late to register the activation callback.
+	 * Call it as the entry file loads if you use an
+	 * {@see \Zestry\WPToolkit\Kernel\Abstracts\ActivationHandler}. WordPress fires
+	 * `activate_{plugin}` right after the entry file loads. A later `run()` is too
+	 * late to register the activation callback.
 	 *
-	 * **Modules boot in the order they are listed**, each fully resolved and
-	 * booted before the next begins. A module that throws stops the ones after it,
-	 * and nothing wraps what it threw: the toolkit's own failures are
-	 * {@see \Zestry\WPToolkit\Kernel\Exceptions\ModuleException}s, and whatever your `on_boot()`
-	 * raises arrives as itself.
+	 * **Modules boot in the order they are listed.**
 	 *
-	 * Called once. A second call throws rather than binding every deferred
-	 * module's hook a second time.
+	 * - A module that throws stops the modules after it.
+	 * - The plugin wraps nothing. The toolkit's own failures are
+	 *   {@see \Zestry\WPToolkit\Kernel\Exceptions\ModuleException}s, and whatever your
+	 *   `on_boot()` throws arrives as it was.
+	 * - A second call to `run()` throws.
 	 *
 	 * @return $this
 	 * @throws ModuleException When a declared class cannot be built, or a discovery module cannot read its root.
@@ -951,15 +898,12 @@ class Plugin {
 		$this->has_run = true;
 		$this->modules->run();
 
-		// Before the announcement, so a listener resolving this plugin from the
-		// devtool registry finds it there.
+		// Expose the plugin before the announcement, so a listener that resolves it from the devtool registry finds it.
 		$this->expose_to_devtool();
 
 		/*
-		 * Last, and the only thing that happens after every module is built --
-		 * which is why it is the hook to reach for rather than an argument here:
-		 * whatever this plugin wanted to do "once everything is up" is a listener
-		 * on it, and so is whatever another plugin wants.
+		 * Fire this last, after every module is built. Anything that should run once everything is up
+		 * listens to this hook, whether it belongs to this plugin or to another plugin.
 		 */
 		\do_action( $this->get_loaded_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 
@@ -967,11 +911,11 @@ class Plugin {
 	}
 
 	/**
-	 * The action this plugin fires at the end of {@see run()}.
+	 * Returns the action that this plugin fires at the end of {@see run()}.
 	 *
-	 * `{slug}_loaded` -- `acme_plugin_loaded` for a plugin slugged `acme-plugin`
-	 * -- passed this plugin. It fires once every declared module is built, so a
-	 * listener can reach any of them:
+	 * The action is `{slug}_loaded`, such as `acme_plugin_loaded` for a plugin
+	 * slugged `acme-plugin`. It passes this plugin and fires once every declared
+	 * module is built, so a listener can reach any of them:
 	 *
 	 * ```
 	 * add_action( 'acme_plugin_loaded', function ( $plugin ) {
@@ -979,9 +923,9 @@ class Plugin {
 	 * } );
 	 * ```
 	 *
-	 * **It is also a heading a module can be listed under.** A module under this
-	 * hook is built when it fires rather than in declaration order, which is how
-	 * a module says "after everything else this plugin has":
+	 * **A module can be listed under this hook as a heading.** The plugin builds it
+	 * when the hook fires and not in declaration order. That is how a module says
+	 * "after everything else this plugin has":
 	 *
 	 * ```
 	 * // bootstrap.php
@@ -990,16 +934,12 @@ class Plugin {
 	 * ),
 	 * ```
 	 *
-	 * It fires wherever `run()` is called from, so a plugin that runs as it loads
-	 * announces itself before `init` and one that runs from a later hook
-	 * announces itself then. A module whose work WordPress will not accept that
-	 * early belongs under `'init'` instead.
+	 * The hook fires wherever `run()` is called, so it can fire before `init`. List
+	 * a module whose work WordPress does not accept that early under `'init'`.
 	 *
-	 * Underscored throughout -- `acme_plugin_loaded`, not `acme-plugin-loaded` --
-	 * which is how WordPress spells an action and what keeps this from being the
-	 * one hook that reads differently from every other one on the site. Composed
-	 * here rather than through {@see get_namespaced_name()}, whose job is to pass
-	 * both halves through exactly as written.
+	 * The name uses underscores because that is how WordPress spells an action. The
+	 * method does not use {@see get_namespaced_name()}, which passes both halves
+	 * through as written.
 	 *
 	 * @return string The action name.
 	 */
@@ -1008,26 +948,26 @@ class Plugin {
 	}
 
 	/**
-	 * Make this plugin reachable by `wp zt`, and by nothing else.
+	 * Makes this plugin reachable by `wp zt` and by nothing else.
 	 *
-	 * The devtool commands read a plugin from its files -- `zestry.json`,
-	 * `bootstrap.php`, what is on disk -- which answers what a plugin is
-	 * *declared* to be. It cannot answer what it *became*: a slug the entry file
-	 * passed explicitly, a root an initializer moved. Those live only on the
-	 * instance WordPress just built, and that instance already exists by the
-	 * time a `wp zt` command runs. This publishes it rather than rebuilding it.
+	 * The devtool commands read a plugin from `zestry.json`, `bootstrap.php` and
+	 * what is on disk. Those files say what the plugin is declared to be.
 	 *
-	 * Guarded by `ZESTRY_DEVTOOL`, which this package's autoload shim defines only
-	 * after establishing that this is a `wp` run from inside a plugin requiring
-	 * it. A web request never defines it, so nothing here runs on a page load.
+	 * They do not say what it became, such as a slug that the entry file passed.
+	 * Only the instance that WordPress built knows that. This method publishes that
+	 * instance and does not rebuild it.
 	 *
-	 * A plain global, deliberately. A static on this class would be per-copy:
-	 * every plugin owns its own rewritten `Plugin`, so two plugins on one site
-	 * have two unrelated classes and two unrelated statics, and a devtool
-	 * looking for "the plugin here" would find whichever namespace it happened
-	 * to be compiled against. The key is the plugin's own directory, which is
-	 * also what `ConsumerPlugin` resolves from the working directory, so the
-	 * lookup is exact rather than "the last one to run".
+	 * The `ZESTRY_DEVTOOL` constant guards it. The package's autoload shim defines it
+	 * only for a `wp` run from inside a plugin that requires the package. Nothing here
+	 * runs on a page load.
+	 *
+	 * @rationale
+	 * The registry is a plain global. A static on this class would exist once per
+	 * copy, because every plugin owns its own rewritten `Plugin`.
+	 *
+	 * A devtool would find whichever namespace it was compiled against. The key is
+	 * the plugin's directory, which `ConsumerPlugin` also resolves from the working
+	 * directory.
 	 *
 	 * @return void
 	 */
@@ -1044,16 +984,15 @@ class Plugin {
 	}
 
 	/**
-	 * The name of a plugin's own debug constant.
+	 * Returns the name of a plugin's own debug constant.
 	 *
-	 * `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores, so a plugin
-	 * slugged `acme-crm` reads `ACME_CRM_DEBUG`. {@see is_plugin_debug()} is what
-	 * asks whether it is set.
+	 * The name is `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores. A
+	 * plugin slugged `acme-crm` reads `ACME_CRM_DEBUG`. {@see is_plugin_debug()} asks
+	 * whether the constant is set.
 	 *
-	 * Static, and taking the slug rather than reading its own, so tooling can name
-	 * the constant for a plugin that is not running -- `wp zt debug` writes this
-	 * name into `wp-config.php`, and a second spelling of the rule would be a
-	 * command that turns on a constant nothing reads.
+	 * The method is static and takes the slug. Tooling can name the constant for a
+	 * plugin that is not running. `wp zt debug` writes this name into
+	 * `wp-config.php`.
 	 *
 	 * @param string $slug The plugin slug.
 	 * @return string
@@ -1063,20 +1002,18 @@ class Plugin {
 	}
 
 	/**
-	 * The name of the action a plugin fires once it has run.
+	 * Returns the name of the action a plugin fires once it has run.
 	 *
-	 * What {@see get_loaded_hook()} answers for a running plugin. Static, and
-	 * taking the slug, so tooling can name the hook for a plugin that is not
-	 * running -- the generated test case heads its acting modules with it, and
-	 * a second spelling of the rule would be a heading nothing fires.
+	 * It gives the same answer as {@see get_loaded_hook()}, for a plugin that is not
+	 * running. The method is static and takes the slug, so tooling can name the hook.
+	 * The generated test case heads its acting modules with it.
 	 *
 	 * @param string $slug The plugin slug.
 	 * @return string
 	 */
 	public static function get_loaded_hook_of( string $slug ): string {
-		// A slug is a lowercase letter, then lowercase letters, digits and single
-		// dashes, so swapping the separator is the whole conversion --
-		// `Str::snake()` would read `acme-crm2` as `acme_crm_2`.
+		// A slug holds lowercase letters, digits and single dashes, so swapping the separator is the whole conversion.
+		// Do not use `Str::snake()`: it reads `acme-crm2` as `acme_crm_2`.
 		return \str_replace( '-', '_', $slug ) . '_loaded';
 	}
 }

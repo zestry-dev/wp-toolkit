@@ -18,15 +18,15 @@ namespace Zestry\WPToolkit\Modules;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 
 /**
- * Provides an in-memory registry for values shared during one request.
+ * An in-memory registry for values shared during one request.
  *
- * Unlike Options, values are never written to the database. This is useful for
- * request-scoped coordination: one module stores something another needs later
- * in the same request, without a global or a database round trip.
+ * Unlike Options, this module never writes to the database. One module can
+ * store a value, and another module can read it later in the same request. No
+ * global and no database round trip is needed.
  *
  * @example Sharing a value across one request
- * `has()` is the way to tell a stored `null` from an absent key -- `get()`
- * returns `null` for both.
+ * `has()` tells a stored `null` from an absent key. `get()` returns `null` for
+ * both.
  *
  * ```
  * $globals = $plugin->get( Globals::class );
@@ -45,22 +45,24 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 class Globals extends Module {
 
 	/**
-	 * Global values registry.
+	 * The stored values.
 	 *
 	 * @var array<string, mixed>
 	 */
 	private array $registry = array();
 
 	/**
-	 * Set a global value.
+	 * Store a value under a key.
 	 *
-	 * Setters here do not chain. Only `Plugin`'s builder methods are fluent.
+	 * Setters here do not chain. Only the builder methods of `Plugin` are
+	 * fluent.
 	 *
 	 * @rationale
-	 * Keep every setter here void. A setter that returned `$this` would make
-	 * `$globals->set(...)->set(...)` work while the identical-looking call on
-	 * the `Options` store is a fatal, so the two stores would read alike and
-	 * behave differently.
+	 * Every setter here returns void. A setter that returned `$this` would make
+	 * `$globals->set(...)->set(...)` work. The same call on the `Options` store
+	 * is a fatal error.
+	 *
+	 * The two stores would read alike and behave differently.
 	 *
 	 * @param string $key   The registry key.
 	 * @param mixed  $value The value to store.
@@ -71,15 +73,15 @@ class Globals extends Module {
 	}
 
 	/**
-	 * Get a global value.
+	 * Read a stored value.
 	 *
-	 * Existence is checked with has() rather than a null comparison, so a value
-	 * that was explicitly stored as null is returned as null and is not confused
-	 * with a key that was never set.
+	 * A value stored as null is returned as null. It is not confused with a key
+	 * that was never set. The method checks existence with has() and not with a
+	 * null comparison.
 	 *
-	 * @param string $key     The registry key.
-	 * @param mixed  $fallback The default value if key does not exist.
-	 * @return mixed The stored value or default.
+	 * @param string $key      The registry key.
+	 * @param mixed  $fallback Returned when the key does not exist.
+	 * @return mixed The stored value, or `$fallback`.
 	 */
 	public function get( string $key, $fallback = null ): mixed {
 		if ( $this->has( $key ) ) {
@@ -90,7 +92,7 @@ class Globals extends Module {
 	}
 
 	/**
-	 * Check if a global value exists.
+	 * Whether a value is stored under a key.
 	 *
 	 * @param string $key The registry key.
 	 * @return bool True if the key exists, false otherwise.

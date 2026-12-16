@@ -64,7 +64,7 @@ Catch the subclasses individually only when you genuinely handle them differentl
 
 [Reference](kernel/module-exception.md)
 
-The base class, and thrown directly for four things: a `bootstrap.php` the plugin cannot read, a module that acts on its own left at the top level, a module nothing declared, and a module asked for before its hook.
+The base class, and thrown directly for four things: a `bootstrap.php` the plugin cannot read, a `Bootable` module left at the top level, a module nothing declared, and a module asked for before its hook.
 
 ### A `bootstrap.php` the plugin cannot read
 
@@ -80,7 +80,7 @@ heading above it: `'init' => array( Acme\Plugin\Core\Modules\Cron\Cron::class )`
 
 **What causes it.** A `bootstrap.php` with no `return`, or one returning something other than an array. A class entry whose value is an array rather than the callback that configures it.
 
-**What to do.** The top level is for modules that do nothing until asked; a module that acts on its own goes under the hook it acts on, and a class entry's value is the callback that configures it:
+**What to do.** List a `Bootable` module under the hook that should run its `on_boot()`. A class entry's value is the callback that configures it:
 
 ```php
 // bootstrap.php
@@ -106,17 +106,15 @@ return array(
 
 Add `:priority` to order a heading against everything else on that hook — `'init:20'` runs behind the default 10.
 
-### A module that acts on its own, left at the top level
+### A `Bootable` module left at the top level
 
 ```
-Acme\Plugin\Modules\Shortcodes acts when it is built, so it has to be listed under
-the hook it acts on. In /…/acme-plugin/bootstrap.php move it into a group:
-`'acme_plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` boots it once
-the whole plugin is up, and `'init' => array( Acme\Plugin\Modules\Shortcodes::class )`
-waits for WordPress. The top level is for modules that do nothing until something asks.
+Acme\Plugin\Modules\Shortcodes is Bootable, so list it under the hook that should run its on_boot(), not at the top level of /…/acme-plugin/bootstrap.php.
+Use `'acme_plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` to boot it once the whole plugin is up,
+or `'init' => array( Acme\Plugin\Modules\Shortcodes::class )` to wait for WordPress.
 ```
 
-**What causes it.** The class implements `Bootable`, so it acts the moment it is built — and the top level says nothing about when that is. The two headings the message names cover almost every module.
+**What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. The top level names no hook. The two headings the message names cover almost every module.
 
 **What to do.** Move it under a heading. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is where anything WordPress will not accept earlier belongs.
 

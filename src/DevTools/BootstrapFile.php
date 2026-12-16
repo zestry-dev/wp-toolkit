@@ -18,16 +18,15 @@ namespace Zestry\WPToolkit\DevTools;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 
 /**
- * Declares modules in a consuming plugin's `bootstrap.php`.
+ * Declares modules in your plugin's `bootstrap.php`.
  *
- * That file lists the modules a plugin uses, and `Plugin::bootstrap()` reads
- * it. Both `wp zt add` and `wp zt make module` write to it, so a module is
- * active as soon as it is created rather than requiring a manual edit.
+ * `Plugin::bootstrap()` reads that file to learn which modules the plugin uses.
+ * `wp zt add` and `wp zt make module` both write to it. A module is active
+ * as soon as it is created and needs no manual edit.
  *
- * The file is real PHP holding real closures, so it is appended to rather than
- * rewritten: a new entry goes in immediately before the closing `);`, leaving
- * everything already there untouched. A module already declared is skipped
- * rather than duplicated, keeping whatever configuration is on it.
+ * The file is real PHP holding real closures, so the class appends and does not rewrite.
+ * A new entry goes immediately before the closing `);`, and everything already
+ * there stays. The class skips a module that is already declared and keeps its configuration.
  */
 class BootstrapFile extends Module {
 
@@ -57,10 +56,9 @@ class BootstrapFile extends Module {
 	/**
 	 * Declare several modules in one pass.
 	 *
-	 * Entries are grouped by the heading they go under and written one group at
-	 * a time, since each insertion moves every offset after it -- the file is
-	 * re-read between groups rather than the offsets adjusted, which is the
-	 * version that cannot drift.
+	 * The method groups entries by the heading they go under and writes one
+	 * group at a time. Each insertion moves every offset after it. The method
+	 * re-reads the file between groups and does not adjust offsets.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param array<class-string, array{config: string|null, hook: string|null, priority: int}> $classes How to write each entry, keyed by class name.
@@ -120,10 +118,10 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * Whether a plugin has a `bootstrap.php` at all.
+	 * Whether a plugin has a `bootstrap.php`.
 	 *
-	 * Absent is a choice rather than a mistake: a plugin may declare its modules
-	 * in its entry file by hand instead.
+	 * A missing file is a choice and not a mistake. A plugin may declare its
+	 * modules in its entry file by hand.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return bool
@@ -135,19 +133,20 @@ class BootstrapFile extends Module {
 	/**
 	 * Every class the file declares, and whether it carries an initializer.
 	 *
-	 * Evaluated by `require`ing the file rather than tokenizing it, because
-	 * that is what {@see \Zestry\WPToolkit\Kernel\Plugin::bootstrap()} itself does: a value
-	 * built from a constant or a ternary is then reported as the plugin will
-	 * actually see it, not as it is spelled. `Foo::class` resolves at compile
-	 * time without autoloading, so this needs none of the consumer's classes to
-	 * be loadable.
+	 * The method `require`s the file and does not tokenize it, as {@see
+	 * \Zestry\WPToolkit\Kernel\Plugin::bootstrap()} does. A value built from a
+	 * constant or a ternary is reported as the plugin sees it.
 	 *
-	 * Reports what is *written*, and nothing more. A heading is flattened away,
-	 * since a class under one is declared as surely as one above it: what happens
-	 * to a class is decided by
-	 * whether it is a {@see \Zestry\WPToolkit\Kernel\Abstracts\Module}, which the caller asks
-	 * the class rather than the file. Deciding whether a declaration is
-	 * *correct* is the caller's job.
+	 * It is not reported as it is spelled. `Foo::class` resolves at compile
+	 * time without autoloading, so none of your classes needs to be loadable.
+	 *
+	 * The method reports what is *written* and nothing more. It flattens a
+	 * heading, because a class under a heading is declared as surely as one
+	 * above it.
+	 *
+	 * The caller asks the class, not the file, whether it is a {@see
+	 * \Zestry\WPToolkit\Kernel\Abstracts\Module}. The caller also decides
+	 * whether a declaration is *correct*.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return array<string, array{initialize: bool}> Keyed by class name, without a leading separator.
@@ -161,10 +160,9 @@ class BootstrapFile extends Module {
 		}
 
 		/*
-		 * A parse error in a `require`d file is a fatal PHP cannot recover
-		 * from, and this command's whole job is to be run when something is
-		 * wrong. TOKEN_PARSE raises a catchable ParseError for the same input,
-		 * so the file is checked before it is ever executed.
+		 * A parse error in a `require`d file is a fatal error PHP cannot recover from,
+		 * and this command runs when something is wrong. TOKEN_PARSE raises a catchable
+		 * ParseError for the same input, so the method checks the file before executing it.
 		 */
 		try {
 			\token_get_all( (string) \file_get_contents( $path ), TOKEN_PARSE );
@@ -188,14 +186,13 @@ class BootstrapFile extends Module {
 	/**
 	 * The lines a module would be declared with.
 	 *
-	 * Printed for a consumer to paste when there is no file to append to, so the
-	 * work is one paste rather than a trip to the docs. A module under a heading
-	 * is printed with the heading around it, since the heading is what says when
-	 * it boots and a bare line would declare something else.
+	 * The command prints the lines for you to paste when there is no file to append to.
+	 * A module under a heading is printed with the heading around it. The heading says
+	 * when the module boots, and a bare line would declare something else.
 	 *
-	 * Fully qualified rather than imported, unlike what gets written into the
-	 * file itself: this is pasted somewhere this class cannot see, so a short
-	 * name would depend on an import that may not be there.
+	 * The names are fully qualified and not imported, unlike what the method
+	 * writes into the file. You paste the lines where this class cannot see the
+	 * imports. A short name would depend on an import that may be missing.
 	 *
 	 * @param string      $class_name Fully qualified module class name.
 	 * @param string|null $config     A commented lead-in written above the entry, or null for none.
@@ -221,11 +218,11 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * That file's path, written the way a reader would recognise it.
+	 * That file's path, written the way a reader recognises it.
 	 *
-	 * Relative to the plugin when it is inside it, which is the usual case and
-	 * the readable one; absolute otherwise, since a path outside the plugin
-	 * shortened against it would be nonsense.
+	 * The path is relative to the plugin when it is inside the plugin, which is the usual
+	 * case. Otherwise it is absolute, because a path outside the plugin shortened
+	 * against it would be wrong.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string
@@ -240,10 +237,14 @@ class BootstrapFile extends Module {
 	/**
 	 * Every class one entry list declares, reading through its headings.
 	 *
-	 * The same shapes `declare_modules()` takes: a bare class name, a class name
-	 * keyed to its configurator, and a heading keyed to a list of either. A
-	 * heading is flattened away here -- callers ask what the plugin declares,
-	 * and every class under a heading is declared as surely as one above it.
+	 * The shapes are the ones `declare_modules()` takes:
+	 *
+	 * - A bare class name.
+	 * - A class name keyed to its configurator.
+	 * - A heading keyed to a list of either.
+	 *
+	 * The method flattens a heading. Callers ask what the plugin declares, and a
+	 * class under a heading is declared as surely as one above it.
 	 *
 	 * @param array<array-key, mixed> $entries The entries as the file returned them.
 	 * @return array<string, array{initialize: bool}> Keyed by class name, without a leading separator.
@@ -252,7 +253,7 @@ class BootstrapFile extends Module {
 		$declarations = array();
 
 		foreach ( $entries as $key => $value ) {
-			// A heading, by the same rule `declare_modules()` reads it: a hook
+			// A heading is told from a class as `declare_modules()` does it: a hook
 			// name never contains a backslash and `Foo::class` always does.
 			if ( \is_string( $key ) && \is_array( $value ) && ! \str_contains( $key, '\\' ) ) {
 				$declarations += $this->read_entries( $value );
@@ -277,8 +278,8 @@ class BootstrapFile extends Module {
 	/**
 	 * The heading a hook and priority are written as.
 	 *
-	 * `init` at WordPress's own default, `init:20` anywhere else -- 10 written
-	 * out would be one more thing to read saying what leaving it out says.
+	 * The heading is `init` at WordPress's default priority and `init:20` at any other.
+	 * Writing out 10 would repeat what leaving it out already says.
 	 *
 	 * @param string $hook     The hook the group boots on.
 	 * @param int    $priority The priority it binds at.
@@ -289,7 +290,7 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * Put a block of entries at a byte offset, opening a line for it if needed.
+	 * Put a block of entries at a byte offset, on a new line if needed.
 	 *
 	 * @param string   $contents The file's contents.
 	 * @param int|null $offset   Where the entries go, or null when there is nowhere.
@@ -304,8 +305,7 @@ class BootstrapFile extends Module {
 		$before = \substr( $contents, 0, $offset );
 
 		// An empty `array()` closes on the line it opened on, so the first entry
-		// needs a line of its own; one that already has entries ends the last of
-		// them with a newline already.
+		// needs its own line. A list with entries already ends its last entry with a newline.
 		if ( ! \str_ends_with( $before, "\n" ) ) {
 			$before .= "\n";
 		}
@@ -328,8 +328,8 @@ class BootstrapFile extends Module {
 			return $this->insert_at( $contents, $offset, $body );
 		}
 
-		// No such heading yet, so this writes one. Blank line above it, since a
-		// heading is a section rather than another entry.
+		// No such heading yet, so the method writes one. A blank line goes above it,
+		// because a heading is a section and not another entry.
 		$group = "\n\t'" . $heading . "' => array(\n" . $body . "\t),\n";
 
 		return $this->insert_at( $contents, $this->find_array_end( $contents ), $group );
@@ -338,9 +338,9 @@ class BootstrapFile extends Module {
 	/**
 	 * The byte offset of the closing bracket of one heading's array.
 	 *
-	 * Tokenized rather than matched, for the reason {@see find_array_end()} is:
-	 * a heading's own name may appear in a comment or a string, and its closing
-	 * bracket is only recognisable by counting from where it opened.
+	 * The method tokenizes the file for the reason {@see find_array_end()} does.
+	 * A heading's name may appear in a comment or a string. Its closing bracket
+	 * can only be found by counting from where it opened.
 	 *
 	 * @param string $contents The file's contents.
 	 * @param string $heading  The heading to find, `hook` or `hook:priority`.
@@ -397,9 +397,9 @@ class BootstrapFile extends Module {
 	/**
 	 * The index of the bracket opening the array a heading points at.
 	 *
-	 * Null when what follows the string is not `=> array(` or `=> [`, which is
-	 * what a string that merely looks like a heading gives -- one inside a
-	 * comparison, or a value rather than a key.
+	 * The method returns null when what follows the string is not `=> array(` or
+	 * `=> [`. A string that only looks like a heading gives null. Examples are a
+	 * string inside a comparison and a string used as a value, not as a key.
 	 *
 	 * @param array<int, array{0: int, 1: string}|string> $tokens The tokenized file.
 	 * @param int                                         $index  Index of the string token.
@@ -439,17 +439,19 @@ class BootstrapFile extends Module {
 	/**
 	 * The file this project reads its module declarations from.
 	 *
-	 * `bootstrap.php` beside the entry file is the default and very nearly
-	 * always the answer, but `Plugin::bootstrap()` takes any path, and nothing
-	 * on disk records which was used. Assuming the default is not a cosmetic
-	 * error: `wp zt doctor` reports every module as undeclared, and `wp zt add`
-	 * appends a declaration to a file the plugin never reads -- which copies a
-	 * module in and leaves it inert, silently.
+	 * `bootstrap.php` beside the entry file is the default and almost always
+	 * the answer. `Plugin::bootstrap()` takes any path, though, and nothing on
+	 * disk records which path the plugin used.
 	 *
-	 * So the running plugin is asked first, and it knows because it is the thing
-	 * that called `bootstrap()`. A plugin that is not running, or that declares
-	 * its modules in the entry file instead, falls back to the default -- which
-	 * is where a declaration should go for a plugin that has no other answer.
+	 * Assuming the default has two effects:
+	 *
+	 * - `wp zt doctor` reports every module as undeclared.
+	 * - `wp zt add` appends a declaration to a file the plugin never reads. The
+	 *   module is copied in and inert, with no message.
+	 *
+	 * The method therefore asks the running plugin first, because the plugin called `bootstrap()`.
+	 * A plugin that is not running, or that declares its modules in the entry file,
+	 * gets the default. That is where a declaration belongs for a plugin with no other answer.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string
@@ -465,15 +467,15 @@ class BootstrapFile extends Module {
 	/**
 	 * The byte offset of the closing bracket of the array the file returns.
 	 *
-	 * Tokenized rather than matched with a pattern, for the same reason
-	 * {@see Copier} tokenizes: this is real PHP, and the shapes a pattern gets
-	 * wrong are ordinary ones. A `);` inside a closure or a trailing comment
-	 * both end a line the same way an array does, and an empty
-	 * `return array();` closes on the line it opened on.
+	 * The method tokenizes the file, as {@see Copier} does, and does not use a
+	 * pattern. This is real PHP, and patterns get ordinary shapes wrong:
 	 *
-	 * Null when the file does not end in a returned array, in which case there
-	 * is no unambiguous place to append and the caller says so rather than
-	 * guessing.
+	 * - A `);` inside a closure or a trailing comment ends a line the way an
+	 *   array does.
+	 * - An empty `return array();` closes on the line it opened on.
+	 *
+	 * The method returns null when the file does not end in a returned array. There is
+	 * then no unambiguous place to append, and the caller reports it and does not guess.
 	 *
 	 * @param string $contents The file's contents.
 	 * @return int|null Byte offset of the closing bracket, or null when there is no returned array.
@@ -483,16 +485,16 @@ class BootstrapFile extends Module {
 		$offsets = array();
 		$offset  = 0;
 
-		// Token positions are reported as lines, so the byte offsets are
-		// accumulated here: an insertion point has to be a position in the file.
+		// Token positions are lines, so the method accumulates byte offsets here.
+		// An insertion point has to be a position in the file.
 		foreach ( $tokens as $index => $token ) {
 			$offsets[ $index ] = $offset;
 			$offset           += \strlen( \is_array( $token ) ? $token[1] : $token );
 		}
 
 		// The last `return` written outside any braces. A configuration closure
-		// may contain its own, and so may a helper function declared above --
-		// both sit inside braces, and neither is the returned array.
+		// or a helper function declared above may contain its own `return`.
+		// Both sit inside braces, and neither is the returned array.
 		$return_index = null;
 		$braces       = 0;
 
@@ -500,8 +502,8 @@ class BootstrapFile extends Module {
 			$text = \is_array( $token ) ? $token[1] : $token;
 
 			// T_CURLY_OPEN and T_DOLLAR_OPEN_CURLY_BRACES are the interpolation
-			// forms inside a double-quoted string; each still closes with a
-			// plain `}`, so both have to count or the depth drifts negative.
+			// forms inside a double-quoted string. Each closes with a plain `}`,
+			// so both have to count or the depth goes negative.
 			if ( '{' === $text || '${' === $text ) {
 				++$braces;
 			} elseif ( '}' === $text ) {
@@ -539,9 +541,9 @@ class BootstrapFile extends Module {
 	/**
 	 * The `use` imports already in the file, keyed by the name they bind.
 	 *
-	 * Tokenized so that the word "use" inside a comment or a string is not
-	 * mistaken for an import, and so an aliased `use X as Y` is recorded under
-	 * the name actually in scope rather than under `X`.
+	 * The method tokenizes the file. The word "use" inside a comment or a string
+	 * is not taken for an import. An aliased `use X as Y` is recorded
+	 * under the name in scope, `Y`, and not under `X`.
 	 *
 	 * @param string $contents The file's contents.
 	 * @return array<string, string> Bound name to fully qualified class name.
@@ -630,10 +632,10 @@ class BootstrapFile extends Module {
 	/**
 	 * How a class should be written in an entry, importing it when it can be.
 	 *
-	 * Imported under its short name unless that name is already bound to a
-	 * different class -- a consumer's own `Path` module beside the toolkit's,
-	 * say -- in which case the entry stays fully qualified rather than
-	 * silently pointing at the wrong one.
+	 * The method imports the class under its short name. The name may already be
+	 * bound to a different class, such as your own `Path` module beside the
+	 * toolkit's. The entry then stays fully qualified and cannot point at the
+	 * wrong class.
 	 *
 	 * @param string                $class_name Fully qualified module class name.
 	 * @param array<string, string> $imports    Names already bound, added to when one is claimed.
@@ -656,8 +658,8 @@ class BootstrapFile extends Module {
 	/**
 	 * Add `use` statements for classes the new entries reference.
 	 *
-	 * Placed immediately above the returned array rather than at the top of the
-	 * file: the imports then sit directly above their only use, and the file's
+	 * The method places the imports immediately above the returned array and not at the top
+	 * of the file. They then sit directly above their only use, and the file's
 	 * header comment and `declare` keep the first lines.
 	 *
 	 * @param string   $contents The file's contents, entries already added.
@@ -676,10 +678,9 @@ class BootstrapFile extends Module {
 		}
 
 		/*
-		 * Joined onto the existing block when there is one. Inserting above the
-		 * `return` instead put a blank line between every import, since each
-		 * command adding a module brought its own separator -- a plugin that had
-		 * run `add` a dozen times ended up with more gaps than imports.
+		 * The method joins the new imports onto the existing block when there is one.
+		 * Inserting above the `return` put a blank line between every import, because each
+		 * `add` command brought its own separator.
 		 */
 		$offset = $this->find_imports_end( $contents );
 
@@ -698,7 +699,7 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * The byte offset just past the last top-level `use` statement's semicolon.
+	 * The byte offset after the semicolon of the last top-level `use` statement.
 	 *
 	 * @param string $contents The file's contents.
 	 * @return int|null Null when the file imports nothing.
@@ -774,10 +775,13 @@ class BootstrapFile extends Module {
 	/**
 	 * Whether a class is already declared in the file's contents.
 	 *
-	 * Read from the file's tokens, so a `Foo::class` in a comment is not a
-	 * declaration and `ImagePath::class` is not `Path::class`. A name counts
-	 * fully qualified, with or without a leading separator, and as a short
-	 * name an import binds to this class.
+	 * The method reads the file's tokens. A `Foo::class` in a comment is not a
+	 * declaration, and `ImagePath::class` is not `Path::class`.
+	 *
+	 * A name counts in two cases:
+	 *
+	 * - It is fully qualified, with or without a leading separator.
+	 * - It is a short name that an import binds to this class.
 	 *
 	 * @param string                $contents   The file's contents.
 	 * @param array<string, string> $imports    Names bound by the file's `use` statements.

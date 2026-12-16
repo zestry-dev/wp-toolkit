@@ -7,13 +7,17 @@
 
 [An ability](#an-ability) &nbsp;·&nbsp; [Generated starting point](#generated-starting-point) &nbsp;·&nbsp; [You must implement](#you-must-implement) &nbsp;·&nbsp; [Methods you can use](#methods-you-can-use)
 
-One thing your plugin can do, described well enough for something else to call it.
+One thing your plugin can do, described for another program to call.
 
-A file in `resources/abilities/` returns one of these, and its filename is the name it registers under: `create-order.php` becomes `{plugin-slug}/create-order`.
+A file in `resources/abilities/` returns one of these. Its filename is the name it registers under: `create-order.php` becomes `{plugin-slug}/create-order`.
 
-The audience is not a person reading your code. WordPress puts every ability on a REST endpoint, and an MCP adapter turns the same registration into a tool an AI agent can call — from your `description()` and your schemas alone, without a line of protocol code on your side. That is what makes this different from a `Route`: a route is a URL you document for developers you can talk to, an ability is a contract something reads on its own.
+WordPress puts every ability on a REST endpoint. An MCP adapter turns the same registration into a tool that an AI agent can call. It works from your `description()` and your schemas alone.
 
-Write for that reader. `description()` is the entire brief an agent gets for deciding whether to call this at all; `input_schema()` is how it knows what to send. Both are worth more care than they look.
+A `Route` is a URL that you document for developers. An ability is a contract that a program reads on its own.
+
+- `description()` is the whole brief an agent gets, to decide whether to call
+the ability.
+- `input_schema()` tells the agent what to send.
 
 ## An ability
 
@@ -74,25 +78,25 @@ use Acme\Plugin\Core\Modules\Validation\Property;
 
 return new class() extends Ability {
 
-	// The ability's name is this file's name -- {plugin-slug}/example. Rename
-	// the file and this is a different ability: an agent's saved tool call, and
-	// any run( '...' ) of your own, stop finding it.
-
-	// Each input, described once. The property says the type and whether it is
-	// required -- no default means required -- and the value is bound before
-	// the methods below run, so read $this->id, not $input['id'].
+	// The ability's name is this file's name: {plugin-slug}/example.
 	//
-	// A rule narrows it. Prefer one that says it in the schema, like OneOf:
-	// that is a limit the caller can read and meet before calling.
+	// If you rename the file, it becomes a different ability. Saved agent tool
+	// calls and your own run( '...' ) calls stop finding the old one.
+
+	// Declare each input as a property. The type is the schema type, and a
+	// property with no default is required. The value is bound before the
+	// methods below run, so read $this->id, not $input['id'].
+	//
+	// A rule narrows a property. A rule such as OneOf states its limit in the
+	// schema, so the caller can read the limit before calling:
 	//
 	// #[OneOf( 'date', 'title' )]
 	// public string $order_by = 'date';
 	//
-	// `__()` cannot go inside an attribute -- PHP allows only constant
-	// expressions there. Say a translated description in input_schema()
-	// instead, which is stated over the schema these declarations already give,
-	// so the property keeps its type, its rules and its required-ness. Drop
-	// the description from the attribute when you do, so it stays in one place:
+	// An attribute cannot contain `__()`, because PHP allows only constant
+	// expressions there. To translate a description, drop it from the attribute
+	// and return it from input_schema(). That method adds to the declarations,
+	// so the property keeps its type, rules and required state:
 	//
 	// #[Property]
 	// public int $id;
@@ -112,34 +116,33 @@ return new class() extends Ability {
 		return \__( 'Example', 'acme-plugin' );
 	}
 
-	// The whole brief an AI agent gets for deciding whether to call this. Say
-	// what it does, what it does not do, and anything a reader would guess
-	// wrong from the label alone.
+	// The text an AI agent reads to decide whether to call this ability. Say
+	// what it does and what it does not do. Add anything the label alone would
+	// lead a reader to guess wrong.
 	public function description(): string {
 		return \__( 'Describe what this does, and what it deliberately does not.', 'acme-plugin' );
 	}
 
 	// What running this does to the site. WordPress turns it into the HTTP
-	// method the REST endpoint demands, so an inaccurate answer here is a 405
-	// for whoever calls you: Read -> GET, Create and Update -> POST,
-	// Delete -> DELETE.
+	// method of the REST endpoint, and answers any other method with a 405.
+	// Read is GET, Create and Update are POST, Delete is DELETE.
 	public function effect(): Effect {
 		return Effect::Read;
 	}
 
-	// Whether anything outside your own PHP may call this. Registering an
-	// ability is useful either way -- run() reaches it from your own code --
-	// and true is what puts it on the REST API and offers it to an MCP adapter.
+	// Whether code outside your own PHP may call this. True puts the ability on
+	// the REST API and offers it to an MCP adapter. False keeps it for
+	// run() calls from your own code.
 	//
-	// Turn it on once permission_check() below is right for a stranger:
-	// WordPress's run endpoint has no authentication of its own, so that check
-	// is the only thing between an anonymous request and handle().
+	// Return true only when permission_check() below is right for a stranger.
+	// WordPress's run endpoint has no authentication of its own. That check is
+	// all that stands between an anonymous request and handle().
 	public function is_public(): bool {
 		return false;
 	}
 
-	// What this returns. Validated after handle(), so a result that does not
-	// match is an error rather than something the caller has to guess at.
+	// The shape of what handle() returns. WordPress checks the result against
+	// it, and a result that does not match is an error.
 	public function output_schema(): array {
 		return array(
 			'type'       => 'object',
@@ -152,29 +155,28 @@ return new class() extends Ability {
 		);
 	}
 
-	// The gate, checked on every way in -- REST, MCP and your own PHP. Returns
-	// a plain bool: WordPress replaces a refusal with a message of its own, so
-	// that a check cannot leak why it said no.
+	// The gate. It runs on every way in (REST, MCP and your own PHP) and
+	// returns only a bool: WordPress replaces a refusal with its own message.
 	//
-	// Ask about the one being acted on, not only the kind: 'edit_posts' lets
-	// any author through to every post, including another author's, by
-	// changing the id. $this->id is already bound here. If yours is not a
-	// post, check that the row belongs to the current user before handle().
+	// Ask about the item being acted on, not only the kind. 'edit_posts' lets
+	// any author edit any post by changing the id.
+	//
+	// $this->id is already bound here. If the item is not a post, check that it
+	// belongs to the current user.
 	public function permission_check( mixed $input ): bool {
 		return \current_user_can( 'edit_post', $this->id );
 	}
 
-	// Reached only once the input validated and the check above passed. Return
-	// a WP_Error for a failure the caller should see; its message is what they
-	// read.
+	// Runs after the input is checked and permission_check() passes. Return a
+	// WP_Error for a failure the caller should see. The caller reads its message.
 	public function handle( mixed $input ): mixed {
 		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 
 	// Reach any declared module with `$this->with( Options::class )`.
 
-	// File this under a category other than your plugin's own -- one of
-	// WordPress's ('site', 'user'), or one you declared with
+	// File this ability under a category other than your plugin's own: a
+	// WordPress one ('site', 'user'), or one you declared with
 	// $abilities->add_categories() in bootstrap.php.
 	//
 	// public function category(): string {
@@ -189,7 +191,7 @@ These 5 methods are abstract: a subclass that does not declare all of them will 
 
 ### `label()`
 
-A short name for this ability.
+A short, translated name for this ability.
 
 ```php
 abstract public function label(): string
@@ -201,7 +203,7 @@ abstract public function label(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Shown wherever abilities are listed. A few words, translated.
+WordPress shows it wherever abilities are listed. Use a few words.
 
 <br>
 
@@ -219,7 +221,13 @@ abstract public function description(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-The most important method here. An agent reads only this to decide whether your ability is the right one to call, so write it as an instruction to a capable stranger: what it does, what it does *not* do, and anything that would surprise someone who guessed from the label. "Cancels an order that has not shipped yet and restocks its items. Refunds are not issued."
+An agent reads only this text to decide whether to call your ability. Write an instruction to a capable stranger:
+
+- What the ability does.
+- What it does not do.
+- Anything that would surprise someone who guessed from the label.
+
+Example: "Cancels an order that has not shipped yet and restocks its items. Refunds are not issued."
 
 <br>
 
@@ -237,7 +245,9 @@ abstract public function effect(): Effect
 | **Return** | `Effect` |
 | **Throws** | — |
 
-Required rather than defaulted, because WordPress turns it into the HTTP method the REST endpoint demands — and every other method gets `405`. An unstated effect is not "unknown" to WordPress, it is "no", which would make a read-only ability `POST`-only. `Effect`.
+You must state it. WordPress turns it into the HTTP method that the REST endpoint demands, and answers every other method with `405`.
+
+WordPress reads an unstated effect as "no", not "unknown". That would make a read-only ability accept `POST` only. See `Effect`.
 
 <br>
 
@@ -255,11 +265,13 @@ abstract public function permission_check( mixed $input ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Checked before `handle()`, on every way into the ability — REST, MCP, and your own PHP alike. This is the gate, so a capability check belongs here rather than in `handle()`.
+Runs before `handle()`, on every way into the ability: REST, MCP and your own PHP. Put the capability check here, not in `handle()`.
 
-Any declared properties are already bound, so a check can name the thing being acted on: `current_user_can( 'edit_post', $this->id )`. They have been checked against their schema, cast, and cleaned by each rule's `sanitize()`, but no rule's `check()` has run yet: the rules run after this allows the call, so a caller turned away never learns what they would have said.
+Declared properties are already bound, so the check can name the thing being acted on: `current_user_can( 'edit_post', $this->id )`. They are checked against their schema, cast, and cleaned by each rule's `sanitize()`.
 
-Unlike `RestRoute::permission_check()` this returns a plain `bool`. WordPress replaces a refusal with a message of its own before the caller sees it — deliberately, so a check cannot leak why it said no to someone who is not allowed — and treats a returned `WP_Error` as a mistake worth reporting with `_doing_it_wrong()`.
+No rule's `check()` has run yet. The rules run after this method allows the call, so a refused caller never learns what they would have said.
+
+Unlike `RestRoute::permission_check()`, this method returns a plain `bool`, so it cannot return a `WP_Error`. WordPress replaces a `false` with its own message before the caller sees it. A check cannot leak why it refused someone.
 
 <br>
 
@@ -277,11 +289,11 @@ abstract public function handle( mixed $input ): mixed
 | **Return** | The result, or a `WP_Error` |
 | **Throws** | — |
 
-Reached only once the input has been validated against `input_schema()` and `permission_check()` has passed. Whatever you return is validated against `output_schema()` in turn, so a shape that disagrees with the schema fails loudly rather than reaching the caller.
+Runs only after the input has been checked against `input_schema()` and `permission_check()` has passed. WordPress checks your return value against `output_schema()`. A result that disagrees with the schema is an error, and the caller never receives it.
 
-Return a `WP_Error` for a failure the caller should see; its message is read by whatever called you, so make it a sentence rather than a code.
+Return a `WP_Error` for a failure the caller should see. Whatever called your ability reads its message, so write a sentence, not a code.
 
-Any declared properties are bound by the time this runs, so read `$this->order_id` rather than `$input['order_id']`.
+Declared properties are bound by now. Read `$this->order_id`, not `$input['order_id']`.
 
 ## Methods you can use
 
@@ -299,9 +311,11 @@ final public function get_name(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename under your plugin's namespace, since abilities share one registry with every other plugin: `create-order.php` gives `{plugin-slug}/create-order`. This is the name a client calls, and the one that appears in `wp-json/wp-abilities/v1/abilities`.
+The name is `{plugin-slug}/` and your filename, because abilities share one registry with every other plugin: `create-order.php` gives `{plugin-slug}/create-order`. A client calls this name, and it appears in `wp-json/wp-abilities/v1/abilities`.
 
-The filename is used exactly as written. WordPress accepts only lowercase letters, digits and dashes in either half of the name, and a file it would refuse is refused here first — `create_order.php` throws a `DiscoveryException` naming the file, at boot, rather than registering under a name you did not type. Spell it with dashes.
+The filename is used as written. WordPress accepts only lowercase letters, digits and dashes in either half. For a filename with any other character, the module throws a `DiscoveryException` that names the file, at boot.
+
+`create_order.php` throws, so spell the filename with dashes.
 
 <br>
 
@@ -319,11 +333,11 @@ public function input_schema(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-WordPress validates against it before your code runs, so `handle()` never sees input that does not fit.
+WordPress checks the input against this schema before your code runs, so `handle()` never sees input that does not fit.
 
-The schema is built for you from your declared properties (see `Property`), which is the shorter way to say the same thing and binds the values onto the object as well. What you return here is stated *over* that rather than instead of it, so a declaration you say nothing about keeps everything it had — its type, its required-ness, its rules, and its binding.
+The toolkit builds the schema from your declared properties (see `Property`), and binds the values onto the object. What you return here is laid over the built schema. A property you name nothing for keeps its type, required-ness, rules and binding.
 
-That is what makes an argument's description translatable. PHP allows only constant expressions in an attribute argument, so `__()` cannot go inside one — leave the description off the attribute and name the property here instead, so it is still written exactly once:
+An attribute argument allows only constant expressions, so `__()` cannot go inside one. To translate a description, leave it off the attribute and name the property here:
 
 ```php
 // Still the declaration: the type, the required-ness and the binding are
@@ -340,9 +354,13 @@ public function input_schema(): array {
 }
 ```
 
-A keyed map is merged into, so the rest of that property is left alone; a list — `required`, an `enum` — is replaced whole. Describe a property you never declared and it is published, and checked when it states a `type`, but nothing binds it, so read that one from `$input`.
-
-Declare no properties at all and what you return here is the entire schema, written by hand. An ability that declares nothing and returns nothing takes no input.
+- A keyed map is merged into the built schema, so the rest of that property
+stays.
+- A list, such as `required` or an `enum`, is replaced whole.
+- A property that you describe here but never declared is published.
+WordPress checks it when it states a `type`. Nothing binds it, so read its value from `$input`.
+- If you declare no properties, what you return is the whole schema, written
+by hand. An ability that declares nothing and returns nothing takes no input.
 
 <br>
 
@@ -360,9 +378,9 @@ public function output_schema(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Validated after `handle()`, so a result that does not match is an error rather than something the caller has to guess at. Worth writing even when the shape feels obvious to you: it is not obvious to the thing calling.
+WordPress checks the result after `handle()`. A result that does not match is an error.
 
-A wide result is worth letting the caller narrow, which WordPress's own abilities do with an optional `fields`. Declare it like any other argument, and an agent that needs two of your twenty properties reads two:
+An optional `fields` argument lets the caller narrow a wide result, as WordPress's own abilities do. An agent that needs two of your twenty properties then reads two:
 
 ```php
 #[Property( 'Which properties to return. All of them, if you leave it out.' )]
@@ -370,7 +388,7 @@ A wide result is worth letting the caller narrow, which WordPress's own abilitie
 public array $fields = array( 'id', 'title', 'status' );
 ```
 
-The `OneOf` is what refuses a name you do not have, so `handle()` can filter on `$this->fields` without checking it first.
+The `OneOf` refuses a name the ability lacks. `handle()` can then filter on `$this->fields` without checking it first.
 
 <br>
 
@@ -388,7 +406,7 @@ public function category(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Defaults to one named after your plugin, registered for you. Return `'site'` or `'user'` for WordPress's own, or another slug you registered yourself — the category has to exist by the time abilities register, or WordPress refuses this one.
+The default is a category named after your plugin, which the toolkit registers. Return `'site'` or `'user'` for WordPress's own categories, or the slug of a category that you registered. The category must exist by the time abilities register, or WordPress refuses this ability.
 
 <br>
 
@@ -406,11 +424,9 @@ public function is_public(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-False by default, matching WordPress: an ability is a registry entry first and an endpoint second, and plenty of them exist only to be composed by code you wrote. Return true to put this one on the REST API and offer it to any MCP adapter installed on the site.
+False by default, as in WordPress. Return true to offer this ability to any MCP adapter installed on the site. It also sets the default of `is_shown_in_rest()`, which puts the ability on the REST API.
 
-Being public is not the same as being unguarded — `permission_check()` still runs. But it is the *only* thing that runs: WordPress's run endpoint checks that the ability is public, validates the input against the schema, and calls your check, with no authentication of its own anywhere in it. An anonymous request reaches `permission_check()` directly, and whatever it returns is the answer. Listing abilities does require a logged-in user; running one does not.
-
-So read `permission_check()` again with a stranger in mind before returning true here.
+`permission_check()` still runs for a public ability. It is the only guard: see the warning on `is_shown_in_rest()`.
 
 <br>
 
@@ -428,9 +444,16 @@ public function is_shown_in_rest(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Follows `is_public()`, since an ability offered to outside callers is normally offered over HTTP as well.
+Follows `is_public()`. WordPress's list and run endpoints both check this value.
 
-Return false from a public ability to separate the two: it stays available to any MCP adapter installed on the site and disappears from `wp-json/wp-abilities/v1/abilities`.
+- The run endpoint checks the input against the schema and calls your
+permission check. It adds no authentication of its own.
+- Listing abilities requires a logged-in user. Running one does not.
+
+Return false from a public ability to keep it available to MCP adapters and remove it from `wp-json/wp-abilities/v1/abilities`.
+
+> [!CAUTION]
+> **An ability shown in REST is open to anonymous requests.** An anonymous request reaches `permission_check()` directly, and its answer decides. Read `permission_check()` with a stranger in mind before you return true.
 
 <br>
 
@@ -448,9 +471,13 @@ public function meta(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-An escape hatch for the parts of `meta` that have no method of their own, merged underneath the ones that do — `annotations` comes from `effect()`, `public` from `is_public()` and `show_in_rest` from `is_shown_in_rest()`.
+The parts of `meta` that have no method of their own go here. The toolkit merges your array under the parts that do:
 
-What you put here is queryable, since WordPress filters on meta: `wp_get_abilities( array( 'meta' => array( 'group' => 'billing' ) ) )` returns the abilities that declared it.
+- `annotations` comes from `effect()`.
+- `public` comes from `is_public()`.
+- `show_in_rest` comes from `is_shown_in_rest()`.
+
+WordPress filters on meta, so `wp_get_abilities( array( 'meta' => array( 'group' => 'billing' ) ) )` returns the abilities that declared that value.
 
 <br>
 
@@ -510,7 +537,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

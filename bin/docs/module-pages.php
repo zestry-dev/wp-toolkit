@@ -148,8 +148,8 @@ function zestry_read_module( string $path ): ?array {
 	preg_match_all( "/const (\w+)_ROOT\s*=\s*'([^']+)'/", $source, $roots );
 
 	/*
-	 * Whether the module acts without being called, which decides where its
-	 * entry goes: a Bootable one is listed under the hook it acts on, and the
+	 * Whether the module is Bootable, which decides where its entry goes: a
+	 * Bootable one is listed under the hook that runs its on_boot(), and the
 	 * top level throws for it. Read from the `implements` clause, which is where
 	 * the class itself says so.
 	 */
@@ -1020,8 +1020,8 @@ function zestry_generate_module_pages( string $root ): int {
 		 * when a module appears to do nothing.
 		 *
 		 * Where the entry goes is not the same for every module, so neither is
-		 * this snippet: a Bootable one acts the moment it is built, so it is
-		 * listed under the hook it acts on and the top level throws for it.
+		 * this snippet: a Bootable one is listed under the hook
+		 * that runs its on_boot() and the top level throws for it.
 		 * Printing the bare form for all of them handed the reader a snippet
 		 * that killed the plugin for two thirds of these pages.
 		 */
@@ -1029,8 +1029,8 @@ function zestry_generate_module_pages( string $root ): int {
 
 		if ( $module['is_bootable'] ) {
 			$page[] = '> **A module is built because `bootstrap.php` lists it, and the heading says when.**'
-				. ' `' . $module['class'] . '` acts the moment it is built, so it goes under the hook it'
-				. ' acts on — which `wp zt add` writes for you. Left at the top level it throws;'
+				. ' `' . $module['class'] . '` is `Bootable`, so it goes under the hook that runs its `on_boot()`.'
+				. ' `wp zt add` writes that for you. Left at the top level it throws;'
 				. ' left out entirely, nothing is discovered and nothing reports why, which is what'
 				. ' [`wp zt doctor`](../../commands/doctor.md) catches.';
 			$page[] = '';
@@ -1055,8 +1055,8 @@ function zestry_generate_module_pages( string $root ): int {
 			}
 		} else {
 			$page[] = '> **A module is built because `bootstrap.php` lists it.**'
-				. ' `' . $module['class'] . '` does nothing until something asks, so it goes at the top'
-				. ' level — which `wp zt add` writes for you. Left out, the first'
+				. ' `' . $module['class'] . '` is not `Bootable`, so it runs only when your code calls it and goes at the top'
+				. ' level. `wp zt add` writes that for you. Left out, the first'
 				. ' `with( ' . $module['class'] . '::class )` throws rather than building it, which'
 				. ' [`wp zt doctor`](../../commands/doctor.md) catches before a request does.';
 			$page[] = '';
@@ -1313,7 +1313,7 @@ function zestry_generate_module_pages( string $root ): int {
 	 * `catch ( ModuleException $e )` covers every way a module can fail to come
 	 * up -- and until now that reached docs/ only as one-line "Throws" cells.
 	 * `PluginAware` and `WithPlugin` are named across eleven pages with nothing
-	 * to link to; `Bootable` is what marks a module that acts on its own.
+	 * to link to; `Bootable` is what makes the plugin call a module's `on_boot()`.
 	 */
 	$kernel_dir = dirname( $output_dir ) . '/kernel';
 
@@ -1329,7 +1329,7 @@ function zestry_generate_module_pages( string $root ): int {
 		'CircularDependencyException' => 'Two classes depend on each other',
 		'PluginAware'                 => 'The contract that makes an object wireable',
 		'WithPlugin'                  => 'The trait that satisfies it',
-		'Bootable'                    => 'What marks a module that acts on its own',
+		'Bootable'                    => 'Makes the plugin call a module\'s on_boot() when a hook fires',
 		'WithFolderWalker'            => 'How every discovery module reads its directory',
 		'WithEnablement'              => 'Let a discovered file say it should not register',
 		'Arr'                         => 'Nested array paths, and the operations you reach for on a list of rows',
@@ -1376,8 +1376,8 @@ function zestry_generate_module_pages( string $root ): int {
 		$index[] = '# Modules';
 		$index[] = '';
 		$index[] = 'A module is anything a plugin is made of, and `bootstrap.php` lists every'
-			. ' one. Some act on their own -- binding a hook, registering a post type,'
-			. ' walking a directory -- and some only work when you call them. Listing one is'
+			. ' one. Some implement `Bootable`, and the plugin calls their `on_boot()` when a'
+			. ' hook fires. The rest run only when your code calls them. Listing one is'
 			. ' what builds it, and nothing outside that file is ever built.';
 		$index[] = '';
 		$index[] = '## What your files are named';
@@ -1407,9 +1407,9 @@ function zestry_generate_module_pages( string $root ): int {
 			. ' not just a prefix of it. A block namespaced anything else still registers and'
 			. ' works in the editor, but its PHP render never runs.';
 		$index[] = '';
-		$index[] = 'All of them extend [`Module`](module.md). One that acts on its own also'
-			. ' implements [`Bootable`](../kernel/bootable.md), whose `on_boot()` runs when'
-			. ' the plugin builds it; a module without it works only when you call it.';
+		$index[] = 'All of them extend [`Module`](module.md). One that implements'
+			. ' [`Bootable`](../kernel/bootable.md) has its `on_boot()` run when the hook it is'
+			. ' listed under fires; a module without it runs only when your code calls it.';
 
 	$index[] = '';
 	$index[] = 'Everything here is optional. `wp zt add <name>` copies one into your'

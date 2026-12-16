@@ -37,40 +37,47 @@ use Zestry\WPToolkit\DevTools\RuntimePlugin;
 /**
  * AddCommand class.
  *
- * The flow behind `wp zt add <module>...` (`resources/commands/add.php`): read
- * the project's zestry.json for its namespace, text domain, and destination
- * root, resolve the requested modules' transitive dependencies against the
- * registry, then copy them. `zestry.json`'s `text_domain` may be null, which
- * `Copier` treats as "leave text-domain strings untouched" rather than
- * requiring one.
+ * The flow behind `wp zt add <module>...` (`resources/commands/add.php`).
  *
- * A module whose destination already exists is skipped, so a consumer's own
- * edits are never replaced silently. `--force` keeps it in the batch instead,
- * after one confirmation naming every module -- and every edited file -- the
- * batch would replace; declining copies nothing at all.
+ * The command does these steps:
+ *
+ * - Read the project's zestry.json for its namespace, text domain and destination root.
+ * - Resolve the transitive dependencies of the requested modules against the registry.
+ * - Copy the modules.
+ *
+ * The `text_domain` of zestry.json may be null. `Copier` then leaves text-domain strings
+ * untouched and does not require one.
+ *
+ * The command skips a module whose destination already exists, so your edits
+ * are never replaced silently. `--force` keeps such a module in the batch after
+ * one confirmation.
+ *
+ * The confirmation names every module and every edited file the batch would
+ * replace. Declining copies nothing.
  */
 abstract class AddCommand extends Command {
 
 	/**
 	 * The migration `queue` ships, without its `.php` extension.
 	 *
-	 * Fixed rather than generated at copy time, so a second `add` recognises the
-	 * file it already wrote instead of writing another one beside it -- and so
-	 * this name means the same thing in every plugin, which is what lets the
-	 * module point at it by name when the table is missing.
+	 * The name is fixed and not generated at copy time. A second `add` then
+	 * recognises the file it already wrote and does not write another.
 	 *
-	 * The timestamp is the Unix epoch, which is doing two jobs. It sorts before
-	 * anything a plugin can author, since `wp zt make migration` stamps
-	 * `gmdate( 'YmdHis' )` and nothing it produces is earlier -- so a migration
-	 * of yours may dispatch a job, or otherwise touch the queue, without having
-	 * to know this one exists. And it reads as a sentinel rather than as a date
-	 * somebody chose, which is what it is: shipped migrations sit in 1970 and
-	 * yours sit in real time, so the two can never be mistaken for each other.
+	 * The name is the same in every plugin. The module can point at it by name
+	 * when the table is missing.
+	 *
+	 * The timestamp is the Unix epoch, for two reasons:
+	 *
+	 * - It sorts before anything a plugin can author, because `wp zt make migration` stamps
+	 * `gmdate( 'YmdHis' )`. Your own migration may dispatch a job without
+	 * knowing this one exists.
+	 * - It reads as a sentinel and not as a chosen date. Shipped migrations sit in 1970 and yours
+	 *   sit in real time, so the two cannot be mistaken for each other.
 	 */
 	public const QUEUE_TABLE_MIGRATION = '19700101000000-create-queue-table';
 
 	/**
-	 * Resolve, and copy, the requested modules and their dependencies.
+	 * Resolve and copy the requested modules and their dependencies.
 	 *
 	 * @param array $args
 	 * @param array $assoc_args
@@ -117,10 +124,9 @@ abstract class AddCommand extends Command {
 		}
 
 		/*
-		 * Both ends carry the `Core/` segment, and neither carries anything more
-		 * specific: each copied file already declares its own `Zestry\WPToolkit\Modules\...`
-		 * namespace, which Copier's rewrite preserves as a suffix after stripping
-		 * the `Zestry\WPToolkit` prefix. Appending `\Modules` here would duplicate it.
+		 * Both ends carry the `Core/` segment and nothing more specific. Each copied file
+		 * declares its own `Zestry\WPToolkit\Modules\...` namespace, and Copier's rewrite keeps
+		 * the part after the `Zestry\WPToolkit` prefix. Appending `\Modules` here would duplicate it.
 		 */
 		$project_root = Copier::get_target_root( Str::join_path( $plugin_root, \trim( $config['root'], '/\\' ) ) );
 		$namespace    = Copier::get_target_namespace( $config['namespace'] );
@@ -143,8 +149,8 @@ abstract class AddCommand extends Command {
 			$to_copy = \array_values( \array_diff( $to_copy, $existing ) );
 		}
 
-		// A module from this release beside a kernel and modules from an older
-		// one: written against a contract the rest of the copy does not have.
+		// This release's module beside the kernel and modules of an older release.
+		// The module is written against a contract the rest of the copy does not have.
 		try {
 			$is_current = $this->with( Manifest::class )->is_current( $plugin_root );
 		} catch ( \RuntimeException $exception ) {
@@ -181,8 +187,8 @@ abstract class AddCommand extends Command {
 			$this->log( ( \in_array( $name, $existing, true ) ? 'Replaced ' : 'Added ' ) . $name );
 		}
 
-		// Merged into whatever previous runs recorded, since this copies one
-		// module at a time and the manifest describes the whole copied tree.
+		// Merge into what previous runs recorded. This copies one module at a time,
+		// and the lock describes the whole copied tree.
 		$this->with( Manifest::class )->record( $plugin_root, $written );
 
 		$this->after_copy( $to_copy, $plugin_root, $force );
@@ -193,18 +199,20 @@ abstract class AddCommand extends Command {
 	/**
 	 * Set up anything a copied module needs beyond its own source files.
 	 *
-	 * Runs once, after every module has been copied, with the names that were
-	 * actually copied -- a module skipped as already-present is not in the list,
-	 * so its setup does not run again either. `blocks` and `assets` use it to
-	 * write the npm scripts, TypeScript config and build configuration those
-	 * need, which is wiring no amount of PHP copying provides, and `queue` to
-	 * write its table's migration.
+	 * The method runs once, after every module is copied, with the names that
+	 * were copied. A module skipped as already present is not in the list, so
+	 * its setup does not run again.
 	 *
-	 * `--force` reaches one of those files: `webpack.config.js`, which decides
-	 * the shape of the manifest the Assets module reads, so a release that
-	 * changes that shape needs it rewritten. Nothing else is: the block
-	 * toolchain's files are shared with `init`'s own, and a migration may
-	 * already have run.
+	 * `blocks` and `assets` use it to write the npm scripts, TypeScript config
+	 * and build configuration they need. `queue` uses it to write the migration
+	 * for its table.
+	 *
+	 * `--force` reaches one of those files: `webpack.config.js`. It decides the
+	 * shape of the manifest that the Assets module reads. A release that
+	 * changes the shape needs the file rewritten.
+	 *
+	 * `--force` reaches nothing else. The block toolchain's files are shared
+	 * with `init`'s own, and a migration may already have run.
 	 *
 	 * @param string[] $copied      The module names that were copied.
 	 * @param string   $plugin_root Absolute path to the consuming plugin's root.
@@ -215,10 +223,9 @@ abstract class AddCommand extends Command {
 		$this->declare_in_bootstrap( $copied, $plugin_root );
 
 		/*
-		 * The declarations, not the copied files. Every copied file's hash is
-		 * recorded by the manifest as it is written, and `wp zt update` tells
-		 * an upstream change from a local edit by comparing against it --
-		 * formatting after the fact would report all of them as edited.
+		 * The method formats the declarations and not the copied files. The lock records
+		 * every copied file's hash as the file is written, and `wp zt update` compares against
+		 * it to find your edits. Formatting afterwards would report all of them as edited.
 		 */
 		$this->with( Formatter::class )->format( $plugin_root, array( \rtrim( $plugin_root, '/\\' ) . '/bootstrap.php' ) );
 
@@ -238,12 +245,11 @@ abstract class AddCommand extends Command {
 	/**
 	 * Declare each copied module in the plugin's `bootstrap.php`.
 	 *
-	 * Copying a module's files is only half of adding it: a module binds no
-	 * hooks until the plugin builds it, and being listed here is what builds
-	 * it. Declaring it as it is copied makes it active straight away, without
-	 * requiring a manual edit.
+	 * Copying a module's files is half of adding it. A module binds no hooks until the plugin
+	 * builds it, and the declaration here builds it. Declaring the module as it is copied
+	 * makes it active at once, with no manual edit.
 	 *
-	 * Every copied module is declared, whether or not it acts on its own:
+	 * The method declares every copied module, whether or not it is {@see Bootable}.
 	 * `bootstrap.php` is the whole inventory, and nothing outside it is built.
 	 *
 	 * @param string[] $copied      The module names that were copied.
@@ -267,18 +273,16 @@ abstract class AddCommand extends Command {
 			$source = $registry[ $name ]['source'];
 
 			/*
-			 * Guards the registry rather than the copy: every entry is a Module,
-			 * and a declaration is only meaningful for one.
+			 * This guards the registry and not the copy. Every entry is a Module,
+			 * and a declaration only means something for a Module.
 			 */
 			if ( ! \is_a( $source, Module::class, true ) ) {
 				continue;
 			}
 
-			// The same class under the project's own namespace: only the root
-			// segment differs, so a directory module keeps its `Ajax\Ajax` tail.
-			// The whole root namespace, not up to the first backslash -- the two were
-			// the same while the root was one segment, and a copied class landed a
-			// segment too deep the moment it became two.
+			// The same class under your namespace. Only the root namespace differs, so a
+			// directory module keeps its `Ajax\Ajax` tail. The method removes the whole root
+			// namespace and not only up to the first backslash, because the root has two segments.
 			$class_name = $namespace . '\\' . Copier::get_relative_class( $source );
 
 			$source_path      = $this->with( Path::class )->get_plugin_path( 'src/' . Copier::get_relative_source( $source ) );
@@ -291,10 +295,9 @@ abstract class AddCommand extends Command {
 		}
 
 		/*
-		 * A plugin may legitimately have no bootstrap.php: it may declare its
-		 * modules in the entry file, or have been initialized before this file
-		 * existed. Logged rather than warned, since neither is an error, and
-		 * the entries are printed so they can be pasted in directly.
+		 * A plugin may have no bootstrap.php. It may declare its modules in the entry file,
+		 * or it may have been initialized before this file existed. Neither is an error, so
+		 * the command logs and does not warn, and it prints the entries to paste in.
 		 */
 		if ( ! $this->with( BootstrapFile::class )->exists( $plugin_root ) ) {
 			$this->log( 'No bootstrap.php found. Declare these modules in your entry file:' );
@@ -316,15 +319,14 @@ abstract class AddCommand extends Command {
 			return;
 		}
 
-		// Already declared is the ordinary result of re-running the command,
-		// and says nothing a consumer needs to act on.
+		// Already declared is the ordinary result of re-running the command.
+		// It needs no action from you.
 		if ( DeclarationResult::AlreadyDeclared === $result ) {
 			return;
 		}
 
-		// Anything else means the modules are on disk but inert, which is worth
-		// interrupting for: the same paste-ready lines as the no-file branch
-		// above, so the recovery is one paste either way.
+		// Anything else means the modules are on disk but inert, so the command warns.
+		// It prints the paste-ready lines of the no-file branch above, so recovery is one paste.
 		$this->warning( 'Could not write to bootstrap.php. Declare these modules by hand:' );
 
 		foreach ( $classes as $class_name => $entry ) {
@@ -338,18 +340,18 @@ abstract class AddCommand extends Command {
 	 * When a module says it has to boot, read from its own docblock.
 	 *
 	 * `@setup-hook` names the hook and `@setup-hook-priority` the priority. A
-	 * module that names neither and acts on its own gets the plugin's own
-	 * `{slug}_loaded` action, which is the answer that suits almost all of them:
-	 * it fires at the end of `run()`, so the module boots after every other one
-	 * the plugin has. The tag is for the few that need something else.
+	 * module that names neither and is {@see Bootable} gets the plugin's
+	 * `{slug}_loaded` action. That action suits almost every module.
 	 *
-	 * A module that is not {@see Bootable} gets no hook at all -- it does
-	 * nothing when built, so there is nothing to time, and a bare entry says
-	 * that plainly.
+	 * It fires at the end of `run()`, so the module boots after every other
+	 * module. A module that sets the tag boots on that hook instead.
 	 *
-	 * Written into `bootstrap.php` either way rather than defaulted at runtime:
-	 * the kernel refuses a `Bootable` module whose entry is silent about
-	 * timing, so what this writes is what makes the entry complete.
+	 * A module that is not {@see Bootable} gets no hook. It has no `on_boot()` to run, so there
+	 * is nothing to time, and a bare entry says so.
+	 *
+	 * The method writes the heading into `bootstrap.php` and does not default it at runtime.
+	 * The kernel refuses a `Bootable` module whose entry says nothing about timing, so the
+	 * written heading completes the entry.
 	 *
 	 * @param string $source_path Absolute path to the module's own source.
 	 * @param string $class_name  The module class, for whether it is Bootable.
@@ -386,17 +388,16 @@ abstract class AddCommand extends Command {
 	/**
 	 * Write the JavaScript build wiring a block needs.
 	 *
-	 * Copying the Blocks module gives a plugin the PHP half of a block; the
-	 * other half is a build, and a plugin that has never built JavaScript has
-	 * nothing to run one with. No `webpack.config.js` is written here:
-	 * `wp-scripts` already finds every block by globbing `src/**\/block.json`,
-	 * so blocks alone need no config file. {@see set_up_asset_build()} writes
-	 * one, because shared packages are the thing `wp-scripts` has no opinion
-	 * about.
+	 * Copying the Blocks module gives a plugin the PHP half of a block. The
+	 * other half is a build, and a plugin that never built JavaScript has
+	 * nothing to run one with.
 	 *
-	 * Everything is additive. An existing script, dependency or `.gitignore`
-	 * entry is left exactly as it was and reported as skipped, so running this
-	 * twice changes nothing the second time.
+	 * The method writes no `webpack.config.js`, because `wp-scripts` finds
+	 * every block by globbing `src/**\/block.json`. {@see set_up_asset_build()}
+	 * writes one, because `wp-scripts` has no opinion about shared packages.
+	 *
+	 * The method only adds. It skips an existing script, dependency or `.gitignore`
+	 * entry and reports it as skipped, so a second run changes nothing.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return void
@@ -419,15 +420,16 @@ abstract class AddCommand extends Command {
 	/**
 	 * Write the migration that creates the queue table.
 	 *
-	 * The Queue module needs a table, and this is how it gets one: a migration
-	 * in your own `resources/migrations/` directory, run when you run the rest
-	 * of them. Nothing creates the table behind your back -- a schema change on
-	 * a request that only wanted to queue an email is exactly the surprise this
-	 * toolkit tries not to spring.
+	 * The Queue module needs a table. The table comes from a migration in your
+	 * own `resources/migrations/` directory. It runs with the rest of your
+	 * migrations.
 	 *
-	 * Additive like everything else here. Any migration already ending in
-	 * `-create-queue-table.php` is left alone, whatever its timestamp, so a
-	 * second `wp zt add queue` writes nothing and an edited one keeps its edits.
+	 * Nothing creates the table behind your back. A schema change on a request
+	 * that only wanted to queue an email is a surprise this toolkit avoids.
+	 *
+	 * The method only adds, like everything else here. It leaves alone any migration that ends in
+	 * `-create-queue-table.php`, whatever its timestamp. A second `wp zt add queue` writes
+	 * nothing, and an edited migration keeps its edits.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return void
@@ -437,10 +439,9 @@ abstract class AddCommand extends Command {
 		$directory = $root . '/' . Migrations::MIGRATIONS_ROOT;
 		$existing  = \glob( $directory . '/*-create-queue-table.php' );
 
-		// Matched by suffix rather than by the whole filename: a plugin that
-		// renamed the timestamp still has the migration, and writing a second
-		// one would create the table twice -- or, once the first has run,
-		// report a rename and refuse the whole batch.
+		// Match by suffix and not by the whole filename. A plugin that renamed the timestamp
+		// still has the migration. A second migration would create the table twice or,
+		// once the first has run, report a rename and refuse the whole batch.
 		if ( \is_array( $existing ) && array() !== $existing ) {
 			$this->log( 'Kept your existing queue table migration: ' . \basename( $existing[0] ) );
 
@@ -450,8 +451,8 @@ abstract class AddCommand extends Command {
 		try {
 			$config = $this->with( ZestryConfig::class )->read( $plugin_root );
 		} catch ( \RuntimeException $exception ) {
-			// The module is copied and declared either way; only the migration
-			// is missing, and saying so is more use than failing the command.
+			// The module is copied and declared either way. Only the migration is
+			// missing, and a message helps more than a failed command.
 			$this->warning( 'Could not write the queue table migration: ' . $exception->getMessage() );
 
 			return;
@@ -480,17 +481,18 @@ abstract class AddCommand extends Command {
 	/**
 	 * Write the build configuration the Assets module reads.
 	 *
-	 * Assets registers what the build produced, which means something has to
-	 * produce it in a shape Assets understands: a `webpack.config.js` that
-	 * compiles `src/shared/*` once each and writes the manifest naming them.
-	 * `@wordpress/scripts` has no opinion about either, so this is the one
-	 * module whose config file is not optional -- without it, `wp zt make
-	 * script --shared` writes a workspace nothing ever builds.
+	 * Assets registers what the build produced, so something has to produce it
+	 * in a shape Assets understands. That is a `webpack.config.js` that
+	 * compiles each `src/shared/*` package once and writes the manifest naming
+	 * them.
 	 *
-	 * Additive like everything else here. An existing `webpack.config.js` is
-	 * left exactly as it is, which is what makes the generated one safe to edit
-	 * -- unless `--force` was given and confirmed, which is how one written by
-	 * an older release is brought up to date.
+	 * `@wordpress/scripts` has no opinion about either, so Assets is the one
+	 * module whose config file is required. Without it,
+	 * `wp zt make script --shared` writes a workspace that nothing builds.
+	 *
+	 * The method only adds, like everything else here. It leaves an existing `webpack.config.js`
+	 * as it is, so you can edit the generated file safely. `--force`, once confirmed, replaces
+	 * the file, which brings one written by an older release up to date.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param bool   $force       Whether to replace an existing `webpack.config.js`.
@@ -521,7 +523,7 @@ abstract class AddCommand extends Command {
 
 		$written = $replaced || $this->write_if_absent( $config, $contents );
 
-		// Deliberately not merge_package_json(): that is the block toolchain,
+		// This does not use merge_package_json(). That method writes the block toolchain,
 		// and a plugin sharing a formatter has no use for `@wordpress/blocks`.
 		$added = $this->with( Tooling::class )->add_npm_dev_dependencies( $plugin_root, Tooling::WEBPACK_PACKAGES );
 
@@ -555,14 +557,18 @@ abstract class AddCommand extends Command {
 	/**
 	 * Ask once before `--force` replaces anything.
 	 *
-	 * One question for the whole batch rather than one per module, naming every
-	 * module already present and -- when `zestry.lock.json` can tell -- every
-	 * file of theirs you edited since it was copied: "your edits to these three
-	 * files" is a decision, where "local changes may be lost" is a disclaimer to
-	 * click through. A batch where nothing is present yet asks nothing.
+	 * The method asks one question for the whole batch, not one per module. It
+	 * names every module already present.
 	 *
-	 * Declining copies nothing at all, not even the modules that were not there
-	 * yet, so a batch is never left half-replaced.
+	 * The question also names every file you edited since the copy, when
+	 * `zestry.lock.json` can tell. A named list of files is a decision you can
+	 * make.
+	 *
+	 * A general warning about local changes is a disclaimer to click through. A
+	 * batch where nothing is present yet asks nothing.
+	 *
+	 * Declining copies nothing, not even the modules that were not there yet, so a batch is
+	 * never left half-replaced.
 	 *
 	 * @param string[]              $existing     Resolved module names whose destination already exists.
 	 * @param array<string, string> $destinations Every resolved module's destination path, keyed by name.
@@ -598,17 +604,17 @@ abstract class AddCommand extends Command {
 	}
 
 	/**
-	 * Which files under the given destinations the consumer has edited.
+	 * Which files under the given destinations you have edited.
 	 *
-	 * A warning by module name says how much is at stake only if you already
-	 * know what you changed. This names the files that a re-copy
-	 * would actually destroy -- a module copied and never touched has none, and
-	 * warning about it says nothing worth reading.
+	 * A warning by module name says how much is at stake only if you already know what you
+	 * changed. This lists the files that a re-copy would destroy. A module copied and never
+	 * touched has none.
 	 *
-	 * Filters the manifest rather than walking the destinations: it already
-	 * lists every copied file with the hash it was written at, so a file on disk
-	 * that no longer matches is one that was edited since. A plugin with no
-	 * manifest gets an empty list, and the warning falls back to module names.
+	 * The method filters the lock and does not walk the destinations. The lock
+	 * lists every copied file with the hash it was written at.
+	 *
+	 * A file on disk that no longer matches was edited since. A plugin with no
+	 * lock gets an empty list, and the warning falls back to module names.
 	 *
 	 * @param array<string, string> $destinations Module name => absolute destination path.
 	 * @return string[] Plugin-relative paths, sorted.
@@ -658,29 +664,29 @@ abstract class AddCommand extends Command {
 	/**
 	 * Refuse anything the plugin does not promise a new enough WordPress for.
 	 *
-	 * Measured against the plugin's own `Requires at least:` header, never against
-	 * the WordPress this developer happens to be running. Those are different
-	 * questions: a laptop on trunk says nothing about the oldest site the plugin
-	 * will be installed on, and that site is where a module registering against a
-	 * missing API does its damage. The header is also the one WordPress enforces
-	 * itself, so raising it is what stops the plugin activating where it cannot
-	 * work.
+	 * The method compares each module with the plugin's own
+	 * `Requires at least:` header and never with the WordPress on the
+	 * developer's machine. A laptop on trunk says nothing about the oldest site
+	 * the plugin is installed on.
 	 *
-	 * An undeclared minimum is not "old enough by default" -- a plugin promising
-	 * nothing is one WordPress will activate on anything at all -- so it fails the
-	 * same way, and says which line to add.
+	 * That site is where a module registering against a missing API does its
+	 * damage. WordPress also enforces the header, so raising it stops the
+	 * plugin activating where it cannot work.
 	 *
-	 * Checked across the whole resolved set rather than the names that were typed,
-	 * since a dependency is written into the consumer's tree just as surely as the
-	 * thing that asked for it -- and says so, or the message names something they
-	 * never mentioned.
+	 * An undeclared minimum fails the same way and the message names the line to add. A plugin
+	 * that promises nothing is one WordPress activates on any version, which is not "old enough".
 	 *
-	 * Refused rather than warned about. A copied module becomes the plugin's own
-	 * source, and one whose API does not exist compiles perfectly and then reports
-	 * at every boot that it registered nothing, so the honest moment to say no is
-	 * before it is written. Nothing is copied when any one of them fails: a partial
-	 * copy would leave a `depends` half-satisfied, which is a state neither `add`
-	 * nor `update` has any way to describe.
+	 * The method checks the whole resolved set, not only the names you typed. A
+	 * dependency is written into your tree as surely as the module that asked for it.
+	 * The message names the dependency that fails, even when you did not type its name.
+	 *
+	 * The command refuses and does not only warn. A copied module becomes the
+	 * plugin's own source. A module whose API does not exist compiles and then
+	 * reports at every boot that it registered nothing.
+	 *
+	 * The command refuses before it writes. It copies nothing when any module
+	 * fails. A partial copy would leave a `depends` half-satisfied, a state
+	 * that neither `add` nor `update` can describe.
 	 *
 	 * @param string[]                                                                                       $resolved The full resolved set, dependencies included.
 	 * @param array<string, array{source: string, depends: string[], requires: string|null}> $registry The flattened registry.
@@ -716,9 +722,9 @@ abstract class AddCommand extends Command {
 		}
 
 		if ( array() === $unmet ) {
-			// Nothing needed a version, so an absent header blocks nothing today.
-			// Still worth one line: it is the same missing fact, and the moment
-			// code is being added is when it is cheapest to write down.
+			// No module needed a version, so an absent header blocks nothing today.
+			// The command still adds one line, because it is the same missing fact and
+			// the moment code is added is the cheapest time to write it down.
 			if ( null === $declared ) {
 				$this->warning( 'This plugin does not declare a `Requires at least:` header, so WordPress will activate it on any version.' );
 			}
@@ -743,10 +749,9 @@ abstract class AddCommand extends Command {
 	/**
 	 * Merge the block build's scripts and devDependencies into package.json.
 	 *
-	 * The build commands come from {@see Tooling::BUILD_SCRIPTS}, which is also
-	 * what `wp zt init` writes -- a script already defined is never rewritten,
-	 * so two spellings would leave whichever command ran first deciding the
-	 * flags.
+	 * The build commands come from {@see Tooling::BUILD_SCRIPTS}, which `wp zt init` also writes.
+	 * A script already defined is never rewritten, so two spellings would let whichever
+	 * command ran first decide the flags.
 	 *
 	 * @param string $file Absolute path to the consuming plugin's package.json.
 	 * @return void
@@ -767,9 +772,9 @@ abstract class AddCommand extends Command {
 		$scripts = \array_merge( Tooling::BUILD_SCRIPTS, $scripts );
 
 		/*
-		 * devDependencies rather than dependencies: wp-scripts externalises
-		 * every `@wordpress/*` import to the `wp.*` globals WordPress already
-		 * enqueues, so none of these ship in the built bundle.
+		 * These are devDependencies and not dependencies. wp-scripts externalises every
+		 * `@wordpress/*` import to the `wp.*` globals that WordPress enqueues, so none of
+		 * these packages ships in the built bundle.
 		 */
 		$dev_dependencies = array(
 			'@wordpress/scripts',
@@ -796,10 +801,9 @@ abstract class AddCommand extends Command {
 			'@wordpress/plugins',
 			'@wordpress/url',
 			'@types/wordpress__blocks',
-			// Both, because a generated block imports from each: `registerBlockType`
-			// and `BlockEditProps` from the first, `useBlockProps` from the second.
-			// Without the second, `npm run lint:types` fails on the block it just
-			// wrote with TS7016.
+			// Both packages are needed, because a generated block imports from each.
+			// `registerBlockType` and `BlockEditProps` come from the first and `useBlockProps`
+			// from the second. Without the second, `npm run lint:types` fails with TS7016.
 			'@types/wordpress__block-editor',
 			'typescript',
 		);
@@ -824,9 +828,8 @@ abstract class AddCommand extends Command {
 
 		foreach ( $dev_dependencies as $name ) {
 			if ( ! isset( $package['devDependencies'][ $name ] ) ) {
-				// "*" rather than a pinned range: npm resolves the newest that
-				// works, and this toolkit has no business dictating which
-				// version of the editor packages a plugin builds against.
+				// "*" and not a pinned range. npm resolves the newest version that works,
+				// and the toolkit does not dictate the version of the editor packages.
 				$package['devDependencies'][ $name ] = '*';
 			}
 		}
@@ -860,8 +863,8 @@ abstract class AddCommand extends Command {
 			return false;
 		}
 
-		// A plugin adding its first block has no `src/` yet, and this is what puts
-		// the ambient type declarations there.
+		// A plugin adding its first block has no `src/` yet. This call writes the
+		// ambient type declarations there.
 		if ( ! \is_dir( \dirname( $file ) ) ) {
 			\wp_mkdir_p( \dirname( $file ) );
 		}
@@ -875,12 +878,14 @@ abstract class AddCommand extends Command {
 	/**
 	 * Build the commented lead-in written above one module's entry.
 	 *
-	 * The entry itself is bare, since being listed is all a module needs. A
-	 * module that takes configuration gets its configurator written above it,
-	 * commented out and listing the setters it accepts. Configuration is
-	 * optional for every module, so an active callback would be a change nobody
-	 * asked for -- but leaving no trace means the options are only discoverable
-	 * in the documentation, away from the file where they are set.
+	 * The entry is bare, because a declaration is all a module needs. A module
+	 * that takes configuration gets its configurator written above the entry,
+	 * commented out, listing the setters it accepts.
+	 *
+	 * Configuration is optional for every module, so an active callback would
+	 * be a change nobody asked for. Writing no comment would leave the options
+	 * discoverable only in the documentation, away from the file where you set
+	 * them.
 	 *
 	 * @param string $source_path Absolute path to the module's copied source.
 	 * @return string The commented configuration, or an empty string when the module takes none.
@@ -888,8 +893,7 @@ abstract class AddCommand extends Command {
 	private function get_bootstrap_config( string $source_path ): string {
 		$setters = $this->get_module_setters( $source_path );
 
-		// Nothing to configure: the entry is just the class, which is all a
-		// module needs to be built.
+		// Nothing to configure: the entry is only the class, and that builds the module.
 		if ( array() === $setters ) {
 			return '';
 		}
@@ -898,9 +902,8 @@ abstract class AddCommand extends Command {
 		$variable = $this->get_module_variable( $source_path, $class );
 
 		/*
-		 * Commented above the entry rather than inside it: the commented form is
-		 * the whole configured entry, which the consumer uncomments over the bare
-		 * line -- and until they do, the module still works.
+		 * The comment sits above the entry and not inside it. The commented form is the whole
+		 * configured entry, which you uncomment over the bare line. Until you do, the module works.
 		 */
 		$lines = array(
 			"\t// " . $class . '::class => static function ( ' . $class . ' $' . $variable . ' ): void {',
@@ -918,10 +921,9 @@ abstract class AddCommand extends Command {
 	/**
 	 * The variable name a module's own documentation uses for itself.
 	 *
-	 * Every configurable module's `@setup` block shows a `configure()`
-	 * call, and the name it gives the parameter there is the one a reader has
-	 * already seen -- `$pages` for AdminPages, `$api` for RestApi. Lowercasing
-	 * the class instead would produce `$adminpages` and `$restapi`.
+	 * Every configurable module's `@setup` block shows a `configure()` call. The parameter
+	 * name there is the one a reader has already seen: `$pages` for AdminPages and `$api` for
+	 * RestApi. Lowercasing the class name would produce `$adminpages` and `$restapi`.
 	 *
 	 * @param string $source_path Absolute path to the module's copied source.
 	 * @param string $class_name  The module's short class name.
@@ -946,16 +948,14 @@ abstract class AddCommand extends Command {
 	/**
 	 * The `set_*()` methods a module's own source declares.
 	 *
-	 * Read from the copied file rather than listed in the registry, so a module
-	 * gaining or losing an option cannot leave the registry describing it
-	 * wrongly.
+	 * The method reads the copied file and not a list in the registry. A module that
+	 * gains or loses an option then cannot leave the registry describing it wrongly.
 	 *
 	 * @param string $source_path Absolute path to the module's copied source.
 	 * @return string[] Setter names, in declaration order.
 	 */
 	private function get_module_setters( string $source_path ): array {
-		// A module with a directory of its own keeps the class in a file of the
-		// same name inside it.
+		// A module with a directory of its own keeps the class in a file of the same name inside it.
 		$file = \is_dir( $source_path )
 			? $source_path . '/' . \basename( $source_path ) . '.php'
 			: $source_path;
@@ -976,10 +976,9 @@ abstract class AddCommand extends Command {
 	/**
 	 * Ambient declarations for what a generated block imports but TypeScript cannot see.
 	 *
-	 * A block's `index.tsx` imports its own stylesheets for their side effect, so
-	 * webpack picks them up -- and TypeScript has no declaration for a `.css`
-	 * module, so it reports `TS2882` twice per block. Declaring them once under
-	 * `src/` (which is what `tsconfig.json` includes) is the whole fix.
+	 * A block's `index.tsx` imports its own stylesheets for their side effect, so webpack picks
+	 * them up. TypeScript has no declaration for a `.css` module and reports `TS2882` twice per
+	 * block. Declaring the modules once under `src/`, which `tsconfig.json` includes, fixes it.
 	 *
 	 * @return string
 	 */
@@ -999,8 +998,8 @@ abstract class AddCommand extends Command {
 	/**
 	 * The TypeScript config a generated block type-checks against.
 	 *
-	 * `resolveJsonModule` is what lets a block's index.tsx import its own
-	 * block.json for the name, so the name is never written twice.
+	 * `resolveJsonModule` lets a block's index.tsx import its own block.json for the name,
+	 * so the name is written once.
 	 *
 	 * @return string
 	 */
@@ -1027,10 +1026,9 @@ abstract class AddCommand extends Command {
 	/**
 	 * An ESLint config extending the one `wp-scripts` already ships.
 	 *
-	 * `create-block` writes no config at all, because `wp-scripts lint-js`
-	 * falls back to its own. That fallback does not cover `.ts`/`.tsx`, which
-	 * is what `make block` generates, so the extension list is widened here
-	 * rather than left to fail quietly on files it skips.
+	 * `create-block` writes no config, because `wp-scripts lint-js` falls back to its own.
+	 * That fallback does not cover `.ts` and `.tsx`, which `make block` generates. The config
+	 * widens the extension list so ESLint does not skip those files without a message.
 	 *
 	 * @return string
 	 */
@@ -1064,16 +1062,13 @@ abstract class AddCommand extends Command {
 	/**
 	 * Point Prettier at WordPress's own formatting rules, if nothing else has.
 	 *
-	 * `wp-scripts format` uses those rules whether or not a config file exists;
-	 * writing one means an editor's format-on-save agrees with what that
-	 * command does, rather than reformatting every file the other way on each
-	 * save.
+	 * `wp-scripts format` uses those rules whether or not a config file exists.
+	 * A config file makes your editor's format-on-save agree with that command.
+	 * The editor then does not reformat every file the other way on each save.
 	 *
-	 * The same file `wp zt init` writes, from the same stub, and skipped when
-	 * any of {@see Tooling::PRETTIER_CONFIG_FILES} is already there. Prettier
-	 * reads the first name it resolves and ignores the rest, so a second config
-	 * under a different name is not a second opinion -- it is a file that never
-	 * applies, and one that reads as configuration to everyone but Prettier.
+	 * The file is the one `wp zt init` writes, from the same stub. The method skips it when any of
+	 * {@see Tooling::PRETTIER_CONFIG_FILES} is already there. Prettier reads the first name it
+	 * resolves and ignores the rest, so a second config under another name never applies.
 	 *
 	 * @param string $root Absolute path to the consuming plugin's root, without a trailing slash.
 	 * @return void

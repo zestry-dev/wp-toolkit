@@ -7,15 +7,26 @@
 
 Turn this plugin's debug mode on or off.
 
-Your plugin has a debug switch of its own, separate from `WP_DEBUG`: the constant `{SLUG}_DEBUG`, which `$plugin->is_plugin_debug()` reads. It exists for the case `WP_DEBUG` misses — working on one plugin against a site that is not otherwise in debug mode, where turning `WP_DEBUG` on would fill the screen with everyone else's notices.
+Your plugin has a debug switch of its own, separate from `WP_DEBUG`. It is the constant `{SLUG}_DEBUG`, which `$plugin->is_plugin_debug()` reads.
 
-The toolkit reads it too. The [`icons-library`](../modules/icons-library/) module checks every SVG against WordPress's sanitizer while this switch is on, and skips the check entirely when it is off. `WP_DEBUG` does not turn it on.
+Turning `WP_DEBUG` on fills the screen with the notices of every plugin. This switch limits debug mode to yours.
 
-**On a local site it is on unless you say otherwise.** Without the constant, debug mode follows the site: on where WordPress's environment type is `local` or `development` (wp-env and Local set it); off everywhere else, a site at `localhost` without that type included. `off` on such a site writes the constant as `false`, since removing it would leave debug mode on.
+The toolkit reads the constant too. While it is on, the [`icons-library`](../modules/icons-library/) module checks every SVG against WordPress's sanitizer. While it is off, the module skips the check.
 
-The constant is written to `wp-config.php` by WP-CLI's own `wp config`, so it is a fact about this install and never ships with the plugin. Running this on a production site is not something to do by habit.
+`WP_DEBUG` does not turn the constant on.
 
-Called with nothing, it reports whether debug mode is on, and why, and changes nothing.
+Without the constant, debug mode follows the site:
+
+- It is on where the environment type is `local` or `development`. wp-env
+and Local set that type.
+- It is off everywhere else, including a site at `localhost` without that
+type.
+
+`off` on a development site writes the constant as `false`, because removing it would leave debug mode on.
+
+WP-CLI's own `wp config` writes the constant to `wp-config.php`. The constant belongs to this install and never ships with the plugin. Do not run this on a production site by habit.
+
+Called with nothing, the command reports whether debug mode is on and why. It changes nothing.
 
 ## Options
 

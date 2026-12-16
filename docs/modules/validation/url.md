@@ -12,7 +12,7 @@ An absolute `http` or `https` address.
 public string $website;
 ```
 
-It checks the address once WordPress has cleaned it, which adds `http://` to one written without a scheme: `example.com` passes, as `http://example.com`. It is not fetched, so an address that is well formed but does not answer still passes.
+It checks the address once WordPress has cleaned it. Cleaning adds `http://` to an address written without a scheme, so `example.com` passes, as `http://example.com`. The address is not fetched, so a well-formed address that does not answer still passes.
 
 ## Methods
 
@@ -80,4 +80,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-It runs before `check()`, which sees what it returns, and on a route, an ability or an AJAX action before the permission check too. Keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes a check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

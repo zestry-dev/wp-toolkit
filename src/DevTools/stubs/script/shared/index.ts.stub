@@ -2,7 +2,7 @@
  * @{{slug}}/{{name}}
  *
  * Shared code, built once and depended on by name. Import it from anywhere in
- * this plugin -- an admin entry, a block, another shared package:
+ * this plugin: an admin entry, a block or another shared package:
  *
  * ```js
  * import { {{export_name}} } from '@{{slug}}/{{name}}';

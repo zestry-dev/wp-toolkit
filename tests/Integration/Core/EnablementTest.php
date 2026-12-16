@@ -277,7 +277,7 @@ final class EnablementTest extends TestCase {
 		do_action( 'init' );
 
 		$this->expectException( \InvalidArgumentException::class );
-		$this->expectExceptionMessage( 'declared but switched off' );
+		$this->expectExceptionMessage( 'is switched off, so its meta is not registered' );
 
 		$fields->get( 1, 'off_key' );
 	}

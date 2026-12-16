@@ -25,32 +25,35 @@ return new class() extends Command {
 	/**
 	 * Report what this plugin has, where each module looks, and what it expects.
 	 *
-	 * Answers the questions someone arriving at an unfamiliar plugin has to
-	 * answer before touching anything: which features are installed, which of
-	 * them are actually built, which directory each one reads, and what a file
-	 * dropped in there has to return. All of it is derived -- from
-	 * `registry.php`, your `zestry.json`, your `bootstrap.php` and the classes on
-	 * disk -- so it cannot describe a plugin that is not the one you have.
+	 * The report answers what you need to know about an unfamiliar plugin before
+	 * you touch it:
 	 *
-	 * `--format=json` is the same answer for a script or an agent, which is why
-	 * this exists as well as the documentation: a page describes the toolkit,
-	 * this describes *your* plugin.
+	 * - which features are installed;
+	 * - which of them are built;
+	 * - which directory each one reads;
+	 * - what a file in that directory has to return.
 	 *
-	 * Reads only. Nothing here edits a file, and no module is ever built.
+	 * The command derives all of it from `registry.php`, your `zestry.json`, your
+	 * `bootstrap.php` and the classes on disk. It describes the plugin you have.
+	 *
+	 * `--format=json` gives the same answer for a script or an agent. A docs page
+	 * describes the toolkit, and this command describes your plugin.
+	 *
+	 * The command edits no file and builds no module.
 	 *
 	 * ## WHAT IT CANNOT TELL YOU
 	 *
-	 * What a module was configured to do. A module whose entry names a
-	 * configurator is marked `configured`, but what that callback does is only
-	 * found by running it -- which this command does not do, for the same reason
-	 * `wp zt doctor` does not. The report says where to look rather than
-	 * guessing.
+	 * The command cannot tell what a module was configured to do. A module whose
+	 * entry names a configurator is marked `configured`.
+	 *
+	 * Only running that callback shows what it does. This command does not run
+	 * it, as `wp zt doctor` does not. The report says where to look.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--format=<format>]
-	 * : Render output in a particular format. `report` is the default read by a
-	 * person; the rest are the same rows for a script.
+	 * : Render output in a particular format. `report` is the default, for a
+	 * person. The other formats print the same rows for a script.
 	 * ---
 	 * default: report
 	 * options:
@@ -62,8 +65,8 @@ return new class() extends Command {
 	 * ---
 	 *
 	 * [--installed]
-	 * : Only what is actually in this plugin. Without it, everything installable
-	 * is listed, so you can see what you have not added yet.
+	 * : Only what is in this plugin. Without the flag, everything installable is
+	 * listed, so you can see what you have not added yet.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -265,15 +268,10 @@ return new class() extends Command {
 	/**
 	 * What this plugin registers its names under.
 	 *
-	 * Asked of the running instance first, because nothing on disk holds it: the
-	 * slug is the entry file's second constructor argument, and falls back to
-	 * the directory name only when that argument is omitted. Every namespaced
-	 * name carries it -- `wp {slug} greet`, `?page={slug}_settings`,
-	 * `{slug}_sync` -- so reporting the directory as though it were the slug is
-	 * wrong exactly when someone passed one deliberately.
-	 *
-	 * The fallback is the same default `Plugin` itself applies, and is marked as
-	 * a guess, since a plugin that is not running cannot be asked.
+	 * The running instance is asked, because nothing on disk holds the slug. The
+	 * slug is the entry file's second constructor argument, or the directory name
+	 * when that argument is omitted. The report marks the directory name as
+	 * assumed, because a plugin that is not running cannot be asked.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string
@@ -289,16 +287,15 @@ return new class() extends Command {
 	/**
 	 * Each `wp zt make` type, keyed by the directory it writes into.
 	 *
-	 * Read off the generator itself rather than listed here: every type is one
-	 * file in `resources/commands/make/`, and each knows its own word and its own
-	 * destination. A list would be a second place to update when a generator is
-	 * added, and the drift would be silent.
+	 * The method reads each type off its generator. Every type is one file in
+	 * `resources/commands/make/`, and each knows its own word and destination.
 	 *
-	 * The files are required here rather than taken from whatever the CLI
-	 * module happened to have loaded. Each returns `new class() extends
-	 * MakeCommand`, and requiring one twice makes a second distinct instance
-	 * rather than a redeclaration, so this costs an extra object and depends on
-	 * nothing having run first.
+	 * The method requires the files itself and does not use what the CLI module
+	 * loaded. Each file returns `new class() extends MakeCommand`. Requiring one
+	 * twice makes a second instance and no redeclaration.
+	 *
+	 * The cost is one extra object, and the method depends on nothing having run
+	 * first.
 	 *
 	 * @param array{namespace: string, root: string} $config The project's zestry.json.
 	 * @return array<string, string> Directory => the `make` word writing into it.
@@ -331,9 +328,8 @@ return new class() extends Command {
 	/**
 	 * The directories a module reads by default.
 	 *
-	 * Every discovery module names its own with a `*_ROOT` constant, so
-	 * this reads them rather than repeating them -- and a module with two roots
-	 * reports both without needing to be a special case.
+	 * Every discovery module names its own with a `*_ROOT` constant. The method
+	 * reads them and does not repeat them. A module with two roots reports both.
 	 *
 	 * @param string $module The module's class name in this package.
 	 * @return string[]
@@ -355,23 +351,17 @@ return new class() extends Command {
 	/**
 	 * The intermediate abstract a directory's files all extend, if they do.
 	 *
-	 * A plugin past a handful of files of one kind grows one -- a class between
-	 * the toolkit's base and each file, holding what every one of them shares.
-	 * Discovery has always accepted it, because it checks `instanceof` and a
-	 * subclass of a `Field` is a `Field`, so nothing had to be taught about it
-	 * and nothing was. Which leaves someone opening the repository cold reading
-	 * `extends EntityField` with no path from any command to what that is.
-	 *
-	 * Reported only when *every* file in the directory shares the parent. A
-	 * mixed directory has no such thing to name, and saying "mostly" would be
-	 * worse than saying nothing.
+	 * An intermediate abstract is a class between the toolkit's base and each
+	 * file, holding what every file shares. The report names it only when every
+	 * file in the directory shares the parent.
 	 *
 	 * @rationale
-	 * Read from the source, never reflected off a discovered instance: booting a
-	 * module walks its directory and `require`s every file in it -- arbitrary
-	 * code, during a command whose whole job is to report. Reading the files also
-	 * answers for a module that is installed but not declared, which is exactly
-	 * the plugin most in need of being described.
+	 * The method reads the source and never reflects a discovered instance.
+	 * Booting a module requires every file in its directory, which runs
+	 * arbitrary code in a command that only reports.
+	 *
+	 * Reading the files also answers for a module that is installed but not
+	 * declared.
 	 *
 	 * @param string   $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string[] $bases       The base class names files here may return.
@@ -402,8 +392,8 @@ return new class() extends Command {
 				$parents[] = $this->get_extended_class( $file );
 			}
 
-			// Counted before filtering, so a file extending nothing is a file
-			// that does not share the parent -- which is the whole condition.
+			// Counted before filtering, so a file that extends nothing counts as
+			// not sharing the parent.
 			$named  = array_values( array_filter( $parents ) );
 			$unique = array_unique( $named );
 
@@ -414,13 +404,10 @@ return new class() extends Command {
 			$parent = (string) reset( $unique );
 
 			/*
-			 * The base they would have extended anyway is not an intermediate,
-			 * and naming it would say nothing the `returns` column does not.
-			 * Matched on the short name *and* where it came from: a class of the
-			 * plugin's own that happens to be called `Taxonomy` is an
-			 * intermediate, and the copied namespace is what tells them apart.
-			 * An unqualified name is read as the toolkit's, which is what a file
-			 * with no import of its own means.
+			 * The base the files extend anyway is not an intermediate: naming it
+			 * repeats the `returns` column. The match uses the short name and the
+			 * copied namespace, so the plugin's own `Taxonomy` class still counts.
+			 * An unqualified name is the toolkit's.
 			 */
 			$separator = strrpos( $parent, '\\' );
 			$short     = false === $separator ? $parent : substr( $parent, $separator + 1 );
@@ -444,8 +431,8 @@ return new class() extends Command {
 	 * What one discovered file extends, qualified where the file says so.
 	 *
 	 * A discovered file is `return new class() extends X`, and `X` is an import
-	 * in the same file -- so the `use` line is what turns the short name into
-	 * one worth printing. A name with no matching import is reported as written.
+	 * in the same file. The `use` line turns the short name into one worth
+	 * printing. A name with no matching import is reported as written.
 	 *
 	 * @param string $file Absolute path to the file.
 	 * @return string|null The class extended, or null when the file extends nothing.

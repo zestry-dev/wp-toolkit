@@ -20,19 +20,21 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Runs a consuming plugin's own formatters over the files a command wrote.
  *
- * A stub is a template with holes in it, and what fills the holes is not known
- * when the stub is written: a block named `send-welcome-email` pushes a type
- * annotation past the line limit that the same stub keeps under it for a block
- * named `hero`. No amount of care in the stub can settle that, because the
- * answer depends on the name. So the generated file is formatted after it is
- * written, by the same tools the plugin lints itself with -- which is also what
- * makes a generated file look like the code around it rather than like a
- * template.
+ * A stub is a template with holes, and the stub cannot know what fills them. A
+ * block named `send-welcome-email` pushes a type annotation past the line
+ * limit.
  *
- * Every tool is the consumer's own, found in their own project and never
- * installed by this. A missing one is not an error: a plugin that declined the
- * tooling scaffolds, or has simply not run `composer install` yet, gets its
- * file written and left alone.
+ * The same stub stays under the limit for a block named `hero`. The result
+ * depends on the name, so the stub cannot settle it.
+ *
+ * So the command formats the generated file after writing it, with the same
+ * tools the plugin lints itself with. A generated file then looks like the code
+ * around it and not like a template.
+ *
+ * Every tool is your own, found in your project. The class never installs one.
+ *
+ * A missing tool is not an error. A plugin that declined the tooling scaffolds,
+ * or has not run `composer install` yet, gets its file written and left alone.
  *
  * | File | Tool |
  * | --- | --- |
@@ -40,20 +42,20 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` | `node_modules/.bin/eslint --fix` |
  * | `.json`, `.css`, `.scss`, `.sass` | `node_modules/.bin/prettier --write` |
  *
- * ESLint takes the scripts because in a WordPress project it is the superset:
- * `@wordpress/eslint-plugin`'s recommended config loads `eslint-plugin-prettier`
- * whenever Prettier is installed, so `--fix` formats *and* applies every lint
- * rule that can autofix -- including the `@wordpress/i18n-text-domain` rule the
- * generated config pins, which corrects a wrong text domain rather than only
- * reporting it. Prettier takes them instead when ESLint is not installed or has
- * no configuration.
+ * ESLint takes the scripts because in a WordPress project it does everything
+ * Prettier does. The recommended config of `@wordpress/eslint-plugin` loads
+ * `eslint-plugin-prettier` whenever Prettier is installed. `--fix` then formats
+ * *and* applies every lint rule that can autofix.
+ *
+ * That includes the `@wordpress/i18n-text-domain` rule that the generated
+ * config pins. The rule corrects a wrong text domain and does not only report
+ * it. Prettier takes the scripts instead when ESLint is not installed or has no
+ * configuration.
  *
  * > [!IMPORTANT]
- * > **Never format a copied file.** `wp zt add` records a hash of every file
- * > it writes, and `wp zt update` compares against it to tell an upstream
- * > change from a local edit. Formatting after that hash is taken would report
- * > every copied file as edited, which is the one thing the manifest exists to
- * > get right. This is for generated and edited files only.
+ * > **Never format a copied file.** `wp zt add` records a hash of every file it writes, and
+ * > `wp zt update` compares against that hash to find your edits.
+ * > Formatting after the hash is taken makes `wp zt update` report every copied file as edited.
  */
 class Formatter extends Module {
 
@@ -77,9 +79,9 @@ class Formatter extends Module {
 	/**
 	 * Extensions `prettier` is asked to fix.
 	 *
-	 * Everything a stub directory can hold that is not PHP, since Prettier is
-	 * also the fallback for anything ESLint would have taken. ESLint has no
-	 * opinion on JSON or a stylesheet, so those are only ever Prettier's.
+	 * Every file type a stub directory can hold that is not PHP. Prettier is also
+	 * the fallback for anything ESLint would have taken. ESLint has no opinion
+	 * on JSON or a stylesheet, so only Prettier formats those.
 	 *
 	 * @var array<int, string>
 	 */
@@ -97,17 +99,17 @@ class Formatter extends Module {
 	);
 
 	/**
-	 * Format the files a command has just written or edited.
+	 * Format the files a command wrote or edited.
 	 *
-	 * Grouped by tool and run once per tool rather than once per file, since
-	 * each is a process start measured in hundreds of milliseconds.
+	 * The method groups files by tool and runs each tool once, not once per file.
+	 * Each process start takes hundreds of milliseconds.
 	 *
-	 * Quiet by design. This is a convenience on top of a file that is already
-	 * written and already correct, so a formatter that is absent, disabled or
-	 * unhappy must not turn a successful command into a failed one.
+	 * The method prints nothing and throws nothing on failure. The file is already
+	 * written and correct. A formatter that is absent, disabled or
+	 * failing must not turn a successful command into a failed one.
 	 *
 	 * @param string        $plugin_root Absolute path to the consuming plugin's root.
-	 * @param array<string> $files       Absolute paths to files just written.
+	 * @param array<string> $files       Absolute paths to the files the command wrote.
 	 * @return string[] The files handed to a formatter, empty when none could run.
 	 */
 	public function format( string $plugin_root, array $files ): array {
@@ -146,11 +148,11 @@ class Formatter extends Module {
 	/**
 	 * The `phpcbf` invocation for a plugin, or null when it cannot be run.
 	 *
-	 * No `--standard` is passed: phpcbf discovers `phpcs.xml`/`phpcs.xml.dist`
-	 * from the working directory, which is the plugin root, and a consumer who
-	 * moved or renamed their ruleset has told phpcbf where it is by other means
-	 * already. Without any ruleset at all phpcbf has nothing to apply, so the
-	 * presence of one is what decides whether this runs.
+	 * The command passes no `--standard`. phpcbf finds `phpcs.xml` or `phpcs.xml.dist`
+	 * in the working directory, which is the plugin root. A plugin that
+	 * moved or renamed its ruleset has told phpcbf where it is by other means.
+	 * Without a ruleset phpcbf has nothing to apply, so the
+	 * presence of a ruleset decides whether the command runs.
 	 *
 	 * @param string $root Absolute path to the consuming plugin's root, without a trailing slash.
 	 * @return string|null
@@ -174,9 +176,9 @@ class Formatter extends Module {
 	/**
 	 * The `eslint --fix` invocation for a plugin, or null when it cannot be run.
 	 *
-	 * ESLint 9 reads flat config only, and refuses to start without one rather
-	 * than falling back to defaults -- so a configuration file being present is
-	 * what decides whether this runs, the same way a ruleset decides for phpcbf.
+	 * ESLint 9 reads flat config only. It refuses to start without one and does not
+	 * fall back to defaults. A configuration file therefore decides whether
+	 * this command runs, the way a ruleset decides for phpcbf.
 	 *
 	 * @param string $root Absolute path to the consuming plugin's root, without a trailing slash.
 	 * @return string|null
@@ -200,10 +202,11 @@ class Formatter extends Module {
 	/**
 	 * The `prettier` invocation for a plugin, or null when it cannot be run.
 	 *
-	 * Prettier applies its own defaults when a project has no configuration, so
-	 * unlike phpcbf it is run on the binary's presence alone -- `wp zt init`
-	 * writes a `.prettierrc.js` re-exporting WordPress's own, and a consumer
-	 * who declined it still gets consistent files rather than none.
+	 * Prettier applies its own defaults when a project has no configuration.
+	 * Unlike phpcbf, the command runs when the binary is present.
+	 *
+	 * `wp zt init` writes a `.prettierrc.js` that re-exports WordPress's own. A
+	 * plugin that declined it still gets consistently formatted files.
 	 *
 	 * @param string $root Absolute path to the consuming plugin's root, without a trailing slash.
 	 * @return string|null
@@ -217,10 +220,11 @@ class Formatter extends Module {
 	/**
 	 * Run one formatter over a set of files, from the plugin root.
 	 *
-	 * The exit status is deliberately ignored. `phpcbf` reports 1 when it fixed
-	 * something, which is the successful case and not distinguishable from a
-	 * real failure without parsing its output; the file is already written and
-	 * already correct either way.
+	 * The method ignores the exit status. `phpcbf` exits with 1 when it fixed
+	 * something.
+	 *
+	 * That success cannot be told from a real failure without parsing its
+	 * output. The file is already written and correct either way.
 	 *
 	 * @param string        $root    Absolute path to the consuming plugin's root, without a trailing slash.
 	 * @param string|null   $command The formatter invocation, or null when it cannot be run.
@@ -269,10 +273,10 @@ class Formatter extends Module {
 	}
 
 	/**
-	 * Whether this environment can start a process at all.
+	 * Whether this environment can start a process.
 	 *
-	 * `exec()` is disabled on plenty of shared hosts, and there is no in-process
-	 * substitute for either formatter. Nothing is faked: the file stays as the
+	 * Many shared hosts disable `exec()`, and neither formatter has an in-process
+	 * substitute. The method does not fake a format: the file stays as the
 	 * stub rendered it.
 	 *
 	 * @return bool

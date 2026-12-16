@@ -22,36 +22,31 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
 /**
  * Base class for everything a plugin is made of.
  *
- * `Path` resolves paths, `Options` stores settings, `Ajax` binds hooks: all
- * three extend this, are listed in `bootstrap.php`, are built by the plugin and
- * are reached the same way.
+ * `Path` resolves paths, `Options` stores settings and `Ajax` binds hooks. All
+ * three extend this class, are listed in `bootstrap.php`, are built by the plugin
+ * and are reached the same way.
  *
- * **Listing it in `bootstrap.php` is what makes it exist.** Nothing else builds
- * a module, and asking for one that is not listed throws rather than quietly
- * constructing it -- so that file is the whole inventory of what a plugin is
- * made of, and reading it tells you what the plugin has.
+ * **List a module in `bootstrap.php` to create it.** Nothing else builds a module,
+ * and asking for a module that is not listed throws.
  *
  * ```
  * $path = $this->with( Path::class );
  * ```
  *
- * {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin::with()} is how a module reaches another,
- * and how a discovered file reaches any of them. There is nothing to construct
- * and nothing to declare in advance.
+ * {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin::with()} reaches another module.
  *
- * **Implement {@see Bootable} to do something without being called.** A
- * `Bootable` module binds hooks, registers a post type or walks a directory when
- * the plugin builds it; one without it sits there until something calls it. It
- * is also what decides where the module's `bootstrap.php` entry goes -- under
- * the hook it acts on, rather than at the top level.
+ * **Implement {@see Bootable} to have `on_boot()` run when a hook fires.** List the
+ * module under that hook in `bootstrap.php`, not at the top level. A module without
+ * it runs only when your code calls it.
  *
- * **Your class may not declare a constructor.** `__construct()` is `final` here
- * and takes no arguments, so every module is built as `new YourModule()`.
- * Configuration comes from the callback its `bootstrap.php` entry names, and
- * dependencies from `with()`. A class that genuinely needs constructor arguments
- * is a value object rather than a module: write it as a plain class, and if it
- * also needs the plugin, have it `use WithPlugin` and pass it through
- * `$plugin->wire( $object )`.
+ * **Your class may not declare a constructor.** `__construct()` is `final` and
+ * takes no arguments, so the plugin builds every module as `new YourModule()`.
+ *
+ * - Configuration comes from the callback that the `bootstrap.php` entry names.
+ * - Dependencies come from `with()`.
+ * - A class with constructor arguments is a value object, not a module. Write a
+ *   plain class, add `use WithPlugin` if it needs the plugin, and pass it to
+ *   `$plugin->wire( $object )`.
  *
  * @example One that only works when called
  * No {@see Bootable}, so nothing happens until something calls it.
@@ -79,10 +74,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * );
  * ```
  *
- * @example One that acts on its own
- * `on_boot()` runs once, when the plugin builds the module -- and a module that
- * acts is listed under the hook it acts on, which is what decides when that is.
- * Left at the top level it throws.
+ * @example One that runs on a hook
+ * `on_boot()` runs once, when the hook the module is listed under fires. At the top
+ * level of the list, a `Bootable` module throws.
  *
  * ```
  * use Acme\Plugin\Core\Kernel\Abstracts\Module;
@@ -106,9 +100,10 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * ```
  *
  * @example One that takes configuration
- * A class entry's value is the callback that configures it, run after the module
- * is built and before `on_boot()` -- so `on_boot()` can rely on whatever it set.
- * A module needing no configuration stays bare, as `CLI::class` does here.
+ * A class entry's value is the callback that configures the module. It runs after
+ * the plugin builds the module and before `on_boot()`, so `on_boot()` can rely on
+ * what the callback set. A module that needs no configuration stays bare, as
+ * `CLI::class` does here.
  *
  * ```
  * // bootstrap.php
@@ -123,15 +118,19 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * ```
  *
  * @example Doing something on `init`
- * Almost everything WordPress wants registered -- a post type, a block, a
- * taxonomy -- has to be registered on `init`, and a module can be built on
- * either side of it: an entry file that runs the plugin as it loads is ahead of
- * `init`, one that runs it from a later hook is behind. {@see on_wp_init()}
- * behaves the same either way, so a module never has to care which, and a plain
- * `add_action( 'init', ... )` would silently never run in the second case.
+ * WordPress registers a post type, a block or a taxonomy on `init`. The build
+ * time of a module depends on its heading:
  *
- * It is also the answer to `_load_textdomain_just_in_time`: a `__()` at plugin
- * load asks WordPress for translations before it is ready to give them.
+ * - Under the plugin's loaded hook, it is built as the plugin file loads, before
+ *   `init`. This holds if your entry file calls `run()` there.
+ * - Under `init`, the plugin builds it on `init`.
+ *
+ * {@see on_wp_init()} works under either heading. It runs the callback on `init`,
+ * or at once when `init` has fired. A plain `add_action( 'init', ... )` never
+ * runs once `init` has passed.
+ *
+ * It also avoids `_load_textdomain_just_in_time`: a `__()` before `init` asks
+ * WordPress for translations before it can give them.
  *
  * ```
  * public function on_boot(): void {
@@ -148,14 +147,14 @@ abstract class Module implements PluginAware {
 	use WithPlugin;
 
 	/**
-	 * Build with no arguments, and stop a subclass declaring a constructor.
+	 * Builds the module with no arguments, and stops a subclass declaring a constructor.
 	 *
-	 * The repository always constructs with no arguments and assigns the plugin
-	 * afterwards. `final` is what holds that: a subclass declaring its own
-	 * constructor is a fatal error, so none can take constructor arguments or
-	 * run setup before the plugin is there. Anything that needs to run after
-	 * that goes in the callback its `bootstrap.php` entry names, or -- if it
-	 * should run without being asked -- in a {@see Bootable} `on_boot()`.
+	 * The repository constructs a module with no arguments and assigns the plugin
+	 * afterwards. A subclass that declares a constructor is a fatal error. No
+	 * subclass can take arguments or run setup before the plugin is assigned.
+	 *
+	 * Put setup in the callback of the `bootstrap.php` entry, or in a
+	 * {@see Bootable} `on_boot()`.
 	 *
 	 * @return void
 	 */
@@ -165,11 +164,11 @@ abstract class Module implements PluginAware {
 	// @codeCoverageIgnoreEnd
 
 	/**
-	 * Run a callback on `init`, or immediately if `init` has already fired.
+	 * Runs a callback on `init`, or immediately if `init` has already fired.
 	 *
-	 * Reach for this wherever a plain `add_action( 'init', ... )` would go: that
-	 * callback never runs once `init` has passed, and a module can be built on
-	 * either side of it.
+	 * Use it where you would write `add_action( 'init', ... )`. That callback never
+	 * runs once `init` has passed, and the plugin can build a module before or after
+	 * `init`.
 	 *
 	 * The callback receives the module, so a closure declared elsewhere needs no
 	 * `use` to reach it:
@@ -182,12 +181,14 @@ abstract class Module implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * `$priority` is WordPress's own, for ordering against something else on
-	 * `init` -- another plugin's registration, or a post type a taxonomy of
-	 * yours attaches to. **It applies only while `init` is still ahead**: a
-	 * module built after `init` has fired runs its callback immediately, in
-	 * registration order, whatever priority it asked for. Ordering that has to
-	 * hold either way belongs inside one callback.
+	 * `$priority` is the WordPress hook priority. Use it to order your callback
+	 * against another registration on `init`. Examples are another plugin's
+	 * registration and the post type that one of your taxonomies attaches to.
+	 *
+	 * **The priority applies only while `init` is still ahead.** A module built
+	 * after `init` has fired runs its callback immediately, in registration order,
+	 * whatever priority it asked for. Put ordering that must hold in both cases
+	 * inside one callback.
 	 *
 	 * @param callable(static $module): void $callback What to run.
 	 * @param int                            $priority WordPress hook priority, honoured only while `init` is still ahead.
@@ -195,11 +196,10 @@ abstract class Module implements PluginAware {
 	 */
 	final public function on_wp_init( callable $callback, int $priority = 10 ): void {
 		/*
-		 * Wrapped rather than hooked directly: `do_action( 'init' )` passes no
-		 * arguments, which WordPress turns into a single empty string for a
-		 * callback accepting one -- so a callback expecting the module would get
-		 * `''` instead. The wrapper also keeps both branches calling it the same
-		 * way.
+		 * Wrap the callback, because `do_action( 'init' )` passes no arguments.
+		 * WordPress turns that into one empty string for a callback that accepts one,
+		 * so a callback expecting the module would receive `''`. The wrapper also
+		 * makes both branches call the callback the same way.
 		 */
 		$run = function () use ( $callback ): void {
 			$callback( $this );

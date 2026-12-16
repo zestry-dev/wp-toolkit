@@ -16,18 +16,13 @@ namespace Zestry\WPToolkit\Modules\RestApi;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * Declares a route's namespace version, URL pattern, and HTTP method,
- * paired with the RestRoute instance that handles it.
+ * Pairs a route's version, URL pattern and HTTP method with its RestRoute.
  *
- * A route file returns one of these, built with the static constructor matching
- * its HTTP method, rather than a bare RestRoute instance. That makes the file
- * the single source of truth for its own URL -- nothing about where the route
- * lives comes from the file's path or name.
+ * A route file returns one of these, not a bare RestRoute. Build it with the
+ * static constructor for the route's HTTP method.
  *
- * RestApi discovers route files the way Ajax discovers actions and AdminPages
- * discovers pages: one file per route, in a configured directory. The directory
- * structure is purely organizational, so grouping `widgets/get-one.php` beside
- * `widgets/delete-one.php` is for a human's benefit, not RestApi's.
+ * The file declares its own URL. Unlike Ajax and AdminPages, the folder and file
+ * name play no part in it, so folders are only organization.
  *
  * ```
  * use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -53,23 +48,29 @@ namespace Zestry\WPToolkit\Modules\RestApi;
  * } );
  * ```
  *
- * `{id}` in the pattern is a plain string literal here, not a filename — so,
- * unlike a folder or file name, it is never subject to WordPress.org's Plugin
- * Check restrictions on special characters. RestApi turns each `{name}` token
- * in the pattern into a named regex capture group, and the property named
- * `name` binds to it. Its type narrows the match: an `int` matches digits,
- * a backed enum one of its cases, and anything else any run of non-slash
- * characters. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and a
- * URL reaches the one whose type fits. Routes are registered with the fewest
- * open tokens (those that match any run of non-slash characters) first, and
- * equal counts in filename order, so `/widgets/special` wins over
- * `/widgets/{slug}` whatever the files are called. A rule does not narrow the
- * match; it refuses a value that reached the route.
+ * `{id}` in the pattern is a string, not a filename. The Plugin Check rule
+ * `badly_named_files` refuses a file or folder name with `[`, `]`, `(`, `)`,
+ * `{` or `}`. It does not apply to the pattern.
  *
- * `$version` is combined with the plugin's own slug to form WordPress's
- * actual REST namespace (`{plugin-slug}/{version}`) — the same
- * `{plugin-slug}/v1` shape {@see \Zestry\WPToolkit\Modules\Ajax\Ajax} and
- * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPages} use for their own namespacing.
+ * RestApi turns each `{name}` token into a named regex capture group. The
+ * property named `name` binds to it, and the property's type narrows the match:
+ *
+ * - An `int` matches an integer: digits, with an optional minus.
+ * - A backed enum matches one of its cases.
+ * - Any other type matches any run of non-slash characters.
+ *
+ * `/widgets/{id}` and `/widgets/{slug}` can both exist, and a URL reaches the
+ * route whose type fits. A rule does not narrow the match. It refuses a value
+ * that reached the route.
+ *
+ * RestApi registers the routes with the fewest open tokens first. An open token
+ * matches any run of non-slash characters.
+ *
+ * - Routes with equal counts register in filename order.
+ * - So `/widgets/special` wins over `/widgets/{slug}`.
+ *
+ * `$version` is combined with the plugin's slug to form WordPress's REST
+ * namespace, `{plugin-slug}/{version}`.
  *
  * @stub route.php.stub
  */
@@ -115,10 +116,10 @@ final class Route {
 	/**
 	 * Declare a PUT route.
 	 *
-	 * Registers the method as a plain string, not `WP_REST_Server::EDITABLE`.
-	 * That constant means `'POST, PUT, PATCH'`, which core uses to accept any of
-	 * the three through one combined handler. Here a PUT route registers PUT
-	 * alone, independent of any sibling PATCH route on the same pattern.
+	 * Registers the method as the string `PUT`, not `WP_REST_Server::EDITABLE`.
+	 * That constant means `'POST, PUT, PATCH'`, which core uses to accept all
+	 * three through one handler. A PUT route registers PUT alone, independent of
+	 * any PATCH route on the same pattern.
 	 *
 	 * @param string    $version The REST namespace version (`v1`, `v2`, ...).
 	 * @param string    $pattern The URL pattern relative to the namespace, e.g. `/widgets/{id}`.

@@ -22,15 +22,15 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * One panel on the post or comment edit screen.
  *
- * A file in `resources/meta-boxes/` returns one of these. You write the markup and decide
- * what to store; everything between the two is handled — the nonce, and the
- * guards that decide whether a `save_post` is even a save worth acting on.
+ * A file in `resources/meta-boxes/` returns one of these. You write the markup
+ * and decide what to store. The module handles the nonce and the checks that
+ * decide whether a `save_post` is a save worth acting on.
  *
  * @stub meta-box.php.stub
  *
  * @example A box
- * `render()` writes the form. A nonce field is already printed, so the only
- * escaping to think about is your own.
+ * `render()` writes the form. The module already prints a nonce field, so the
+ * only escaping to think about is your own.
  *
  * ```
  * use Acme\Plugin\Core\Modules\Fields\Fields;
@@ -90,12 +90,12 @@ abstract class MetaBox implements PluginAware {
 	/**
 	 * The screens this box appears on.
 	 *
-	 * Post type names for a post box — override this for a custom type, since
-	 * the default is the built-in `post`.
+	 * Return post type names for a post box. Override this for a custom post
+	 * type, because the default is the built-in `post`.
 	 *
 	 * A comment box needs nothing here. WordPress renders one comment edit
-	 * screen and offers no way to target a single comment type, so `comment` is
-	 * both the default and the only value that draws anything.
+	 * screen and cannot target a comment type. `comment` is the default and the
+	 * only value that draws a box.
 	 *
 	 * @return string[]
 	 */
@@ -115,9 +115,9 @@ abstract class MetaBox implements PluginAware {
 	/**
 	 * Write the panel's markup.
 	 *
-	 * Everything you print is your own to escape — `esc_attr()` around a value
-	 * in an attribute, `esc_html()` around one in text. The nonce field is
-	 * printed for you before this runs.
+	 * You escape everything you print: `esc_attr()` for a value in an attribute
+	 * and `esc_html()` for a value in text. The module prints the nonce field
+	 * before this method runs.
 	 *
 	 * @param \WP_Post|\WP_Comment $edited The object being edited.
 	 * @return void
@@ -127,24 +127,27 @@ abstract class MetaBox implements PluginAware {
 	/**
 	 * Store what the form submitted.
 	 *
-	 * **Reached only when this is a real save by a permitted user.** For a post,
-	 * `save_post` fires for autosaves and for revisions as well, and an autosave
-	 * carries none of your fields — so a handler that does not check would read
-	 * them as empty and wipe what was stored. A comment has neither, and arrives
-	 * on `edit_comment`. Whichever applies, plus the nonce and
-	 * {@see can_edit()}, is checked before this runs.
+	 * **This runs only for a real save by a permitted user.** For a post,
+	 * `save_post` also fires for autosaves and revisions. An autosave carries
+	 * none of your fields.
+	 *
+	 * A handler without a check would read them as empty and erase what is
+	 * stored. A comment has neither case and arrives on `edit_comment`.
+	 *
+	 * Before this method runs, the module checks the nonce and
+	 * {@see can_edit()}. For a post it also skips autosaves and revisions.
 	 *
 	 * `$edited` is the `WP_Post` or `WP_Comment` being saved, matching
 	 * {@see object_type()}.
 	 *
-	 * Runs after every key named by {@see fields()} has been stored, so this is
-	 * for whatever that list cannot express. Leave it empty when the list covers
-	 * everything.
+	 * This method runs after every key named by {@see fields()} has been
+	 * stored. It handles what that list cannot store. Leave it empty when the
+	 * list covers everything.
 	 *
-	 * What arrives in `$_POST` is raw and unslashed by nothing. Writing through
+	 * `$_POST` holds raw values that nothing has unslashed. Writing through
 	 * {@see \Zestry\WPToolkit\Modules\Fields\Fields::set()} applies the field's
-	 * `validate()`; WordPress applies its `sanitize()` on any write, including a
-	 * bare `update_post_meta()`.
+	 * `validate()`. WordPress applies its `sanitize()` on any write, including
+	 * a bare `update_post_meta()`.
 	 *
 	 * @param \WP_Post|\WP_Comment $edited The object being saved.
 	 * @return void
@@ -154,13 +157,15 @@ abstract class MetaBox implements PluginAware {
 	/**
 	 * The meta keys this box's form submits.
 	 *
-	 * Name them and the module does the reading: for each key present in the
-	 * request it unslashes the value and writes it through
-	 * {@see \Zestry\WPToolkit\Modules\Fields\Fields::set()}, so the field's `validate()`
-	 * and `sanitize()` both apply. A key the form did not submit is left alone
-	 * rather than written empty. A field the current user may not write is
-	 * skipped too, silently: the field's own `can_edit()` applies, so listing a
-	 * field here is not a way around it.
+	 * Name the keys and the module reads them. It unslashes each submitted
+	 * value and writes it through
+	 * {@see \Zestry\WPToolkit\Modules\Fields\Fields::set()}, so the field's
+	 * `validate()` and `sanitize()` both apply.
+	 *
+	 * - A key the form did not submit is left alone and not written empty.
+	 * - A field the current user may not write is skipped without a message.
+	 *   The field's own `can_edit()` applies, so listing a field here does not
+	 *   bypass it.
 	 *
 	 * ```
 	 * public function fields(): array {
@@ -169,8 +174,8 @@ abstract class MetaBox implements PluginAware {
 	 * ```
 	 *
 	 * This covers a form whose inputs are named after the fields they edit.
-	 * {@see save()} runs afterwards for anything else — a value assembled from
-	 * several inputs, a taxonomy term, something that is not meta at all.
+	 * {@see save()} runs afterwards for anything else. A value assembled from
+	 * several inputs, a taxonomy term and non-meta data are examples.
 	 *
 	 * @return string[] Meta keys declared by your `resources/fields/` files.
 	 */
@@ -197,14 +202,17 @@ abstract class MetaBox implements PluginAware {
 	}
 
 	/**
-	 * Whether a user may save this box on a given post.
+	 * Whether a user may save this box on a given object.
 	 *
-	 * Checked before {@see save()}, on top of the nonce. The default asks
-	 * whether they can edit the object, which is what the screen itself required
-	 * to show them the box. To narrow it, keep the default and add your
-	 * condition: `parent::can_edit( $object_id, $user_id ) && ...`, asking
-	 * about `$user_id` with `user_can()`. Each field listed in {@see fields()}
-	 * is checked again on its own, and skipped when the user may not write it.
+	 * This is checked before {@see save()}, on top of the nonce. The default
+	 * asks whether the user can edit the object, which the screen required to
+	 * show them the box.
+	 *
+	 * - To narrow it, call the default and add your condition:
+	 *   `parent::can_edit( $object_id, $user_id ) && ...`. Ask about `$user_id`
+	 *   with `user_can()`.
+	 * - Each field listed in {@see fields()} is checked again on its own. The
+	 *   module skips it when the user may not write it.
 	 *
 	 * @param int $object_id The post or comment being saved.
 	 * @param int $user_id   The user saving it.
@@ -217,9 +225,9 @@ abstract class MetaBox implements PluginAware {
 	/**
 	 * The identifier this box is registered under.
 	 *
-	 * Your filename with the plugin slug prefixed, since a box's id is an
-	 * element id on a screen every plugin can add to. `resources/meta-boxes/details.php`
-	 * gives `{plugin-slug}_details`.
+	 * It is your filename with the plugin slug prefixed. A box's id is an
+	 * element id on a screen that every plugin can add to.
+	 * `resources/meta-boxes/details.php` gives `{plugin-slug}_details`.
 	 *
 	 * @return string
 	 */

@@ -13,28 +13,26 @@ use {{copied_namespace}}\Modules\Queue\Queue;
 
 return new class() extends Migration {
 
-	// Written by `wp zt add queue`, and yours from here on. Its timestamp is
-	// fixed rather than generated so re-running `add` recognises it instead of
-	// writing a second copy -- keep the filename as it is. The epoch, so this
-	// sorts ahead of every migration you write and a later one of yours can
-	// queue a job without wondering whether the table is there yet.
+	// Written by `wp zt add queue`, and yours from here on. Keep the filename.
 	//
-	// The Queue module refuses to do anything until this has run: a schema
-	// change is not something it will make on a request that only wanted to
-	// queue an email. Run it the way you run the rest of them:
+	// - Its timestamp is fixed, so running `add` again finds this file and does
+	//   not write a second copy.
+	// - The timestamp is the Unix epoch, so this migration sorts before every
+	//   migration you write. A later migration of yours can queue a job without
+	//   checking that the table exists.
+	//
+	// The Queue module refuses to work until this migration has run. Run it like
+	// your other migrations:
 	//
 	//     wp {plugin-slug} migrations run
 	public function up(): void {
 		$table = $this->get_table( Queue::TABLE_NAME );
 
-		// One row is one piece of work. A completed job's row is deleted, so
-		// this table stays the size of what is outstanding rather than of
-		// everything ever run.
-		//
-		// The `claim` and `available` indexes are the ones that matter: every
-		// drain asks for the oldest available row, on one queue (`claim`) or on
-		// all of them (`available`), and these keep that from scanning a
-		// backlog.
+		// One row is one piece of work. The queue deletes the row of a completed
+		// job, so the table holds only unfinished work.
+
+		// Every drain asks for the oldest available row, on one queue (`claim`) or
+		// on all queues (`available`). Those indexes avoid a backlog scan.
 		$this->db_delta(
 			"CREATE TABLE {$table} (
 				id bigint(20) unsigned NOT NULL auto_increment,

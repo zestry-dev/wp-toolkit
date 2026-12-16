@@ -26,47 +26,47 @@ use Zestry\WPToolkit\Modules\Request\Request;
 /**
  * Discovers plugin REST API routes and registers them with WordPress.
  *
- * A routes directory contains PHP files, one per route -- the same file-based
- * convention Ajax uses for actions and AdminPages for pages. Unlike those two,
- * the directory structure here is purely organizational.
+ * A routes directory contains one PHP file per route. Unlike Ajax and
+ * AdminPages, a route's folder and file name play no part in its URL. Folders
+ * are only organization.
  *
- * A route file returns a {@see Route} value, built with the static constructor
- * matching its HTTP method. It declares its own namespace version and URL
- * pattern as plain strings, so nothing about a route comes from its file's
- * name or location.
+ * A route file returns a {@see Route}, built with the static constructor for
+ * its HTTP method. The `Route` declares the namespace version and the URL
+ * pattern as strings.
  *
- * Each file's RestRoute instance handles exactly one HTTP method. The module
- * wires it, assigning the plugin so `with()` reaches every module, then hands it
- * to {@see \Zestry\WPToolkit\Modules\Request\Request} to turn its declared
- * properties into WordPress's args schema. `handle()` is wrapped, so each
- * validated and sanitized request value is bound onto its property before the
- * method runs. The route's response schema (see {@see RestRoute::schema()}) is
- * published only when the route returns one.
+ * Each file's RestRoute handles one HTTP method. The module wires the instance,
+ * so `with()` reaches every module.
  *
- * Each `{name}` token in a pattern becomes a named regex capture group,
- * matching any run of non-slash characters, unless the bound property's type
- * narrows it: an `int` matches digits only and a backed enum only its cases, so
- * anything else is a 404. A [`#[Property]`](../validation/property.md) or a
+ * - {@see \Zestry\WPToolkit\Modules\Request\Request} turns the declared
+ *   properties into WordPress's args schema.
+ * - The module binds each checked and cleaned value onto its property before
+ *   `handle()` runs.
+ *
+ * Each `{name}` token in a pattern becomes a named regex capture group. It
+ * matches any run of non-slash characters, unless the type of the bound
+ * property narrows it:
+ *
+ * - An `int` matches an integer: digits, with an optional minus.
+ * - A backed enum matches only its cases.
+ *
+ * Any other URL is a 404. A [`#[Property]`](../validation/property.md) or a
  * [rule](../validation/rule.md) refuses further, with a 400. The module throws
  * at registration if a token has no property to bind to.
  *
  * > [!NOTE]
  * > **A property bound to a pattern token is always required**, whatever its
- * > declaration says. WordPress rejects a request whose URL does not provide it
- * > before routing even begins. Every other argument is required only when its
+ * > declaration says. WordPress refuses a request whose URL does not provide the
+ * > token before routing begins. Every other argument is required only when its
  * > property has no default.
  *
- * **To accept `null`, give the property a default**: `?string $note = null`.
- * WordPress counts a parameter sent as `null` as not sent, so `?string $note`
- * with no default refuses `{"note": null}` as missing. A `null` sent for a
- * property that can hold one is bound as `null`, even over a non-null default;
- * for one that cannot, it is treated as not sent, and the property keeps its
- * default.
+ * **To accept `null`, give the property a default**, such as
+ * `?string $note = null`. WordPress counts a parameter sent as `null` as not
+ * sent. So `?string $note` with no default refuses `{"note": null}` as missing.
  *
- * A `{id}` token is a plain string in PHP, never a filename, so it escapes
- * WordPress.org's Plugin Check rules on special characters. Those reject any
- * file or folder name containing `[`, `]`, `(`, `)`, `{` or `}` as
- * `badly_named_files`.
+ * - A `null` sent for a property that can hold one is bound as `null`, even over
+ *   a non-null default.
+ * - A `null` sent for a property that cannot hold one counts as not sent. The
+ *   property keeps its default.
  *
  * @example A minimal route file
  * ```
@@ -94,10 +94,12 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * ```
  *
  * @example Narrowing what a route accepts
- * The property's type is already a rule -- `int $id` makes the token match
- * digits only, so `/widgets/abc` reaches no route at all (a 404) -- and a rule
- * states the rest. A client can read every limit a rule publishes before
- * calling, which is why those are worth preferring to a check:
+ * The property's type is already a rule. `int $id` makes the token match
+ * integers only, so `/widgets/abc` reaches no route and gets a 404. A rule
+ * states the rest.
+ *
+ * A client can read every limit that a rule publishes, so prefer a rule to a
+ * `check`:
  *
  * ```
  * use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -128,26 +130,31 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * } );
  * ```
  *
- * A `check` is for what JSON Schema cannot say -- that a row exists, that a
- * slug is free. It runs only once `permission_check()` has let the caller in,
- * so looking something up tells nothing to a caller who may not ask. Returning
- * a message rejects the request with a 400 before `handle()` runs, in the
- * shape core gives any refused parameter: the top-level message is
- * `Invalid parameter(s): account_id`, and your message is the value under that
- * name in `data.params`. A number reaches it cast, so
- * `is_own_account()` gets 5 for `?account_id=5`.
+ * A `check` runs your code. It can say what JSON Schema cannot, such as whether
+ * a row exists or a slug is free.
  *
- * A check spanning two fields cannot be a rule on the route itself: a route, an
- * ability or an action carrying a class rule throws on its first call. Put
- * those fields in a {@see \Zestry\WPToolkit\Modules\Validation\Structure} with
- * the rule on it and declare one property of that type, or compare them in
- * `handle()`, where every property is bound.
+ * - It runs after `permission_check()` has allowed the caller. A lookup then
+ *   tells nothing to a caller who may not ask.
+ * - A returned message refuses the request with a 400 before `handle()` runs.
+ *   The shape is core's own for a refused parameter.
+ * - The top-level message is `Invalid parameter(s): account_id`. Your message is
+ *   the value under that name in `data.params`.
+ * - A number reaches the check cast, so `is_own_account()` gets 5 for
+ *   `?account_id=5`.
+ *
+ * A check across two fields cannot be a rule on the route itself. A route, an
+ * ability or an action that carries a class rule throws on its first call. Two
+ * ways around it:
+ *
+ * - Put the fields in a {@see \Zestry\WPToolkit\Modules\Validation\Structure}
+ *   with the rule on it, and declare one property of that type.
+ * - Compare the fields in `handle()`, where every property is bound.
  *
  * @example One route per HTTP method
- * A sibling file can declare that same `/widgets/{id}` pattern under a
- * different method, with a stricter `permission_check()` of its own. Group them
- * into folders however suits the plugin -- the directory is organizational, and
- * the pattern lives in the file.
+ * A sibling file can declare the same `/widgets/{id}` pattern under another
+ * method, with its own stricter `permission_check()`. Group the files into
+ * folders as you like. The directory is only organization, and the pattern lives
+ * in the file.
  *
  * ```
  * // resources/routes/widgets/delete-one.php
@@ -176,15 +183,17 @@ class RestApi extends Module implements Bootable {
 	const ROUTES_ROOT = 'resources/routes';
 
 	/**
-	 * What a token matches when its property is not an `int` or a backed enum:
-	 * any one path segment.
+	 * What a token matches unless its property is an `int` or a backed enum.
+	 *
+	 * It matches any one path segment.
 	 */
 	private const OPEN_TOKEN = '[^/]+';
 
 	/**
-	 * The handler key each registered route is kept under, so the module knows
-	 * its route by the handler WordPress matched rather than by a callback
-	 * another plugin may have wrapped.
+	 * The handler key that holds each registered route.
+	 *
+	 * The module identifies its route by the handler WordPress matched, not by a
+	 * callback that another plugin may have wrapped.
 	 */
 	private const HANDLER_KEY = 'zestry_route';
 
@@ -206,11 +215,12 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * Discover route files, wire them, and register each with WordPress.
 	 *
-	 * Runs on `rest_api_init`, the hook WordPress itself uses to collect every
-	 * route before answering a REST request or a route-discovery request (the
-	 * REST index, an OPTIONS request), so — unlike admin_menu or an AJAX
-	 * dispatch — this is not gated to a particular request type: it must run on
-	 * every request that reaches `rest_api_init`.
+	 * Runs on `rest_api_init`. WordPress collects every route on that hook, before
+	 * it answers a REST request or a route-discovery request. The REST index and
+	 * an OPTIONS request are route-discovery requests.
+	 *
+	 * Unlike `admin_menu` or an AJAX dispatch, the hook is not limited to one
+	 * request type.
 	 *
 	 * @return void
 	 * @throws DiscoveryException When a file returns the wrong value.
@@ -247,8 +257,8 @@ class RestApi extends Module implements Bootable {
 			$instance = $definition->route;
 			$this->get_plugin()->wire( $instance );
 
-			// Discovered but switched off: wired first, so is_enabled() can read an
-			// module reached with `with()`, then nothing about it is registered.
+			// Discovered but switched off: wired first, so is_enabled() can reach a
+			// module with `with()`, then nothing about it is registered.
 			if ( ! $instance->is_enabled() ) {
 				continue;
 			}
@@ -265,11 +275,10 @@ class RestApi extends Module implements Bootable {
 				// Kept with the handler, which a plugin wrapping the permission
 				// callback through `rest_endpoints` leaves as it is.
 				self::HANDLER_KEY     => $instance,
-				// A URL token is always present on a matching request -- there is
-				// no optional path segment -- so it is required whatever its
-				// property declares. And args() states whatever the attribute
-				// could not hold: a translated description, or anything else
-				// this request works out rather than declares.
+				// A URL token is always present on a matching request, because there
+				// is no optional path segment. It is required whatever its property
+				// declares. args() states what an attribute cannot hold, such as a
+				// translated description or a value worked out at runtime.
 				'args'                => $this->with( Request::class )->get_rest_args( $instance, $placeholders, $instance->args() ),
 			);
 
@@ -286,12 +295,10 @@ class RestApi extends Module implements Bootable {
 		}
 
 		/*
-		 * Narrowest first. WordPress hands a request to the first route whose
-		 * pattern fits, in the order they were registered, and an open token
-		 * fits a number as well as a word: registered first, `/widgets/{slug}`
-		 * would take `/widgets/42` from `/widgets/{id}`. Counting the open
-		 * tokens orders every route on a path the same way, whatever its file
-		 * is called; usort() is stable, so routes alike stay in file order.
+		 * Narrowest first: WordPress gives a request to the first registered route
+		 * that fits, and an open token fits `/widgets/42` too. Sort by open-token
+		 * count, so the order does not depend on filenames. usort() is stable, so
+		 * equal routes stay in file order.
 		 */
 		\usort(
 			$routes,
@@ -301,9 +308,8 @@ class RestApi extends Module implements Bootable {
 		);
 
 		foreach ( $routes as [ $rest_namespace, $pattern, $options ] ) {
-			// The return is deliberately not checked: every refusal
-			// `register_rest_route()` can make calls `_doing_it_wrong()` first,
-			// so WordPress has already reported it.
+			// The return value is not checked: every refusal that
+			// `register_rest_route()` makes calls `_doing_it_wrong()` first.
 			\register_rest_route( $rest_namespace, $pattern, $options );
 		}
 	}
@@ -311,13 +317,11 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * Build the REST namespace for a version, namespaced under the plugin slug.
 	 *
-	 * The single source of truth for the `{plugin-slug}/{version}` shape that
-	 * `register_routes()` registers under, matching the accessor every other
-	 * namespacing module exposes
-	 * ({@see \Zestry\WPToolkit\Modules\Ajax\Ajax::get_action_slug()},
-	 * `Cron::get_schedule_slug()`, `AdminPages::get_page_slug()`,
-	 * `Assets::get_asset_slug()`). Ask for it rather than hardcoding the slug
-	 * in a JS `fetch()` or a `rest_url()` call and reproducing the join.
+	 * Returns the `{plugin-slug}/{version}` namespace that `register_routes()`
+	 * registers under. Every module that namespaces names has a matching accessor,
+	 * such as {@see \Zestry\WPToolkit\Modules\Ajax\Ajax::get_action_slug()} and
+	 * `Cron::get_schedule_slug()`. Call this method instead of writing the slug in a
+	 * JS `fetch()` or a `rest_url()` call.
 	 *
 	 * @param string $version The route's own namespace version, e.g. `'v1'`.
 	 * @return string The full REST namespace, e.g. `'acme-plugin/v1'`.
@@ -327,11 +331,11 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * Build the full URL for a route, the counterpart to `Ajax::get_action_url()`.
+	 * Build the full URL of a route, like `Ajax::get_action_url()` for an action.
 	 *
-	 * `$pattern` is the route's own pattern exactly as the route file declares
-	 * it. Placeholder tokens are not substituted -- a caller that needs a
-	 * concrete URL replaces them itself, since only the caller knows the values:
+	 * `$pattern` is the pattern as the route file declares it. The method does not
+	 * substitute placeholder tokens. Replace them yourself, with the values only you
+	 * know:
 	 *
 	 * ```
 	 * $api->get_route_url( 'v1', '/widgets/42' );
@@ -349,7 +353,7 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * Register the WordPress rest_api_init hook.
+	 * Register the `rest_api_init` hook.
 	 *
 	 * @return void
 	 *
@@ -358,7 +362,7 @@ class RestApi extends Module implements Bootable {
 	public function on_boot(): void {
 		\add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 
-		// Last, so a refusal any other plugin adds counts too.
+		// Run last, so a refusal added by any other plugin counts too.
 		\add_filter(
 			'rest_request_before_callbacks',
 			function ( $response, array $handler, \WP_REST_Request $request ) {
@@ -390,15 +394,15 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * Translate a route pattern's `{name}` tokens into named regex capture
-	 * groups.
+	 * Turn a route pattern's `{name}` tokens into named regex capture groups.
 	 *
-	 * Each token matches what the property bound to it can hold: digits for an
-	 * `int` (`(?P<id>-?\d+)`), one of the cases for a backed enum, and any run
-	 * of non-slash characters for anything else (`(?P<slug>[^/]+)`). So
-	 * `/widgets/{id}` and `/widgets/{slug}` are two routes, and a URL reaches
-	 * the one whose type fits rather than being refused by the first: routes
-	 * are registered narrowest first, so the open one is tried last.
+	 * A token matches:
+	 *
+	 * - an integer for an `int`: `(?P<id>-?\d+)`,
+	 * - one of the cases for a backed enum,
+	 * - any run of non-slash characters otherwise: `(?P<slug>[^/]+)`.
+	 *
+	 * Routes register narrowest first, so the open token is tried last.
 	 *
 	 * @param string    $pattern The URL pattern as declared in the route file, e.g. `/widgets/{id}`.
 	 * @param RestRoute $route   The wired route, whose properties the tokens bind to.
@@ -438,9 +442,8 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * Refuse a route whose pattern names something no property binds.
 	 *
-	 * A `{token}` with no matching property is not a smaller route, it is a
-	 * broken one: WordPress captures the value and nothing reads it, so the
-	 * route silently answers every URL the same way.
+	 * Nothing would read the value of a `{token}` with no property. The route would
+	 * answer every URL the same way.
 	 *
 	 * @param string    $route_file   Absolute path to the route file, for the message.
 	 * @param string[]  $placeholders The pattern's tokens.
@@ -465,23 +468,24 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * Build the permission callback for this route: bind what the request sent,
-	 * then ask the route.
+	 * Build the permission callback: bind what the request sent, then ask the route.
 	 *
-	 * The values bound here are cast and built exactly as handle() will see
-	 * them -- `$this->ids` is `array( 1, 2 )` whether the caller sent a list or
-	 * `1,2`, which `$request['ids']` is not. The rules' checks are held: they
-	 * are the plugin's own code, and run once the caller is allowed in.
+	 * The bound values are cast as handle() will see them. `$this->ids` is
+	 * `array( 1, 2 )` whether the caller sent a list or `1,2`. The callback holds
+	 * the rules' checks until the caller is allowed in.
 	 *
-	 * WordPress also calls this for a request it did not validate against this
-	 * route: answering any request, it asks every handler on the matched path
-	 * for the `Allow` header, and it does so after refusing a request's
-	 * parameters too. Built unchecked, such a request's values threw -- a date
-	 * that is no date, a case no enum has -- and anyone could make that a 500.
-	 * So unless WordPress passed `rest_request_before_callbacks` for this very
-	 * route without an error -- known by the handler, so a plugin wrapping this
-	 * callback changes nothing -- the values are checked against this route's
-	 * schema first, and a refusal leaves the method out.
+	 * WordPress also calls it for requests it did not check against this route.
+	 * It builds the `Allow` header from every handler on the matched path.
+	 *
+	 * Unchecked values could throw, such as a date that is no date or a case no
+	 * enum has. Anyone could then cause a 500.
+	 *
+	 * - The callback checks the values against this route's schema first. A refusal
+	 *   leaves the method out of the header.
+	 * - It skips that check when WordPress passed `rest_request_before_callbacks`
+	 *   for this route without an error.
+	 * - The handler identifies the route, so a plugin that wraps this callback
+	 *   changes nothing.
 	 *
 	 * @param RestRoute $route The wired route instance.
 	 * @return \Closure(\WP_REST_Request): (bool|\WP_Error) The callback to register.
@@ -517,12 +521,9 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * Build the callback WordPress invokes for this route: run the rules held
-	 * for this request, then the route's own handle().
+	 * Build the callback WordPress invokes: run the held rules, then handle().
 	 *
-	 * The values were built and bound by the permission callback, which
-	 * WordPress runs first for the same request; nothing is read or built
-	 * again here.
+	 * The permission callback has already built and bound the values.
 	 *
 	 * @param RestRoute $route The wired route instance.
 	 * @return callable(\WP_REST_Request): (\WP_REST_Response|\WP_Error) The callback to register.
@@ -550,13 +551,13 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * The values one request sent for one route, built once.
 	 *
-	 * WordPress asks the permission callback, then the handler, and then the
-	 * permission callback again for the `Allow` header, all for one request;
-	 * kept per request, route and what the request carries, so the values are
-	 * built the first time only -- and again for a request whose parameters
-	 * changed before it was dispatched again. A build checked here is kept
-	 * apart from one WordPress checked: it ran no sanitizer and holds no rule,
-	 * so it must never reach handle().
+	 * For one request WordPress calls the permission callback, the handler, then the
+	 * permission callback again for the `Allow` header. The module keeps the values
+	 * per request, route and request contents, so it builds them once. It builds
+	 * again if the parameters change before the next dispatch.
+	 *
+	 * A build checked here is kept apart from one WordPress checked. It ran no
+	 * sanitizer and holds no rule, so it must never reach handle().
 	 *
 	 * @param RestRoute        $route   The wired route instance.
 	 * @param \WP_REST_Request $request The current request.
@@ -579,7 +580,7 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * What each request in flight has built, by request, then by route.
 	 *
-	 * Weak, so each entry goes with its request.
+	 * The map is weak: each entry goes with its request.
 	 *
 	 * @return \WeakMap<\WP_REST_Request, array<string, array{0: array<string, mixed>|\WP_Error, 1: \Closure(): (true|\WP_Error)}>>
 	 */
@@ -590,10 +591,11 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * Build the values a request sent for a route's declared properties.
 	 *
-	 * The rules' checks are held. Checked against the route's schema only when
-	 * asked: WordPress has already done that for the handler it matched. Such a
-	 * build only decides whether a method is allowed, so it runs none of the
-	 * rules' code, and what it holds refuses.
+	 * The rules' checks are held. When `$check` is false, the method skips the
+	 * schema check, because WordPress already did it for the matched handler.
+	 *
+	 * A build with `$check` true only decides whether a method is allowed. It runs
+	 * no rule code, and its held closure refuses.
 	 *
 	 * @param RestRoute        $route   The wired route instance.
 	 * @param \WP_REST_Request $request The current request.
@@ -608,25 +610,24 @@ class RestApi extends Module implements Bootable {
 		$uploads = $validation->get_file_properties( $route );
 
 		foreach ( $validation->get_properties( $route ) as $name => $property ) {
-			// An upload is read from the uploads alone, below: a parameter of
-			// the same name is not one, whatever its shape.
+			// An upload is read from the uploads alone, below. A parameter of the
+			// same name is not an upload, whatever its shape.
 			if ( isset( $uploads[ $name ] ) ) {
 				continue;
 			}
 
 			/*
-			 * The value WordPress checked: get_param() skips a null and takes
-			 * the next source down, where get_params() lets a null in the
-			 * body hide a value in the URL. Read the other way, a property
-			 * WordPress had checked was left unset, and reading it was a
-			 * fatal error anyone could cause.
+			 * Read the value WordPress checked. get_param() skips a null and takes the
+			 * next source, where get_params() lets a null in the body hide a value in
+			 * the URL. Reading get_params() would leave a property that WordPress had
+			 * checked unset, and reading it would be a fatal error anyone could cause.
 			 */
 			$value = $request->get_param( $name );
 
 			/*
-			 * A null the caller sent, where null is a value the property holds.
-			 * get_params() lays each source over the next in WordPress's order,
-			 * so a null there was sent -- or is the default, which binds the same.
+			 * A null the caller sent, for a property that can hold null.
+			 * get_params() lays each source over the next in WordPress's order, so a
+			 * null there was sent, or is the default, which binds the same.
 			 */
 			if ( ( $property->getType()?->allowsNull() ?? false ) && \array_key_exists( $name, $params ) && null === $params[ $name ] ) {
 				$values[ $name ] = null;
@@ -636,11 +637,10 @@ class RestApi extends Module implements Bootable {
 		}
 
 		/*
-		 * Uploads are not parameters: WordPress leaves them out of a request's
-		 * parameter order entirely, so nothing above finds them and no arg
-		 * declared for one could have been validated. They are read from
-		 * their own place, and their presence is checked here because
-		 * WordPress cannot check it there.
+		 * Uploads are not parameters. WordPress leaves them out of a request's
+		 * parameter order, so the loop above does not find them and WordPress could
+		 * not check an arg declared for one. Read them from their own place and check
+		 * here that a required one is present.
 		 */
 		$files = $request->get_file_params();
 
@@ -695,10 +695,9 @@ class RestApi extends Module implements Bootable {
 	/**
 	 * Give a refusal the shape WordPress gives one for a parameter it refused.
 	 *
-	 * A rule refuses after WordPress has checked the schema, and a client
-	 * should not need two ways to read which parameter was wrong: one message
-	 * naming the parameters, `params` mapping each to what is wrong with it,
-	 * and `details` holding each one's own error, as core's own refusal does.
+	 * A client then reads one shape for every refused parameter, as in core's refusal.
+	 * One message names the parameters. `params` maps each to what is wrong, and
+	 * `details` holds each parameter's own error.
 	 *
 	 * @param mixed $result What the build or the rules returned.
 	 * @return mixed The result, reshaped when it is a refusal naming paths.
@@ -737,12 +736,12 @@ class RestApi extends Module implements Bootable {
 	}
 
 	/**
-	 * A key for what a request carries, so a request changed and dispatched
-	 * again is built again.
+	 * A key for what a request carries.
 	 *
-	 * A request built in PHP may carry what cannot be serialized, a closure
-	 * say; such a request gets a key of its own each time, and is simply built
-	 * again rather than ending on an exception.
+	 * A changed request that is dispatched again gets a new key and is built again.
+	 *
+	 * A request that carries something unserializable, such as a closure, gets a new
+	 * key each time and is built again.
 	 *
 	 * @param \WP_REST_Request $request The current request.
 	 * @return string

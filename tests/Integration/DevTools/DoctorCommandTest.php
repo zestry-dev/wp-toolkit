@@ -255,8 +255,8 @@ final class DoctorCommandTest extends TestCase {
 	}
 
 	public function test_a_copied_in_module_that_is_never_declared_is_reported(): void {
-		// A module acts on its own, so copying it in and never declaring it
-		// means nothing builds it: it discovers nothing and says nothing.
+		// Nothing builds an undeclared module, so copying it in and never declaring
+		// it means it discovers nothing and says nothing.
 		$this->write_registry_module( 'AdminPages' );
 		$this->write_bootstrap( array() );
 

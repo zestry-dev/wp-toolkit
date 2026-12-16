@@ -13,26 +13,22 @@ use {{copied_namespace}}\Kernel\Plugin;
 /**
  * For the tests that are about what this plugin ships, not about a fixture.
  *
- * The throwaway directory {@see TestCase} hands every test is the right tool
- * for asking whether a module discovers a file at all. It is the wrong one for
- * asking whether the post types *this* plugin registers are coherent, or
- * whether its own routes answer: those questions are about `resources/`, and a
- * fixture standing in for it only ever confirms the fixture.
+ * {@see TestCase} gives each test a throwaway directory of fixtures.
+ * This class tests the files your plugin ships, such as its post types.
  *
- * So this points a second Plugin at the real entry file. Every module then
- * walks the directories the plugin actually ships, with no fixture in between.
+ * This class points a second Plugin at the real entry file. Every module walks
+ * the directories your plugin ships.
  *
- * The slug is still `{{test_slug}}`, and that is what keeps it safe. Every name
- * a module composes carries the slug -- option rows, hook names, AJAX actions,
- * `wp {slug} ...` commands -- so an option these tests write and delete is
- * `{{test_slug}}_...` and never the row the real plugin reads.
+ * The slug stays `{{test_slug}}`. Every name a module registers starts with the
+ * slug, so an option these tests write is `{{test_slug}}_...`. The real plugin
+ * does not read it.
  *
- * `$this->plugin`, `$this->plugin_dir` and `write_plugin_file()` are still
- * here, on the throwaway directory, for a test that wants a fixture and the
- * real thing at once. The two Plugins are independent -- each has its own
- * registry -- but they share the slug, so resolving the same acting module
- * from both registers whatever it registers twice. Reach for one or the other
- * in a given test.
+ * `$this->plugin`, `$this->plugin_dir` and `write_plugin_file()` still work on
+ * the throwaway directory. The two Plugins have separate registries but share
+ * the slug.
+ *
+ * Resolving a module that implements `Bootable` from both Plugins registers its
+ * hooks twice. Use one Plugin for that module in a test.
  */
 abstract class PluginTestCase extends TestCase {
 
@@ -52,13 +48,9 @@ abstract class PluginTestCase extends TestCase {
 		parent::set_up();
 
 		/*
-		 * Declared, not run. `run()` is what defers a module to the hook it is
-		 * listed under; with nothing deferred, `get()` builds and boots on the
-		 * spot -- which is what a test wants, since it decides when a post type
-		 * is registered rather than waiting for `init` to come round again.
-		 *
-		 * The same list TestCase declares, for the same reason: nothing is
-		 * built that is not declared. Edit it here as you add modules.
+		 * Declare the modules and do not call `run()`, which defers each module to
+		 * its hook. Without it, `get()` builds the module at once.
+		 * Keep this list equal to the one in TestCase.
 		 */
 		$this->shipped_plugin = ( new Plugin( self::get_shipped_path( '{{entry_file}}' ), '{{test_slug}}' ) )->declare_multiple(
 			array(

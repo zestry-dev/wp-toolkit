@@ -19,38 +19,38 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 
 /**
- * Copies toolkit source into a consuming project, rewriting its namespace
- * and text domain.
+ * Copies toolkit source into your project, rewriting its namespace and text domain.
  *
- * This is the shadcn/ui-style mechanism the whole DevTools package exists
- * for: rather than requiring `wp-toolkit` as a locked runtime dependency,
- * `wp zt init`/`wp zt add` (see the `resources/commands/` directory next to devtool.php)
- * copy the toolkit's own PHP source directly into the consuming project and
- * rewrite every `namespace Zestry\WPToolkit\...;` declaration and `use Zestry\WPToolkit\...;` import to
- * the project's own chosen namespace, and every `'zestry-toolkit'` text-domain
- * string literal to the project's own — the copied code becomes the
- * project's own code, not a dependency it imports.
+ * This is the mechanism the whole DevTools package exists for. Your plugin does
+ * not require `wp-toolkit` as a runtime dependency. `wp zt init` and
+ * `wp zt add` (see the `resources/commands/` directory next to devtool.php)
+ * copy the toolkit's PHP source into your project.
  *
- * Both rewrites parse each file with `token_get_all()` rather than a blind
- * `str_replace()`, so a string literal or comment that happens to contain the
- * text `Zestry\WPToolkit` (for the namespace) is never touched by that rewrite, and only
- * a standalone string token whose content is exactly `wp-toolkit` (for the
- * text domain) is rewritten, not a substring match inside some other string.
+ * The copy rewrites every `namespace Zestry\WPToolkit\...;` declaration and
+ * `use Zestry\WPToolkit\...;` import to your namespace. It rewrites every
+ * `'zestry-toolkit'` text-domain string literal to your text domain. The copied
+ * code becomes your plugin's own code, not a dependency it imports.
+ *
+ * Both rewrites parse each file with `token_get_all()`, not a blind `str_replace()`.
+ * The namespace rewrite never touches a string literal or comment that contains
+ * the text `Zestry\WPToolkit`. The text-domain rewrite changes only a standalone
+ * string token whose content is exactly `wp-toolkit`, not a substring of another string.
  */
 class Copier extends Module {
 
 	/**
-	 * The one segment separating copied source from the consumer's own code.
+	 * The segment that separates copied source from your own code.
 	 *
-	 * Every file this class writes lands under it -- `lib/Core/Kernel/`,
-	 * `lib/Core/Modules/Ajax/` -- while `wp zt make` writes beside it, in
-	 * `lib/Modules/` and `lib/Abstracts/`. So the answer to "can `wp zt update`
-	 * replace this file?" is the path it is in, at every use site rather than
-	 * only when the file is open, since PSR-4 puts the same segment in the
-	 * namespace.
+	 * Every file this class writes lands under it, for example
+	 * `lib/Core/Kernel/` and `lib/Core/Modules/Ajax/`. `wp zt make` writes
+	 * beside it, in `lib/Modules/` and `lib/Abstracts/`.
 	 *
-	 * It exists only where the two kinds of code meet, which is the consuming
-	 * plugin, so it is applied on the way out rather than carried in the source.
+	 * The path therefore answers whether `wp zt update` may replace a file.
+	 * PSR-4 puts the same segment in the namespace, so every use site shows the
+	 * answer.
+	 *
+	 * The segment exists only in your plugin, where the two kinds of code meet.
+	 * The copy adds it on the way out, and the source does not carry it.
 	 * {@see get_target_namespace()} and {@see get_target_root()} are the only two
 	 * places that know the word.
 	 */
@@ -67,8 +67,7 @@ class Copier extends Module {
 	private const SOURCE_TEXT_DOMAIN = 'zestry-toolkit';
 
 	/**
-	 * Recursively copy a directory, rewriting the namespace (and, if given, the
-	 * text domain) of every `.php` file.
+	 * Copy a directory recursively, rewriting the namespace and text domain of every `.php` file.
 	 *
 	 * @param string      $source              Absolute path to the source directory.
 	 * @param string      $destination         Absolute path to the destination directory.
@@ -102,12 +101,12 @@ class Copier extends Module {
 	/**
 	 * What copying a directory would write, without writing any of it.
 	 *
-	 * The read-only twin of {@see copy_directory()}, keyed identically, so
-	 * `wp zt update` can hold the current toolkit's output beside the manifest's
-	 * record of the last one and compare the two without touching the consumer's
-	 * files. Sharing {@see collect_files()} with the copy is what keeps the two
-	 * sets of keys in step: a traversal difference would silently report files as
-	 * new or missing.
+	 * This is the read-only twin of {@see copy_directory()} and uses the same
+	 * keys. `wp zt update` compares the output of the current toolkit with the
+	 * manifest's record of the last copy, without touching your files.
+	 *
+	 * Both methods share {@see collect_files()}, so their keys cannot drift. A
+	 * traversal difference would report files as new or missing.
 	 *
 	 * @param string      $source             Absolute path to the source directory.
 	 * @param string      $destination        Absolute path a copy would write to.
@@ -130,11 +129,10 @@ class Copier extends Module {
 	}
 
 	/**
-	 * Exactly what copying a file or a directory would write, file by file,
-	 * without writing it.
+	 * What copying a file or a directory would write, file by file.
 	 *
-	 * The contents behind {@see render_directory()}'s hashes, for a caller that
-	 * has to show what would change rather than only know that something would.
+	 * These are the contents behind the hashes of {@see render_directory()}. A caller
+	 * uses them to show what would change, not only that something would.
 	 *
 	 * @param string      $source             Absolute path to the source file or directory.
 	 * @param string      $destination        Absolute path a copy would write to.
@@ -158,8 +156,7 @@ class Copier extends Module {
 	}
 
 	/**
-	 * Copy a single file, rewriting its namespace (and, if given, text domain)
-	 * if it is a `.php` file.
+	 * Copy one file, rewriting the namespace and text domain when it is a `.php` file.
 	 *
 	 * @param string      $source             Absolute path to the source file.
 	 * @param string      $destination        Absolute path to the destination file.
@@ -185,17 +182,19 @@ class Copier extends Module {
 	}
 
 	/**
-	 * Exactly what copying one source file would write, without writing it.
+	 * Return what copying one source file would write, without writing it.
 	 *
-	 * The rewrites are what make a copied file differ from its source, so
-	 * comparing a consumer's file against this package's own would report every
-	 * file as changed. Rendering first is what lets `wp zt update` ask the two
-	 * questions that matter separately -- has the file on disk drifted from what
-	 * was copied (you edited it), and has this rendering drifted from what was
-	 * recorded (upstream changed it).
+	 * The rewrites make a copied file differ from its source. Comparing your
+	 * file with this package's own would report every file as changed.
+	 * Rendering first lets `wp zt update` ask two separate questions.
 	 *
-	 * A non-PHP file is returned byte for byte: neither rewrite applies, and a
-	 * stub or a JSON file must not be run through `token_get_all()`.
+	 * Did the file on disk drift from what was copied? Then you edited it. Did
+	 * this rendering drift from what was recorded?
+	 *
+	 * Then upstream changed it.
+	 *
+	 * The method returns a non-PHP file byte for byte. Neither rewrite applies, and a
+	 * stub or a JSON file must not go through `token_get_all()`.
 	 *
 	 * @param string      $source             Absolute path to the source file.
 	 * @param string      $target_namespace   The namespace to rewrite `Zestry\WPToolkit` to, if this is a PHP file.
@@ -224,9 +223,7 @@ class Copier extends Module {
 	}
 
 	/**
-	 * Resolve a set of requested registry module names into the full,
-	 * duplicate-free list of modules that must be copied, including every
-	 * transitive dependency.
+	 * List every module to copy for the requested names, including transitive dependencies.
 	 *
 	 * @param string[]                                       $requested Registry keys the caller asked for.
 	 * @param array<string, array{source: string, depends: string[]}> $registry As returned by requiring registry.php.
@@ -244,7 +241,7 @@ class Copier extends Module {
 	}
 
 	/**
-	 * Depth-first add one module and its dependencies to the resolved set.
+	 * Add one module and its dependencies to the resolved set, depth first.
 	 *
 	 * @param string                                                $name     Registry key to resolve.
 	 * @param array<string, array{source: string, depends: string[]}>  $registry As returned by requiring registry.php.
@@ -271,8 +268,8 @@ class Copier extends Module {
 	/**
 	 * Every file under a source directory, paired with where it would land.
 	 *
-	 * Flat rather than recursive in its result: `copy_file()` creates whatever
-	 * intermediate directories a path needs, so nothing here has to.
+	 * The result is a flat list. `copy_file()` creates the intermediate directories
+	 * a path needs, so this method does not.
 	 *
 	 * @param string $source      Absolute path to the source directory.
 	 * @param string $destination Absolute path the directory maps to.
@@ -300,18 +297,20 @@ class Copier extends Module {
 	/**
 	 * Rewrite every `Zestry\WPToolkit\...` name in a PHP file to a target namespace.
 	 *
-	 * Three kinds of name are rewritten, and they are the three ways a class
-	 * can be named in executable code: the file's own `namespace` declaration,
-	 * each `use` import, and a name written out in full where it is used --
-	 * `\Zestry\WPToolkit\Modules\Request\Request::class`, a return type, an enum case.
+	 * The method rewrites the three ways executable code can name a class:
 	 *
-	 * That last one is why this cannot skip it: a copied file naming
-	 * `\Zestry\WPToolkit\...` inline is naming a class the plugin does not have, and the
-	 * failure waits until the line runs.
+	 * - The file's own `namespace` declaration.
+	 * - Each `use` import.
+	 * - A name written in full where it is used, such as
+	 *   `\Zestry\WPToolkit\Modules\Request\Request::class`, a return type or an enum case.
 	 *
-	 * Parses the file with `token_get_all()` rather than a blind
-	 * `str_replace()`: only real name tokens are rewritten, so `Zestry\WPToolkit` appearing
-	 * in a string literal, a comment, or a docblock example is left untouched.
+	 * The third kind needs the rewrite too. A copied file that names
+	 * `\Zestry\WPToolkit\...` inline names a class your plugin does not have.
+	 * The failure waits until that line runs.
+	 *
+	 * The method parses the file with `token_get_all()`, not a blind `str_replace()`.
+	 * It rewrites real name tokens only. `Zestry\WPToolkit` in a string literal,
+	 * a comment or a docblock example stays.
 	 *
 	 * @param string $code             The PHP source to rewrite.
 	 * @param string $target_namespace The namespace to rewrite `Zestry\WPToolkit` to.
@@ -409,18 +408,20 @@ class Copier extends Module {
 	}
 
 	/**
-	 * Rewrite every `'zestry-toolkit'` text-domain string literal in a PHP file to
-	 * a target text domain.
+	 * Rewrite every `'zestry-toolkit'` text-domain string literal in a PHP file.
 	 *
-	 * A text domain must be a static string literal at the call site --
-	 * `wp i18n make-pot`/`make-json` and `load_plugin_textdomain()` scan
-	 * source statically, so a copied module's `__( '...', 'zestry-toolkit' )`
-	 * calls must be rewritten the same way its namespace is, not resolved at
-	 * runtime from some Plugin-level setting. Parses with `token_get_all()`
-	 * rather than a blind `str_replace()`: only a standalone
-	 * `T_CONSTANT_ENCAPSED_STRING` token whose content (quotes stripped) is
-	 * exactly `wp-toolkit` is rewritten, so a comment or an unrelated string
-	 * that happens to contain the substring is left untouched.
+	 * A text domain must be a static string literal at the call site.
+	 * `wp i18n make-pot`, `make-json` and `load_plugin_textdomain()` scan
+	 * source statically.
+	 *
+	 * The method therefore rewrites the calls in a copied module, such as
+	 * `__( '...', 'zestry-toolkit' )`, the way it rewrites the namespace. A
+	 * Plugin-level setting read at runtime would not work.
+	 *
+	 * The method parses with `token_get_all()`, not a blind `str_replace()`. It
+	 * rewrites only a standalone `T_CONSTANT_ENCAPSED_STRING` token whose
+	 * content (quotes stripped) is exactly `wp-toolkit`. A comment or an
+	 * unrelated string that contains the substring stays.
 	 *
 	 * @param string $code               The PHP source to rewrite.
 	 * @param string $target_text_domain The text domain to rewrite `wp-toolkit` to.
@@ -446,10 +447,9 @@ class Copier extends Module {
 	/**
 	 * The registry, normalised for a caller.
 	 *
-	 * `registry.php` is one flat list keyed by name, which is what every caller
-	 * wants -- the commands take a bare name (`wp zt add path`), and dependency
-	 * resolution walks a closure over the same keys. This fills in the optional
-	 * parts so nothing downstream has to ask whether a key is there.
+	 * `registry.php` is one flat list keyed by name. The commands take a bare name
+	 * (`wp zt add path`), and dependency resolution walks the same keys.
+	 * This method fills in the optional keys, so no caller checks whether a key is there.
 	 *
 	 * @param array<string, array{source: class-string, requires?: string, depends?: string[]}> $registry The registry as declared.
 	 * @return array<string, array{source: class-string, depends: string[], requires: string|null}> Keyed by entry name.
@@ -461,8 +461,7 @@ class Copier extends Module {
 			$normalized[ $name ] = array(
 				'source'   => $entry['source'],
 				'depends'  => $entry['depends'] ?? array(),
-				// Null rather than absent, so a reader never has to ask
-				// whether the key is there before asking what it says.
+				// Null, not absent, so a reader never checks that the key exists.
 				'requires' => $entry['requires'] ?? null,
 			);
 		}
@@ -473,9 +472,9 @@ class Copier extends Module {
 	/**
 	 * A registry class name with this package's own root namespace removed.
 	 *
-	 * `Zestry\WPToolkit\Modules\Ajax\Ajax` becomes `Modules\Ajax\Ajax`, which is
-	 * exactly what a consumer's `{namespace}\Core\` is joined to -- the copied
-	 * file keeps everything below the root and nothing above it.
+	 * `Zestry\WPToolkit\Modules\Ajax\Ajax` becomes `Modules\Ajax\Ajax`. Your
+	 * `{namespace}\Core\` is joined to this name. The copied file keeps everything
+	 * below the root and nothing above it.
 	 *
 	 * @param string $class_name Fully qualified class name from the registry.
 	 * @return string The name below the root namespace.
@@ -491,22 +490,23 @@ class Copier extends Module {
 	/**
 	 * Where a registry class lives, relative to a source or destination root.
 	 *
-	 * One string serves both ends: prefixed with this package's `src/` it is what
-	 * to copy, prefixed with a project's {@see get_target_root()} it is where that
-	 * lands. So moving a class needs no registry edit and no second rule -- the
-	 * destination mirrors the source because both are this same path.
+	 * One string serves both ends. With this package's `src/` prefixed it is
+	 * the source to copy.
 	 *
-	 * A module with a directory of its own puts the class inside it under the
-	 * same name (`Modules\Ajax\Ajax`), and the whole directory is what gets
-	 * copied. Anything else is the one file (`Modules\Path`).
+	 * With your {@see get_target_root()} prefixed it is the destination. Moving
+	 * a class needs no registry edit, because source and destination are the
+	 * same path.
+	 *
+	 * A module with a directory of its own has its class inside it under the
+	 * same name (`Modules\Ajax\Ajax`). The method copies the whole directory.
+	 * Any other module is one file (`Modules\Path`).
 	 *
 	 * @param string $class_name Fully qualified class name from the registry.
 	 * @return string A path relative to a root, e.g. `Modules/Ajax` or `Modules/Path.php`.
 	 */
 	public static function get_relative_source( string $class_name ): string {
-		// The whole root namespace, not up to the first backslash: that was the
-		// same thing while the root was one segment, and stopped being when it
-		// became two -- yielding a path a segment too deep for every copy.
+		// Remove the whole root namespace, not only up to the first backslash.
+		// The root has two segments, and the first backslash leaves a path one segment too deep.
 		$relative = self::get_relative_class( $class_name );
 
 		$segments = \explode( '\\', $relative );
@@ -522,9 +522,9 @@ class Copier extends Module {
 	/**
 	 * The namespace copied source is rewritten to, given a project's own.
 	 *
-	 * `Acme\Plugin` in, `Acme\Plugin\Core` out -- so `Zestry\WPToolkit\Modules\Ajax\Ajax`
-	 * becomes `Acme\Plugin\Core\Modules\Ajax\Ajax` from this one argument, and
-	 * the consumer's own `Acme\Plugin\Modules\Shortcode` cannot collide with it.
+	 * `Acme\Plugin` becomes `Acme\Plugin\Core`. `Zestry\WPToolkit\Modules\Ajax\Ajax`
+	 * then becomes `Acme\Plugin\Core\Modules\Ajax\Ajax`, and your own
+	 * `Acme\Plugin\Modules\Shortcode` cannot collide with it.
 	 *
 	 * @param string $target_namespace The project's own namespace, from zestry.json.
 	 * @return string The namespace to rewrite `Zestry\WPToolkit` to.
@@ -536,9 +536,9 @@ class Copier extends Module {
 	/**
 	 * The directory copied source is written into, given a project's own root.
 	 *
-	 * PSR-4 keeps this in step with {@see get_target_namespace()} for free: one
-	 * appends the segment to the namespace, the other to the path, and the pair
-	 * has to agree for the copied files to autoload at all.
+	 * PSR-4 keeps this in step with {@see get_target_namespace()}. One appends the
+	 * segment to the namespace and the other to the path. The two must agree for the
+	 * copied files to autoload.
 	 *
 	 * @param string $root Absolute path to the project's source root, e.g. `/…/acme-plugin/lib`.
 	 * @return string Absolute path to the directory copied source belongs in.

@@ -7,15 +7,14 @@ import './editor.css';
 
 export interface {{pascal}}Attributes {
 	title: string;
-	// `BlockEditProps< T >` constrains T to `Record< string, unknown >`, which an
-	// interface satisfies only with an index signature.
+	// `BlockEditProps< T >` requires T to be a `Record< string, unknown >`. An
+	// interface satisfies that only with an index signature.
 	[ key: string ]: unknown;
 }
 
-// The name comes from block.json rather than being repeated here, so the two
-// can never disagree. `...metadata` carries the rest of it: `@types/wordpress__blocks`
-// predates block.json and asks for `title`, `category` and `attributes` in this
-// object, and spreading them satisfies that without writing them twice.
+// The name comes from block.json, so the two cannot disagree. `...metadata`
+// carries the rest. `@types/wordpress__blocks` asks for `title`, `category` and
+// `attributes` in this object, and the spread supplies them from block.json.
 registerBlockType< {{pascal}}Attributes >( metadata.name, {
 	...metadata,
 	edit: Edit,

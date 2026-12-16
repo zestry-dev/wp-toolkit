@@ -12,96 +12,99 @@ use {{copied_namespace}}\Modules\PostTypes\PostType;
 
 return new class() extends PostType {
 
-	// The post type name is this file's name -- {{name}}, with no plugin prefix
-	// (WordPress caps these at 20 characters). Renaming the file orphans every
-	// post already saved under the old name: they stay in the database and stop
-	// appearing anywhere.
+	// The post type name is this file's name: {{name}}, with no plugin prefix
+	// (WordPress allows 20 characters).
+	//
+	// If you rename the file, every saved post keeps the old name. The posts
+	// stay in the database and appear nowhere.
 
-	// e.g. 'Book'. Used to build every label WordPress needs (Add New Book,
-	// Edit Book, ...) via get_default_labels().
+	// For example 'Book'. The toolkit builds every label WordPress needs from it
+	// (Add New Book, Edit Book) in get_default_labels().
 	public function singular_name(): string {
 		return \__( '{{singular}}', '{{text_domain}}' );
 	}
 
-	// e.g. 'Books'.
+	// For example 'Books'.
 	public function plural_name(): string {
 		return \__( '{{plural}}', '{{text_domain}}' );
 	}
 
-	// Empty array (default) means "just use the labels built from
-	// singular/plural above" -- it does NOT disable labels. Return specific
-	// keys here only to override or add to that default set, e.g.
-	// array( 'parent_item_colon' => __( 'Parent Book:', '{{text_domain}}' ) ).
+	// An empty array (default) uses the labels built from the names above. It
+	// does not turn labels off. Return a key here to override one label or add
+	// another, such as array( 'parent_item_colon' => __( 'Parent Book:', '{{text_domain}}' ) ).
 	public function labels(): array {
 		return array();
 	}
 
-	// Which core editor features this post type has: 'title', 'editor',
-	// 'thumbnail', 'excerpt', 'custom-fields', etc.
+	// The core editor features this post type has: 'title', 'editor',
+	// 'thumbnail', 'excerpt', 'custom-fields' and others.
 	public function supports(): array {
 		return array( 'title', 'editor' );
 	}
 
-	// A bundle: WordPress derives publicly_queryable, show_ui,
-	// show_in_nav_menus and exclude_from_search from it; show_in_menu follows
-	// show_ui, and show_in_admin_bar follows show_in_menu.
+	// A bundle. WordPress derives publicly_queryable, show_ui, show_in_nav_menus
+	// and exclude_from_search from it. show_in_menu follows show_ui, and
+	// show_in_admin_bar follows show_in_menu.
 	public function is_public(): bool {
 		return true;
 	}
 
-	// Each argument in that bundle also has a method of its own --
-	// is_shown_in_ui(), is_shown_in_menu(), is_shown_in_nav_menus(),
-	// is_shown_in_admin_bar(), is_publicly_queryable() and
-	// is_excluded_from_search(). They are left out here because null (their
-	// default) means "derive from is_public()", which is usually right. Add
-	// the ones you need for a mix is_public() alone can't express -- most
-	// often a post type kept off the front end but still editable in the
-	// admin: is_public() false, is_shown_in_ui() true.
+	// Each argument in that bundle has a method of its own: is_shown_in_ui(),
+	// is_shown_in_menu(), is_shown_in_nav_menus(), is_shown_in_admin_bar(),
+	// is_publicly_queryable() and is_excluded_from_search().
+	//
+	// They are left out here, and their default, null, derives the value from
+	// is_public(). Add the ones you need for a mix that is_public() cannot
+	// express.
+	//
+	// For example, is_public() false with is_shown_in_ui() true gives a post
+	// type that is off the front end and editable in the admin.
 	public function is_shown_in_ui(): ?bool {
 		return null;
 	}
 
-	// true = archive at the post type's own default slug; a string = custom
-	// archive slug; false = no archive page at all.
+	// True gives an archive at the post type's default slug. A string gives an
+	// archive at that slug. False gives no archive page.
 	public function has_archive(): bool|string {
 		return true;
 	}
 
-	// false (default) = flat, like Posts. true = parent/child relationships
-	// allowed, like Pages.
+	// False (default) is flat, like Posts. True allows parent and child posts,
+	// like Pages.
 	public function is_hierarchical(): bool {
 		return false;
 	}
 
-	// Whether this post type is exposed via the REST API and usable in the
-	// block editor.
+	// Whether the REST API exposes this post type and the block editor can use it.
 	public function is_shown_in_rest(): bool {
 		return true;
 	}
 
-	// The base WordPress derives this post type's capabilities from
-	// (edit_{type}, delete_{type}s, ...). 'post' reuses the built-in Post
-	// capability set with no extra setup. A distinct name gets its own
-	// capability set, which then needs to be granted to a role explicitly --
-	// otherwise nobody can manage it, an administrator included. WordPress
-	// checks each post's author and status against it: grant edit_others_{type}s
-	// only to a role that may edit other people's posts.
+	// The base name from which WordPress derives this post type's capabilities
+	// (edit_{type}, delete_{type}s). 'post' reuses the built-in Post capabilities
+	// with no setup.
+	//
+	// A different name gets its own capabilities. Grant them to a role, or nobody
+	// can manage the post type, administrators included.
+	//
+	// WordPress checks each post's author and status against them. Grant
+	// edit_others_{type}s only to a role that may edit other people's posts.
 	public function capability_type(): string {
 		return 'post';
 	}
 
-	// Permalink structure for this post type's URLs, or false to disable pretty
-	// permalinks for it entirely. Takes WordPress's own `rewrite` keys.
+	// The permalink structure of this post type's URLs, or false to turn off
+	// pretty permalinks for it. It takes WordPress's own `rewrite` keys.
 	public function rewrite(): array|false {
 		return array( 'slug' => $this->get_post_type() );
 	}
 
-	// Admin menu icon: a dashicon class name or a custom icon URL.
+	// The admin menu icon: a dashicon class name or an icon URL.
 	public function menu_icon(): string {
 		return 'dashicons-admin-post';
 	}
 
-	// null (default): WordPress's own default menu ordering.
+	// Null (default): WordPress orders the menu item.
 	public function menu_position(): ?int {
 		return null;
 	}

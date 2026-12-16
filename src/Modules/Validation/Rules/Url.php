@@ -25,16 +25,16 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public string $website;
  * ```
  *
- * It checks the address once WordPress has cleaned it, which adds `http://`
- * to one written without a scheme: `example.com` passes, as
- * `http://example.com`. It is not fetched, so an address that is well formed
- * but does not answer still passes.
+ * It checks the address once WordPress has cleaned it. Cleaning adds `http://`
+ * to an address written without a scheme, so `example.com` passes, as
+ * `http://example.com`. The address is not fetched, so a well-formed address
+ * that does not answer still passes.
  *
  * @rationale
- * WordPress publishes `format: uri` and only cleans it with `sanitize_url()`,
- * which returns an empty string for something it cannot read rather than
- * refusing it -- so the check is done here. `wp_http_validate_url()` was not
- * used: it resolves the host, which makes a request's validity depend on DNS.
+ * WordPress publishes `format: uri` but only cleans it, with `sanitize_url()`.
+ * That function returns an empty string for an address it cannot read, so the
+ * rule checks the address itself. It does not use `wp_http_validate_url()`,
+ * because that function resolves the host and would make validity depend on DNS.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Url extends Rule {

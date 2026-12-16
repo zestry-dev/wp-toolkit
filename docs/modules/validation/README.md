@@ -7,7 +7,7 @@
 
 Describe data with a class, then check it, clean it and build it.
 
-A class whose properties are typed and declared is the whole description: the schema a caller reads, the checks a value must pass, and the object you get back. Nothing to extend and nothing to register:
+A class with typed, declared properties is the whole description. It gives the schema a caller reads, the checks a value passes and the object you get back. Nothing to extend and nothing to register:
 
 ```php
 final class Booking extends Structure {
@@ -34,7 +34,7 @@ if ( is_wp_error( $booking ) ) {
 $booking->guests[0]->name;
 ```
 
-A route, an ability and an AJAX action use the same declarations on their own properties, and check what arrives before your code runs — so most of the time you declare and never call this.
+A route, an ability and an AJAX action use the same declarations on their own properties. They check what arrives before your code runs, so most of the time you declare and never call this.
 
 ## Declaring a property
 
@@ -51,23 +51,37 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 | `object`, `\stdClass` | any object | a `\stdClass` |
 | `UploadedFile` | an upload, on a REST route or an AJAX action | the file |
 
-**No default makes it required.** A default makes it optional, and is what a caller is told leaving it out gets them; `?Type $x = null` is the way to say "optional, with no value".
+**No default makes a property required.** A default makes it optional, and callers are told the default is what they get when they leave it out. Write `?Type $x = null` for "optional, with no value".
 
-**Types shape, rules narrow.** A rule never changes what kind of value a property holds; it only limits which values of that kind pass. Something with properties of its own — an address, a guest — is a `Structure`, not a rule.
-
-**Something with properties of its own extends `Structure`.** Its constructor is private, so the only way to get one is to have it built and checked: by a request, or by `parse()`.
+**A value with properties of its own extends `Structure`.** Its constructor is private. A request or `parse()` builds one, and every property has been checked.
 
 ## In what order
 
-For each value: its type and the schema of its rules are checked against what was sent, then it is cast, then each rule's `sanitize()` runs, then each rule's `check()`, in the order written, and last an enum, a date or an object is built from it. So a `check()` sees the value `handle()` gets: a `check()` typed `int` gets 5 where a query string sent `"5"`, and one that looks a slug up gets it already cleaned. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
+Each value goes through these steps, in this order:
 
-Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error` whose data holds them under `errors`, keyed by path, with the names of the top-level properties involved under `params`. Its code is that of the surface: `rest_invalid_param` from a route and from an AJAX action, `ability_invalid_input` from an ability, and `validation_failed` from `parse()`.
+1. Its type and the schema of its rules are checked against what was sent.
+2. It is cast.
+3. Each rule's `sanitize()` runs.
+4. Each rule's `check()` runs, in the order written.
+5. An enum, a date or an object is built from it.
 
-On a route, an ability or an AJAX action, the permission check comes in between: the schema, the cast and each rule's `sanitize()` run before it, so it can decide on the values `handle()` gets, and each rule's `check()` runs once the caller is allowed in, just before `handle()`. That is why a `sanitize()` has to be a pure clean — see `Rule`.
+A `check()` therefore sees the value `handle()` gets. A `check()` typed `int` gets 5 where a query string sent `"5"`. A `check()` that looks a slug up gets it already cleaned.
+
+A class, a list or a map is checked from the inside out. Every property, item and entry is checked first, then the rules on the whole. A level whose contents failed is not checked as a whole.
+
+Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error`:
+
+- Its data holds the problems under `errors`, keyed by path.
+- Its data holds the names of the top-level properties involved under
+`params`.
+- Its code is `rest_invalid_param` from a route or an AJAX action,
+`ability_invalid_input` from an ability, `validation_failed` from `parse()`.
+
+On a route, an ability or an AJAX action, the permission check runs before each `check()`. Each `check()` then runs directly before `handle()`. See `Rule` for what that means for a `sanitize()`.
 
 ## Translating
 
-An attribute takes only constant expressions, so `__()` cannot go in one. State what needs working out at runtime as a partial schema over the derived one — `$overrides` here, `args()` on a route, `input_schema()` on an ability:
+An attribute takes only constant expressions, so `__()` cannot go in one. State what is worked out at runtime as a partial schema over the derived one. It goes in `$overrides` here, `args()` on a route and `input_schema()` on an ability:
 
 ```php
 array(
@@ -77,9 +91,25 @@ array(
 )
 ```
 
-A keyed map is merged into, so naming one description leaves the type, the rules and the required-ness alone. A list — `required`, an `enum` — is replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An empty schema — `properties` naming nothing, a property or `items` given as `array()` — changes nothing.
+The overrides merge like this:
 
-What you state is enforced, not only published, at any depth: `properties`, `patternProperties`, `additionalProperties` and `required` on a `MapOf`, `items` on a `ListOf`, and any schema on a value declared as `'mixed'`, which WordPress checks whole and which is kept as sent. A wrong shape is refused with the schema, before the permission check.
+- A keyed map is merged into, so naming one description leaves the type, the
+rules and the required-ness alone.
+- A list, such as `required` or an `enum`, is replaced whole.
+- An empty schema changes nothing: `properties` naming nothing, or a
+property or `items` given as `array()`.
+
+See [`Arr::replace_recursive()`](../../kernel/arr.md).
+
+What you state is enforced, not only published, at any depth:
+
+- `properties`, `patternProperties`, `additionalProperties` and `required`
+on a `MapOf`;
+- `items` on a `ListOf`;
+- any schema on a value declared as `'mixed'`, which WordPress checks whole
+and which is kept as sent.
+
+A wrong shape is refused with the schema, before the permission check.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Methods](#methods)
 
@@ -90,7 +120,7 @@ wp zt add validation
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Validation` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Validation::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Validation` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Validation::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -116,7 +146,7 @@ Shipped with this module, and written against directly:
 - [`Keys`](keys.md) — attribute, rules for every key of a `MapOf`
 - [`Length`](length.md) — attribute, how many characters a string may have
 - [`ListOf`](list-of.md) — attribute, says an `array` property is a list, and what each item is
-- [`MapOf`](map-of.md) — attribute, says an `array` property is a map with keys of the caller's choosing, and what each value is
+- [`MapOf`](map-of.md) — attribute, marks an `array` property as a map with the caller's keys and typed values
 - [`NotBlank`](not-blank.md) — attribute, a string with at least one character that is not a space
 - [`OneOf`](one-of.md) — attribute, the only values allowed
 - [`Pattern`](pattern.md) — attribute, a regular expression a string must match
@@ -124,7 +154,7 @@ Shipped with this module, and written against directly:
 - [`Range`](range.md) — attribute, the values a number may take
 - [`Rule`](rule.md) — attribute, a limit on a value, written once and used on any property
 - [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed its schema
-- [`Structure`](structure.md) — abstract class, a value with properties of its own — a booking, an address, a guest — built from an array by `Validation`
+- [`Structure`](structure.md) — abstract class, a value with properties of its own, built from an array by `Validation`. A booking, an address or a guest is an example
 - [`Url`](url.md) — attribute, an absolute `http` or `https` address
 - [`Uuid`](uuid.md) — attribute, a UUID, in its usual hyphenated form
 
@@ -162,9 +192,11 @@ public function get_schema( object|string $target, array $overrides = array() ):
 | **Return** | A schema, or an empty array when nothing is declared |
 | **Throws** | `InvalidArgumentException` — When a declaration cannot be described |
 
-`$overrides` is a partial schema stated over the derived one, for what an attribute cannot carry: a translated description, an `enum` worked out at runtime. Anything you state wins; everything you leave out keeps what the declarations gave it.
+`$overrides` is a partial schema stated over the derived one. It carries what an attribute cannot, such as a translated description or an `enum` worked out at runtime.
 
-A file is left out: no schema can describe one.
+- Anything you state wins.
+- Everything you leave out keeps what the declarations gave it.
+- A file is left out, because no schema can describe one.
 
 <br>
 
@@ -206,7 +238,7 @@ if ( is_wp_error( $booking ) ) {
 }
 ```
 
-The refusal's message reads every problem as one sentence each, its code is `validation_failed`, and its data carries the problems under `errors`, keyed by path, and the top-level names involved under `params`.
+The refusal's message reads every problem as one sentence. Its code is `validation_failed`. Its data carries the problems under `errors`, keyed by path, and the top-level names involved under `params`.
 
 <br>
 
@@ -224,7 +256,12 @@ public function to_array( mixed $value ): mixed
 | **Return** | `mixed` |
 | **Throws** | `InvalidArgumentException` — When a declaration cannot be described |
 
-An enum becomes its value, a date an RFC 3339 string, and an object of a declared class an array of its declared properties: what a caller would send, and what JSON can carry.
+- An enum becomes its value.
+- A date becomes an RFC 3339 string.
+- An object of a declared class becomes an array of its declared
+properties.
+
+The result is what a caller would send, and what JSON can carry.
 
 <br>
 
@@ -232,7 +269,7 @@ An enum becomes its value, a date an RFC 3339 string, and an object of a declare
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void

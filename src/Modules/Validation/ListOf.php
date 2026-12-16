@@ -28,26 +28,32 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * public array $tags = array();
  * ```
  *
- * An item is a class, an enum, a date, or one of `'string'`, `'int'`,
- * `'float'`, `'bool'`, `'object'` (keys of the caller's choosing) and `'mixed'`
- * (anything at all). Rules for each item go in {@see Each}; rules on the
- * property itself, such as {@see Rules\Count}, apply to the list.
+ * An item is a class, an enum, a date, or one of:
  *
- * You always get a list back, indexed from 0, even when the caller sent gaps
- * or `?tags=a,b` in a query string.
+ * - `'string'`, `'int'`, `'float'`, `'bool'`;
+ * - `'object'`, with keys of the caller's choosing;
+ * - `'mixed'`, any value.
  *
- * A `'mixed'` item is taken as sent: nothing casts it, and only its own
- * {@see Each} rules clean it. When a stated
- * schema says what it must be -- `items` from a route's `args()`, say --
- * WordPress checks it against that whole, and reports the first problem it
- * finds in its own words, such as `items[1][id] is not of type integer.`
- * For every problem reported at its own path, declare the shape as a
- * {@see Structure} instead. A `'mixed'` item with no stated schema accepts
- * anything. The same holds
+ * Rules for each item go in {@see Each}. Rules on the property itself, such as
+ * {@see Rules\Count}, apply to the list.
+ *
+ * You always get a list back, indexed from 0. That holds when the caller sent
+ * gaps, or `?tags=a,b` in a query string.
+ *
+ * A `'mixed'` item is taken as sent. Nothing casts it, and only its own
+ * {@see Each} rules clean it. A stated schema can say what the item must be,
+ * such as `items` from a route's `args()`.
+ *
+ * - WordPress checks the item against that whole schema.
+ * - It reports only the first problem, in its own words, such as
+ *   `items[1][id] is not of type integer.`
+ * - To report every problem at its own path, declare a {@see Structure}.
+ *
+ * A `'mixed'` item with no stated schema accepts any value. The same holds
  * for a `'mixed'` value in a {@see MapOf}.
  *
- * What the stated schema says about the list itself -- `minItems`,
- * `maxItems`, `uniqueItems` -- is checked once each item has passed.
+ * A stated schema can also limit the list itself, with `minItems`, `maxItems`
+ * and `uniqueItems`. These are checked once each item has passed.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class ListOf {

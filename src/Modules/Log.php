@@ -21,12 +21,12 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * Writes namespaced, levelled messages to wherever WordPress sends errors.
  *
- * Records go to `error_log()`, which WordPress already routes for the site --
+ * Records go to `error_log()`, which WordPress already routes for the site.
  * `WP_DEBUG_LOG` decides whether that is `wp-content/debug.log`, a path of the
  * site's choosing, or the server's own error log.
  *
- * Every line carries the plugin slug and the level, so one plugin's records
- * stay greppable in a log every other plugin also writes to.
+ * Every line carries the plugin slug and the level. One plugin's records stay
+ * greppable in a log that other plugins also write to.
  *
  * The levels are PSR-3's names. The PSR-3 interface is not implemented.
  *
@@ -46,9 +46,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Recording something
- * The context array is for the values that make a message worth reading. It is
- * JSON-encoded onto the line, so it lands in the log with the message rather
- * than being dropped on the way.
+ * The context array holds the values that make a message worth reading. It is
+ * JSON-encoded onto the line, so it lands in the log with the message.
  *
  * ```
  * $log = $plugin->get( Log::class );
@@ -60,10 +59,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Sending records somewhere else
- * There is no hook to attach to, because this file belongs to the plugin:
- * edit `write()` and every record goes wherever it says. Add to the method
- * rather than replacing it, or the records you did not name stop being
- * written anywhere at all.
+ * There is no hook to attach to, because this file belongs to your plugin.
+ * Edit `write()`, and every record goes wherever it says. Add to the method and
+ * do not replace it, or the records you did not name are no longer written.
  *
  * ```
  * private function write( string $level, string $message, array $context = array() ): void {
@@ -76,11 +74,12 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * }
  * ```
  *
- * The one hook this module does bind is for its siblings, not for extension.
- * `Cron` announces a failed event on a `{plugin-slug}_log` action because it
- * must keep working for a plugin that never added this module -- naming a hook
- * rather than a class is what keeps the two independent. When nothing is
- * listening, it falls back to `error_log()` rather than lose the message.
+ * The one hook this module binds is for its siblings, not for extension:
+ *
+ * - `Cron` announces a failed event on a `{plugin-slug}_log` action.
+ * - `Cron` names a hook and not a class, so it works for a plugin that never
+ *   added this module.
+ * - When nothing listens, `Cron` falls back to `error_log()`.
  */
 class Log extends Module implements Bootable {
 
@@ -125,10 +124,11 @@ class Log extends Module implements Bootable {
 	public const LEVEL_DEBUG = 'debug';
 
 	/**
-	 * The action sibling modules announce their failures on, before the plugin
-	 * slug is added. A record made through this module's own methods does not
-	 * travel it: `log()` writes directly.
+	 * The action name sibling modules announce their failures on, without the
+	 * plugin slug. A record made through this module's own methods does not use
+	 * it: `log()` writes directly.
 	 *
+	 * @rationale
 	 * Named as a bare noun rather than `log_record` or `write_log`, matching
 	 * the slug-prefixed shape every other module's identifiers take.
 	 */
@@ -137,8 +137,8 @@ class Log extends Module implements Bootable {
 	/**
 	 * Every level, ordered by severity, most severe first.
 	 *
-	 * The order is what {@see set_min_level()} compares against, so a level's
-	 * position here is the whole of what "more severe" means to this module.
+	 * {@see set_min_level()} compares levels by their position here. A level
+	 * earlier in the list is more severe.
 	 *
 	 * @var array<int, string>
 	 */
@@ -156,8 +156,8 @@ class Log extends Module implements Bootable {
 	/**
 	 * The least severe level that gets written, or null to decide on WP_DEBUG.
 	 *
-	 * Null is the default: `debug` is written only when `WP_DEBUG` is on, and
-	 * everything else always. Set explicitly to override that entirely.
+	 * With null, the default, `debug` is written only when `WP_DEBUG` is on, and
+	 * every other level is always written. A level you set replaces that rule.
 	 *
 	 * @var string|null
 	 */
@@ -167,8 +167,8 @@ class Log extends Module implements Bootable {
 	 * Set the least severe level that gets written.
 	 *
 	 * Call this from the module's entry in `bootstrap.php`, as its callback.
-	 * Anything less severe than the given level is dropped before it is written,
-	 * so raising the threshold costs nothing for the records it excludes.
+	 * A record below the given level is dropped before it is written, so it
+	 * costs nothing.
 	 *
 	 * @param string $level One of this class's `LEVEL_*` constants.
 	 * @return void
@@ -268,8 +268,8 @@ class Log extends Module implements Bootable {
 	/**
 	 * Detailed debugging information.
 	 *
-	 * Written only when `WP_DEBUG` is on, unless {@see set_min_level()} says
-	 * otherwise.
+	 * Written only when `WP_DEBUG` is on, unless {@see set_min_level()} sets a
+	 * level.
 	 *
 	 * @param string              $message  What happened.
 	 * @param array<string, mixed> $context Values that make the message worth reading.
@@ -282,9 +282,8 @@ class Log extends Module implements Bootable {
 	/**
 	 * Record something at a level decided at runtime.
 	 *
-	 * The level-named methods all call this. Use it directly when the level is
-	 * computed -- mapping an exception's severity, say -- rather than known
-	 * where the call is written.
+	 * The level-named methods all call this. Call it directly when the level is
+	 * computed at runtime, for example from an exception's severity.
 	 *
 	 * @param string              $level    One of this class's `LEVEL_*` constants.
 	 * @param string              $message  What happened.
@@ -314,19 +313,18 @@ class Log extends Module implements Bootable {
 	 * The action name sibling modules announce their failures on, namespaced to
 	 * the plugin.
 	 *
-	 * Your slug joined to `log` with an underscore, so the plugin `acme-plugin`
-	 * gets `acme-plugin_log`. Call this rather than composing the name yourself --
-	 * `do_action( $log->get_hook(), ... )` -- so a module of your own reports
-	 * on the same hook this one listens to.
+	 * The name is your slug, an underscore and `log`: the plugin `acme-plugin`
+	 * gets `acme-plugin_log`. Call this method to get the hook this module
+	 * listens to, and do not compose the name yourself:
+	 * `do_action( $log->get_hook(), ... )`.
 	 *
 	 * @rationale
 	 * {@see Plugin::get_namespaced_name()} is the only place this name is
-	 * composed. A caller building the string itself gets the mixed-separator
-	 * `acme-plugin_log`, and a second copy of the rule means a change to either
-	 * silently unbinds the other. `Cron` reaches the hook without depending on
-	 * this class, which is what lets it report to a `Log` that may not be there.
+	 * composed. A second copy of the rule could drift, and a change to either
+	 * would silently unbind the other. `Cron` reaches the hook without this
+	 * class, so it can report to a `Log` that may not be there.
 	 *
-	 * @return string The action name, e.g. `acme-plugin-log`.
+	 * @return string The action name, e.g. `acme-plugin_log`.
 	 */
 	public function get_hook(): string {
 		return $this->get_plugin()->get_namespaced_name( self::HOOK );
@@ -335,14 +333,12 @@ class Log extends Module implements Bootable {
 	/**
 	 * Listen for what sibling modules report.
 	 *
-	 * The only reason this module binds a hook at all. `Cron` announces a failed
-	 * event on it because it must keep working for a plugin that never added
-	 * this module -- so it names a hook rather than a class. Resolving this
-	 * module is what turns those announcements into written records.
+	 * This is the only hook this module binds. `Cron` announces a failed event on
+	 * it, and those announcements become written records once the container
+	 * makes this module.
 	 *
-	 * A record made through this module's own methods does not travel the
-	 * hook: `log()` calls {@see write()} directly, since routing a call
-	 * through a hook only to catch it again here would buy nothing.
+	 * A record made through this module's own methods does not use the hook.
+	 * `log()` calls {@see write()} directly.
 	 *
 	 * @return void
 	 *
@@ -374,13 +370,14 @@ class Log extends Module implements Bootable {
 	/**
 	 * Write a record to wherever WordPress sends errors.
 	 *
-	 * **This is the method to change.** The plugin owns this file, so sending
-	 * records to Sentry, a database table or a file of its own is an edit here
-	 * rather than a hook to attach to -- there is no extension point because
-	 * the code itself is the extension point.
+	 * **Edit this method to send records elsewhere.** The file belongs to your
+	 * plugin.
 	 *
-	 * Called for every record this module accepts, and for every one a sibling
-	 * module announces on the log action.
+	 * Sending records to Sentry, a database table or a file of your own is an
+	 * edit here. There is no hook to attach to.
+	 *
+	 * It runs for every record this module accepts, and for every record a
+	 * sibling module announces on the log action.
 	 *
 	 * @param string              $level    The record's level.
 	 * @param string              $message  What happened.
@@ -399,14 +396,10 @@ class Log extends Module implements Bootable {
 		);
 
 		/*
-		 * error_log() timestamps a line it writes to a file, but not one it
-		 * sends to stderr -- which is where it goes under WP-CLI, so a
-		 * `wp {slug} ...` run would produce lines with no time at all. Adding
-		 * one only in that case avoids both a missing timestamp and a doubled
-		 * one.
-		 *
-		 * gmdate() in error_log()'s own format, so a log holding both kinds of
-		 * line stays sortable and greppable by time.
+		 * error_log() timestamps a line it writes to a file, but not one it sends
+		 * to stderr, which is where it goes under WP-CLI. Add a timestamp only in
+		 * that case, so a line never has none or two. gmdate() uses error_log()'s
+		 * own format, so a log holding both kinds of line sorts and greps by time.
 		 */
 		if ( '' === (string) \ini_get( 'error_log' ) ) {
 			$line = '[' . \gmdate( 'd-M-Y H:i:s' ) . ' UTC] ' . $line;

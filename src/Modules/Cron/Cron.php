@@ -24,39 +24,39 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * Discovers plugin WP-Cron schedules and keeps them registered.
  *
- * A schedules directory contains PHP files, one per recurring event. Each
- * file returns a {@see Schedule} instance; a file named `cleanup-logs.php`
- * registers under the hook `{plugin-slug}_cleanup-logs` (see
- * {@see get_schedule_slug()}). The module binds that hook to the schedule's
- * `run()` on every request, since WP-Cron dispatches through a fresh request
- * with no memory of any other. In wp-admin, during a cron run and under
- * WP-CLI it also checks that the event is scheduled, never on a front-end page
- * view, and calls `wp_schedule_event()` only when it is not, so the check never
- * stacks duplicates. The `{slug}_cron_check_schedules` filter (with the slug's
- * dashes as underscores) decides which requests check, given that default.
+ * A schedules directory contains PHP files, one per recurring event. Each file
+ * returns a {@see Schedule} instance. A file named `cleanup-logs.php` registers
+ * under the hook `{plugin-slug}_cleanup-logs` ({@see get_schedule_slug()}).
  *
- * > [!WARNING]
- * > **WP-Cron has no background process.** An event fires only when some
- * > ordinary page load notices it is due. On a low-traffic site it may fire
- * > late, or never. For anything time-sensitive, disable the pseudo-cron with
- * > `define( 'DISABLE_WP_CRON', true );` and drive it from a real crontab
- * > running `wp cron event run --due-now`.
+ * On every request, the module binds that hook to the schedule's `run()`.
+ * WP-Cron dispatches through a fresh request with no memory of any other.
  *
- * `wp cron event list` and `wp cron schedule list` show what this module has
- * scheduled, under the hook names `get_schedule_slug()` produces. Both are
- * built into WP-CLI, so this module adds no commands of its own.
+ * The module also checks that each event is scheduled:
  *
- * Changing `recurrence()` in a later release does take effect: that check also
- * compares the scheduled recurrence against what the method now returns and
- * re-schedules the event when they differ. `initial_run_at()` is read only
- * when an occurrence is actually created -- on first registration, and again
- * on the re-schedule a changed `recurrence()` forces. Change it on its own and
- * nothing moves on a site that already has the event.
+ * - The check runs in wp-admin, during a cron run and under WP-CLI. It does not
+ *   run on a front-end page view.
+ * - The module calls `wp_schedule_event()` only when the event is not
+ *   scheduled, so it never stacks duplicates.
+ * - The `{slug}_cron_check_schedules` filter changes which requests check. Write
+ *   the slug with its dashes as underscores.
+ *
+ * > [!IMPORTANT]
+ * > **WP-Cron has no background process, so an event can fire late or never.**
+ * > An event fires only when a page load notices it is due. For time-sensitive
+ * > work, set `define( 'DISABLE_WP_CRON', true );` and run
+ * > `wp cron event run --due-now` from a real crontab.
+ *
+ * `wp cron event list` shows what this module scheduled, under the hook names
+ * {@see get_schedule_slug()} returns. This module adds no commands of its own.
+ *
+ * A changed `recurrence()` takes effect. The check compares the scheduled
+ * recurrence with what the method returns now, and re-schedules the event when
+ * they differ.
  *
  * @setup
  * Declare a custom interval schedules can then ask for by name. The entry's
- * value is the callback that configures the module, and it runs on the boot
- * hook, before anything is registered.
+ * value is the callback that configures the module. It runs on the boot hook,
+ * before anything is registered.
  *
  * ```
  * // bootstrap.php
@@ -96,8 +96,8 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Discovered schedules by local name, once the directory has been walked.
 	 *
-	 * Kept rather than rebuilt, so {@see get_slug_of()} compares against the
-	 * same instances a caller is holding.
+	 * Kept so {@see get_slug_of()} compares against the same instances a caller
+	 * holds.
 	 *
 	 * @var array<string, Schedule>|null
 	 */
@@ -113,20 +113,20 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Register a custom WP-Cron interval.
 	 *
-	 * WordPress's own intervals are `'hourly'`, `'twicedaily'`, `'daily'` and
-	 * `'weekly'`; there is no `'monthly'`. Anything else has to be registered here:
-	 * a schedule's `recurrence()` is accepted only if it is one of those four or a
-	 * name added with this method, so an interval added to the `cron_schedules`
-	 * filter by hand is refused.
+	 * WordPress has the intervals `'hourly'`, `'twicedaily'`, `'daily'` and
+	 * `'weekly'`, and no `'monthly'`. A schedule's `recurrence()` is accepted
+	 * only if it is one of those four or a name added with this method. An
+	 * interval added to the `cron_schedules` filter by hand is refused.
 	 *
-	 * Call this from the module's configurator in `bootstrap.php`: the schedules
-	 * are checked as the module boots, and one naming an interval not registered
-	 * by then throws. That throw is not caught: it happens during boot, so it
-	 * breaks every admin, cron and `wp` request until the interval is registered,
-	 * which is why this belongs in the configurator. Reference it from a
-	 * schedule's `recurrence()` via
-	 * {@see get_custom_interval_slug()}, so the name a schedule refers to can
-	 * never drift out of sync with what was actually registered here.
+	 * Call this from the module's configurator in `bootstrap.php`:
+	 *
+	 * - The module checks schedules as it boots. A schedule that names an
+	 *   unregistered interval throws.
+	 * - Nothing catches that throw, so it breaks every admin, cron and `wp` request
+	 *   until the interval is registered.
+	 * - Refer to the interval from `recurrence()` with
+	 *   {@see get_custom_interval_slug()}, so the name cannot drift from what was
+	 *   registered.
 	 *
 	 * @param string $name    Local interval name, e.g. 'every_15_minutes'.
 	 * @param int    $seconds Seconds between occurrences.
@@ -161,15 +161,18 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Ensure a discovered schedule is scheduled with WP-Cron.
+	 * Schedule a discovered event with WP-Cron if it is not already scheduled.
 	 *
-	 * Loads the schedule the same way discovery does, then applies the same
-	 * already-scheduled/recurrence-drift check register_schedules() applies
-	 * to every file it discovers — useful to re-arm a schedule that was
-	 * previously cleared, without waiting for the next full discovery pass.
+	 * The method:
 	 *
-	 * A schedule switched off by its `is_enabled()` is not armed, as discovery
-	 * would not arm it: nothing would be listening when its event fired.
+	 * - loads the schedule as discovery does;
+	 * - applies the same already-scheduled and recurrence-drift check as
+	 *   `register_schedules()`;
+	 * - skips a schedule switched off by its `is_enabled()`, as discovery does,
+	 *   because nothing would listen when its event fired.
+	 *
+	 * It re-arms a cleared schedule without waiting for the next discovery
+	 * pass.
 	 *
 	 * @param string $name The local schedule name (its filename without `.php`).
 	 * @return void
@@ -185,12 +188,12 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Run a schedule's work immediately, bypassing WP-Cron entirely.
+	 * Run a schedule's work now, without WP-Cron.
 	 *
-	 * Loads and wires the schedule the same way discovery does, then calls
-	 * its run() synchronously in the current request — the same concurrency
-	 * lock and error handling that a real cron dispatch gets still applies.
-	 * A schedule switched off by its `is_enabled()` does not run.
+	 * The method loads and wires the schedule as discovery does and calls its
+	 * `run()` in the current request. The concurrency lock and error handling
+	 * of a real cron dispatch still apply. A schedule switched off by its
+	 * `is_enabled()` does not run.
 	 *
 	 * @param string $name The local schedule name (its filename without `.php`).
 	 * @return void
@@ -208,15 +211,15 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Clear every discovered schedule's WP-Cron events.
 	 *
-	 * Exposed for your own [`ActivationHandler`](../activation-handler.md)
-	 * subclass to call from `deactivate()` — Cron does not implement
-	 * `ActivationHandler` itself, so nothing clears scheduled events
-	 * automatically; a plugin that schedules events is responsible for
-	 * unscheduling them.
+	 * Cron does not implement `ActivationHandler`, so nothing clears events
+	 * automatically. Call this from `deactivate()` in your own
+	 * [`ActivationHandler`](../activation-handler.md) subclass.
 	 *
-	 * Clearing runs over every schedule file, switched off or not: one turned
-	 * off after it was armed still has its event, and deactivating is when that
-	 * has to go. So does every event this module scheduled whose file is gone.
+	 * The method clears:
+	 *
+	 * - the event of every schedule file, switched off or not, because a switched-off
+	 *   schedule keeps the event it had;
+	 * - every event this module scheduled whose file is gone.
 	 *
 	 * @return void
 	 */
@@ -239,27 +242,26 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Every event this plugin has scheduled that no schedule file registers.
+	 * Return every event this plugin scheduled that no schedule file registers.
 	 *
-	 * A schedule's hook is its filename -- `resources/schedules/sync.php` is
-	 * `{slug}_sync` -- so renaming the file schedules a new event and abandons
-	 * the old one. Nothing cleans it up: booting only schedules what discovery
-	 * finds, and {@see unschedule_all()} clears the schedule files that exist, so an
-	 * event whose file is gone is in neither list. WordPress keeps firing it, on time,
-	 * forever, with nothing listening.
+	 * A schedule's hook comes from its filename. Renaming
+	 * `resources/schedules/sync.php` schedules a new event `{slug}_sync` and
+	 * abandons the old one. Booting and {@see unschedule_all()} both skip the
+	 * old event, and WordPress keeps firing it with nothing listening.
 	 *
-	 * This reports; {@see unschedule_orphaned()} clears.
+	 * This method reports. {@see unschedule_orphaned()} clears.
 	 *
-	 * Only events this module scheduled are considered, since it records each
-	 * one it schedules. Another plugin's event is never reported, even when its
-	 * hook starts with this plugin's slug: `acme` and `acme-pro` both build
-	 * `acme-pro-sync`, from `pro-sync` and `sync`. An event scheduled before
-	 * the module kept that record is recorded the next time its file is checked;
-	 * one whose file was already gone by then is not, and needs
-	 * `wp cron event delete` once.
+	 * What counts as an orphan:
 	 *
-	 * Every occurrence of a hook is one orphan, so a hook due several times
-	 * reports once, at the first.
+	 * - Only events this module scheduled, because it records each one.
+	 * - Never another plugin's event, even when its hook starts with this plugin's
+	 *   slug. `acme` and `acme-pro` both build `acme-pro-sync`, from `pro-sync` and
+	 *   `sync`.
+	 * - An event scheduled before the module kept that record is recorded the next
+	 *   time its file is checked.
+	 * - An event whose file was already gone by then is not recorded. Delete it once
+	 *   with `wp cron event delete`.
+	 * - A hook due several times is reported once, at its first occurrence.
 	 *
 	 * @return array<string, int> Hook name => the timestamp it next fires, earliest first.
 	 * @throws DiscoveryException When a file returns something other than a Schedule instance.
@@ -294,12 +296,12 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Clear every event {@see get_orphaned_events()} reports, and say which.
+	 * Clear every event {@see get_orphaned_events()} reports, and return the
+	 * hooks.
 	 *
-	 * A separate call, and never made by this module: an event whose file is
-	 * gone may be one a later release brings back. Run it from wherever you
-	 * decide -- a deploy step, a reviewed admin action, an activation handler --
-	 * once you have looked at the list.
+	 * The module never calls this method, because an event whose file is gone
+	 * may return in a later release. Call it once you have looked at the list,
+	 * for example from a deploy step or a reviewed admin action.
 	 *
 	 * @return string[] The hooks cleared, in the order they would next have fired.
 	 * @throws DiscoveryException When a file returns something other than a Schedule instance.
@@ -331,23 +333,26 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Discover every schedule file, bind its hook, and ensure it is scheduled.
 	 *
-	 * The hook is bound on every request. Whether each event is scheduled, and
-	 * on the right recurrence, is checked in wp-admin, during a cron run and
-	 * under WP-CLI, never on a front-end page view: core keeps its own events
-	 * scheduled, so cron runs regularly, and a missing event is put back within
-	 * one cron cycle. The `{slug}_cron_check_schedules` filter (with the slug's
-	 * dashes as underscores) gets that decision and can change it.
+	 * The hook is bound on every request. The scheduling check runs in
+	 * wp-admin, during a cron run and under WP-CLI, and not on a front-end page
+	 * view. It covers whether the event is scheduled and whether it has the
+	 * right recurrence.
+	 *
+	 * Core keeps its own events scheduled, so cron runs regularly and a missing
+	 * event comes back within one cron cycle. The `{slug}_cron_check_schedules`
+	 * filter (slug with dashes as underscores) can change which requests check.
 	 *
 	 * @return void
 	 *
 	 * @internal
 	 *
-	 * @rationale The check reads the schedule through `pre_get_scheduled_event`,
-	 * which hosts keeping cron in a table (Cron Control, Cavalcade) answer with
-	 * a query -- one per schedule, on every page view, for an answer that only
-	 * changes when a release does. A stored hash of the schedules was the other
-	 * option and was rejected: when anything else clears an event, the hash is
-	 * unchanged and the event never comes back.
+	 * @rationale
+	 * - Hosts that keep cron in a table (Cron Control, Cavalcade) answer
+	 *   `pre_get_scheduled_event` with a query.
+	 * - Checking on every page view would cost one query per schedule per view.
+	 * - That answer changes only when a release does.
+	 * - A stored hash of the schedules cannot replace the check. When anything else
+	 *   clears an event, the hash is unchanged and the event never comes back.
 	 */
 	public function register_schedules(): void {
 		$check = $this->is_scheduling_request();
@@ -381,13 +386,13 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Bind every schedule's hook on every request, and check the schedules where
-	 * {@see register_schedules()} says.
+	 * Bind every schedule's hook on every request.
 	 *
-	 * Not limited to a particular request type: WP-Cron's pseudo-cron dispatch is
-	 * itself an ordinary request, so the hook must be bound (and the
-	 * cron_schedules filter attached) on every request for a due event to have
-	 * anything listening when it fires.
+	 * WP-Cron's pseudo-cron dispatch is an ordinary request. The hook must be
+	 * bound, and the `cron_schedules` filter attached, on every request.
+	 * Otherwise a due event has no listener when it fires.
+	 *
+	 * {@see register_schedules()} decides where the scheduling check runs.
 	 *
 	 * @return void
 	 *
@@ -400,12 +405,11 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * WordPress's own cron store, keyed by timestamp.
+	 * Return WordPress's cron store, keyed by timestamp.
 	 *
-	 * `_get_cron_array()` is core's only way to enumerate what is scheduled --
-	 * every public alternative wants a hook name, which is the thing being
-	 * looked for. Named in one place so the underscore is explained once: it
-	 * strips the store's `version` key and is otherwise a plain read.
+	 * `_get_cron_array()` is core's only way to list what is scheduled, because
+	 * every public alternative needs a hook name. It strips the store's
+	 * `version` key and is otherwise a plain read.
 	 *
 	 * @return array<int, array<string, mixed>> Timestamp => hooks due then.
 	 */
@@ -505,11 +509,9 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Bind a schedule's hook so a due WP-Cron dispatch has something to call.
 	 *
-	 * Wraps run() with the concurrency lock (unless the schedule opts out via
-	 * allow_concurrent_runs()) and with error handling: an exception is
-	 * caught and logged rather than propagating, so one failed occurrence
-	 * does not stop other due hooks from running in the same pseudo-cron
-	 * dispatch.
+	 * The callback wraps `run()` in the concurrency lock, unless the schedule
+	 * opts out with `allow_concurrent_runs()`. It also catches and logs an
+	 * exception, so a failed occurrence does not stop other due hooks.
 	 *
 	 * @param string   $name     The local schedule name.
 	 * @param Schedule $instance The wired schedule instance.
@@ -525,7 +527,8 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Run a schedule's work, applying its concurrency lock and catching any exception.
+	 * Run a schedule's work, applying its concurrency lock and catching any
+	 * exception.
 	 *
 	 * @param string   $name     The local schedule name.
 	 * @param Schedule $instance The wired schedule instance.
@@ -556,14 +559,13 @@ class Cron extends Module implements Bootable {
 	/**
 	 * Report a schedule that threw, without depending on a logger.
 	 *
-	 * Announced on the plugin's `{slug}_log` action, which is where a Log
-	 * module -- or a consumer's own handler -- picks it up. Nothing listening
-	 * means the message still reaches `error_log()`, since a schedule that
-	 * fails silently every run is the worst outcome here.
+	 * The method fires the plugin's `{slug}_log` action, where a Log module or
+	 * your own handler picks it up. With nothing listening, the message goes to
+	 * `error_log()`, because a schedule that fails silently is the worst
+	 * outcome.
 	 *
-	 * The action rather than the Log module itself: this module must keep
-	 * working for a plugin that never added one, and a hook has no class or
-	 * method signature to depend on.
+	 * It uses the action and not the Log module, so it works in a plugin
+	 * without one. A hook has no class or method signature to depend on.
 	 *
 	 * @param string     $slug      The schedule's namespaced hook name.
 	 * @param \Throwable $exception What run() threw.
@@ -586,12 +588,10 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Determine how long the concurrency lock should last if never cleared
-	 * explicitly.
+	 * Return how long the concurrency lock lasts if it is never cleared.
 	 *
-	 * Capped at an hour: a schedule with a long recurrence (weekly, or a longer custom interval)
-	 * still only risks being blocked for at most an hour after an
-	 * interruption, rather than for as long as its own interval.
+	 * The cap is an hour. A long recurrence is therefore blocked for at most an
+	 * hour after an interruption, and not for its whole interval.
 	 *
 	 * @param Schedule $instance The wired schedule instance.
 	 * @return int Lock duration in seconds.
@@ -604,8 +604,9 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Run a schedule immediately, without WP-Cron, but with the same
-	 * concurrency lock and error handling a real dispatch gets.
+	 * Run a schedule now, without WP-Cron.
+	 *
+	 * The concurrency lock and error handling of a real dispatch still apply.
 	 *
 	 * @param string   $name     The local schedule name.
 	 * @param Schedule $instance The wired schedule instance.
@@ -616,8 +617,7 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Schedule a discovered event with WordPress if it is not already
-	 * scheduled, and correct its recurrence if it has drifted.
+	 * Schedule a discovered event if needed, and correct a drifted recurrence.
 	 *
 	 * @param string   $name     The local schedule name.
 	 * @param Schedule $instance The wired schedule instance.
@@ -642,9 +642,8 @@ class Cron extends Module implements Bootable {
 		$scheduled = \wp_get_schedule( $slug );
 
 		if ( false !== $scheduled && $scheduled !== $recurrence ) {
-			// The recurrence changed since this event was first scheduled;
-			// wp_schedule_event() will not update an existing occurrence in
-			// place, so the old one is cleared and replaced.
+			// The recurrence changed. wp_schedule_event() does not update an existing
+			// occurrence, so clear it and schedule a new one.
 			\wp_clear_scheduled_hook( $slug );
 			$scheduled = false;
 		}
