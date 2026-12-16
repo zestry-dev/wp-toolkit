@@ -508,6 +508,52 @@ final class AbilitiesTest extends TestCase {
 	}
 
 	/**
+	 * WordPress cleans an ability's input to the first type its schema lists
+	 * that a value fits, and text fits a list: a value of anything has to reach
+	 * the ability as it was sent.
+	 */
+	public function test_a_value_of_anything_reaches_the_ability_as_sent(): void {
+		$this->write_ability(
+			'anything',
+			"return array( 'meta' => \$this->meta, 'items' => \$this->items, 'input' => \$input['meta'] );",
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\MapOf( 'mixed' )]\n"
+				. "public array \$meta = array();\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\ListOf( 'mixed' )]\n"
+				. 'public array $items = array();'
+		);
+
+		$sent = array(
+			'text'    => 'Hello, world',
+			'numeric' => '5',
+			'empty'   => '',
+			'int'     => 5,
+			'one'     => 1,
+			'zero'    => 0,
+			'float'   => 1.5,
+			'true'    => true,
+			'false'   => false,
+			'null'    => null,
+			'list'    => array( 1, 'a' ),
+			'map'     => array( 'a' => 1 ),
+		);
+
+		$this->assertSame(
+			array(
+				'meta'  => $sent,
+				'items' => array_values( $sent ),
+				'input' => $sent,
+			),
+			$this->register()->run(
+				'anything',
+				array(
+					'meta'  => $sent,
+					'items' => array_values( $sent ),
+				)
+			)
+		);
+	}
+
+	/**
 	 * Translation is not the only thing an attribute cannot hold — anything worked
 	 * out while the request runs is the rest of it. A list replaces whole rather
 	 * than by position, and a name with no declaration behind it is published and

@@ -177,8 +177,14 @@ class Validation extends Module {
 
 	/**
 	 * Every JSON Schema type, which is what `'mixed'` accepts.
+	 *
+	 * In this order because WordPress cleans a value to the first type listed
+	 * that it fits, and an ability's input is cleaned against what is
+	 * published. Text fits `array` (`a, b` is a list to `wp_parse_list()`) and
+	 * 1 fits `boolean`, so each type comes before the looser one that would
+	 * also take its values: the value reaches `handle()` as it was sent.
 	 */
-	private const ANY_TYPE = array( 'array', 'object', 'string', 'number', 'integer', 'boolean', 'null' );
+	private const ANY_TYPE = array( 'string', 'null', 'integer', 'number', 'boolean', 'array', 'object' );
 
 	/**
 	 * The schema keywords a rule may state: those WordPress enforces.

@@ -111,6 +111,14 @@ return array(
 			'modules' => array( 'validation' ),
 		),
 		array(
+			'title'   => 'A value of anything reaches an ability as sent',
+			'summary' => 'An ability\'s `MapOf( \'mixed\' )` or `ListOf( \'mixed\' )` value is no longer rewritten before `handle()`: text, numbers and booleans used to arrive as lists; drop any code that undid that.',
+			'body'    => 'WordPress cleans an ability\'s input against its published schema, taking the first type listed that a value fits. A `\'mixed\'` value was published as `array` first, and any plain value fits a list, so `Hello, world` reached `handle()` as `[ \'Hello\', \'world\' ]` and `5` as `[ \'5\' ]`. It is now published with the plain types first, so every value arrives as it was sent. The one exception is a whole number written as a float, such as `2.0`, which arrives as `2`. What to check:' . "\n\n"
+				. '- **Code that took the first item of such a list back out**, or joined it, now gets the value itself. Remove it.' . "\n"
+				. '- **The published input schema lists the same types in another order.** A client comparing it as text sees a change, and nothing else does.',
+			'modules' => array( 'abilities' ),
+		),
+		array(
 			'title'   => 'The license moved into each copied file\'s docblock',
 			'summary' => 'Copied files now carry their SPDX license inside the file docblock, so `Squiz.Commenting.FileComment` passes; a `WrongStyle` exclusion in your `phpcs.xml` can go.',
 			'body'    => 'Each file under `lib/Core/` opened with three `//` license lines above its `{Area}: {Subject}` docblock. The `phpcs.xml` that `wp zt init` writes turns on `Squiz.Commenting.FileComment`, which takes the first comment for the file comment, so every copied file failed it with `You must use "/**" style comments for a file comment`. The lines are now the end of the docblock, and `wp zt update` replaces every file you have not edited. What to check:' . "\n\n"
