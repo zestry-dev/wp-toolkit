@@ -143,7 +143,7 @@ final public function plain( string $text ): string
 | **Return** | The text without control characters |
 | **Throws** | — |
 
-Drops control characters, which is what an escape sequence hidden in a stored title would use to recolour, move or clear the terminal, and the carriage return, which would let the rest of a line print over its start. Line feeds and tabs stay. log(), success(), error(), error_box() and warning() already pass every message through it, so call it yourself only for text printed another way — a row handed to `WP_CLI\Utils\format_items()`, when its values come from the database, a file or a remote source.
+Drops control characters, which is what an escape sequence hidden in a stored title would use to recolour, move or clear the terminal, and the carriage return, which would let the rest of a line print over its start. Line feeds and tabs stay. log(), success(), error(), error_box(), warning(), debug(), confirm() and ask() already pass every message through it, so call it yourself only for text printed another way — a row handed to `WP_CLI\Utils\format_items()`, when its values come from the database, a file or a remote source.
 
 ```php
 $rows[] = array( 'title' => $this->plain( $post->post_title ) );
@@ -309,23 +309,47 @@ final public function halt( int $return_code = 0 ): void
 
 <br>
 
-### `run_command( $command )`
+### `run_command( $command, $assoc_args )`
 
 Run another WP-CLI command.
 
 ```php
-final public function run_command( string $command ): void
+final public function run_command( string|array $command, array $assoc_args = array() ): void
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$command` — The command line, without the leading `wp` |
+| **Parameters** | `$command` — The command line without the leading `wp`, or its words as a list<br>`$assoc_args` — With a list, the flags, by name without the `--` |
 | **Return** | — |
 | **Throws** | — |
 
 For reaching a command WP-CLI already ships rather than reimplementing what it does — `wp config set` knows where `wp-config.php` is, where in it a constant belongs, and how to quote one, none of which is worth writing twice.
 
 Runs in this process rather than launching a second WordPress, so it costs no bootstrap and its output lands in this run's.
+
+Pass a list when any part comes from data — a title, a path, a value someone typed. Each item is then one argument, whatever it holds; a string is split on spaces and quotes, so a value with a space in it becomes two arguments.
+
+```php
+$this->run_command( array( 'post', 'update', (string) $id ), array( 'post_title' => $title ) );
+```
+
+<br>
+
+### `write_prompt( $text )`
+
+Write a prompt to standard output.
+
+```php
+protected function write_prompt( string $text ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$text` — The prompt |
+| **Return** | — |
+| **Throws** | — |
+
+Isolated, like `read_line()`, so prompts can be read in tests.
 
 <br>
 

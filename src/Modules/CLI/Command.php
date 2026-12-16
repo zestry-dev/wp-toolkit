@@ -164,8 +164,9 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * Drops control characters, which is what an escape sequence hidden in a
 	 * stored title would use to recolour, move or clear the terminal, and the
 	 * carriage return, which would let the rest of a line print over its start.
-	 * Line feeds and tabs stay. log(), success(), error(), error_box() and
-	 * warning() already pass every message through it, so call it yourself only
+	 * Line feeds and tabs stay. log(), success(), error(), error_box(),
+	 * warning(), debug(), confirm() and ask() already pass every message
+	 * through it, so call it yourself only
 	 * for text printed another way -- a row handed to `WP_CLI\Utils\format_items()`,
 	 * when its values come from the database, a file or a remote source.
 	 *
@@ -262,7 +263,7 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 		$group_prefix = $this->get_plugin()->get_slug();
 		$group        = $group === false ? $group_prefix : $group_prefix . ':' . $group;
 
-		\WP_CLI::debug( $message, $group );
+		\WP_CLI::debug( $this->plain( $message ), $group );
 	}
 
 	/**
@@ -298,8 +299,7 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 		$yn       = $default_yes ? 'Y/n' : 'y/N';
 		$response = $default_yes ? true : false;
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		\fwrite( STDOUT, \sprintf( '%s [%s] ', $message, $yn ) );
+		$this->write_prompt( $this->plain( \sprintf( '%s [%s] ', $message, $yn ) ) );
 
 		// See read_line() for why the false-at-EOF result is guarded here.
 		$input  = $this->read_line();
@@ -340,8 +340,7 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 		// Include the fallback in the prompt so interactive use is self-documenting.
 		$message = $fallback ? \sprintf( '%s (default: %s)', $message, $fallback ) : $message;
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		\fwrite( STDOUT, \sprintf( '%s ', $message ) );
+		$this->write_prompt( $this->plain( \sprintf( '%s ', $message ) ) );
 
 		// See read_line() for why the false-at-EOF result is guarded here.
 		$input  = $this->read_line();
@@ -374,11 +373,40 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 	 * Runs in this process rather than launching a second WordPress, so it costs
 	 * no bootstrap and its output lands in this run's.
 	 *
-	 * @param string $command The command line, without the leading `wp`.
+	 * Pass a list when any part comes from data -- a title, a path, a value
+	 * someone typed. Each item is then one argument, whatever it holds; a
+	 * string is split on spaces and quotes, so a value with a space in it
+	 * becomes two arguments.
+	 *
+	 * ```
+	 * $this->run_command( array( 'post', 'update', (string) $id ), array( 'post_title' => $title ) );
+	 * ```
+	 *
+	 * @param string|string[]      $command    The command line without the leading `wp`, or its words as a list.
+	 * @param array<string, mixed> $assoc_args With a list, the flags, by name without the `--`.
 	 * @return void
 	 */
-	final public function run_command( string $command ): void {
+	final public function run_command( string|array $command, array $assoc_args = array() ): void {
+		if ( \is_array( $command ) ) {
+			\WP_CLI::run_command( \array_values( \array_map( 'strval', $command ) ), $assoc_args );
+
+			return;
+		}
+
 		\WP_CLI::runcommand( $command, array( 'launch' => false ) );
+	}
+
+	/**
+	 * Write a prompt to standard output.
+	 *
+	 * Isolated, like {@see read_line()}, so prompts can be read in tests.
+	 *
+	 * @param string $text The prompt.
+	 * @return void
+	 */
+	protected function write_prompt( string $text ): void {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		\fwrite( STDOUT, $text ); // @codeCoverageIgnore
 	}
 
 	/**

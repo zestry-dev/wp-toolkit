@@ -93,6 +93,10 @@ namespace {
 				self::$calls[] = array( 'runcommand', $command, $options );
 			}
 
+			public static function run_command( $args, $assoc_args = array() ): void {
+				self::$calls[] = array( 'run_command', $args, $assoc_args );
+			}
+
 			public static function halt( $code ): void {
 				self::$calls[] = array( 'halt', $code );
 			}

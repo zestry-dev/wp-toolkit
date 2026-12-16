@@ -32,10 +32,17 @@ final class CommandTest extends TestCase {
 			/** @var string|false */
 			public $scripted_input = false;
 
+			/** @var string */
+			public $written = '';
+
 			public function handle( array $args, array $assoc_args ): void {}
 
 			protected function read_line() {
 				return $this->scripted_input;
+			}
+
+			protected function write_prompt( string $text ): void {
+				$this->written .= $text;
 			}
 		};
 		$command->scripted_input = $input;
@@ -88,6 +95,39 @@ final class CommandTest extends TestCase {
 		$lines = \WP_CLI::last( 'error_multi_line' )[0];
 		$this->assertSame( '[2Jfirst', $lines[0] );
 		$this->assertInstanceOf( \WP_Error::class, $lines[1], 'A line that is not a string is passed on as it is.' );
+	}
+
+	/**
+	 * A prompt or a debug line can carry a stored title too.
+	 */
+	public function test_prompts_and_debug_lines_are_printed_plain(): void {
+		$command = $this->command( 'y' );
+		$command->confirm( "Delete \e[2Jx?" );
+		$command->ask( "Rename \e[2Jit?", "\e[2Jold" );
+		$command->debug( "\e[2Jtrace" );
+
+		$this->assertStringNotContainsString( "\e", $command->written );
+		$this->assertStringContainsString( 'Delete [2Jx?', $command->written );
+		$this->assertSame( '[2Jtrace', \WP_CLI::last( 'debug' )[0] );
+	}
+
+	/**
+	 * A value with a space in it, passed in a string, would split into two
+	 * arguments; a list keeps each item one argument.
+	 */
+	public function test_run_command_takes_a_list_as_one_argument_per_item(): void {
+		$this->command()->run_command( array( 'post', 'update', 7 ), array( 'post_title' => 'Two words --porcelain' ) );
+
+		$this->assertSame(
+			array( array( 'post', 'update', '7' ), array( 'post_title' => 'Two words --porcelain' ) ),
+			\WP_CLI::last( 'run_command' )
+		);
+	}
+
+	public function test_run_command_still_takes_a_command_line(): void {
+		$this->command()->run_command( 'cache flush' );
+
+		$this->assertSame( array( 'cache flush', array( 'launch' => false ) ), \WP_CLI::last( 'runcommand' ) );
 	}
 
 	public function test_error_forwards_the_message_and_exit_flag(): void {
