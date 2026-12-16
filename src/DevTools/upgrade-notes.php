@@ -76,6 +76,23 @@ return array(
 				. '- **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each one, and a run whose migration outlasts it is taken over and stops with an exception. Raise it above your longest migration.',
 		),
 		array(
+			'title'   => 'Store the plugin before running it',
+			'summary' => 'In your entry file, store the plugin in the accessor before calling `run()`, and call `run()` once: a second call now throws.',
+			'body'    => 'The entry file the docs showed ran the plugin and only then stored it. Running fires `{slug}_loaded`, so anything that called the accessor from there found nothing stored and started a second plugin, which fired the hook again, until PHP ran out of memory. Change the accessor to:' . "\n\n"
+				. '```php' . "\n"
+				. 'function acme_plugin(): Plugin {' . "\n"
+				. '    static $plugin = null;' . "\n\n"
+				. '    if ( null === $plugin ) {' . "\n"
+				. '        // Stored first, so a call during run() gets this same plugin.' . "\n"
+				. '        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();' . "\n"
+				. '        $plugin->run();' . "\n"
+				. '    }' . "\n\n"
+				. '    return $plugin;' . "\n"
+				. '}' . "\n"
+				. '```' . "\n\n"
+				. '`run()` on a plugin that has already run now throws a `LogicException` naming the plugin, instead of binding every module\'s hook a second time.',
+		),
+		array(
 			'title'   => 'Orphaned cron events are only the plugin\'s own',
 			'summary' => '`Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, so a plugin whose slug extends yours keeps its events; an orphan left before this release needs `wp cron event delete` once.',
 			'body'    => 'The orphan check took every event whose hook started with your slug and a dash for your own. A slug may contain dashes, so in `acme` it reported, and `unschedule_orphaned()` cleared, the events of `acme-pro`. The module now records each event it schedules, in the `{slug}_cron_events` option, and considers only those. What to check:' . "\n\n"

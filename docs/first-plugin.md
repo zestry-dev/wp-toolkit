@@ -96,7 +96,11 @@ use Acme\Books\Core\Kernel\Plugin;
 function acme_books(): Plugin {
     static $plugin = null;
 
-    $plugin ??= ( new Plugin( __FILE__ ) )->bootstrap()->run();
+    if ( null === $plugin ) {
+        // Stored first, so a call during run() gets this same plugin.
+        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+        $plugin->run();
+    }
 
     return $plugin;
 }

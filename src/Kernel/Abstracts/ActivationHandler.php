@@ -80,7 +80,11 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * function acme_plugin(): Plugin {
  *     static $plugin = null;
  *
- *     $plugin ??= ( new Plugin( __FILE__ ) )->bootstrap()->run();
+ *     if ( null === $plugin ) {
+ *         // Stored first, so a call during run() gets this same plugin.
+ *         $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+ *         $plugin->run();
+ *     }
  *
  *     return $plugin;
  * }

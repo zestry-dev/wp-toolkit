@@ -19,7 +19,7 @@ Every module is declared in a `bootstrap.php`, which `bootstrap()` reads and `ru
 
 Constructs the plugin and runs it. Module declarations live in `bootstrap.php`, so this file is unchanged by how many modules the plugin uses.
 
-The accessor holds the instance for anything outside the module system — a test, a template, a hand-registered callback — since a module already reaches every other one with `with()`.
+The accessor holds the instance for anything outside the module system — a test, a template, a hand-registered callback — since a module already reaches every other one with `with()`. It stores the plugin before running it, so code that asks for the plugin while it starts gets this one.
 
 ```php
 // acme-plugin.php
@@ -30,7 +30,11 @@ require_once __DIR__ . '/vendor/autoload.php';
 function acme_plugin(): Plugin {
     static $plugin = null;
 
-    $plugin ??= ( new Plugin( __FILE__ ) )->bootstrap()->run();
+    if ( null === $plugin ) {
+        // Stored first, so a call during run() gets this same plugin.
+        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+        $plugin->run();
+    }
 
     return $plugin;
 }
@@ -90,8 +94,8 @@ return array(
 function acme_plugin(): Plugin {
     static $plugin = null;
 
-    $plugin ??= ( new Plugin( __FILE__ ) )
-        ->declare_multiple(
+    if ( null === $plugin ) {
+        $plugin = ( new Plugin( __FILE__ ) )->declare_multiple(
             array(
                 Path::class,
                 'init' => array(
@@ -100,8 +104,9 @@ function acme_plugin(): Plugin {
                     },
                 ),
             )
-        )
-        ->run();
+        );
+        $plugin->run();
+    }
 
     return $plugin;
 }
@@ -317,10 +322,10 @@ The files load under get_text_domain(): the entry file's `Text Domain:` header, 
 
 ```php
 // acme-plugin.php, inside the accessor that builds the plugin.
-$plugin ??= ( new Plugin( __FILE__ ) )
+$plugin = ( new Plugin( __FILE__ ) )
     ->set_languages_path( 'languages' )
-    ->bootstrap()
-    ->run();
+    ->bootstrap();
+$plugin->run();
 ```
 
 This registers a path rather than loading anything: translations load on the first `__()` call that needs them. Calling it here, as the plugin file loads, is therefore both early enough and not too early — what WordPress warns about is *using* a translation before `init`, not registering where they live.
@@ -653,13 +658,15 @@ public function run(): self
 |---|---|
 | **Parameters** | — |
 | **Return** | `self` |
-| **Throws** | `ModuleException` — When a declared class cannot be built, or a discovery module cannot read its root<br>`Throwable` — Whatever a module's own `on_boot()` raises, unchanged |
+| **Throws** | `ModuleException` — When a declared class cannot be built, or a discovery module cannot read its root<br>`LogicException` — When the plugin has already been run<br>`Throwable` — Whatever a module's own `on_boot()` raises, unchanged |
 
 Call this from the plugin entry file once the modules are declared. It runs synchronously, so the caller controls timing: invoke it directly at plugin load, or from inside a `plugins_loaded`/`init` hook when a later point is needed. Every declared class is built first — booting as it goes, unless it is listed under a hook — and the plugin then announces itself on `get_loaded_hook()`, which is where anything waiting for it listens.
 
 An `ActivationHandler` subclass is the one case where *when* this is called is load-bearing: WordPress fires `activate_{plugin}` immediately after the entry file loads, so a `run()` deferred to a later hook is already too late to register the activation callback.
 
 **Modules boot in the order they are listed**, each fully resolved and booted before the next begins. A module that throws stops the ones after it, and nothing wraps what it threw: the toolkit's own failures are `ModuleException`s, and whatever your `on_boot()` raises arrives as itself.
+
+Called once. A second call throws rather than binding every deferred module's hook a second time.
 
 <br>
 

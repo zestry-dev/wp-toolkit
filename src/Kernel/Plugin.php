@@ -48,7 +48,8 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  *
  * The accessor holds the instance for anything outside the module system --
  * a test, a template, a hand-registered callback -- since a module already
- * reaches every other one with `with()`.
+ * reaches every other one with `with()`. It stores the plugin before running
+ * it, so code that asks for the plugin while it starts gets this one.
  *
  * ```
  * // acme-plugin.php
@@ -59,7 +60,11 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * function acme_plugin(): Plugin {
  *     static $plugin = null;
  *
- *     $plugin ??= ( new Plugin( __FILE__ ) )->bootstrap()->run();
+ *     if ( null === $plugin ) {
+ *         // Stored first, so a call during run() gets this same plugin.
+ *         $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+ *         $plugin->run();
+ *     }
  *
  *     return $plugin;
  * }
@@ -130,8 +135,8 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * function acme_plugin(): Plugin {
  *     static $plugin = null;
  *
- *     $plugin ??= ( new Plugin( __FILE__ ) )
- *         ->declare_multiple(
+ *     if ( null === $plugin ) {
+ *         $plugin = ( new Plugin( __FILE__ ) )->declare_multiple(
  *             array(
  *                 Path::class,
  *                 'init' => array(
@@ -140,8 +145,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  *                     },
  *                 ),
  *             )
- *         )
- *         ->run();
+ *         );
+ *         $plugin->run();
+ *     }
  *
  *     return $plugin;
  * }
@@ -192,6 +198,13 @@ class Plugin {
 	 * @var bool|null
 	 */
 	private ?bool $is_development_site = null;
+
+	/**
+	 * Whether {@see run()} has been called.
+	 *
+	 * @var bool
+	 */
+	private bool $has_run = false;
 
 	/**
 	 * Plugin identifier used to namespace settings, hooks, and debug constants.
@@ -542,10 +555,10 @@ class Plugin {
 	 *
 	 * ```
 	 * // acme-plugin.php, inside the accessor that builds the plugin.
-	 * $plugin ??= ( new Plugin( __FILE__ ) )
+	 * $plugin = ( new Plugin( __FILE__ ) )
 	 *     ->set_languages_path( 'languages' )
-	 *     ->bootstrap()
-	 *     ->run();
+	 *     ->bootstrap();
+	 * $plugin->run();
 	 * ```
 	 *
 	 * This registers a path rather than loading anything: translations load on
@@ -925,11 +938,25 @@ class Plugin {
 	 * {@see \Zestry\WPToolkit\Kernel\Exceptions\ModuleException}s, and whatever your `on_boot()`
 	 * raises arrives as itself.
 	 *
+	 * Called once. A second call throws rather than binding every deferred
+	 * module's hook a second time.
+	 *
 	 * @return $this
 	 * @throws ModuleException When a declared class cannot be built, or a discovery module cannot read its root.
+	 * @throws \LogicException When the plugin has already been run.
 	 * @throws \Throwable Whatever a module's own `on_boot()` raises, unchanged.
 	 */
 	public function run(): self {
+		if ( $this->has_run ) {
+			throw new \LogicException(
+				\sprintf(
+					'%s: run() was called a second time. Run the plugin once, from its entry file, and reach it afterwards through the function that keeps it.',
+					\esc_html( $this->slug )
+				)
+			);
+		}
+
+		$this->has_run = true;
 		$this->modules->run();
 
 		// Before the announcement, so a listener resolving this plugin from the

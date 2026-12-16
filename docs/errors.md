@@ -31,8 +31,14 @@ function acme_plugin(): ?Plugin {
     }
 
     try {
-        return $plugin = ( new Plugin( __FILE__ ) )->bootstrap()->run();
+        // Stored first, so a call during run() gets this same plugin.
+        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+        $plugin->run();
+
+        return $plugin;
     } catch ( ModuleException $exception ) {
+        $plugin = null;
+
         add_action(
             'admin_notices',
             static function () use ( $exception ): void {

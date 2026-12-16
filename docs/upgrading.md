@@ -56,6 +56,28 @@ An `UpdateHandler` guarded its work with a transient, and `Migrations::run_pendi
 - **`run_pending()` returns a bool.** `false` means another run held the lock and nothing ran here; that run does the work. `wp {slug} migrations run` says so and exits non-zero.
 - **`get_stale_run_threshold()` now bounds a single migration.** The lock is renewed after each one, and a run whose migration outlasts it is taken over and stops with an exception. Raise it above your longest migration.
 
+### Store the plugin before running it
+
+In your entry file, store the plugin in the accessor before calling `run()`, and call `run()` once: a second call now throws.
+
+The entry file the docs showed ran the plugin and only then stored it. Running fires `{slug}_loaded`, so anything that called the accessor from there found nothing stored and started a second plugin, which fired the hook again, until PHP ran out of memory. Change the accessor to:
+
+```php
+function acme_plugin(): Plugin {
+    static $plugin = null;
+
+    if ( null === $plugin ) {
+        // Stored first, so a call during run() gets this same plugin.
+        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+        $plugin->run();
+    }
+
+    return $plugin;
+}
+```
+
+`run()` on a plugin that has already run now throws a `LogicException` naming the plugin, instead of binding every module's hook a second time.
+
 ### Orphaned cron events are only the plugin's own
 
 `Cron::get_orphaned_events()` and `unschedule_orphaned()` now consider only events the module recorded scheduling, so a plugin whose slug extends yours keeps its events; an orphan left before this release needs `wp cron event delete` once.

@@ -271,7 +271,7 @@ final class PluginTest extends TestCase {
 
 		$this->assertFalse( $GLOBALS['zestry_bootstrap_ran'], 'Configuring does not declare it.' );
 
-		$this->plugin->declare_multiple( array( 'zestry_test_loaded' => array( BootstrapProbe::class ) ) )->run();
+		$this->plugin->declare_multiple( array( 'zestry_test_loaded' => array( BootstrapProbe::class ) ) )->get( BootstrapProbe::class );
 
 		$this->assertTrue( $GLOBALS['zestry_bootstrap_ran'], 'Declaring it is what runs the callback.' );
 		unset( $GLOBALS['zestry_bootstrap_ran'] );
@@ -762,6 +762,52 @@ final class PluginTest extends TestCase {
 
 		$this->assertSame( $this->plugin, $received, 'run() passes this plugin to its listeners.' );
 		$this->assertSame( $this->plugin, $returned, 'run() returns the plugin for chaining.' );
+	}
+
+	public function test_a_second_run_throws(): void {
+		$plugin = new Plugin( $this->entry_file, 'zestry-run-twice' );
+		$plugin->run();
+
+		$this->expectException( \LogicException::class );
+		$this->expectExceptionMessage( 'zestry-run-twice: run() was called a second time.' );
+
+		$plugin->run();
+	}
+
+	/**
+	 * The documented accessor keeps the plugin before running it, so a
+	 * listener on the loaded hook that calls it gets the plugin being run
+	 * rather than starting another, which used to recurse until PHP ran out of
+	 * memory.
+	 */
+	public function test_the_documented_accessor_survives_a_call_while_the_plugin_runs(): void {
+		$built = 0;
+
+		$accessor = function () use ( &$accessor, &$built ): Plugin {
+			static $plugin = null;
+
+			if ( null === $plugin ) {
+				++$built;
+				$plugin = new Plugin( $this->entry_file, 'zestry-accessor' );
+				$plugin->run();
+			}
+
+			return $plugin;
+		};
+
+		$listener = static function () use ( &$accessor ): void {
+			$accessor();
+		};
+		add_action( 'zestry_accessor_loaded', $listener );
+
+		try {
+			$plugin = $accessor();
+		} finally {
+			remove_action( 'zestry_accessor_loaded', $listener );
+		}
+
+		$this->assertSame( 1, $built );
+		$this->assertSame( 'zestry-accessor', $plugin->get_slug() );
 	}
 }
 
