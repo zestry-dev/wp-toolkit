@@ -16,22 +16,23 @@ return new class() extends MakeCommand {
 	 *
 	 * Writes a file into the plugin's `resources/abilities/` directory, where the
 	 * Abilities module discovers it. The filename becomes the ability's name.
-	 * `create-order` registers as `{plugin-slug}/create-order`, reachable over
-	 * the REST API and offered to any MCP adapter on the site.
+	 * `create-order` registers as `{plugin-slug}/create-order`.
+	 *
+	 * The ability is reachable over the REST API, and offered to any MCP adapter
+	 * on the site. An MCP adapter is what lets an AI agent call abilities.
 	 *
 	 * WordPress matches both halves of that name against `^[a-z0-9-]+$` and
 	 * refuses anything else. The command writes a name outside that pattern as
 	 * the one WordPress accepts and says what it wrote. `create_order` lands as
 	 * `resources/abilities/create-order.php`.
 	 *
-	 * `handle()` throws a `LogicException` ("handle() is not written yet", naming
-	 * the ability) until you write it. Calling the ability before then throws.
+	 * `handle()` throws until you write it.
 	 *
 	 * > [!IMPORTANT]
 	 * > **`effect()` and `is_public()` in the generated file are placeholders to
 	 * > revisit.** They return `Effect::Read` and `false`: a read-only ability
 	 * > that nothing outside your PHP can call. An ability that writes must say
-	 * > so, or WordPress answers the wrong HTTP method with a 405.
+	 * > so, or WordPress answers its POST, PUT or DELETE request with a 405.
 	 *
 	 * The file comments both methods with what to weigh.
 	 *
@@ -42,12 +43,12 @@ return new class() extends MakeCommand {
 	 *
 	 *
 	 * [--extends=<class>]
-	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace. The generated file stubs the
-	 * methods that class leaves abstract, and nothing it has already settled.
+	 * : Base the file on a class from `wp zt make abstract`, such as
+	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
+	 * file stubs only the methods that class leaves abstract.
 	 *
 	 * [--yes]
-	 * : Skip both prompts. Overwrite an existing file, and add the `abilities`
+	 * : Skip every prompt: overwrite an existing file, and add the `abilities`
 	 * module when the plugin has none.
 	 *
 	 * ## EXAMPLES

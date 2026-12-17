@@ -11,18 +11,20 @@ The Blocks module discovers it, but only after a build. The command writes sourc
 
 `npm run build` compiles that source into `build/blocks/`. The module walks that directory and registers from it, so a block that has never been built registers nothing.
 
-Needs the `blocks` module, so run `wp zt add blocks` first if you have not already. That command also writes the npm scripts this build runs through.
+Needs the `blocks` module. If the plugin has none, the command offers to add it. That also writes the npm scripts the build runs through.
+
+A static block is five files: `block.json`, `index`, `edit`, `editor.css` and `style.css`. `--view` adds a front-end script and `--dynamic` adds `block.php`.
 
 WordPress matches both halves of a block name against `^[a-z0-9-]+$`. The command writes a name outside that pattern as the one WordPress accepts and says what it wrote.
 
 ## Options
 
 - **`<name>`**  
-  The local name, e.g. 'hero'. It becomes the directory (`src/blocks/{name}/`) and the second half of the block's own name, `{plugin-slug}/{name}`.
+  The local name, e.g. 'hero'. It becomes the directory (`src/blocks/{name}/`) and the second half of the block's name, `{plugin-slug}/{name}`. The first half is your plugin's slug, which `wp zt describe` reports.
 
-  **The slug, not the text domain.** Your slug is the plugin's directory name, and the text domain is what you answered at `wp zt init`. The two are often equal, and `wp zt describe` reports the slug.
+  The slug is not the text domain you gave `wp zt init`.
 
-  The module decides a block is yours by comparing the namespace in its name with your slug. It looks for the block's PHP under a `supports.{plugin-slug}-php` entry. A block with any other namespace registers and works in the editor, but renders nothing on the front end.
+  Keep the plugin slug as the namespace. A block with any other namespace works in the editor, but renders nothing on the front end.
 
 - **`[--dynamic]`**  
   Render the block in PHP. Adds a `block.php` returning a Block subclass, and the `supports.{plugin-slug}-php` entry pointing at it. Without the flag the block is static, and its markup is whatever the editor saved.
@@ -33,18 +35,16 @@ WordPress matches both halves of a block name against `^[a-z0-9-]+$`. The comman
 
   - Does the output depend on anything beyond the block's own attributes? A query, an option, the current user or another post all count. Then the block has to be dynamic.
   - Otherwise, is the markup settled? Static markup is saved into `post_content`, so it survives deactivating the plugin.
-  - Changing static markup later needs a `deprecated` entry and a migration. Without them, every saved post shows "This block contains unexpected or invalid content".
+  - Changing static markup later needs a `deprecated` entry. Without one, every saved post shows "This block contains unexpected or invalid content".
 
   Dynamic markup is free to change and renders nothing once the plugin is gone.
 
 - **`[--view=<kind>]`**  
-  Give the block front-end JavaScript. Prompted for when omitted, as two questions. The choice between `script` and `module` arises only once you have said you want JavaScript.
+  Give the block front-end JavaScript. Prompted for when omitted, as two questions: whether you want JavaScript, then "Use the Interactivity API?". Yes means `module`, no means `script`.
 
   - `module` writes an Interactivity API store and registers it as a script module.
   - `script` writes a classic script that runs against the rendered markup.
-  - `none` writes neither.
-
-  The two modes do not share source. The Interactivity API is itself a script module, and a classic script cannot depend on one. Each mode generates the code that its registration can load.  
+  - `none` writes neither.  
   Accepts `none`, `script`, `module`.
 
 - **`[--js]`**  

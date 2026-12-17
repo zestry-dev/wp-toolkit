@@ -29,6 +29,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * headers of its entry file. A module reaches another module with
  * `$this->with( Path::class )`.
  *
+ * Most plugins call only {@see bootstrap()} and {@see run()}. The other methods
+ * are for special cases.
+ *
  * `bootstrap.php` declares every module. {@see bootstrap()} reads it and
  * {@see run()} builds the modules. `wp zt init` creates the file and `wp zt add`
  * appends to it, so the entry file never changes.
@@ -43,10 +46,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * Constructs the plugin and runs it. The number of modules does not change this
  * file, because the declarations live in `bootstrap.php`.
  *
- * The accessor stores the plugin before it runs it. Code that asks for the plugin
- * while it starts receives this one. The accessor gives code outside the module
- * system the plugin, for example a test, a template or a hand-registered
- * callback.
+ * The function `acme_plugin()` stores the plugin before it runs it. Code that
+ * asks for the plugin while it starts receives this one. Code outside the module
+ * system calls it too: a test, a template or a hand-registered callback.
  *
  * ```
  * // acme-plugin.php
@@ -81,7 +83,7 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * - `resources/admin-pages/settings.php` becomes an admin menu page (see
  *   {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage}).
  *
- * You register none of them by hand.
+ * None of them needs a registration call.
  *
  * ```
  * // bootstrap.php
@@ -119,9 +121,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * ```
  *
  * @example Declaring modules in the entry file instead
- * `bootstrap.php` is optional. {@see bootstrap()} passes what it read to
- * {@see declare_multiple()}, which is public and takes the same entries. A plugin
- * that prefers one file calls `declare_multiple()` directly.
+ * `bootstrap.php` is the recommended way, and it is optional. {@see bootstrap()}
+ * passes what it read to {@see declare_multiple()}, which is public and takes the
+ * same entries. A plugin that prefers one file calls `declare_multiple()` directly.
  *
  * ```
  * // acme-plugin.php
@@ -425,7 +427,7 @@ class Plugin {
 	 * );
 	 * ```
 	 *
-	 * An entry has one of three shapes, and its key says which. A hook key names
+	 * An entry has one of four shapes, and its key says which. A hook key names
 	 * one hook or several joined with `|`, and `:20` after a hook sets its priority:
 	 *
 	 * | Written | Means |
@@ -436,8 +438,7 @@ class Plugin {
 	 * | `'admin_init\|cli_init' => array( … )` | Built on whichever of the hooks fires first. |
 	 *
 	 * A hook key takes the same two class shapes: `'init' => array( Assets::class => $callable )`
-	 * builds `Assets` on `init` with a configurator. Reading the list does not load a
-	 * class, and each class compiles when {@see run()} builds it.
+	 * builds `Assets` on `init` with a configurator.
 	 *
 	 * @param array<array-key, mixed> $entries The entries `bootstrap.php` would hold.
 	 * @param string|null             $hook    The hook this list is listed under, when it is a group.
@@ -646,9 +647,8 @@ class Plugin {
 	 * name in a namespace that all plugins share gets the same prefix.
 	 *
 	 * The method joins the two halves with `_` by default, and a slug never holds
-	 * `_`. `acme` and `pro-sync` give `acme_pro-sync`, and an add-on slugged
-	 * `acme-pro` gives `acme-pro_sync` for its `sync`. A plugin and its add-on
-	 * cannot build the same name.
+	 * `_`. The slug `acme` and the name `import-finished` give
+	 * `acme_import-finished`, so a plugin and its add-on cannot build the same name.
 	 *
 	 * ```
 	 * do_action( $plugin->get_namespaced_name( 'import-finished' ), $count );

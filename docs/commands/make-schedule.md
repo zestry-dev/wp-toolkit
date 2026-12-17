@@ -9,9 +9,11 @@ Generate a new cron schedule.
 
 The Cron module discovers it. It walks your `resources/schedules/` directory and requires every file in it. Writing the file is the whole registration.
 
-The module binds the `Schedule` each file returns to its own hook. It also calls `wp_schedule_event()` for each schedule not yet on the calendar. That call runs only in wp-admin, during a cron run and under WP-CLI, never on an ordinary front-end request.
+The module binds the `Schedule` each file returns to its own hook. It also calls `wp_schedule_event()` for each schedule not yet on the calendar. It does that only in wp-admin, during a cron run and under WP-CLI.
 
-Needs the `cron` module, so run `wp zt add cron` first if you have not already.
+A new schedule therefore appears on the first such request.
+
+Needs the `cron` module. If the plugin has none, the command offers to add it.
 
 ## Options
 
@@ -26,7 +28,7 @@ Needs the `cron` module, so run `wp zt add cron` first if you have not already.
   Overwrite an existing file without asking, for an unattended run.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 ## Examples
 

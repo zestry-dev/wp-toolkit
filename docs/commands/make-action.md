@@ -14,9 +14,9 @@ The module maps the `AjaxAction` the file returns onto these hooks:
 - `wp_ajax_{plugin}-{action}`;
 - `wp_ajax_nopriv_`, if the action opts logged-out visitors in.
 
-The action's `handle()` throws "handle() is not written yet", naming the action, until you write it.
+`handle()` throws until you write it.
 
-Needs the `ajax` module, so run `wp zt add ajax` first if you have not already.
+Needs the `ajax` module. If the plugin has none, the command offers to add it.
 
 ## Options
 
@@ -27,7 +27,7 @@ Needs the `ajax` module, so run `wp zt add ajax` first if you have not already.
   Overwrite an existing file without asking, for an unattended run.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 ## Examples
 

@@ -17,6 +17,10 @@ return new class() extends MakeCommand {
 	 * SiteHealth module discovers it. The filename becomes the section's
 	 * identifier, so `status` registers as `{plugin-slug}_status`.
 	 *
+	 * A debug section is a block of facts on the Info tab of Site Health, under
+	 * Tools. Unlike a health check it has no verdict. The file's `label()` names
+	 * the section and `fields()` returns its rows.
+	 *
 	 * ## OPTIONS
 	 *
 	 * <name>
@@ -24,12 +28,12 @@ return new class() extends MakeCommand {
 	 *
 	 *
 	 * [--extends=<class>]
-	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace. The generated file stubs the
-	 * methods that class leaves abstract, and nothing it has already settled.
+	 * : Base the file on a class from `wp zt make abstract`, such as
+	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
+	 * file stubs only the methods that class leaves abstract.
 	 *
 	 * [--yes]
-	 * : Skip both prompts. Overwrite an existing file, and add the `site-health`
+	 * : Skip every prompt: overwrite an existing file, and add the `site-health`
 	 * module when the plugin has none.
 	 *
 	 * ## EXAMPLES

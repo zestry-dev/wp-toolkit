@@ -17,6 +17,9 @@ return new class() extends MakeCommand {
 	 * SiteHealth module discovers it. The filename becomes the check's
 	 * identifier, so `api-key` registers as `{plugin-slug}_api-key`.
 	 *
+	 * A health check is one test on the Status tab of Site Health, under Tools.
+	 * The file's `label()` names it and `run()` returns the verdict.
+	 *
 	 * ## OPTIONS
 	 *
 	 * <name>
@@ -24,12 +27,12 @@ return new class() extends MakeCommand {
 	 *
 	 *
 	 * [--extends=<class>]
-	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace. The generated file stubs the
-	 * methods that class leaves abstract, and nothing it has already settled.
+	 * : Base the file on a class from `wp zt make abstract`, such as
+	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
+	 * file stubs only the methods that class leaves abstract.
 	 *
 	 * [--yes]
-	 * : Skip both prompts. Overwrite an existing file, and add the `site-health`
+	 * : Skip every prompt: overwrite an existing file, and add the `site-health`
 	 * module when the plugin has none.
 	 *
 	 * ## EXAMPLES

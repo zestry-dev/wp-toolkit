@@ -44,23 +44,17 @@ return new class() extends MakeCommand {
 	 * - WordPress menus are two levels deep, so deeper folders land under the
 	 *   top-level page.
 	 *
-	 * The page's slug becomes `?page={plugin-slug}_{name}`. It can hold only what
-	 * a URL does not encode. The command writes any other name as one that
+	 * The page's slug becomes `?page={plugin-slug}_{name}`. It can hold only
+	 * letters, numbers, dashes and underscores. The command writes any other name as one that
 	 * survives and says what it wrote.
 	 *
-	 * The command writes two files, as `make block` writes several: the page
-	 * class and the template it renders. A page is mostly a form with tables,
-	 * fields and notices.
-	 *
-	 * Markup built by concatenation stops being reviewable before it stops
-	 * growing. A template costs nothing, even for a page with one field.
+	 * The command writes two files: the page class and the template it renders.
 	 *
 	 * Requires the `admin-pages` module (`wp zt add admin-pages`), which brings
 	 * `views` with it. `views` renders the template.
 	 *
-	 * The page opens and draws as it stands. Submitting its form throws
-	 * "handle_submit() is not written yet" until you write that method. A form
-	 * that saves nothing cannot pass for one that does.
+	 * The page opens and draws as it stands. `handle_submit()` throws until you
+	 * write it.
 	 *
 	 * ## OPTIONS
 	 *
@@ -83,9 +77,9 @@ return new class() extends MakeCommand {
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
 	 * [--extends=<class>]
-	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace. The generated file stubs the
-	 * methods that class leaves abstract, and nothing it has already settled.
+	 * : Base the file on a class from `wp zt make abstract`, such as
+	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
+	 * file stubs only the methods that class leaves abstract.
 	 *
 	 * ## EXAMPLES
 	 *

@@ -7,14 +7,14 @@
 
 Generate a new database migration.
 
-The Migrations module discovers it. Unlike most discovered files, and like a queued job, a migration does not run itself.
+The Migrations module discovers it. Unlike most discovered files, a migration does not run itself.
 
 The module reads your `resources/migrations/` directory in filename order. It runs each `Migration` at most once per site, when something asks it to:
 
 - `wp {slug} migrations run`;
-- a `run_pending()` call from the trigger your release process uses.
+- a `run_pending()` call from your own deploy hook.
 
-Needs the `migrations` module, so run `wp zt add migrations` first if you have not already.
+Needs the `migrations` module. If the plugin has none, the command offers to add it.
 
 ## Options
 
@@ -27,7 +27,7 @@ Needs the `migrations` module, so run `wp zt add migrations` first if you have n
   Overwrite an existing file without asking, for an unattended run.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 ## Examples
 

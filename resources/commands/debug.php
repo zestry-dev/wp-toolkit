@@ -20,16 +20,18 @@ return new class() extends Command {
 	 * Turn this plugin's debug mode on or off.
 	 *
 	 * Your plugin has a debug switch of its own, separate from `WP_DEBUG`. It is
-	 * the constant `{SLUG}_DEBUG`, which `$plugin->is_plugin_debug()` reads.
+	 * the constant `{SLUG}_DEBUG`, such as `ACME_PLUGIN_DEBUG` for `acme-plugin`.
+	 * The slug is in upper case, with dashes as underscores.
+	 *
+	 * `$plugin->is_plugin_debug()` reads the constant. `WP_DEBUG` does not turn
+	 * it on.
 	 *
 	 * Turning `WP_DEBUG` on fills the screen with the notices of every plugin.
 	 * This switch limits debug mode to yours.
 	 *
-	 * The toolkit reads the constant too. While it is on, the
+	 * The toolkit reads the constant too. For example, the
 	 * [`icons-library`](../modules/icons-library/) module checks every SVG
-	 * against WordPress's sanitizer. While it is off, the module skips the check.
-	 *
-	 * `WP_DEBUG` does not turn the constant on.
+	 * only while it is on.
 	 *
 	 * Without the constant, debug mode follows the site:
 	 *
@@ -41,7 +43,7 @@ return new class() extends Command {
 	 * `off` on a development site writes the constant as `false`, because
 	 * removing it would leave debug mode on.
 	 *
-	 * WP-CLI's own `wp config` writes the constant to `wp-config.php`. The
+	 * The command edits `wp-config.php`, through WP-CLI's `wp config`. The
 	 * constant belongs to this install and never ships with the plugin. Do not
 	 * run this on a production site by habit.
 	 *

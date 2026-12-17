@@ -9,16 +9,18 @@ Generate a meta box for the post or comment edit screen.
 
 Writes a file into the plugin's `resources/meta-boxes/` directory, where the MetaBoxes module discovers it. The filename becomes the box's identifier, prefixed with your plugin slug.
 
+The file's `title()` and `screens()` say what the box is called and where it shows. `render()` draws it and `save()` stores what it posts.
+
 ## Options
 
 - **`<name>`**  
   The box's local name, in kebab-case, e.g. `book-details`.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 - **`[--yes]`**  
-  Skip both prompts. Overwrite an existing file, and add the `meta-boxes` module when the plugin has none.
+  Skip every prompt: overwrite an existing file, and add the `meta-boxes` module when the plugin has none.
 
 ## Examples
 

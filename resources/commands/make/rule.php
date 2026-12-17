@@ -19,15 +19,13 @@ return new class() extends MakeCommand {
 	 * Generate a validation rule of your own.
 	 *
 	 * Requires `wp zt init` to have run in this plugin, and the `validation`
-	 * module (`wp zt add validation`). The file lands in
-	 * `{zestry.json root}/Rules/`.
+	 * module (`wp zt add validation`). The file lands in `lib/Rules/`.
 	 *
-	 * Put `#[Slug]` on a property and the rule applies there. Nothing is
-	 * declared in `bootstrap.php`.
+	 * Put the rule's name on a property as an attribute, such as `#[Slug]`, and
+	 * it applies there. A rule is not a module, so nothing is declared in
+	 * `bootstrap.php`.
 	 *
-	 * The rule's `check()` throws "check() is not written yet", naming the class,
-	 * until you write it. A placeholder that returned `null` would accept every
-	 * value, so a forgotten rule would look like one that works.
+	 * `check()` throws until you write it.
 	 *
 	 * ## OPTIONS
 	 *

@@ -11,9 +11,9 @@ The CLI module discovers it. At boot it walks your `resources/commands/` directo
 
 The module registers the `Command` each file returns under your plugin's slug. `resources/commands/greet.php` becomes `wp {slug} greet`, and nested directories become nested command namespaces.
 
-Running the new command throws a `LogicException` ("handle() is not written yet") until you write its `handle()`. A command you forgot cannot pass for one that did something.
+`handle()` throws until you write it.
 
-Needs the `cli` module, so run `wp zt add cli` first if you have not already.
+Needs the `cli` module. If the plugin has none, the command offers to add it.
 
 ## Options
 
@@ -26,7 +26,7 @@ Needs the `cli` module, so run `wp zt add cli` first if you have not already.
   Overwrite an existing file without asking, for an unattended run.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 ## Examples
 

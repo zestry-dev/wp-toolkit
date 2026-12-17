@@ -23,12 +23,10 @@ return new class() extends MakeCommand {
 	 * under `{plugin-slug}/{version}`. Subdirectories are organization only and
 	 * are not part of the URL.
 	 *
-	 * `handle()` throws a `LogicException` ("handle() is not written yet", with
-	 * the method and pattern in front) until you write it. A request to the new
-	 * route is then a visible error, not an empty answer.
+	 * `handle()` throws until you write it, so a request to the new route is an
+	 * error you can see.
 	 *
-	 * Needs the `rest-api` module, so run `wp zt add rest-api` first if
-	 * you have not already.
+	 * Needs the `rest-api` module. If the plugin has none, the command offers to add it.
 	 *
 	 * ## OPTIONS
 	 *

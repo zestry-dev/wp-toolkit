@@ -12,23 +12,25 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 ```bash
 composer require zestry-dev/wp-toolkit --dev
 
-# Write your entry file, then activate — `wp zt` does not exist until
-# WordPress has loaded an active plugin's vendor/autoload.php.
+# Write the entry file (see below) with a Plugin Name header and the
+# require of vendor/autoload.php, then activate it. `wp zt` does not exist
+# until WordPress has loaded an active plugin's vendor/autoload.php.
 wp plugin activate acme-plugin
 
 wp zt init
 wp zt add cli
+wp zt make command greet
 ```
 
-Run these from inside your own plugin's directory. `zt` is short for *zestry toolkit*, and the command is registered by your plugin's autoloader, so the plugin has to be **active** before `init`.
+Run these from inside your own plugin's directory. `zt` is short for *zestry toolkit*.
 
-`init` asks for a namespace and a text domain, then copies the kernel into `lib/Core/Kernel/` under your namespace. `wp zt add` copies each feature module you want beside it, and declares it for you.
+`init` asks for a namespace and a text domain, then copies the kernel into `lib/Core/Kernel/` under your namespace. `wp zt add` copies each feature module you want beside it and lists it in `bootstrap.php`. `wp zt make` writes one file of a feature.
 
-Full walkthrough: **[Getting started](getting-started.md)**.
+The three files below are what the commands leave you. The one the commands do not write is the entry file: once `init` has run, you add the `Plugin` lines to it, and that wiring is what makes `greet` work. [Getting started](getting-started.md) walks through it step by step.
 
 ## What it looks like
 
-Three files, and `wp acme-plugin greet Alice` works.
+Three files, and `wp acme-plugin greet Alice` works. First, the entry file:
 
 ```php
 <?php
@@ -61,6 +63,8 @@ function acme_plugin(): Plugin {
 acme_plugin();
 ```
 
+Then `bootstrap.php`, which `wp zt add cli` filled in:
+
 ```php
 <?php
 // bootstrap.php
@@ -79,6 +83,8 @@ return array(
     ),
 );
 ```
+
+Then the command, which `wp zt make command greet` wrote and you finished:
 
 ```php
 <?php
@@ -107,7 +113,7 @@ No `WP_CLI::add_command()`, no hook names. The module walks `resources/commands/
 
 ## What do you want to do?
 
-Almost everything is the same two steps: **add** the feature once, then **make** a file each time you want one of them. The second command writes a working file into the directory the first command taught your plugin to watch.
+Run `add` once per feature, then `make` once per file.
 
 | I want to… | Run | Reference |
 |---|---|---|
@@ -133,38 +139,15 @@ Three that are not that shape:
 | Find out why nothing happened | `wp zt doctor` | [Troubleshooting](troubleshooting.md) |
 | Take a toolkit release | `wp zt update --dry-run` | [`wp zt update`](commands/update.md) |
 
-Nothing needs adding up front. Reach for one when you hit what it solves — the full list is under [Reference](#documentation) below, and [`wp zt add`](commands/add.md) brings along whatever the thing you asked for depends on.
+Nothing needs adding up front. Reach for one when you need it. The full list is under [Reference](#documentation) below.
 
 ## What a plugin is made of
 
-Everything a plugin is made of is a **[module](modules/)**, and `bootstrap.php` lists every one of them. Nothing is built that is not listed there — asking for an undeclared module throws — so reading that file tells you what the plugin has, and the key above each one says when it starts.
+Everything a plugin is made of is a **[module](glossary.md#module)**, and `bootstrap.php` lists every one of them. Nothing is built that is not listed, so reading that file tells you what the plugin has. The array key says when each one starts. [Getting started](getting-started.md#a-complete-bootstrapphp) has a complete annotated sample.
 
-```php
-// bootstrap.php
-return array(
-    Path::class,      // runs when your code calls it
-    Options::class,
+A module that does something on its own implements [`Bootable`](kernel/bootable.md), and its `on_boot()` runs when its hook fires. `Path` only resolves a path when you ask. `CLI` is `Bootable`, so it sits under the `init` hook key and `Path` does not.
 
-    'init' => array(  // on_boot() runs when init fires
-        CLI::class,
-    ),
-);
-```
-
-**A module that does something on its own implements [`Bootable`](kernel/bootable.md):**
-
-```php
-class Shortcode extends Module implements Bootable {
-
-    public function on_boot(): void {
-        add_shortcode( 'acme_form', array( $this, 'render' ) );
-    }
-}
-```
-
-`Path` resolves a path when you ask it and has no `on_boot()`; `Ajax` implements `Bootable`, so the plugin calls its `on_boot()` when its hook fires. That is why `Ajax` sits under a hook key and `Path` does not. A `Bootable` module has to name the hook, and the top level throws for one that does not.
-
-**`with()` is how anything reaches anything** — in a module, and in every file a module discovers:
+`$this->with( Options::class )` returns the shared instance of a module. It works inside a module and in every file a module discovers:
 
 ```php
 use Acme\Plugin\Core\Modules\CLI\Command;
@@ -178,7 +161,7 @@ return new class extends Command {
 };
 ```
 
-The same instance every time, so two callers asking for `Options` share its state.
+The instance is the same every time, so two callers asking for `Options` share its state.
 
 ## Documentation
 
@@ -190,7 +173,8 @@ The same instance every time, so two callers asking for `Options` share its stat
 **Keep open**
 
 - [Cheat sheet](cheat-sheet.md) — every command, directory and base class on one page.
-- [Rules](rules.md) — every absolute on one page, with nothing arguing for them. The page to reread.
+- [Rules](rules.md) — every absolute on one page. The page to reread.
+- [Glossary](glossary.md) — what *module*, *hook key* and the other terms mean.
 
 **Guides**
 
@@ -199,11 +183,12 @@ The same instance every time, so two callers asking for `Options` share its stat
 - [Testing](testing.md) — how to test a plugin built this way.
 - [Troubleshooting](troubleshooting.md) — including [`wp zt doctor`](commands/doctor.md), which finds the wiring mistakes that fail silently.
 - [Shipping](shipping.md) — what to commit, what to build, what to leave out of the zip.
+- [For AI agents](for-agents.md) — a brief an agent reads to judge whether the toolkit fits a plugin.
 - [Upgrading](upgrading.md) — what to change by hand when you take a new release.
 
 **Reference**
 
-Every name below is what you pass to `wp zt add` — `wp zt add meta-boxes`, `wp zt add request`.
+Every name below is what you pass to `wp zt add`, for example `wp zt add meta-boxes`. Some are not in the table above because other modules pull them in, such as `request`.
 
 - [Modules](modules/) — everything a plugin can be made of:
   <!-- zestry:include generator="module-names" -->
@@ -220,26 +205,19 @@ Every name below is what you pass to `wp zt add` — `wp zt add meta-boxes`, `wp
 - **WordPress 6.9 or later** — the version this toolkit is developed and tested against.
 - **Composer**, and a working WordPress install with **WP-CLI**. `wp zt` runs against your plugin once it is active, so the environment comes first and the toolkit goes into it.
 
+The toolkit is pre-1.0. Names and behavior still change between releases, so taking a newer one with `wp zt update` can mean editing code. Your plugin's copy never changes on its own.
+
 ## Updates
 
-Copying is one-way: a later release of the toolkit does not reach a plugin that has already run `init`. Nothing upstream can break your plugin, and nothing upstream can fix it either.
+Copying is one-way: a later release of the toolkit does not reach a plugin that has already run `init`. Updates are manual, with [`wp zt update`](commands/update.md):
 
-[`wp zt update`](commands/update.md) is how you take a release when you want one. It re-copies everything under `lib/Core/` — the kernel and every module you added — and before writing anything it names the files where your edit and an upstream fix collide, and counts the rest, so a fix never arrives at the cost of your own work. Files you changed are kept unless you pass `--force`; `--dry-run` reports and stops. Everything outside `lib/Core/` is yours and is never touched. [Upgrading](upgrading.md) lists what each release asks you to change yourself.
+- it re-copies everything under `lib/Core/`, the kernel and every module you added;
+- it names the files where your edit and an upstream change collide before it writes anything;
+- it keeps files you changed unless you pass `--force`;
+- `--dry-run` reports and stops.
+
+Everything outside `lib/Core/` is yours and is never touched. [Upgrading](upgrading.md) lists what each release asks you to change yourself.
 
 ## License
 
-The toolkit is licensed GPL-2.0-or-later, the same license as WordPress. Every file copied into `lib/Core/` says so at the end of its file docblock, and keeps it in your plugin:
-
-```php
-/**
- * Path API: Path module
- *
- * SPDX-License-Identifier: GPL-2.0-or-later
- * Copyright (c) Zestry
- * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
- */
-```
-
-"Or later" means your plugin can be licensed GPLv2 only, GPLv2 or later, or GPLv3, and include the copied code under any of them. Files `wp zt make` generates are your own code and carry no header.
-
-A plugin copied before then gets it from its next `wp zt update`, like any other upstream change. A copied file you have edited keeps your version, and is listed as conflicted until you take the new one with `--force`.
+The toolkit is licensed GPL-2.0-or-later, the same license as WordPress. Every file copied into `lib/Core/` keeps an `SPDX-License-Identifier: GPL-2.0-or-later` line in its file docblock. "Or later" means your plugin can be GPLv2 only, GPLv2 or later, or GPLv3. Files `wp zt make` generates are your own code and carry no header.

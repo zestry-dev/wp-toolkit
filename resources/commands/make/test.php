@@ -34,8 +34,7 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a test, for a class name or for a source file.
 	 *
-	 * Given a file you already have, the test lands at the path that mirrors it.
-	 * Finding one from the other is never a search:
+	 * Given a file you already have, the test lands at the path that mirrors it:
 	 *
 	 * - A PHP file becomes a PHPUnit class under `tests/php/`, with every
 	 *   segment turned into a class name. `resources/post-types/book.php` gives
@@ -45,16 +44,17 @@ return new class() extends MakeCommand {
 	 *   keeping its extension. `src/shared/collections/index.ts` gives
 	 *   `tests/js/shared/collections/index.test.ts`.
 	 * - Jest collects only `.js`, `.jsx`, `.ts` and `.tsx`, so the command
-	 *   accepts only those. A test for an `.mjs` file would pass by never
-	 *   running.
+	 *   accepts only those.
 	 * - A directory is a package: its `package.json` `main`, or else its one
 	 *   `index` script. With both `index.ts` and `index.js`, the command asks
 	 *   you to name one and does not pick for you.
 	 * - Anything else is a class name, written under `tests/php/`.
 	 *
-	 * A PHP test needs the suite `wp zt init` writes. It extends the `TestCase`
-	 * of that suite, which gives it `$this->plugin` and a throwaway directory
-	 * for fixtures. A Jest test needs only the `test:unit` script.
+	 * A PHP test needs the suite `wp zt init` writes. It extends that suite's
+	 * `TestCase`, which gives it `$this->plugin` and a throwaway directory for
+	 * fixtures. The [testing guide](../testing.md) shows how to use them.
+	 *
+	 * A Jest test needs only the `test:unit` script.
 	 *
 	 * The PHP class name carries the `Test` suffix that `phpunit.xml.dist`
 	 * collects on. `make test Reports` writes `ReportsTest.php`. The command

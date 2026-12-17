@@ -27,13 +27,17 @@ return new class() extends MakeCommand {
 	 * Generate a meta field: post, term, user or comment meta.
 	 *
 	 * Writes a file into the plugin's `resources/fields/` directory, where the
-	 * Fields module discovers it. The name becomes the meta key. Prefix it if
-	 * the field attaches to a post type you do not own.
+	 * Fields module discovers it. The name becomes the meta key. For a post type
+	 * you do not own, prefix the name with your plugin's prefix, such as
+	 * `acme_`.
 	 *
 	 * The command files the file under `{object-type}/{subtype}/`, so
 	 * `resources/fields/` reads as an index of what is stored where. Folders are
-	 * organization only: the module reads the filename and `subtypes()`, never
-	 * the path. Move a file whenever the grouping stops helping.
+	 * organization only, and the module never reads the path. It reads the
+	 * filename and the field's `subtypes()` method, which names what it attaches
+	 * to.
+	 *
+	 * Move a file whenever the grouping stops helping.
 	 *
 	 * ## OPTIONS
 	 *
@@ -61,12 +65,12 @@ return new class() extends MakeCommand {
 	 *   there instead of registering meta that nothing can match.
 	 *
 	 * Naming subtypes makes the field own its key. `Fields::set()` refuses the
-	 * key on any other subtype, where nothing would sanitize or check the value.
+	 * key on any other subtype.
 	 *
 	 * [--extends=<class>]
-	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace. The generated file stubs the
-	 * methods that class leaves abstract, and nothing it has already settled.
+	 * : Base the file on a class from `wp zt make abstract`, such as
+	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
+	 * file stubs only the methods that class leaves abstract.
 	 *
 	 * [--yes]
 	 * : Skip every prompt. Use the default object type and subtypes, overwrite

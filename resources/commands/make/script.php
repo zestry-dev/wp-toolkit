@@ -34,6 +34,11 @@ return new class() extends MakeCommand {
 	/**
 	 * Generate a script of this plugin's own, or a package its scripts share.
 	 *
+	 * The command writes one of two things. An entry is a script you enqueue. A
+	 * shared package is code that your other scripts import.
+	 *
+	 * ## ENTRIES
+	 *
 	 * Without `--shared`, the command writes an entry under
 	 * `src/entries/<name>/`. The build compiles it to `build/entries/<name>`, and
 	 * the `assets` module registers it on `init`. One call enqueues it, from an
@@ -45,6 +50,8 @@ return new class() extends MakeCommand {
 	 * It is registered under the same handle, so enqueuing the script brings it
 	 * along.
 	 *
+	 * ## SHARED PACKAGES
+	 *
 	 * With `--shared`, the command writes an npm workspace under
 	 * `src/shared/<name>/`. You import it by name from anywhere in the plugin: an
 	 * entry, a block or another shared package:
@@ -52,8 +59,8 @@ return new class() extends MakeCommand {
 	 *     import { greet } from '@acme-plugin/formatting';
 	 *
 	 * Nothing that imports it bundles a copy. The build compiles it once into
-	 * `build/shared/`. Every importer declares it as a dependency, the way
-	 * `@wordpress/element` is treated.
+	 * `build/shared/`, and every importer lists it as a dependency, as it does
+	 * `@wordpress/element`.
 	 *
 	 * - The scope is your plugin slug.
 	 * - A package name is an npm name, so it takes no capitals or spaces. The
@@ -61,6 +68,8 @@ return new class() extends MakeCommand {
 	 *   wrote.
 	 * - Run `npm install` afterwards. npm links the new directory into
 	 *   `node_modules/`, and until then the import resolves to nothing.
+	 *
+	 * ## BOTH KINDS
 	 *
 	 * The `webpack.config.js` that `wp zt add assets` writes builds both kinds,
 	 * so one build produces blocks, entries and shared packages together. A stock
@@ -106,7 +115,7 @@ return new class() extends MakeCommand {
 	 *     $ wp zt make script cart --kind=module
 	 *     Success: Created src/entries/cart (3 files)
 	 *
-	 *     # A package other scripts depend on by handle.
+	 *     # A package your other scripts import by name.
 	 *     $ wp zt make script formatting --shared --kind=script
 	 *     Success: Created src/shared/formatting (2 files)
 	 *

@@ -13,7 +13,7 @@ Nine checks, each for a silent mistake. The mistake gives no error at runtime, o
 
 - `bootstrap.php` declares modules, but the entry file never reached `->bootstrap()->run()`. Nothing built any module. Every hook is unbound and every directory unread.
 - A module is on disk but `bootstrap.php` does not list it. Nothing builds it, so `on_boot()` never runs.
-- Another declared module reaches an unlisted module with `with()`. The call throws the first time the code runs. The problem names both modules: "The "cookie" module is used by "admin-pages", and never declared".
+- A declared module asks for an unlisted module with `$this->with()`. The call throws the first time the code runs. The problem names both modules: `The "cookie" module is used by "admin-pages", and never declared`.
 - A declaration's class file is gone.
 - `zestry.json` names a root directory that is not there.
 - The entry file has no `Requires at least:` header, so WordPress activates the plugin on any version.
@@ -27,14 +27,13 @@ The command only reads, so it is safe to run at any point.
 
 ## Also worth a look
 
-After the problems, the report lists things that are not wrong but may need your attention. Each comes with the command that looks into it:
+After the problems, the `report` format lists what may need your attention. Each item comes with the command that looks into it:
 
-- The copied source under `Core/` came from a different toolkit release than the installed one.
-- You changed copied files after copying them.
-- Copied files are no longer on disk.
-- There is no `zestry.lock.json`, so an update cannot tell your edits from the toolkit's.
+- a copy from a different release than the installed one;
+- edited or missing copied files;
+- a missing `zestry.lock.json`.
 
-These never change the exit code, and only the `report` format shows them.
+These never change the exit code.
 
 ## What it leaves to other commands
 
@@ -45,7 +44,7 @@ This command checks wiring and is fast enough to run on every build. Other comma
 - `wp zt make test`: a new test for one of your files.
 - `wp zt migrations squash --check`: whether the migrations baseline is behind.
 
-The command does not check whether a module's directory holds files. An empty directory is how a module looks before its first file. That is no reason to fail a build.
+It does not check whether a module's directory holds files. An empty one is a module before its first file.
 
 ## Options
 
@@ -55,7 +54,7 @@ The command does not check whether a module's directory holds files. An empty di
   - `report` prints a summary, then each problem with what it causes and where. The summary lists the namespace and root, the debug mode and its cause, and the number of declared classes.
   - The other formats print only the problems, with a `file` and a `problem` field. They leave out the advice, which is for a reader.
 
-  Every format exits non-zero when it finds a problem. Any of them can gate a build.  
+  Every format exits non-zero when it finds a problem, so any of them can gate a build.  
   Accepts `report`, `csv`, `json`, `yaml`.
 
 ## Examples

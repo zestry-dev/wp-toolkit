@@ -18,14 +18,9 @@ return new class() extends MakeCommand {
 	 * plugin's code changes. A plugin usually has one, beside its activation
 	 * handler.
 	 *
-	 * WordPress has no update hook, so the handler works another way:
-	 *
-	 * - `activate_{plugin}` does not fire on an update, because the plugin stays active.
-	 * - `upgrader_process_complete` runs while the previous release is still in memory.
-	 * - `upgrader_process_complete` never fires for a file copied in over FTP.
-	 *
-	 * The handler compares your `Version:` header with the version it recorded
-	 * last time. That comparison catches every way an update can arrive.
+	 * WordPress has no hook for "this plugin was updated". The handler compares
+	 * your `Version:` header with the version it recorded last time. That works
+	 * for every way an update can arrive, including a file copied in over FTP.
 	 *
 	 * ## OPTIONS
 	 *

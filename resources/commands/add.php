@@ -21,15 +21,14 @@ return new class() extends AddCommand {
 	 * Copy one or more feature modules into an initialized plugin.
 	 *
 	 * Requires `wp zt init` to have run in this plugin first. The command reads
-	 * `zestry.json` for the namespace chosen there and for the `lib` source root.
+	 * `zestry.json` for the namespace chosen there. The files land in `lib/Core/`.
 	 *
 	 * The command resolves each requested module's dependencies before it copies
-	 * anything. `wp zt add rest-api` also copies `path`, without being asked for
-	 * it by name.
+	 * anything. `wp zt add rest-api` also copies its dependencies (`path`,
+	 * `validation` and `request`), without being asked for them by name. The
+	 * [module index](../modules/README.md) says what each module does.
 	 *
-	 * In each copied file, the command rewrites every
-	 * `namespace Zestry\WPToolkit\...;` declaration and every
-	 * `use Zestry\WPToolkit\...;` import to your plugin's own namespace.
+	 * Each copied file gets your plugin's own namespace.
 	 *
 	 * A module already present at its destination is left untouched and logged as
 	 * skipped. `wp zt update` brings it up to date and keeps your edits.
@@ -38,11 +37,9 @@ return new class() extends AddCommand {
 	 * exactly what the toolkit writes. The command asks once for the whole batch
 	 * and names every file you have edited since the copy.
 	 *
-	 * After you update the package, run `wp zt update` before adding a module.
-	 * Until then your copied source is the older release's. `add` refuses to
-	 * copy a module from the newer release beside it.
-	 *
-	 * `wp zt make` adds a module it needs the same way, so it stops there too.
+	 * If you updated the Composer package, run `wp zt update` first. `add` refuses
+	 * to copy a module from the new release next to copied files from the old one.
+	 * `wp zt make` can add a module too, so it refuses the same way.
 	 *
 	 * The command declares each copied module in the plugin's `bootstrap.php`,
 	 * which is what builds it. With no `bootstrap.php` to append to, the command
@@ -72,10 +69,9 @@ return new class() extends AddCommand {
 	 * blocks, entries and shared packages. A stock `wp-scripts` setup cannot do
 	 * that. The [JavaScript guide](../javascript.md) says why.
 	 *
-	 * - `--force` replaces this file too, because the module reads the manifest
-	 *   the build writes.
-	 * - `add assets --force` brings a `webpack.config.js` from an older release up
-	 *   to date.
+	 * `add assets --force` replaces that `webpack.config.js` too, which brings one
+	 * from an older release up to date. The module reads the manifest the build
+	 * writes.
 	 *
 	 * ## OPTIONS
 	 *

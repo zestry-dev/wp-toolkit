@@ -30,12 +30,11 @@ return new class() extends MakeCommand {
 	 * Generate a new plain Module subclass.
 	 *
 	 * Every other `make` type writes into a directory that a module already
-	 * walks. Those directories cover the hooks the toolkit has a convention for:
-	 * a post type, a route, a cron event.
+	 * walks. Those cover what the toolkit has a convention for, such as a post
+	 * type, a route or a cron event.
 	 *
 	 * For any other hook, write a module of your own. Put each `add_filter()` or
-	 * `add_action()` in its `on_boot()`, which the plugin calls when its hook
-	 * fires:
+	 * `add_action()` in its `on_boot()`:
 	 *
 	 *     final class Editor extends Module implements Bootable {
 	 *
@@ -45,30 +44,26 @@ return new class() extends MakeCommand {
 	 *         }
 	 *     }
 	 *
-	 * `implements Bootable` makes the plugin call `on_boot()`. A module without
-	 * it runs only when your code calls it. It is listed in `bootstrap.php` like
-	 * any other module.
+	 * When `on_boot()` runs depends on the module:
 	 *
-	 * To run work on `init`, either of these does it:
+	 * | The module | `on_boot()` runs |
+	 * | --- | --- |
+	 * | Has no `implements Bootable` | Never. Your code calls the module. |
+	 * | Is under `'acme-plugin_loaded'` in `bootstrap.php` | When the plugin has loaded. |
+	 * | Is under `'init'` in `bootstrap.php` | On `init`. |
 	 *
-	 * - List the module under the `init` hook key in `bootstrap.php`. Then
-	 *   `on_boot()` itself runs on `init`.
-	 * - Call {@see \Zestry\WPToolkit\Kernel\Abstracts\Module::on_wp_init()}
-	 *   from `on_boot()`. It works on either side of `init`.
+	 * The keys are [hook keys](../glossary.md#hook-key). Instead of listing the module
+	 * under `init`, call
+	 * {@see \Zestry\WPToolkit\Kernel\Abstracts\Module::on_wp_init()} from
+	 * `on_boot()`. It works on either side of `init`.
 	 *
 	 * Requires `wp zt init` to have run in this plugin. A plain module is not
 	 * discovered by anything, so it has no conventional directory.
 	 *
-	 * The command writes the module to your own `{zestry.json root}/Modules/`
-	 * directory. That directory sits beside the copied `Core/` tree, and
-	 * `wp zt update` never touches it.
-	 *
-	 * Nothing discovers a plain module, so the command also appends the new class
-	 * to your `bootstrap.php`, like `activation` and `update-handler`. Being
-	 * listed is the only thing that builds a module.
-	 *
-	 * The command does not declare a generated file that does not parse yet.
-	 * It says so. Declare the module with one edit once the file parses.
+	 * The command writes the module to your own `lib/Modules/` directory, which
+	 * `wp zt update` never touches. Nothing discovers a plain module, so the
+	 * command also appends the new class to your `bootstrap.php`. Being listed is
+	 * the only thing that builds a module.
 	 *
 	 * ## OPTIONS
 	 *
@@ -76,13 +71,11 @@ return new class() extends MakeCommand {
 	 * : The class name, e.g. 'RequestLog'. It becomes the filename (`{name}.php`)
 	 * and the class name. Give it exactly as it should appear after `class`.
 	 *
-	 * Unlike most types, it is NOT a kebab-case local name. The same holds for
+	 * Unlike most types, it is not a kebab-case name. The same holds for
 	 * `abstract`, `activation`, `rule` and `update-handler`.
 	 *
 	 * Group related modules by qualifying the name: `Services/Mailer` writes
-	 * `Modules/Services/Mailer.php` declaring `{namespace}\Modules\Services`.
-	 * The destination is fixed, because PSR-4 ties a namespace to one directory
-	 * and the name decides both.
+	 * `Modules/Services/Mailer.php` in the `Modules\Services` namespace.
 	 *
 	 * [--bootable]
 	 * : Give the module an `on_boot()` that the plugin calls when its hook

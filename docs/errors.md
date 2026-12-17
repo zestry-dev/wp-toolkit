@@ -1,6 +1,6 @@
 # Errors
 
-Every way a module can fail to come up is a `ModuleException`, so a single `catch` handles all of them. The kernel has four classes, and two modules add their own three below the same base:
+Every way a module can fail to come up is a `ModuleException`, so a single `catch` handles all of them. Two other families are not module failures, and `catch ( ModuleException $e )` does not swallow them: see [What is not a `ModuleException`](#what-is-not-a-moduleexception). The kernel has four classes, and two modules add their own three below the same base:
 
 ```
 \RuntimeException
@@ -13,11 +13,15 @@ Every way a module can fail to come up is a `ModuleException`, so a single `catc
     └── MissingQueueTableException     queue module
 ```
 
-The first four live under `Acme\Plugin\Core\Kernel\Exceptions\` once `wp zt init` has copied the kernel into your plugin. The other three come with their module: [`RenamedMigrationException`](modules/migrations/) is raised when a pending migration shares a timestamp with one that already ran and no longer has a file (nothing runs when it is thrown), `ManyBaselinesException` when two baseline files are on disk, and `MissingQueueTableException` when the queue is used before `migrations run` has created its table.
+The first four live under `Acme\Plugin\Core\Kernel\Exceptions\` once `wp zt init` has copied the kernel into your plugin. The other three come with their module:
+
+- [`RenamedMigrationException`](modules/migrations/): you renamed a migration file after it ran. Nothing runs when it is thrown.
+- `ManyBaselinesException`: two baseline files are on disk.
+- `MissingQueueTableException`: the queue was used before `migrations run` created its table.
 
 ## Catching them
 
-Everything above is thrown while the plugin comes up, so one `catch` around `run()` covers the lot:
+Everything above is thrown while the plugin comes up, so one `catch` around `run()` covers the lot. In your plugin's main file:
 
 ```php
 use Acme\Plugin\Core\Kernel\Exceptions\ModuleException;
@@ -31,7 +35,6 @@ function acme_plugin(): ?Plugin {
     }
 
     try {
-        // Stored first, so a call during run() gets this same plugin.
         $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
         $plugin->run();
 
@@ -54,9 +57,7 @@ function acme_plugin(): ?Plugin {
 }
 ```
 
-Catching narrows the blast radius to your plugin instead of the whole site. It does not fix anything, so keep the message visible — every one of these names the exact file, class or directory at fault.
-
-Catch the subclasses individually only when you genuinely handle them differently. `catch ( DiscoveryException $e )` alone, for instance, treats a malformed feature file as recoverable while still letting a broken `bootstrap.php` take the request down.
+Catching limits the failure to your plugin instead of the whole site. It does not fix anything, so keep the message visible: every one of these names the exact file, class or directory at fault.
 
 ---
 
@@ -64,13 +65,25 @@ Catch the subclasses individually only when you genuinely handle them differentl
 
 [Reference](kernel/module-exception.md)
 
-The base class, and thrown directly for four things: a `bootstrap.php` the plugin cannot read, a `Bootable` module left at the top level, a module nothing declared, and a module asked for before its hook.
+The base class, and thrown directly for four things: a `bootstrap.php` the plugin cannot read, a `Bootable` module left at the top level, a module nothing declared, and a module asked for before its hook. In the examples below, `$this->with( X::class )` is how a module asks for another module, and a `Bootable` module is one that does something on its own, in `on_boot()`.
 
 ### A `bootstrap.php` the plugin cannot read
 
+**What causes it.** The file returns something other than an array, or a class entry has the wrong kind of value. Three messages say so:
+
 ```
 Bootstrap file must return an array: /…/acme-plugin/bootstrap.php
+```
+
+The file has no `return`, or returns something else.
+
+```
 Bootstrap entries must name a class.
+```
+
+An entry is not a `Foo::class` name or a hook key.
+
+```
 The `bootstrap.php` entry for Acme\Plugin\Core\Modules\Cron\Cron is array. A class
 entry's value is the callback that configures it:
 `Acme\Plugin\Core\Modules\Cron\Cron::class => static function ( $module ) { ... }`. A
@@ -78,33 +91,33 @@ module needing no configuration is written bare, and when it boots is a group
 hook key above it: `'init' => array( Acme\Plugin\Core\Modules\Cron\Cron::class )`.
 ```
 
-**What causes it.** A `bootstrap.php` with no `return`, or one returning something other than an array. A class entry whose value is an array rather than the callback that configures it.
+A class entry's value is an array instead of the function that configures the module.
 
-**What to do.** List a `Bootable` module under the hook that should run its `on_boot()`. A class entry's value is the callback that configures it:
+**What to do.** Return an array. A bare class is built as it is, and a hook key holds the modules to boot when that hook fires:
 
 ```php
 // bootstrap.php
-use Acme\Plugin\Core\Modules\AdminPages\AdminPages;
-use Acme\Plugin\Core\Modules\Cookie;
 use Acme\Plugin\Core\Modules\Cron\Cron;
 use Acme\Plugin\Core\Modules\Path;
-use Acme\Plugin\Core\Modules\Views;
 
 return array(
-    Path::class,        // AdminPages and Cron both read it
-    Cookie::class,      // AdminPages' flash
-    Views::class,       // AdminPages renders through it
+    Path::class,
 
+    'init' => array( Cron::class ),
+);
+```
+
+A class entry's value is the function that configures the module:
+
+```php
     'init' => array(
-        AdminPages::class,
         Cron::class => static function ( Cron $cron ): void {
             $cron->add_custom_interval( 'every_15_minutes', 900, 'Every 15 Minutes' );
         },
     ),
-);
 ```
 
-Add `:priority` to order a hook key against everything else on that hook — `'init:20'` runs behind the default 10.
+Add `:priority` to a [hook key](glossary.md#hook-key): `'init:20'` runs at priority 20 instead of the default 10.
 
 ### A `Bootable` module left at the top level
 
@@ -114,9 +127,9 @@ Use `'acme-plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` to 
 or `'init' => array( Acme\Plugin\Modules\Shortcodes::class )` to wait for WordPress.
 ```
 
-**What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. The top level names no hook. The two hook keys the message names cover almost every module.
+**What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. A class at the top level of `bootstrap.php` is built but never booted.
 
-**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is where anything WordPress will not accept earlier belongs.
+**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists. `init` is where anything WordPress will not accept earlier belongs.
 
 ### A module nothing declared
 
@@ -126,7 +139,7 @@ Acme\Plugin\Core\Modules\Options is not declared, so nothing built it. Add it to
 and nothing outside it is ever built.
 ```
 
-**What causes it.** Something called `with()` or `get()` for a module the file never lists. Nothing is built on demand, so there is no instance to hand back.
+**What causes it.** Something called `$this->with()` for a module the file never lists. Nothing is built on demand, so there is no instance to hand back.
 
 **What to do.** Add it to `bootstrap.php`, or let `wp zt add <name>` do it.
 
@@ -138,9 +151,9 @@ for it from `init` or later, or list it under a hook key this plugin can live
 with.
 ```
 
-**What causes it.** The module is listed under a hook key, and something asked for it before that hook fired. Building it now would boot it on the wrong side of whatever it was declared to follow.
+**What causes it.** The module is listed under a hook key, and something asked for it before that hook fired.
 
-**What to do.** Move the `get()` call to that hook or later, or reconsider the hook key. A hook that has *already* fired is not an error — the module is built immediately, so the declaration reads as "not before" rather than "exactly at".
+**What to do.** Ask for the module from that hook or later, or change the hook key. After the hook has fired, asking is fine: the module is built at once.
 
 ---
 
@@ -153,9 +166,9 @@ Class Acme\Plugin\Modules\Shortcode does not exist.
 Class Acme\Plugin\Modules\Shortcode must extend Acme\Plugin\Core\Kernel\Abstracts\Module.
 ```
 
-**What causes it.** Something asked for a class the plugin cannot build — via `with()`, `get()`, `make()` or a `bootstrap.php` entry.
+**What causes it.** Something asked for a class the plugin cannot build, through `$this->with()`, `make()` or a `bootstrap.php` entry.
 
-The first message is almost always a namespace or autoload problem, and the copied source carries a `Core` segment your own code does not. The second means the class exists but is not a module.
+The first message is almost always a namespace or autoload problem. The copied source has a `Core` segment that your own code does not: `Acme\Plugin\Core\Modules\Cron\Cron` is right and `Acme\Plugin\Modules\Cron` is wrong. The second message means the class exists but is not a module.
 
 **What to do.** Check the namespace against the map in [Troubleshooting](troubleshooting.md#class-not-found), then `composer dump-autoload`. If the class is yours, make sure it extends the base class:
 
@@ -175,9 +188,9 @@ A declaration in `bootstrap.php` whose file has since been deleted or renamed is
 Circular module dependency detected: Acme\Plugin\Modules\Reports -> Acme\Plugin\Modules\Exporter -> Acme\Plugin\Modules\Reports.
 ```
 
-**What causes it.** Two modules built with `make()` reached for each other while building. `get()` cannot cycle — it publishes the shared instance before the module boots, so anything reaching back for it during that boot gets the in-flight one — but `make()` never publishes. The message prints the whole chain, ending with the class that closed it.
+**What causes it.** Module A asks for module B while B is being built, and B asks for A. The message prints the whole chain, ending with the class that closed it.
 
-**What to do.** Break the cycle at one end by reaching for the other module when you use it rather than while building:
+**What to do.** Ask for the other module later, at the time you use it:
 
 ```php
 namespace Acme\Plugin\Modules;
@@ -198,7 +211,7 @@ class Exporter extends Module implements Bootable {
 }
 ```
 
-`with()` at *use* time is safe where reaching for it during boot is not, because the cycle only exists while both are being built. If the two classes need each other in both directions permanently, that is usually a sign the shared part wants to be a third class both depend on.
+If the two classes need each other in both directions for good, move the shared part into a third class that both depend on.
 
 ---
 
@@ -206,64 +219,50 @@ class Exporter extends Module implements Bootable {
 
 [Reference](kernel/discovery-exception.md)
 
-The one you will meet most, because it is the one your own feature files trigger. It arrives in several shapes — the first two from any module, the rest only from a particular destination.
+The one you will meet most, because it is the one your own feature files trigger. It arrives in several shapes.
 
-**A discovered file returned the wrong thing.**
+### A discovered file returned the wrong thing
 
 ```
 The file "/…/acme-plugin/resources/commands/greet.php" must return an instance of
 Acme\Plugin\Core\Modules\CLI\Command. Got: integer
 ```
 
-`Got: integer` is a missing `return` — `require` yields `1` for a file that returns nothing. `Got: SomeClass` means the returned object does not extend the base class that module expects. Every discovery module requires each file and expects an instance back:
+`Got: integer` is a missing `return`, because `require` yields `1` for a file that returns nothing. `Got: SomeClass` means the returned object does not extend the base class that module expects. A command file that returns nothing:
 
 ```php
 // resources/commands/greet.php
 use Acme\Plugin\Core\Modules\CLI\Command;
 
-return new class extends Command {
-
+new class extends Command {   // no `return`
     public function handle( array $args, array $assoc_args ): void {
         $this->success( 'Hello.' );
     }
 };
 ```
 
-> [!NOTE]
-> **A missing directory is not one of them.** The directory each module reads is fixed, so one that does not exist means you have none of those files yet — the module discovers nothing and says nothing. Adding `cron` before writing your first schedule is fine. [Modules](modules/) lists the directory each one reads.
+With `return new class extends Command { … };` the file works. A missing directory is not an error: [Modules](modules/) lists the directory each module reads, and one that does not exist means you have none of those files yet.
 
-**Two files claim one name.**
+### Two files claim one name
 
 ```
 Two admin pages resolve to the name "acme-plugin_reports": resources/admin-pages/reports.php
 and resources/admin-pages/reports/index.php. Only one of them can be it, so rename the other.
 ```
 
-Your filenames register as written, so this only happens where a name is built from more than the filename — `reports.php` and `reports/index.php` are two paths meaning one admin page. Rename one of them.
+Your filenames register as written, so this happens only where two paths mean one name: `reports.php` and `reports/index.php` are one admin page. A command file can also collide with a command a module registers itself, such as `resources/commands/queue/work.php` against the `queue` module's `wp acme-plugin queue work`. Rename the file.
 
-A command file and a module's own command can collide the same way. A module such as `queue` registers `wp acme-plugin queue work` itself, so a file named `resources/commands/queue/work.php` claims the same name, and the message is the same one, naming the file and the command's class. It is thrown in every mode, not only in plugin debug mode. Rename the file.
+### An admin page nested under a page that cannot hold it
 
-**An admin page nested under a page that cannot hold it.** Three refusals, each raised when WordPress builds the admin menu:
+Three refusals, each raised when WordPress builds the admin menu:
 
-```
-The page "acme-plugin_summary" is nested by its folder under "acme-plugin_reports", but no
-page has that slug. Add the folder's own page as index.php inside it, or return a parent()
-from "acme-plugin_summary".
-```
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `The page "acme-plugin_summary" is nested by its folder under "acme-plugin_reports", but no page has that slug.` | The page sits in a `reports/` folder and no page `reports` exists. | Add `reports/index.php`, or `reports.php` beside the folder, or return a `parent()` from the nested page. |
+| `The page "acme-plugin_summary" is nested under "acme-plugin_reports", which is hidden and therefore on no menu for it to appear in.` | The parent page is hidden. | Nest it under a page that is listed. |
+| `The page "acme-plugin_summary" is nested under "acme-plugin_reports", which is in the network admin menu instead of the site one.` | A site-menu page cannot sit under a network-menu page. | Put both pages in the same menu. |
 
-```
-The page "acme-plugin_summary" is nested under "acme-plugin_reports", which is hidden and
-therefore on no menu for it to appear in.
-```
-
-```
-The page "acme-plugin_summary" is nested under "acme-plugin_reports", which is in the
-network admin menu instead of the site one.
-```
-
-A page in `resources/admin-pages/reports/` nests under the page for `reports`, so that page has to exist: add `reports/index.php`, or `reports.php` beside the folder, or return a `parent()` from the nested page. A hidden page is on no menu, and a page in the site menu cannot sit under one in the network menu. Without the check, each of these pages would load by its URL and be listed nowhere.
-
-**A name the destination cannot carry.**
+### A name the destination cannot carry
 
 ```
 The admin page "Monthly Report.php" would register as "acme-plugin-Monthly Report",
@@ -277,9 +276,17 @@ WordPress refuses: an ability name takes only lowercase letters, digits and dash
 on either side of the `/`. Rename the file.
 ```
 
-Three destinations hold a filename to their own character set: an [admin page](modules/admin-pages/)'s slug goes into `?page=`, an [ability](modules/abilities/)'s name is matched against `^[a-z0-9-]+$`, and an [icon](modules/icons-library/)'s takes lowercase letters, digits, dashes and underscores, starting and ending with a letter or digit — so an icon name fires for capitals, spaces and punctuation rather than for the separator you chose. None is repaired for you — a name spelled for you is one you cannot find again — so rename the file. `wp zt make` writes an acceptable name in the first place, and says when it had to.
+Three destinations hold a filename to their own character set:
 
-**An SVG icon WordPress would quietly alter.**
+| Destination | Allowed characters |
+| --- | --- |
+| An [admin page](modules/admin-pages/)'s slug | Letters, digits, `-`, `_`, `.` and `~`. |
+| An [ability](modules/abilities/)'s name | Lowercase letters, digits and `-`. |
+| An [icon](modules/icons-library/)'s name | Lowercase letters, digits, `-` and `_`, starting and ending with a letter or digit. |
+
+The toolkit does not repair a name for you. Rename the file. `wp zt make` writes an acceptable name in the first place, and says when it had to.
+
+### An SVG icon WordPress would quietly alter
 
 ```
 WordPress would remove path[stroke], path[stroke-width] from the icon "logo.svg", which
@@ -288,16 +295,16 @@ survive, plus rect and circle from WordPress 7.2, with a few attributes each: re
 the icon with filled paths.
 ```
 
-WordPress runs every icon through `wp_kses()` and keeps whatever survives. On WordPress 7.1 an icon drawn as outlines loses `stroke`, keeps `fill="none"`, and registers as invisible; 7.2 keeps the stroke attributes and adds `rect` and `circle`, but still removes a `<g>`, a `<use>` or an `<ellipse>`. Raised only while your plugin's own debug constant is on — `wp zt debug on` — which is where a picture that renders blank is still cheap to fix. Redraw it with filled paths; most vector editors offer that as "outline stroke" or "expand".
+This is raised only while your plugin's debug constant is on (`wp zt debug on`). The [`icons-library`](modules/icons-library/) page explains which elements and attributes survive.
 
-**WordPress refused the registration.**
+### WordPress refused the registration
 
 ```
 WordPress refused to register the post type "acme_book" from acme_book.php. It gave
 no reason, which usually means the name is not one it accepts.
 ```
 
-Raised where WordPress reports a refusal by returning something falsy rather than by saying anything — `register_post_type()`, `register_taxonomy()` and `register_block_type()`. Check the name against what that function accepts: a post type is capped at 20 characters, a taxonomy at 32.
+`register_post_type()`, `register_taxonomy()` and `register_block_type()` report a refusal by returning false or an error, with no reason. Check the name against what that function accepts: a post type is capped at 20 characters, a taxonomy at 32.
 
 ---
 
@@ -311,15 +318,23 @@ GET /reports/{id}: handle() is not written yet.
 Acme\Plugin\Rules\Slug::check() is not written yet.
 ```
 
-The message is the stub, so write the method. Seven types do it: a command, a job, a route, an AJAX action and an ability (`handle()`), a page (`handle_submit()`) and a rule (`check()`). A file that runs by itself keeps an empty default instead, so it never throws: an activation handler, a migration, a schedule, a health check.
+The message is the stub, so write the method:
+
+| File | Method to write |
+| --- | --- |
+| Command, job, route, AJAX action, ability | `handle()` |
+| Admin page | `handle_submit()` |
+| Rule | `check()` |
+
+A file that runs by itself keeps an empty default instead, so it never throws: an activation handler, a migration, a schedule, a health check.
 
 ---
 
 ## What is not a `ModuleException`
 
-Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around `run()` does not swallow them.
+Two families sit outside the hierarchy.
 
-**`\InvalidArgumentException` — you passed something wrong.** These are mistakes visible by reading the calling code, and they are your bug rather than a layout problem:
+**`\InvalidArgumentException`: you passed something wrong.** These are mistakes you can see by reading the calling code:
 
 | Where | Message shape |
 |---|---|
@@ -327,30 +342,36 @@ Two families sit outside the hierarchy, so `catch ( ModuleException $e )` around
 | [`Views`](modules/views/) | `View file does not exist: dashboard (in views root: views)`, `Invalid view name.` |
 | [`Assets`](modules/assets/) | `Asset manifest does not exist: /…/build/panel.asset.php` |
 | [`DB`](modules/db/) | `Table name "acme-reports" must contain only letters, digits and underscores.` |
-| [`CLI`](modules/cli/) | `Command name collision: "acme-plugin report" (report.php) is also used as a subdirectory by "acme-plugin report list" (report/list.php). A command file cannot share its name with a folder of commands beneath it.` (only in plugin debug mode; otherwise WP-CLI's own `can't have subcommands` error, without the file names). A command file against a module's own command gets `Command name collision: "acme-plugin queue" (/…/resources/commands/queue.php) is also the start of "acme-plugin queue work" (Acme\Plugin\Core\Modules\Queue\WorkQueueCommand). A command cannot have subcommands, so one name cannot be both.`, also only in plugin debug mode. |
+| [`CLI`](modules/cli/) | `Command name collision: "acme-plugin report" (report.php) is also used as a subdirectory by "acme-plugin report list" (report/list.php). A command file cannot share its name with a folder of commands beneath it.` Plugin debug mode gives the file names. Without it you get WP-CLI's own `can't have subcommands` error. |
 | [`Cron`](modules/cron/) | `Schedule "digest" has an unregistered recurrence "fortnightly". Register it with Cron::add_custom_interval() first, or use a WordPress built-in (hourly, twicedaily, daily, weekly).` |
 | [`RestApi`](modules/rest-api/) | `The file "/…/routes/report.php" has a pattern placeholder with no matching declared property: id. Give the route a property of that name with #[Property] or a rule.` |
-| [`Validation`](modules/validation/) | `Acme\Plugin\Routes\Report::$id needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.` |
-| [`Validation`](modules/validation/) | `…::$rows is an array that does not say what it holds. Add #[ListOf( Thing::class )] for a list, or #[MapOf( Thing::class )] for keys of the caller's choosing. For fixed keys, write a Structure.` |
-| [`Validation`](modules/validation/) | `Acme\Plugin\Reports\Filter declares no properties, so nothing describes it. Give its properties #[Property] or a rule, or type the value as object.` |
-| [`Validation`](modules/validation/) | `Acme\Plugin\Order::$address is typed Acme\Plugin\Address, which is neither string, int, float, bool, an enum, a date, nor a Structure.` |
-| [`Validation`](modules/validation/) | `…::$total is static. A declared property belongs to one value, and a static one belongs to every value at once.` |
-| [`Validation`](modules/validation/) | `"id" is readonly on an object that answers more than one call, so it can only ever be set once. Drop readonly, or move it into a Structure of its own.` |
-| [`Validation`](modules/validation/) | `class@anonymous carries a rule of its own, and it answers calls rather than being built from one. Move the properties into a Structure, and the rule onto that.` |
-| [`Validation`](modules/validation/) | `The rule Acme\Plugin\Rules\Slug on …::$slug states "type", which a rule cannot say. …` |
+| [`Validation`](modules/validation/) | A declaration the module cannot describe: [the messages below](#validation-declaration-messages). |
 | [`Abilities`](modules/abilities/) | `The ability acme-plugin/import declares an upload, file. An ability's input is JSON, which cannot carry a file: take it in a REST route or an AJAX action.` |
 | [`Log`](modules/log/) | `Unknown log level "verbose". Expected one of: emergency, alert, critical, error, warning, notice, info, debug.` |
 
-A route or an ability raises these while it registers — except a rule on the route or ability itself, which surfaces on its first call, and the `readonly` one, which only fires on the second call, once the first has already set the property. An AJAX action has no registration pass that reads its declarations, so the same mistake surfaces on the first call that reaches it — the message is identical and still names the property. [`validation`](modules/validation/) lists what you can declare and what you cannot.
+**`\RuntimeException`: the environment refused.** WordPress or MySQL would not do what was asked: `Could not create upload directory: …`, `Options::save() failed to persist option "acme-plugin__options_"`, `dbDelta() reported creating "wp_acme_reports", but the table does not exist.` These mean a filesystem permission, a full disk, or a database privilege, not a wiring mistake.
 
-**`\RuntimeException` — the environment refused.** WordPress or MySQL would not do what was asked: `Could not create upload directory: …`, `Options::save() failed to persist option "acme-plugin__options_"`, `dbDelta() reported creating "wp_acme_reports", but the table does not exist.` These mean a filesystem permission, a full disk, or a database privilege — not a wiring mistake.
+The `wp zt` commands throw plain `\RuntimeException` too, for a missing or malformed `zestry.json` or `zestry.lock.json`, but only under WP-CLI and never during a request your plugin serves. See [`wp zt init`](commands/init.md) and [`wp zt update`](commands/update.md).
 
-The `wp zt` commands throw plain `\RuntimeException` too, for a missing or malformed `zestry.json` or `zestry.lock.json` — but only under WP-CLI, never during a request your plugin serves.
+### Validation declaration messages
+
+A route or an ability raises these while it registers. A rule on the route or ability itself surfaces on its first call. An AJAX action has no registration pass, so the same mistake surfaces on the first call that reaches it. The message is the same and names the property. [`validation`](modules/validation/) lists what you can declare.
+
+| Message shape |
+|---|
+| `Acme\Plugin\Routes\Report::$id needs a single declared type. A union, `mixed` or an untyped property cannot be described to a caller.` |
+| `…::$rows is an array that does not say what it holds. Add #[ListOf( Thing::class )] for a list, or #[MapOf( Thing::class )] for keys of the caller's choosing. For fixed keys, write a Structure.` |
+| `Acme\Plugin\Reports\Filter declares no properties, so nothing describes it. Give its properties #[Property] or a rule, or type the value as object.` |
+| `Acme\Plugin\Order::$address is typed Acme\Plugin\Address, which is neither string, int, float, bool, an enum, a date, nor a Structure.` |
+| `…::$total is static. A declared property belongs to one value, and a static one belongs to every value at once.` |
+| `"id" is readonly on an object that answers more than one call, so it can only ever be set once. Drop readonly, or move it into a Structure of its own.` (fires on the second call) |
+| `class@anonymous carries a rule of its own, and it answers calls rather than being built from one. Move the properties into a Structure, and the rule onto that.` |
+| `The rule Acme\Plugin\Rules\Slug on …::$slug states "type", which a rule cannot say. …` |
 
 ---
 
 ## See also
 
-- [Troubleshooting](troubleshooting.md) — the failures that throw nothing at all.
-- [Kernel reference](kernel/) — a page per exception, plus the contracts and traits every module shares.
-- [`wp zt doctor`](commands/doctor.md) — catches the wiring mistakes before they reach a request.
+- [Troubleshooting](troubleshooting.md): the failures that throw nothing at all.
+- [Kernel reference](kernel/): a page per exception, plus the contracts and traits every module shares.
+- [`wp zt doctor`](commands/doctor.md): catches the wiring mistakes before they reach a request.

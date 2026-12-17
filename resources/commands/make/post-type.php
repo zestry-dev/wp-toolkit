@@ -24,8 +24,7 @@ return new class() extends MakeCommand {
 	 * The module hands the `PostType` each file returns to `register_post_type()`.
 	 * It builds a full `labels` array from the singular and plural names below.
 	 *
-	 * Needs the `post-types` module, so run `wp zt add post-types` first
-	 * if you have not already.
+	 * Needs the `post-types` module. If the plugin has none, the command offers to add it.
 	 *
 	 * ## OPTIONS
 	 *
@@ -49,9 +48,9 @@ return new class() extends MakeCommand {
 	 * default, for an unattended run.
 	 *
 	 * [--extends=<class>]
-	 * : Extend one of your own abstracts instead of the toolkit base. A bare name
-	 * is looked for under your Abstracts\ namespace. The generated file stubs the
-	 * methods that class leaves abstract, and nothing it has already settled.
+	 * : Base the file on a class from `wp zt make abstract`, such as
+	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
+	 * file stubs only the methods that class leaves abstract.
 	 *
 	 * ## EXAMPLES
 	 *

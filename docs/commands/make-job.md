@@ -13,9 +13,9 @@ The module keeps the `Job` each file returns as the handler for work queued unde
 
 The file is the handler, not the work. Queue the work with `$this->with( Queue::class )->dispatch( '<name>', $payload )` as often as you like, and this one instance runs all of it.
 
-Until you write `handle()` it throws "handle() is not written yet", which the queue counts as a failed attempt. A placeholder that returned `true` would delete every job.
+`handle()` throws until you write it. The queue counts that as a failed attempt.
 
-Needs the `queue` module, so run `wp zt add queue` first if you have not already. Then run the migration it writes. Without it there is no table to queue work into.
+Needs the `queue` module. If the plugin has none, the command offers to add it. The module writes a migration that creates the queue table, so run `wp {slug} migrations run` afterward.
 
 ## Options
 
@@ -24,13 +24,13 @@ Needs the `queue` module, so run `wp zt add queue` first if you have not already
 
 - **`[--queue=<queue>]`**  
   The queue this job's work goes on.  
-  Defaults to 'default' without prompting. Name one of your own when this work wants a different drain interval from the rest.
+  Defaults to 'default' without prompting. Name one of your own when this work needs its own schedule, such as a mail queue emptied every minute.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.
 
 - **`[--extends=<class>]`**  
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 ## Examples
 

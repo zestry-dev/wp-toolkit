@@ -293,6 +293,8 @@ function zestry_group_command_index( array $index ): array {
 		'Add toolkit code'       => array( 'add.php' ),
 		'Generate your own code' => array( 'make/' ),
 		'Keep it healthy'        => array( 'update.php', 'doctor.php' ),
+		'Inspect and configure'  => array( 'describe.php', 'debug.php' ),
+		'Migrations'             => array( 'migrations/' ),
 	);
 
 	$lines  = array();

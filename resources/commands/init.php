@@ -44,24 +44,24 @@ return new class() extends Command {
 	/**
 	 * Set up a plugin to receive wp-toolkit source.
 	 *
-	 * One-time, interactive setup for a plugin that required `wp-toolkit` as a
-	 * Composer dependency. The command prompts for two values:
+	 * One-time, interactive setup. Run it in a plugin that has the package
+	 * (`composer require zestry-dev/wp-toolkit --dev`). The command prompts for two values:
 	 *
 	 * - the namespace that the copied source is rewritten to;
 	 * - the text domain that its translation calls are rewritten to.
 	 *
 	 * It then copies the kernel into `lib/Core/Kernel/`. The kernel holds:
 	 *
-	 * - Plugin, Module and ActivationHandler;
-	 * - the Bootable and PluginAware contracts;
-	 * - the exceptions your plugin catches;
+	 * - the base classes your plugin extends;
+	 * - the contracts and the exceptions your plugin catches;
 	 * - the shared traits and helpers.
 	 *
 	 * The command writes four files around that copy:
 	 *
-	 * - `zestry.json`, which records the namespace and the text domain.
+	 * - `zestry.json`, the toolkit's config file. It records the namespace and the
+	 *   text domain. `zestry` is the toolkit's earlier name.
 	 * - `zestry.lock.json`, which records the hash of every copied file as written.
-	 *   `wp zt update` uses it to tell your edit from an upstream change.
+	 *   `wp zt update` uses it to tell your edit from a change in a new release.
 	 * - `bootstrap.php`, the file your modules are declared in.
 	 * - `.gitignore`, which covers the directories that are built and not authored.
 	 *
@@ -71,18 +71,17 @@ return new class() extends Command {
 	 * The command refuses to run when zestry.json exists, because the plugin is
 	 * already initialized. Run `wp zt add <name>` to copy in more feature modules.
 	 *
-	 * **`lib/` is where your own classes belong too**, beside the copied source.
-	 * After this command all the code is the plugin's own, under one namespace
-	 * and one PSR-4 entry. A second root would need a second PSR-4 prefix.
+	 * Put your own classes in `lib/` too, next to the copied `lib/Core/`. They
+	 * share one namespace and one PSR-4 entry. The folder is always `lib/`; the
+	 * other commands' pages write it that way.
 	 *
-	 * Two directories are fixed:
+	 * Three directories have a fixed job:
 	 *
-	 * - `lib/` holds classes, reached by namespace.
-	 * - `resources/` holds the files that are features, reached by being there.
-	 *   Examples are a command, an admin page and a view.
-	 *
-	 * `@wordpress/scripts` treats `src/` as its own source path, so the toolkit
-	 * leaves `src/` to that tool.
+	 * | Directory | Holds |
+	 * | --- | --- |
+	 * | `lib/` | Classes, reached by namespace. |
+	 * | `resources/` | Files that are features, such as a command, an admin page or a view. |
+	 * | `src/` | JavaScript, built by `@wordpress/scripts`. |
 	 *
 	 * ## TOOLING
 	 *
@@ -147,9 +146,9 @@ return new class() extends Command {
 	 * - When either inferred value is unusable, the command fails with a message
 	 *   that names what to fix.
 	 *
-	 * A brand-new plugin has no PSR-4 entry yet, because `init` writes it. The
-	 * command has nothing to infer a namespace from and stops. For an unattended
-	 * first run, declare the entry in composer.json yourself before calling it.
+	 * A brand-new plugin has no PSR-4 entry yet, so there is no namespace to infer
+	 * and the command stops. Add the entry to composer.json first, then run
+	 * `wp zt init --yes`.
 	 *
 	 * [--no-phpcs]
 	 * : Skip the phpcs.xml and its Composer dev dependencies.
@@ -184,7 +183,7 @@ return new class() extends Command {
 	 *     Namespace (e.g. Vendor\MyPlugin): Vendor\MyPlugin
 	 *     Text domain: (default: my-plugin) my-plugin
 	 *     Copy the kernel into lib/Core/Kernel/ under Vendor\MyPlugin? [Y/n] y
-	 *     Created bootstrap.php. Read it with `$plugin->bootstrap()` in your entry file.
+	 *     Created bootstrap.php. Load it with `$plugin->bootstrap()->run()` in your entry file.
 	 *     Added to .gitignore: build/, vendor/, node_modules/, .DS_Store, *.log
 	 *     Wrote phpcs.xml
 	 *     Added to composer.json: wp-coding-standards/wpcs, ...
@@ -200,7 +199,7 @@ return new class() extends Command {
 	 *     Success: Run `composer update`, `npm install` and `npx playwright install chromium`, then `npm run env:start`, `npm run test:php`, `npm run test:unit` and `npm run test:e2e`.
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *
-	 *     # Unattended, once composer.json has the PSR-4 entry (see --yes).
+	 *     # Unattended. composer.json already has the PSR-4 entry (see --yes).
 	 *     $ wp zt init --yes
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *
@@ -909,7 +908,7 @@ return new class() extends Command {
 			return;
 		}
 
-		$this->log( 'Created bootstrap.php. Read it with `$plugin->bootstrap()` in your entry file.' );
+		$this->log( 'Created bootstrap.php. Load it with `$plugin->bootstrap()->run()` in your entry file.' );
 	}
 
 	/**

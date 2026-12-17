@@ -17,10 +17,9 @@ return new class() extends MakeCommand {
 	 * A name may contain slashes, so `wp zt make view admin-pages/settings`
 	 * writes `resources/views/admin-pages/settings.php` and creates the directory.
 	 *
-	 * A template receives exactly what its caller passes, plus `$this`, the
-	 * `views` module. A template renders a subview with the same `render()` call
-	 * everything else uses. Nothing else is in scope, so a template's inputs can
-	 * be read without opening it.
+	 * A template gets only the variables its caller passes to `render()`, and
+	 * `$this`, the `views` module. A template renders a subview with the same
+	 * `render()` call.
 	 *
 	 * Needs the `views` module: `wp zt add views`. `wp zt add admin-pages` adds it
 	 * too, because a page renders its markup this way.

@@ -38,14 +38,16 @@ const BASE = SITE_ROOT + ( VERSIONED ? VERSION + '/' : '' );
 const GUIDE = [
 	'getting-started',
 	'first-plugin',
-	'plugin',
 	'javascript',
 	'testing',
 	'shipping',
 	'upgrading',
+	'upgrading-0.4-and-older',
+	'plugin',
 	'troubleshooting',
 	'errors',
 	'cheat-sheet',
+	'glossary',
 	'rules',
 	'for-agents',
 ];

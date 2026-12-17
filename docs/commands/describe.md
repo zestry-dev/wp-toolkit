@@ -16,17 +16,15 @@ The report answers what you need to know about an unfamiliar plugin before you t
 - which directory each one reads;
 - what a file in that directory has to return.
 
-The command derives all of it from `registry.php`, your `zestry.json`, your `bootstrap.php` and the classes on disk. It describes the plugin you have.
+The command derives all of it from your `zestry.json`, your `bootstrap.php` and the classes on disk. It describes the plugin you have.
 
-`--format=json` gives the same answer for a script or an agent. A docs page describes the toolkit, and this command describes your plugin.
+`--format=json` gives the same answer for a script or an agent.
 
 The command edits no file and builds no module.
 
 ## What it cannot tell you
 
-The command cannot tell what a module was configured to do. A module whose entry names a configurator is marked `configured`.
-
-Only running that callback shows what it does. This command does not run it, as `wp zt doctor` does not. The report says where to look.
+A module marked `configured` has setup code in `bootstrap.php`, a function after the class name. The command does not run it, so it cannot say what the code changes. The report says where to look.
 
 ## Options
 
@@ -40,6 +38,9 @@ Only running that callback shows what it does. This command does not run it, as 
 ## Examples
 
 ```bash
+The report has one row per module. The columns are the module, its
+directory, the class a file there returns, and the command that makes one.
+
 # What this plugin has.
 $ wp zt describe --installed
 Acme\Plugin -> lib/   text domain: acme-plugin   slug: acme-plugin

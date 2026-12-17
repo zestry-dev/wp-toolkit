@@ -1,26 +1,26 @@
 # Testing
 
-Your features are files in a directory, and the module that discovers them needs real files, real hooks and a real database. So tests run against WordPress's own PHPUnit suite, and each test builds a **throwaway `Plugin`** pointed at whichever directory that test wants the modules to read.
+A test creates a temporary plugin in a temporary folder, writes fixture files into it, and checks what the toolkit does with them. Your features are files in a directory, and the module that discovers them needs real files, real hooks and a real database. So the tests run against WordPress's own PHPUnit suite.
+
+New to the toolkit? Read sections 1 to 3, then come back for the rest.
 
 Every test lives under `tests/`, in one directory per runner:
 
-| | Runner | Mirrors |
+| Directory | Runner | Mirrors |
 |---|---|---|
 | `tests/php/` | PHPUnit | your PHP: `resources/post-types/book.php` → `tests/php/PostTypes/BookTest.php` |
 | `tests/js/` | Jest | `src/`: `src/shared/collections/index.ts` → `tests/js/shared/collections/index.test.ts` |
 | `tests/e2e/` | Playwright | nothing: a spec tests a flow through the whole plugin |
 
-Most of this page is about the PHP suite. JavaScript is [section 9](#9-javascript-unit-tests), the browser [section 10](#10-end-to-end-tests).
+Most of this page is about the PHP suite. JavaScript is [section 8](#8-javascript-unit-tests), the browser [section 9](#9-end-to-end-tests), and the editor setup is an [appendix](#10-editor-setup-optional).
 
-A `Plugin` takes an entry file path and derives everything from it — the plugin directory, the roots every module walks, the URLs `Path` and `Assets` produce. Point one at a temporary directory and you get a private, disposable filesystem to write fixtures into.
+## 1. Set up the suite
 
-## 1. Scaffold the suite
+[`wp zt init`](commands/init.md) writes the suites along with the rest of the plugin, and nothing it writes overwrites a file that was already there. If you skipped a suite, copy its files from a plugin that has them: running `init` again is refused.
 
-[`wp zt init`](commands/init.md) sets the suites up along with the rest of the plugin, so a plugin that ran it already has everything below. Nothing it writes overwrites a file that was already there.
+PHPUnit (needs Docker for `wp-env`, below):
 
-Skipped one at `init`? There is no command that adds it later: copy the files below from a plugin that has them.
-
-| | |
+| File | What it is |
 |---|---|
 | `phpunit.xml.dist` | Collects `tests/php/`. Support code sits in `tests/php/Support/` and is excluded from the suite. |
 | `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader. |
@@ -28,12 +28,17 @@ Skipped one at `init`? There is no command that adds it later: copy the files be
 | `tests/php/Support/PluginTestCase.php` | For tests about what you ship: extends the base and adds a second `Plugin` pointed at your real entry file, so every module walks `resources/` itself, under the test slug. |
 | `tests/php/Support/wp-cli-stubs.php` | Recording doubles for `WP_CLI` and `WP_CLI_Command`. |
 | `tests/php/ExampleTest.php` | One passing test. Delete it once you have your own. |
+| `.wp-env.test.json` | The WordPress to run against. `"core": null` means the latest release. Name a version, or `"WordPress/WordPress"` for trunk, instead. |
+
+Jest and Playwright:
+
+| File | What it is |
+|---|---|
 | `tests/js/…/index.test.ts` | One unit test for your first package under `src/shared/` or `src/entries/`, if you have one. |
 | `tests/e2e/playwright.config.js` | Playwright, set up to start the test WordPress. |
 | `tests/e2e/specs/plugin.spec.js` | One spec that finds your plugin active. |
-| `.wp-env.test.json` | The WordPress to run against: the latest release (`"core": null`). Name a version or `"WordPress/WordPress"` for trunk instead. |
 
-It also adds PHPUnit and the three packages your editor needs to `composer.json` (see [below](#8-why-three-packages-just-for-the-editor)), an `autoload-dev` entry mapping `Acme\Plugin\Tests\` to `tests/php/`, and the npm packages and scripts:
+`init` also adds PHPUnit and the three packages your editor needs to `composer.json` (see [the appendix](#10-editor-setup-optional)), an `autoload-dev` entry mapping `Acme\Plugin\Tests\` to `tests/php/`, and the npm packages and scripts. Install Docker first, since `wp-env` runs WordPress in it. Then:
 
 ```bash
 composer update && npm install
@@ -44,30 +49,23 @@ npm run test:unit
 npm run test:e2e
 ```
 
-Leave out a runner you do not want by passing `--no-php-tests`, `--no-js-tests` or `--no-e2e-tests` to `init`.
-
-Docker is what `wp-env` needs, and nothing else is. Without it, install the test suite with WordPress's `install-wp-tests.sh` and export `WP_TESTS_DIR`; the generated bootstrap reads it and nothing below changes.
-
-A single test method runs with `--filter`:
+A passing PHP run ends with a line like `OK (1 test, 1 assertion)`. To run one file, or one test method:
 
 ```bash
+npm run test:php -- tests/php/ReportsTest.php
 npm run test:php -- --filter test_greet_says_hello
 ```
 
-Each new test file is one command. Give it the file you want to test and the test lands at the path that mirrors it, so finding one from the other is never a search:
+Leave out a runner you do not want by passing `--no-php-tests`, `--no-js-tests` or `--no-e2e-tests` to `init`. Without Docker, install the test suite with WordPress's `install-wp-tests.sh` and export `WP_TESTS_DIR`. The generated bootstrap reads it and nothing below changes.
+
+## 2. Write your first test
+
+Give [`wp zt make test`](commands/make-test.md) the file you want to test, and the test lands at the path that mirrors it. The command page lists the rules.
 
 ```bash
 wp zt make test resources/post-types/book.php   # tests/php/PostTypes/BookTest.php
-wp zt make test lib/Modules/Reports.php         # tests/php/Modules/ReportsTest.php
 wp zt make test Reports                         # tests/php/ReportsTest.php, for something not written yet
 ```
-
-Every path segment becomes a class name, since a test class autoloads through PSR-4 and a namespace cannot hold a dash. Your source root and `resources/` are dropped.
-
-> [!IMPORTANT]
-> **Never load your plugin's entry file from a test.** It builds and runs the real `Plugin` — every module booted, every hook bound, against whatever directories your plugin actually ships. Tests build their own instance instead, and control what it can see. Your Composer autoloader already makes every class available without the entry file.
-
-## 2. What the base test case gives you
 
 Every test gets a fresh directory, a fake entry file in it, and a `Plugin` pointed at that file:
 
@@ -86,7 +84,10 @@ final class ReportsTest extends TestCase {
 }
 ```
 
-The explicit slug matters, and the generated file uses `{your-slug}-test`. Every name a module registers carries the slug — option rows, hook names, AJAX actions, `wp {slug} …` commands — so a test slug keeps test data out of anything your real plugin stores.
+`$this->plugin` is the `Plugin` instance. The slug is `{your-slug}-test`, and every name a module registers carries it: option rows, hook names, AJAX actions, `wp {slug} …` commands. A test slug therefore keeps test data out of anything your real plugin stores.
+
+> [!IMPORTANT]
+> **Never load your plugin's entry file from a test.** It would boot your whole plugin into the test run, with every hook bound. Tests build their own instance instead. Your Composer autoloader already makes every class available without the entry file.
 
 **The module declarations are yours to edit.** Nothing is built that is not declared, so the generated file lists the modules you had installed when it was written:
 
@@ -103,9 +104,12 @@ $this->plugin = ( new Plugin( $this->entry_file, 'acme-plugin-test' ) )->declare
 );
 ```
 
-Add to that list as you add modules, or call `declare()` in the test itself. The hook keys are nominal for a test that calls `get()` directly — `get()` builds and boots on the spot, and only `run()` waits on the hook — but a `Bootable` module still has to be under one, since [leaving it at the top level throws](kernel/bootable.md).
+Add to that list as you add modules, or call `declare()` in the test itself:
 
-To exercise the files you actually ship instead, point a second `Plugin` at your real entry file:
+- List every module the test needs.
+- Put each `Bootable` module under a [hook key](glossary.md#hook-key). The name is arbitrary in a test, because `get()` builds and boots a module at once. A `Bootable` module at the top level [throws](kernel/bootable.md).
+
+To exercise the files you actually ship instead, point a second `Plugin` at your real entry file. `get_shipped_path()` is on the base test case and resolves against your plugin's root however deep the test sits:
 
 ```php
 $plugin = new Plugin( self::get_shipped_path( 'acme-plugin.php' ), 'acme-test' );
@@ -118,7 +122,7 @@ That instance shares nothing with the one your entry file builds in production.
 
 ## 3. Give a module files to discover
 
-Write the fixture first, then resolve the module. Resolving it is what boots it, and boot is what walks the directory.
+Write the fixture first, then resolve the module. Resolving it is what boots it, and boot is what walks the directory. `WP_CLI::last()` below is a recording double: see [section 5](#5-the-wp-cli-doubles).
 
 ```php
 public function test_a_command_is_registered_from_the_commands_directory(): void {
@@ -150,7 +154,7 @@ public function test_a_command_is_registered_from_the_commands_directory(): void
 
 A module hanging its work on a later hook needs that hook fired: `AdminPages` registers on `admin_menu`, so resolve it, then `do_action( 'admin_menu' )`, then assert. Each module's page names the hook it uses.
 
-Configuration goes through `configure()` before resolving — that is the only window in which it still counts, since resolving is what boots:
+Call `configure()` before `get()`. After `get()` it has no effect:
 
 ```php
 $this->plugin->configure(
@@ -163,11 +167,17 @@ $this->plugin->configure(
 $this->plugin->get( Cron::class );   // configured, then booted, then discovered
 ```
 
-There is no `boot()` to reach for instead: `get()` constructs the module, runs its configurator, and calls `on_boot()` if the class implements `Bootable` — all in one step, once.
+Each module gates itself on the request it serves, and the gate runs before discovery. Satisfy it first, or the module does nothing and your assertion reports an empty result rather than a wrong one:
 
-Each module gates itself on the request it serves, and the gate runs before discovery: `CLI` checks the `WP_CLI` constant, `Ajax` checks `wp_doing_ajax()`, `AdminPages` checks `is_admin()`. Satisfy it first or the module does nothing and your assertion reports an empty result rather than a wrong one. `WP_CLI` is a constant, so it is process-global and cannot be undefined — if you also want to assert the "not under WP-CLI" branch, do it in the first test in the file, before anything defines it.
+| Module | Needs |
+|---|---|
+| `CLI` | The `WP_CLI` constant. |
+| `Ajax` | `wp_doing_ajax()` to be true. |
+| `AdminPages` | `is_admin()` to be true. |
 
-Every module reads one fixed directory, so write your fixtures into the one its page names. An absent directory registers nothing and throws nothing — which is worth a test of its own, since it is what a module looks like before you have written the first file:
+`WP_CLI` is a constant, so it cannot be undefined again. To assert the "not under WP-CLI" branch, do it in the first test in the file.
+
+Every module reads one fixed directory, so write your fixtures into the one its page names. An absent directory registers nothing and throws nothing, which is worth a test of its own:
 
 ```php
 $this->plugin->get( CLI::class );
@@ -177,7 +187,7 @@ $this->assertNull( \WP_CLI::last( 'add_command' ) );
 
 ## 4. Test one file, without its module
 
-A `Command`, an `AjaxAction`, a `Route`, a `Schedule` — each is a plain object its module `require`s and wires. You can do both halves yourself, and skip discovery entirely.
+A `Command`, an `AjaxAction`, a `Route`, a `Schedule` is a plain object that its module `require`s and wires. You can do both halves yourself, and skip discovery entirely. `wire()` assigns the plugin to an object the module has never seen, as the module would. Skip it and the first `$this->with( … )` in your handler fatals.
 
 ```php
 public function test_greet_says_hello(): void {
@@ -192,11 +202,7 @@ public function test_greet_says_hello(): void {
 }
 ```
 
-`get_shipped_path()` is on the base test case, and resolves against your plugin's root however deep the test sits.
-
-`wire()` is the whole trick: it assigns the plugin, exactly as the module would, on an object the module has never seen. Skip it and the first `$this->with( … )` in your handler fatals on an uninitialised property.
-
-`set_arguments()` is only needed if the command reads `get_args()`/`get_assoc_args()`, or calls `confirm()`/`ask()` — those consult `--yes` from the recorded arguments.
+`set_arguments()` is only needed if the command reads `get_args()` or `get_assoc_args()`, or calls `confirm()` or `ask()`. Those consult `--yes` from the recorded arguments.
 
 An `AjaxAction`'s `handle()` returns what the caller gets, the way a route's and an ability's do, so a test reads it straight back:
 
@@ -209,7 +215,7 @@ public function test_the_action_returns_the_report(): void {
 }
 ```
 
-Calling `handle()` directly bypasses what the module does around it: binding the declared arguments, `permission_check()`, the nonce, the rules, and sending the JSON. To assert *those*, let the module register the action and fire the hook. Sending ends in `wp_die()`, so replace the die handler with one that throws, and read the buffered JSON:
+Calling `handle()` directly bypasses what the module does around it: binding the declared arguments, `permission_check()`, the nonce, the rules, and sending the JSON. To assert those, let the module register the action and fire the hook. Sending ends in `wp_die()`, so this helper replaces the die handler with one that throws, and reads the buffered JSON:
 
 ```php
 private function dispatch( callable $run ): array {
@@ -237,10 +243,9 @@ private function dispatch( callable $run ): array {
 }
 ```
 
+The test itself is short. Set things up in this order before resolving: the AJAX flag, the action name, the user, the fixture. Then resolve, because `get()` discovers the action and authenticating first makes the nonce verifiable:
+
 ```php
-// All of these before resolving: Ajax discovers nothing outside an AJAX request,
-// and loads only the file the request's `action` names. Discovery happens inside
-// get(), and authenticating first makes the nonce it creates verifiable.
 add_filter( 'wp_doing_ajax', '__return_true' );
 $_REQUEST['action'] = $this->plugin->get_namespaced_name( 'report' );
 wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -261,16 +266,11 @@ $response = $this->dispatch(
 
 ## 5. The WP-CLI doubles
 
-`Command` extends `\WP_CLI_Command`, and `WP_CLI` is a static facade — neither exists under PHPUnit, because the WP-CLI phar is not loaded. `tests/php/Support/wp-cli-stubs.php` stands in for both, and `tests/php/bootstrap.php` requires it before the WordPress bootstrap.
+`Command` extends `\WP_CLI_Command`, and `WP_CLI` is a static facade. Neither exists under PHPUnit, because the WP-CLI phar is not loaded. `tests/php/Support/wp-cli-stubs.php` stands in for both, and `tests/php/bootstrap.php` requires it before the WordPress bootstrap. A real WP-CLI runtime is never shadowed.
 
-Four properties make it work, and each matters if you extend it:
+The doubles record every call, so you assert against `\WP_CLI::last( 'success' )` rather than captured output. `error()` and `halt()` record instead of ending the process, so a test can assert on a failure path.
 
-1. **Guarded with `class_exists( …, false )`**, so a real WP-CLI runtime is never shadowed.
-2. **`WP_CLI_Command` has a no-argument constructor**, because `Command::__construct()` calls `parent::__construct()`.
-3. **`error()` and `halt()` record instead of terminating**, so a test can assert on a failure path rather than losing the process to it.
-4. **Every call is recorded**, which is what you assert against — `\WP_CLI::last( 'success' )` rather than captured output.
-
-Cover any method your own commands call that is not there yet — `Command::error_box()` reaches `error_multi_line()`, `debug()` reaches `debug()` — and call `\WP_CLI::reset()` in `set_up()` so one test's recorded calls do not leak into the next.
+Call `\WP_CLI::reset()` in `set_up()` so one test's recorded calls do not leak into the next. Add any method your own commands call that the stub lacks, such as `error_multi_line()`.
 
 ## 6. Reaching a module in a test
 
@@ -284,10 +284,10 @@ $views = $this->plugin->get( Views::class );
 $this->assertSame( 'Hi Ada', $views->get( 'card', array( 'name' => 'Ada' ) ) );
 ```
 
-A module that is not `Bootable` reads the filesystem when you call it rather than at boot, so ordering is less strict here than in section 3 — but keeping fixtures first costs nothing and never surprises you.
+A module that is not `Bootable` reads the filesystem when you call it rather than at boot, so ordering is less strict here than in section 3. Keeping fixtures first costs nothing.
 
 > [!IMPORTANT]
-> **Never `new` a module in a test.** The constructor is `final` and takes no arguments, so `new Path()` compiles — and then fatals on the first method call, because nothing assigned the plugin. `get()`, `make()` and `wire()` are the only three things that assign it.
+> **Never `new` a module in a test.** The constructor is `final` and takes no arguments, so `new Path()` compiles and then fatals on the first method call, because nothing assigned the plugin. `get()`, `make()` and `wire()` are the only three things that assign it.
 
 Three ways to get an instance, and the difference matters in tests:
 
@@ -305,55 +305,20 @@ Three ways to get an instance, and the difference matters in tests:
 
 - **`wire()`** gives the plugin to an object you built yourself.
 
-`with()` resolves by class name, so a fake stands in only by *being* the class the code under test names. Declaring a `FakeViews` alongside `Views` changes nothing — anything calling `$this->with( Views::class )` still gets the real one.
-
-Where you need a seam, give the class under test a setter and call it after `wire()`. A module reaches its dependencies through `with()` rather than through properties you can overwrite, so the seam has to be one the class offers.
+You cannot swap a module for a fake. `$this->with( Views::class )` always returns the real `Views`, so a `FakeViews` declared beside it changes nothing. Where you need a seam, give the class under test a setter and call it after `wire()`.
 
 ## 7. Things that bite
 
-- **`Options` writes only on `save()`.** Assert against the database only after calling it, and delete the row in `tear_down()`. The option name is `{slug}_{group}` — the default group is `_options_`, so a plugin with slug `acme-plugin-test` stores under `acme-plugin-test__options_`.
-- **Do not try to reproduce activation.** `ActivationHandler` detects a late boot and calls `_doing_it_wrong()`, which PHPUnit turns into a failed test — and `register_activation_hook()` fires from WordPress's own upgrade path, not from anything a test controls. Call `activate()` and `deactivate()` directly; they are public and abstract, so they are the whole contract.
+- **`Options` writes only on `save()`.** Assert against the database only after calling it, and delete the row in `tear_down()`.
 - **Migrations never run themselves.** Call `run_pending()` explicitly in the test that needs the schema.
-- **Database changes are rolled back after each test, but the filesystem is not.** The generated base case removes its temporary directory in `tear_down()`; anything you create outside it is yours to clean up.
+- **Database changes are rolled back after each test, but the filesystem is not.** The generated base case removes its temporary directory in `tear_down()`. Anything you create outside it is yours to clean up.
+- **Do not try to reproduce activation.** Call `activate()` and `deactivate()` on the handler directly. They are public and are the whole contract. A test cannot fire the real hook, and a late boot calls `_doing_it_wrong()`, which PHPUnit fails on.
 
-## 8. Why three packages just for the editor
-
-`vendor/` holds no `WP_UnitTestCase`. It ships with the WordPress test suite — the thing `wp-env` mounts at `/wordpress-phpunit` — not with any Composer package, so a base test case that extends it directly extends something your editor cannot see. Nothing above that point resolves either, which is what produces:
-
-```
-Undefined method 'assertNotWPError'.  intelephense(P1013)
-```
-
-on a method WordPress really does define. The same goes for `assertSame()` and every other assertion, since PHPUnit's own `TestCase` is further up the same chain.
-
-Three `require-dev` packages close it, and each covers one link:
-
-| Package | Supplies |
-|---|---|
-| `yoast/wp-test-utils` | `Yoast\WPTestUtils\WPIntegration\TestCase`, the real class your base case extends |
-| `php-stubs/wordpress-tests-stubs` | `WP_UnitTestCase`, `WP_UnitTestCase_Base`, `WP_UnitTest_Factory` — every WordPress assertion |
-| `yoast/phpunit-polyfills` | `Yoast\PHPUnitPolyfills\TestCases\TestCase`, which reaches PHPUnit's own |
-
-With all three the chain is unbroken from your test file to `PHPUnit\Framework\TestCase`, and `assertNotWPError()` resolves like anything else — no `@method` annotations to maintain.
-
-**The stubs package declares no autoloader**, which is what makes it safe to have installed beside the real suite. Composer never loads the file, so its `WP_UnitTestCase` cannot collide with the one your tests actually run against; the declarations exist for your editor and for nothing else. Do not `require` it yourself — it names core classes it does not declare, and only an indexer is meant to read it. Pointing PHPStan or Psalm at the same file works, alongside `php-stubs/wordpress-stubs` for those core classes.
-
-Its version tracks WordPress's, so keep it at or above the WordPress you test against.
-
-## 9. JavaScript unit tests
+## 8. JavaScript unit tests
 
 `npm run test:unit` is Jest, through `wp-scripts test-unit-js`: WordPress's own preset, Babel included, so TypeScript and JSX need nothing more. A test runs in a simulated browser, with `document` and `window` there.
 
-Tests live in `tests/js/`, mirroring `src/`, and keep the extension of the file they test:
-
-```bash
-wp zt make test src/shared/collections/index.ts   # tests/js/shared/collections/index.test.ts
-wp zt make test src/shared/collections            # the same, found from the package
-```
-
-Given a directory, the test is for its `package.json` `main`, or for its one `index` script. If it has both `index.ts` and `index.js`, you are asked which one you mean, rather than one being picked for you.
-
-Only `.js`, `.jsx`, `.ts` and `.tsx` are accepted. Those are what Jest collects, and a test for an `.mjs` file would pass by never running.
+Tests live in `tests/js/`, mirroring `src/`, and keep the extension of the file they test. [`wp zt make test`](commands/make-test.md) writes them: give it the script or its package directory.
 
 ```js
 import { formatCount } from '../../../../src/shared/collections/index';
@@ -365,7 +330,7 @@ describe( 'formatCount', () => {
 } );
 ```
 
-## 10. End-to-end tests
+## 9. End-to-end tests
 
 `npm run test:e2e` is Playwright, on the config `@wordpress/scripts` ships, driving a real browser against the WordPress in `.wp-env.test.json`. It reads that file's port, and starts the WordPress itself when nothing is answering there yet. Point `WP_BASE_URL` at another site to run against that instead.
 
@@ -383,10 +348,30 @@ test( 'the reports screen lists last month', async ( { admin, page } ) => {
 
 `npm run test:e2e:debug` opens Playwright's UI, to step through a spec. A failing run leaves its trace and a screenshot in `artifacts/`, which is ignored by git.
 
+## 10. Editor setup (optional)
+
+A green test run does not need this section. It fixes the "undefined method" warnings your editor shows on WordPress assertions.
+
+`vendor/` holds no `WP_UnitTestCase`. It ships with the WordPress test suite, which `wp-env` mounts at `/wordpress-phpunit`, not with any Composer package. A base test case that extends it extends something your editor cannot see, which produces:
+
+```
+Undefined method 'assertNotWPError'.  intelephense(P1013)
+```
+
+Three `require-dev` packages close the gap, and each covers one link:
+
+| Package | Supplies |
+|---|---|
+| `yoast/wp-test-utils` | `Yoast\WPTestUtils\WPIntegration\TestCase`, the real class your base case extends |
+| `php-stubs/wordpress-tests-stubs` | `WP_UnitTestCase`, `WP_UnitTestCase_Base`, `WP_UnitTest_Factory`: every WordPress assertion |
+| `yoast/phpunit-polyfills` | `Yoast\PHPUnitPolyfills\TestCases\TestCase`, which reaches PHPUnit's own |
+
+With all three the chain is unbroken from your test file to `PHPUnit\Framework\TestCase`. The stubs package declares no autoloader, so it is safe beside the real suite. Do not `require` it yourself. Its version tracks WordPress's, so keep it at or above the WordPress you test against.
+
 ## Next
 
-- [`wp zt init`](commands/init.md) — what else it writes, and the flags that skip each suite
-- [`wp zt make test`](commands/make-test.md) — one command per new test file
-- [`Plugin`](plugin.md) — `get()`, `make()`, `wire()`, `configure()` and the rest of what a test drives
-- [Modules](modules/) — the directory each one discovers, and what its files return
-- [`wp zt doctor`](commands/doctor.md) — the wiring mistakes that produce no error at all, and no test either
+- [`wp zt init`](commands/init.md): what else it writes, and the flags that skip each suite
+- [`wp zt make test`](commands/make-test.md): one command per new test file
+- [`Plugin`](plugin.md): `get()`, `make()`, `wire()`, `configure()` and the rest of what a test drives
+- [Modules](modules/): the directory each one discovers, and what its files return
+- [`wp zt doctor`](commands/doctor.md): the wiring mistakes that produce no error at all, and no test either

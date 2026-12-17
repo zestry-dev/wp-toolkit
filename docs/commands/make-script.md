@@ -5,7 +5,13 @@
 
 # wp zt make script
 
+[Entries](#entries) &nbsp;·&nbsp; [Shared packages](#shared-packages) &nbsp;·&nbsp; [Both kinds](#both-kinds) &nbsp;·&nbsp; [Options](#options) &nbsp;·&nbsp; [Examples](#examples)
+
 Generate a script of this plugin's own, or a package its scripts share.
+
+The command writes one of two things. An entry is a script you enqueue. A shared package is code that your other scripts import.
+
+## Entries
 
 Without `--shared`, the command writes an entry under `src/entries/<name>/`. The build compiles it to `build/entries/<name>`, and the `assets` module registers it on `init`. One call enqueues it, from an admin page, a shortcode or anywhere else:
 
@@ -15,17 +21,21 @@ $this->with( Assets::class )->enqueue_entry( 'settings' );
 
 The stylesheet beside `index.ts` is imported by it, which gets it built. It is registered under the same handle, so enqueuing the script brings it along.
 
+## Shared packages
+
 With `--shared`, the command writes an npm workspace under `src/shared/<name>/`. You import it by name from anywhere in the plugin: an entry, a block or another shared package:
 
 ```js
 import { greet } from '@acme-plugin/formatting';
 ```
 
-Nothing that imports it bundles a copy. The build compiles it once into `build/shared/`. Every importer declares it as a dependency, the way `@wordpress/element` is treated.
+Nothing that imports it bundles a copy. The build compiles it once into `build/shared/`, and every importer lists it as a dependency, as it does `@wordpress/element`.
 
 - The scope is your plugin slug.
 - A package name is an npm name, so it takes no capitals or spaces. The command writes any other name as the one npm accepts and says what it wrote.
 - Run `npm install` afterwards. npm links the new directory into `node_modules/`, and until then the import resolves to nothing.
+
+## Both kinds
 
 The `webpack.config.js` that `wp zt add assets` writes builds both kinds, so one build produces blocks, entries and shared packages together. A stock `@wordpress/scripts` setup cannot do that. The [JavaScript guide](../javascript.md) says why.
 
@@ -67,7 +77,7 @@ Success: Created src/entries/settings (2 files)
 $ wp zt make script cart --kind=module
 Success: Created src/entries/cart (3 files)
 
-# A package other scripts depend on by handle.
+# A package your other scripts import by name.
 $ wp zt make script formatting --shared --kind=script
 Success: Created src/shared/formatting (2 files)
 
