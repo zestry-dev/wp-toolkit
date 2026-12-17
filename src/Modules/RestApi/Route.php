@@ -33,7 +33,7 @@ namespace Zestry\WPToolkit\Modules\RestApi;
  * use Acme\Plugin\Core\Modules\Validation\Rules\Range;
  *
  * return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
- *     #[Property( 'The widget to return.' ), Range( min: 1 )]
+ *     #[Range( min: 1 )]
  *     public int $id;
  *
  *     public function permission_check( WP_REST_Request $request ): bool|\WP_Error {

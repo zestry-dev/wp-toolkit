@@ -12,10 +12,10 @@ A file the request carried, as an object rather than five array keys.
 Type an argument as one of these and the file arrives on the property:
 
 ```php
-#[Property( 'The image to attach.' )]
+#[Property]
 public UploadedFile $image;
 
-#[Property( 'Every page of the document.' ), ListOf( UploadedFile::class )]
+#[ListOf( UploadedFile::class )]
 public array $pages;
 ```
 

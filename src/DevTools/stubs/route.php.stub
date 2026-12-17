@@ -10,7 +10,6 @@ declare( strict_types=1 );
 
 use {{copied_namespace}}\Modules\RestApi\Route;
 use {{copied_namespace}}\Modules\RestApi\RestRoute;
-// use {{copied_namespace}}\Modules\Validation\Property;
 // use {{copied_namespace}}\Modules\Validation\Rule;
 // use {{copied_namespace}}\Modules\Validation\Rules\Range;
 
@@ -23,7 +22,7 @@ return Route::{{method}}(
 		// typed property. A property with no default is required.
 		// Uncomment to use:
 
-		// #[Property( 'The widget to return.' ), Range( min: 1 )]
+		// #[Range( min: 1 )]
 		// public int $id;
 
 		// A rule that states its limit in the schema lets a client read the limit
@@ -41,12 +40,9 @@ return Route::{{method}}(
 		// When a second property needs the same rule, `wp zt make rule` gives it a
 		// class.
 
-		// An attribute cannot contain `__()`. To translate a description, drop it
-		// from the attribute and return it from args(). That method adds to the
-		// declarations, so the property keeps its type, rules and required state:
-
-		// #[Property]
-		// public int $id;
+		// Describe a parameter in args(), where `__()` can translate it. This adds
+		// to the declarations: the property keeps its type, rules and required
+		// state:
 
 		// public function args(): array {
 		//     return array(

@@ -30,22 +30,8 @@ return new class() extends Ability {
 	// #[OneOf( 'date', 'title' )]
 	// public string $order_by = 'date';
 	//
-	// An attribute cannot contain `__()`, because PHP allows only constant
-	// expressions there. To translate a description, drop it from the attribute
-	// and return it from input_schema(). That method adds to the declarations,
-	// so the property keeps its type, rules and required state:
-	//
-	// #[Property]
-	// public int $id;
-	//
-	// public function input_schema(): array {
-	//     return array(
-	//         'properties' => array(
-	//             'id' => array( 'description' => \__( 'Which one to act on.', '{{text_domain}}' ) ),
-	//         ),
-	//     );
-	// }
-	#[Property( 'Which one to act on.' )]
+	// Each input's description goes in input_schema() below.
+	#[Property]
 	public int $id;
 
 	// A short name, shown wherever abilities are listed.
@@ -76,6 +62,16 @@ return new class() extends Ability {
 	// all that stands between an anonymous request and handle().
 	public function is_public(): bool {
 		return false;
+	}
+
+	// Describe each input, so an agent knows what to send. This adds to the
+	// declarations: the property keeps its type, rules and required state.
+	public function input_schema(): array {
+		return array(
+			'properties' => array(
+				'id' => array( 'description' => \__( 'Which one to act on.', '{{text_domain}}' ) ),
+			),
+		);
 	}
 
 	// The shape of what handle() returns. WordPress checks the result against

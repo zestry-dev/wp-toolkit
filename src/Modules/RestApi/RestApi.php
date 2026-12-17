@@ -81,7 +81,7 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * use Acme\Plugin\Core\Modules\Validation\Property;
  *
  * return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
- *     #[Property( 'The widget to return.' )]
+ *     #[Property]
  *     public int $id;
  *
  *     public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -113,13 +113,13 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * use Acme\Plugin\Core\Modules\Validation\Rules\Range;
  *
  * return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
- *     #[Property( 'The widget to return.' ), Range( min: 1 )]
+ *     #[Range( min: 1 )]
  *     public int $id;
  *
- *     #[Property( 'How to render it.' ), OneOf( 'json', 'csv' )]
+ *     #[OneOf( 'json', 'csv' )]
  *     public string $format = 'json';
  *
- *     #[Property( 'Only widgets this account owns.' )]
+ *     #[Property]
  *     #[Rule( check: array( self::class, 'is_own_account' ) )]
  *     public int $account_id = 0;
  *
@@ -157,7 +157,7 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * ```
  * // resources/routes/widgets/delete-one.php
  * return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
- *     #[Property( 'The widget to delete.' )]
+ *     #[Property]
  *     public int $id;
  *
  *     // A widget is a post here. Ask about this one, not about widgets in

@@ -24,7 +24,7 @@ return new class() extends AjaxAction {
 	// $this->post_id, not $_POST['post_id']. A rule on the property refuses the
 	// request after permission_check(). Uncomment to use:
 	//
-	// #[Property( 'Which post to act on.' )]
+	// #[Property]
 	// public int $post_id;
 
 

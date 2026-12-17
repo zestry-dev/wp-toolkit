@@ -42,7 +42,7 @@ return new class extends Ability {
         return Effect::Update;
     }
 
-    #[Property( 'The order to cancel.' )]
+    #[Property]
     public int $order_id;
 
     public function permission_check( mixed $input ): bool {
@@ -92,22 +92,8 @@ return new class() extends Ability {
 	// #[OneOf( 'date', 'title' )]
 	// public string $order_by = 'date';
 	//
-	// An attribute cannot contain `__()`, because PHP allows only constant
-	// expressions there. To translate a description, drop it from the attribute
-	// and return it from input_schema(). That method adds to the declarations,
-	// so the property keeps its type, rules and required state:
-	//
-	// #[Property]
-	// public int $id;
-	//
-	// public function input_schema(): array {
-	//     return array(
-	//         'properties' => array(
-	//             'id' => array( 'description' => \__( 'Which one to act on.', 'acme-plugin' ) ),
-	//         ),
-	//     );
-	// }
-	#[Property( 'Which one to act on.' )]
+	// Each input's description goes in input_schema() below.
+	#[Property]
 	public int $id;
 
 	// A short name, shown wherever abilities are listed.
@@ -138,6 +124,16 @@ return new class() extends Ability {
 	// all that stands between an anonymous request and handle().
 	public function is_public(): bool {
 		return false;
+	}
+
+	// Describe each input, so an agent knows what to send. This adds to the
+	// declarations: the property keeps its type, rules and required state.
+	public function input_schema(): array {
+		return array(
+			'properties' => array(
+				'id' => array( 'description' => \__( 'Which one to act on.', 'acme-plugin' ) ),
+			),
+		);
 	}
 
 	// The shape of what handle() returns. WordPress checks the result against
@@ -336,11 +332,10 @@ WordPress checks the input against this schema before your code runs, so `handle
 
 The toolkit builds the schema from your declared properties (see `Property`), and binds the values onto the object. Your array is merged into the generated schema. A property you do not mention stays as generated.
 
-An attribute argument allows only constant expressions, so `__()` cannot go inside one. To translate a description, leave it off the attribute and name the property here:
+Describe each input here, where `__()` can translate it. An agent reads the description to decide what to send:
 
 ```php
-// Still the declaration: the type, the required-ness and the binding are
-// all still coming from here. Only the description moved.
+// The type, the required-ness and the binding still come from here.
 #[Property]
 public int $order_id;
 
@@ -379,7 +374,7 @@ WordPress checks the result after `handle()`. A result that does not match is an
 An optional `fields` argument lets the caller narrow a wide result, as WordPress's own abilities do. An agent that needs two of your twenty properties then reads two:
 
 ```php
-#[Property( 'Which properties to return. All of them, if you leave it out.' )]
+#[Property]
 #[ListOf( 'string' ), Each( new OneOf( 'id', 'title', 'status' ) )]
 public array $fields = array( 'id', 'title', 'status' );
 ```

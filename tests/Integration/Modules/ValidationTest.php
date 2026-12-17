@@ -116,7 +116,7 @@ final class ValidationTestGuest extends Structure {
 
 final class ValidationTestBooking extends Structure {
 
-	#[Property( 'The workshop.' )]
+	#[Property]
 	public int $workshop_id;
 
 	#[Email]
@@ -242,10 +242,7 @@ final class ValidationTest extends TestCase {
 		$this->assertArrayNotHasKey( 'undeclared', $schema['properties'] );
 
 		$this->assertSame(
-			array(
-				'description' => 'The workshop.',
-				'type'        => 'integer',
-			),
+			array( 'type' => 'integer' ),
 			$schema['properties']['workshop_id']
 		);
 		$this->assertSame(

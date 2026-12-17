@@ -21,10 +21,10 @@ namespace Zestry\WPToolkit\Modules\Request;
  * Type an argument as one of these and the file arrives on the property:
  *
  * ```
- * #[Property( 'The image to attach.' )]
+ * #[Property]
  * public UploadedFile $image;
  *
- * #[Property( 'Every page of the document.' ), ListOf( UploadedFile::class )]
+ * #[ListOf( UploadedFile::class )]
  * public array $pages;
  * ```
  *

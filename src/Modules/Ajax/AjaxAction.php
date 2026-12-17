@@ -56,7 +56,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * ability. Read it as `$this->post_id`:
  *
  * ```
- * #[Property( 'Which post to act on.' )]
+ * #[Property]
  * public int $post_id;
  * ```
  *

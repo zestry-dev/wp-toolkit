@@ -583,7 +583,7 @@ final class AdminPagesTest extends TestCase {
 	public function test_a_page_binds_nothing_and_reads_the_post_itself(): void {
 		$this->write_page(
 			'declared',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How many.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$quantity = 1;\n"
 				. "public function title(): string { return 'Declared'; }\n"
 				. "public function capability(): string { return 'manage_options'; }\n"

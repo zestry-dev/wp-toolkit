@@ -16,38 +16,30 @@ namespace Zestry\WPToolkit\Modules\Validation;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * Declares a property as part of its class's shape, and describes it.
+ * Declares a property as part of its class's shape.
  *
- * `#[Property]` is only needed for a property with no other attribute, or to
- * add a description. A rule, {@see ListOf} or {@see MapOf} already declares one:
+ * `#[Property]` is only needed for a property with no other attribute. A rule,
+ * {@see ListOf} or {@see MapOf} already declares one:
  *
  * ```
- * #[Property( 'The order to cancel.' )]
- * public int $order_id;
- *
  * #[Property]
- * public Status $status;
+ * public int $order_id;
  *
  * #[Email]                     // declared by the rule
  * public string $email;
  * ```
  *
- * The description is published with the schema. A caller reads it to decide
- * what to send, and cannot ask you. Write one wherever the name alone would
- * leave it guessing.
+ * It takes no description. A route publishes one through `args()` and an
+ * ability through `input_schema()`, where `__()` can translate it. See
+ * [Translating](README.md#translating).
  *
- * A description cannot be translated here, because `__()` fails inside an
- * attribute. See [Translating](README.md#translating).
+ * @rationale
+ * It took a description until 0.6.0. An attribute argument must be a constant
+ * expression, so that text could never be translated.
+ *
+ * PHP ignores extra arguments to a constructor. Validation refuses any argument
+ * and names the property, so an old description is never dropped without a word.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Property {
-
-	/**
-	 * Declare the property.
-	 *
-	 * @param string $description What it is, in a sentence a stranger can act on.
-	 */
-	public function __construct(
-		public readonly string $description = ''
-	) {}
 }

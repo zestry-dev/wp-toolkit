@@ -135,9 +135,9 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_declared_arguments_are_checked_and_bound(): void {
 		$slug = $this->register_action(
 			'save-draft',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Whether to notify.' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public bool \$notify = false;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -161,7 +161,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_posted_field_cannot_stand_in_for_an_upload(): void {
 		$slug = $this->register_action(
 			'attach',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The image.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public ?\\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image = null;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -196,7 +196,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_bound_value_is_unslashed(): void {
 		$slug = $this->register_action(
 			'save-name',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A name.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public string \$name;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -221,7 +221,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_cookie_cannot_supply_a_declared_argument(): void {
 		$slug = $this->register_action(
 			'cookie-proof',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -246,7 +246,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_json_body_supplies_declared_arguments(): void {
 		$slug = $this->register_action(
 			'json-body',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -270,7 +270,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_the_body_wins_over_the_query_string(): void {
 		$slug = $this->register_action(
 			'body-first',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -292,7 +292,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_sanitizer_that_cannot_take_the_value_refuses_it(): void {
 		$slug = $this->register_action(
 			'clean',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: [ self::class, 'listed' ] )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: [ self::class, 'listed' ] )]\n"
 				. "public int \$post_id;\n"
 				. "public static function listed( array \$value ): array { return \$value; }\n"
 				. 'public function permission_check(): bool { return true; }
@@ -320,7 +320,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_the_query_string_answers_when_the_body_does_not(): void {
 		$slug = $this->register_action(
 			'query-only',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -337,7 +337,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_an_argument_that_does_not_fit_is_refused_before_handle_runs(): void {
 		$slug = $this->register_action(
 			'typed',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -359,7 +359,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_missing_required_argument_is_refused(): void {
 		$slug = $this->register_action(
 			'needs-one',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return true; }
 			 public function is_nonce_required(): bool { return false; }
@@ -380,7 +380,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_arguments_are_bound_before_the_permission_check(): void {
 		$slug = $this->register_action(
 			'guarded-by-arg',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$post_id;\n"
 				. 'public function permission_check(): bool { return 1 === $this->post_id; }
 			 public function is_nonce_required(): bool { return false; }
@@ -408,7 +408,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_rule_does_not_run_for_a_caller_who_is_refused( bool $capable, bool $nonced ): void {
 		$slug = $this->register_action(
 			'ruled',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which post.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\n"
 				. "public int \$post_id;\n"
 				. "public static function counted( int \$value ): ?string { \$GLOBALS['zestry_rule_calls']++; return null; }\n"
 				. 'public function permission_check(): bool { return ' . ( $capable ? 'true' : 'false' ) . '; }
@@ -443,7 +443,7 @@ final class AjaxDispatchTest extends TestCase {
 	public function test_a_rule_checks_the_value_its_sanitizer_cleaned(): void {
 		$slug = $this->register_action(
 			'keyed',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A key.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_free' ] )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_free' ] )]\n"
 				. "public string \$key;\n"
 				. "public static function is_free( string \$value ): ?string { return 'victim-key' === \$value ? 'That key is taken.' : null; }\n"
 				. 'public function permission_check(): bool { return true; }

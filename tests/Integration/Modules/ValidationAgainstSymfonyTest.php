@@ -21,13 +21,13 @@ use Symfony\Component\Serializer\Serializer;
  */
 final class ValidationSymfonyParcel extends Structure {
 
-	#[Property( 'Street and number.' )]
+	#[Property]
 	public string $line1;
 
-	#[Property( 'How heavy, in grams.' )]
+	#[Property]
 	public int $weight = 0;
 
-	#[Property( 'Whether it is fragile.' )]
+	#[Property]
 	public bool $fragile = false;
 }
 
@@ -166,7 +166,7 @@ final class ValidationAgainstSymfonyTest extends TestCase {
 		$theirs = $this->serializer()->denormalize( $values, ValidationSymfonyParcel::class . '[]' );
 
 		$target = new class() {
-			#[Property( 'Some parcels.' ), ListOf( ValidationSymfonyParcel::class )]
+			#[ListOf( ValidationSymfonyParcel::class )]
 			public array $parcels;
 		};
 
@@ -179,7 +179,7 @@ final class ValidationAgainstSymfonyTest extends TestCase {
 		$theirs = $this->serializer()->denormalize( 'draft', ValidationSymfonyStatus::class );
 
 		$target = new class() {
-			#[Property( 'What state.' )]
+			#[Property]
 			public ValidationSymfonyStatus $status;
 		};
 
@@ -192,7 +192,7 @@ final class ValidationAgainstSymfonyTest extends TestCase {
 		$theirs = $this->serializer()->denormalize( '2026-08-04T12:00:00+00:00', \DateTimeImmutable::class );
 
 		$target = new class() {
-			#[Property( 'When.' )]
+			#[Property]
 			public \DateTimeImmutable $when;
 		};
 
@@ -212,7 +212,7 @@ final class ValidationAgainstSymfonyTest extends TestCase {
 	public function test_a_pure_enum_binds_by_the_name_the_schema_publishes(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Which way.' )]
+				#[Property]
 				public ValidationSymfonyOrder $order;
 			}
 		);
@@ -220,7 +220,7 @@ final class ValidationAgainstSymfonyTest extends TestCase {
 		$published = $schema['properties']['order']['enum'][1];
 
 		$target = new class() {
-			#[Property( 'Which way.' )]
+			#[Property]
 			public ValidationSymfonyOrder $order;
 		};
 
@@ -236,34 +236,34 @@ final class ValidationAgainstSymfonyTest extends TestCase {
 // phpcs:ignore PSR1.Classes.ClassDeclaration.MultipleClasses
 final class ValidationSymfonyTypes extends Structure {
 
-	#[Property( 'A count.' )]
+	#[Property]
 	public int $count;
 
-	#[Property( 'A ratio.' )]
+	#[Property]
 	public float $ratio;
 
-	#[Property( 'A label.' )]
+	#[Property]
 	public string $label;
 
-	#[Property( 'Whether enabled.' )]
+	#[Property]
 	public bool $enabled;
 
-	#[Property( 'A count, maybe.' )]
+	#[Property]
 	public ?int $maybe_count = null;
 
-	#[Property( 'A label, maybe.' )]
+	#[Property]
 	public ?string $maybe_label = null;
 
-	#[Property( 'A parcel.' )]
+	#[Property]
 	public ValidationSymfonyParcel $parcel;
 
-	#[Property( 'A parcel, maybe.' )]
+	#[Property]
 	public ?ValidationSymfonyParcel $maybe_parcel = null;
 
-	#[Property( 'When.' )]
+	#[Property]
 	public \DateTimeImmutable $when;
 
-	#[Property( 'What state.' )]
+	#[Property]
 	public ValidationSymfonyStatus $status;
 }
 

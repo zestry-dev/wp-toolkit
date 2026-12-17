@@ -424,6 +424,38 @@ return array(
 				. '```',
 			'modules' => array( 'ajax' ),
 		),
+		array(
+			'title'   => 'Property takes no description',
+			'summary' => '`#[Property]` no longer takes a description, and one passed to it throws. Describe a route\'s parameters in `args()` and an ability\'s input in `input_schema()`.',
+			'affects' => 'a `#[Property]` in your code passes a description',
+			'do'      => 'Move each description into `args()` or `input_schema()`, or into a docblock where nothing publishes it.',
+			'body'    => 'An attribute cannot call `__()`, so a description there was never translated. Now it lives in the schema alone:'
+				. "\n\n"
+				. '```php'
+				. "\n"
+				. '#[Property]'
+				. "\n"
+				. 'public int $order_id;'
+				. "\n\n"
+				. 'public function input_schema(): array {'
+				. "\n"
+				. '    return array('
+				. "\n"
+				. '        \'properties\' => array('
+				. "\n"
+				. '            \'order_id\' => array( \'description\' => __( \'The order to cancel.\', \'acme\' ) ),'
+				. "\n"
+				. '        ),'
+				. "\n"
+				. '    );'
+				. "\n"
+				. '}'
+				. "\n"
+				. '```'
+				. "\n\n"
+				. 'A route\'s `args()` takes the same entry without the `properties` level. An AJAX action and a `parse()` target publish no schema, so a description there was read by nobody: keep it as a docblock on the property. A rule beside the attribute declares the property alone, so `#[Property( \'…\' ), Email]` becomes `#[Email]`.',
+			'modules' => array( 'validation' ),
+		),
 	),
 	'0.5.0' => array(
 		array(

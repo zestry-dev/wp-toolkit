@@ -13,7 +13,7 @@ You never call it from a route. You declare properties, and the module that disc
 
 ```php
 // In a route's class (see the rest-api page).
-#[Property( 'The widget to return.' ), Range( min: 1 )]
+#[Range( min: 1 )]
 public int $id;
 
 public function handle( WP_REST_Request $request ): mixed {

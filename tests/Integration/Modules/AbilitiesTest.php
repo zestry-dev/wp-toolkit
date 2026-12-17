@@ -145,7 +145,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'import',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The file.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public \\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$file;\n"
 		);
 
@@ -457,9 +457,9 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'bound',
 			'return array( \'ok\' => 42 === $this->id && \'live\' === $this->mode );',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$id;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How to run.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'live', 'test' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'live', 'test' )]\n"
 				. "public string \$mode = 'live';"
 
 		);
@@ -468,7 +468,7 @@ final class AbilitiesTest extends TestCase {
 		$schema    = wp_get_ability( 'zestry-test/bound' )->get_input_schema();
 
 		$this->assertSame( 'integer', $schema['properties']['id']['type'] );
-		$this->assertSame( 'Which one.', $schema['properties']['id']['description'] );
+		$this->assertArrayNotHasKey( 'description', $schema['properties']['id'], 'A description comes from input_schema() alone.' );
 		$this->assertSame( array( 'live', 'test' ), $schema['properties']['mode']['enum'] );
 		$this->assertSame( array( 'id' ), $schema['required'], 'A property with no default is required.' );
 		$this->assertSame( 'live', $schema['properties']['mode']['default'], 'A default is published for the caller.' );
@@ -478,8 +478,8 @@ final class AbilitiesTest extends TestCase {
 	}
 
 	/**
-	 * `__()` cannot go inside an attribute, so a translated description has to be
-	 * stated in input_schema() — and stating one must not cost the declaration
+	 * A description is stated in input_schema(), where `__()` can translate it,
+	 * and stating one must not cost the declaration
 	 * everything else it gave: the type, the required-ness, the sibling argument,
 	 * and the binding.
 	 */
@@ -487,9 +487,9 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'described',
 			'return array( \'ok\' => 42 === $this->id );',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$id;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How to run.' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'live', 'test' )]\n"
 				. "public string \$mode = 'live';\n"
 				. "public function input_schema(): array {\n"
 				. "    return array( 'properties' => array( 'id' => array( 'description' => 'Care dintre ele.' ) ) );\n"
@@ -502,7 +502,7 @@ final class AbilitiesTest extends TestCase {
 		$this->assertSame( 'Care dintre ele.', $schema['properties']['id']['description'] );
 		$this->assertSame( 'integer', $schema['properties']['id']['type'], 'The declaration still says the type.' );
 		$this->assertSame( array( 'id' ), $schema['required'], 'And still says which are required.' );
-		$this->assertSame( 'How to run.', $schema['properties']['mode']['description'], 'A sibling is left alone.' );
+		$this->assertSame( array( 'live', 'test' ), $schema['properties']['mode']['enum'], 'A sibling is left alone.' );
 
 		$this->assertSame( array( 'ok' => true ), $abilities->run( 'described', array( 'id' => 42 ) ), 'And the value still binds.' );
 	}
@@ -563,7 +563,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'stated',
 			'return array( \'extra\' => $input[\'extra\'] ?? null );',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How to run.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'live', 'test', 'stub' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'live', 'test', 'stub' )]\n"
 				. "public string \$mode = 'live';\n"
 				. "public function input_schema(): array {\n"
 				. "    return array(\n"
@@ -600,7 +600,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'update-entity',
 			'return array( \'slug\' => $this->slug );',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. 'public ?string $slug = null;'
 		);
 
@@ -631,7 +631,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'read-entity',
 			'return array( \'slug\' => $this->slug );',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. 'public ?string $slug = null;'
 		);
 
@@ -651,7 +651,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'stated-default',
 			'return array( \'slug\' => $this->slug );',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public ?string \$slug = null;\n"
 				. "public function input_schema(): array { return array( 'default' => array( 'slug' => 'home' ) ); }"
 		);
@@ -672,7 +672,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'guarded-by-arg',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$id;\n"
 				. 'public function permission_check( mixed $input ): bool { return 1 === $this->id; }'
 		);
@@ -692,7 +692,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'guarded-by-id',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$id;\n"
 				. 'public function permission_check( mixed $input ): bool { return 1 === $this->id; }'
 		);
@@ -711,7 +711,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'checked',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'is_known' ) )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'is_known' ) )]\n"
 				. "public int \$id;\n"
 				. 'public static function is_known( $value ): bool { return 1 === $value; }'
 		);
@@ -734,7 +734,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'keyed',
 			"return array( 'key' => \$this->key );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A key.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'is_free' ) )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'is_free' ) )]\n"
 				. "public string \$key;\n"
 				. "public static function is_free( string \$value ): ?string { return 'victim-key' === \$value ? 'That key is taken.' : null; }"
 		);
@@ -749,7 +749,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'trimmed',
 			"return array( 'ok' => 'acme' === \$this->name && 'acme' === \$input['name'] );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A name.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'trim' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'trim' )]\n"
 				. 'public string $name;'
 		);
 
@@ -767,7 +767,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'untyped',
 			"return array( 'ok' => true );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. 'public $anything;'
 		);
 
@@ -785,11 +785,11 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'typed',
 			"return array( 'ok' => 42 === \$this->id && true === \$this->flag && 1.5 === \$this->ratio );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public int \$id;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Whether to.' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. "public bool \$flag = false;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How much.' )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. 'public float $ratio = 0.0;'
 		);
 
@@ -808,7 +808,7 @@ final class AbilitiesTest extends TestCase {
 			'strict',
 			"return array( 'ok' => true );",
 			self::POSITIVE_RULE
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $id;'
 		);
 
@@ -828,7 +828,7 @@ final class AbilitiesTest extends TestCase {
 			'listed',
 			"return array( 'ok' => true );",
 			"public static function listed( array \$value ): ?string { return null; }\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'listed' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'listed' ) )]\n"
 				. 'public int $id;'
 		);
 
@@ -847,7 +847,7 @@ final class AbilitiesTest extends TestCase {
 			'strict-object',
 			"return array( 'ok' => true );",
 			self::POSITIVE_RULE
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $id;'
 		);
 
@@ -868,7 +868,7 @@ final class AbilitiesTest extends TestCase {
 			"return array( 'ok' => true );",
 			self::POSITIVE_RULE
 				. "public function permission_check( mixed \$input ): bool { return false; }\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $id;'
 		);
 
@@ -889,7 +889,7 @@ final class AbilitiesTest extends TestCase {
 			'counted',
 			"return array( 'ok' => true );",
 			self::POSITIVE_RULE
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $id;'
 		);
 
@@ -910,7 +910,7 @@ final class AbilitiesTest extends TestCase {
 		$this->write_ability(
 			'passthrough',
 			"return array( 'ok' => 'blue' === \$this->params->colour && array( 1, 2 ) === \$this->params->sizes && 'deep' === \$this->params->nested->level );",
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Whatever the caller keeps here.' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\n"
 				. 'public object $params;'
 		);
 
@@ -946,11 +946,11 @@ final class AbilitiesTest extends TestCase {
 			'picky',
 			"return array( 'ok' => true );",
 			self::POSITIVE_RULE
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'One.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. "public int \$first;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Two.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. "public int \$second;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Three.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: array( self::class, 'positive' ) )]\n"
 				. 'public int $third;'
 		);
 

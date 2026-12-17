@@ -8,7 +8,7 @@
 A string with at least one character that is not a space.
 
 ```php
-#[Property( 'Your name.' ), NotBlank, Length( max: 80 ), Sanitize( 'trim' )]
+#[NotBlank, Length( max: 80 ), Sanitize( 'trim' )]
 public string $name;
 ```
 

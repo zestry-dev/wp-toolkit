@@ -17,7 +17,7 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  */
 final class ValidationEdgeBox extends Structure {
 
-	#[Property( 'How heavy.' )]
+	#[Property]
 	public int $weight = 0;
 }
 
@@ -26,7 +26,7 @@ final class ValidationEdgeBox extends Structure {
  */
 final class ValidationEdgeCrate extends Structure {
 
-	#[Property( 'What is in it.' ), ListOf( ValidationEdgeBox::class )]
+	#[ListOf( ValidationEdgeBox::class )]
 	public array $boxes = array();
 }
 
@@ -35,7 +35,7 @@ final class ValidationEdgeCrate extends Structure {
  */
 final class ValidationEdgeTree extends Structure {
 
-	#[Property( 'Its children.' ), ListOf( ValidationEdgeTree::class )]
+	#[ListOf( ValidationEdgeTree::class )]
 	public array $children = array();
 }
 
@@ -44,10 +44,10 @@ final class ValidationEdgeTree extends Structure {
  */
 final class ValidationEdgeNode extends Structure {
 
-	#[Property( 'Its name.' )]
+	#[Property]
 	public string $name;
 
-	#[Property( 'The node above it.' )]
+	#[Property]
 	public ?self $parent = null;
 }
 
@@ -56,7 +56,7 @@ final class ValidationEdgeNode extends Structure {
  */
 final class ValidationEdgePing extends Structure {
 
-	#[Property( 'The other one.' )]
+	#[Property]
 	public ValidationEdgePong $pong;
 }
 
@@ -65,7 +65,7 @@ final class ValidationEdgePing extends Structure {
  */
 final class ValidationEdgePong extends Structure {
 
-	#[Property( 'The first one.' )]
+	#[Property]
 	public ValidationEdgePing $ping;
 }
 
@@ -74,7 +74,7 @@ final class ValidationEdgePong extends Structure {
  */
 abstract class ValidationEdgeBase {
 
-	#[Property( 'Inherited.' )]
+	#[Property]
 	public int $inherited = 0;
 }
 
@@ -126,7 +126,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	public function test_an_object_default_is_published_as_data(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'A box.' )]
+				#[Property]
 				public ValidationEdgeBox $box;
 			}
 		);
@@ -141,10 +141,10 @@ final class ValidationEdgeCasesTest extends TestCase {
 	public function test_an_enum_default_is_published_as_its_value(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'What state.' )]
+				#[Property]
 				public ValidationEdgeStatus $status = ValidationEdgeStatus::Draft;
 
-				#[Property( 'Which way.' )]
+				#[Property]
 				public ValidationEdgeOrder $order = ValidationEdgeOrder::Ascending;
 			}
 		);
@@ -163,7 +163,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'A tree.' )]
+				#[Property]
 				public ValidationEdgeTree $tree;
 			}
 		);
@@ -175,7 +175,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'A ping.' )]
+				#[Property]
 				public ValidationEdgePing $ping;
 			}
 		);
@@ -187,7 +187,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'Nothing.' ), ListOf( 'NoSuchStructure' )]
+				#[ListOf( 'NoSuchStructure' )]
 				public array $things;
 			}
 		);
@@ -203,7 +203,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'Which one.' ), ListOf( ValidationEdgeBox::class )]
+				#[ListOf( ValidationEdgeBox::class )]
 				public int $id;
 			}
 		);
@@ -236,7 +236,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	public function test_an_inherited_argument_is_declared_too(): void {
 		$schema = $this->validation()->get_schema(
 			new class() extends ValidationEdgeBase {
-				#[Property( 'Its own.' )]
+				#[Property]
 				public string $own = '';
 			}
 		);
@@ -251,7 +251,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_scalar_sent_where_a_structure_belongs_is_refused_by_name(): void {
 		$target = new class() {
-			#[Property( 'A box.' )]
+			#[Property]
 			public ValidationEdgeBox $box;
 		};
 
@@ -264,7 +264,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 
 	public function test_null_sent_for_an_argument_that_does_not_accept_it_is_refused_by_name(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			public int $id;
 		};
 
@@ -281,7 +281,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_readonly_argument_on_a_reused_object_throws_clearly(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			public readonly int $id;
 		};
 
@@ -299,7 +299,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_readonly_works_on_a_structure(): void {
 		$target = new class() {
-			#[Property( 'A box.' )]
+			#[Property]
 			public ValidationEdgeBox $box;
 		};
 
@@ -318,7 +318,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_list_of_structures_given_scalars_is_refused_by_item(): void {
 		$target = new class() {
-			#[Property( 'Some boxes.' ), ListOf( ValidationEdgeBox::class )]
+			#[ListOf( ValidationEdgeBox::class )]
 			public array $boxes;
 		};
 
@@ -335,7 +335,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_protected_property_is_an_argument(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			protected int $id = 0;
 
 			public function id(): int {
@@ -357,7 +357,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_private_property_is_not_an_argument(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			private int $id = 0;
 
 			public function id(): int {
@@ -378,7 +378,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_null_binds_to_a_nullable_structure(): void {
 		$target = new class() {
-			#[Property( 'A box, or none.' )]
+			#[Property]
 			public ?ValidationEdgeBox $box = null;
 		};
 
@@ -396,7 +396,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	public function test_a_structure_holding_a_list_of_structures_is_described_in_full(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Every crate.' ), ListOf( ValidationEdgeCrate::class )]
+				#[ListOf( ValidationEdgeCrate::class )]
 				public array $crates;
 			}
 		);
@@ -425,7 +425,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_sanitizer_that_cannot_take_its_value_refuses_it(): void {
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( 'str_split' )]
+			#[Sanitize( 'str_split' )]
 			public int $id = 0;
 		};
 
@@ -445,7 +445,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_callback_passing_on_too_few_arguments_refuses_the_value(): void {
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( array( self::class, 'relay' ) )]
+			#[Sanitize( array( self::class, 'relay' ) )]
 			public string $note = '';
 
 			public static function relay( string $value ): string {
@@ -471,7 +471,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_callback_that_cannot_be_called_is_refused_as_it_is_read(): void {
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( 'zestry_no_such_function' )]
+			#[Sanitize( 'zestry_no_such_function' )]
 			public string $note = '';
 		};
 
@@ -488,7 +488,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 		( new \ReflectionProperty( $this->plugin, 'is_development_site' ) )->setValue( $this->plugin, false );
 
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( 'str_split' )]
+			#[Sanitize( 'str_split' )]
 			public int $id = 0;
 		};
 
@@ -511,10 +511,10 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_sanitizer_that_does_more_than_clean_throws_in_debug( string $sanitizer, string $named ): void {
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( array( self::class, 'queried' ) )]
+			#[Sanitize( array( self::class, 'queried' ) )]
 			public int $queried = 0;
 
-			#[Property( 'Which one.' ), Sanitize( array( self::class, 'fetched' ) )]
+			#[Sanitize( array( self::class, 'fetched' ) )]
 			public int $fetched = 0;
 
 			public static function queried( int $value ): int {
@@ -553,7 +553,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 		( new \ReflectionProperty( $this->plugin, 'is_development_site' ) )->setValue( $this->plugin, false );
 
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( array( self::class, 'queried' ) )]
+			#[Sanitize( array( self::class, 'queried' ) )]
 			public int $queried = 0;
 
 			public static function queried( int $value ): int {
@@ -585,7 +585,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_sanitizer_returning_the_wrong_type_is_refused_by_name(): void {
 		$target = new class() {
-			#[Property( 'Which one.' ), Sanitize( 'strval' )]
+			#[Sanitize( 'strval' )]
 			public int $id = 0;
 		};
 
@@ -600,7 +600,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_an_empty_list_binds_as_an_empty_list(): void {
 		$target = new class() {
-			#[Property( 'Some boxes.' ), ListOf( ValidationEdgeBox::class )]
+			#[ListOf( ValidationEdgeBox::class )]
 			public array $boxes = array( 'unset' );
 		};
 
@@ -615,7 +615,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 	 */
 	public function test_unknown_keys_in_a_structure_are_ignored(): void {
 		$target = new class() {
-			#[Property( 'A box.' )]
+			#[Property]
 			public ValidationEdgeBox $box;
 		};
 
@@ -626,7 +626,7 @@ final class ValidationEdgeCasesTest extends TestCase {
 
 	public function test_prepare_leaves_an_absent_argument_alone(): void {
 		$target = new class() {
-			#[Property( 'A name.' ), Sanitize( 'trim' )]
+			#[Sanitize( 'trim' )]
 			public string $name = 'unset';
 		};
 
@@ -658,10 +658,10 @@ final class ValidationEdgeCasesTest extends TestCase {
 // phpcs:ignore PSR1.Classes.ClassDeclaration.MultipleClasses
 final class ValidationEdgeStatic extends Structure {
 
-	#[Property( 'Shared by everyone.' )]
+	#[Property]
 	public static string $shared = '';
 
-	#[Property( 'Its own.' )]
+	#[Property]
 	public string $own = '';
 }
 
@@ -676,6 +676,6 @@ final class ValidationEdgeUnwired extends Structure {
 	 */
 	public \Zestry\WPToolkit\Modules\Path $path;
 
-	#[Property( 'A label.' )]
+	#[Property]
 	public string $label = '';
 }

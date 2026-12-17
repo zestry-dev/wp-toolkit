@@ -173,7 +173,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The widget to return.' )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic int \$id;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -203,7 +203,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'intval' )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'intval' )]\npublic int \$id;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -228,7 +228,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{name}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget name.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'trim' )]\npublic string \$name;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'trim' )]\npublic string \$name;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'name' => \$this->name ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -254,7 +254,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'needs_two' ] )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'needs_two' ] )]\npublic int \$id;\n"
 				. "public static function needs_two( \$value, \$request ): bool { return true; }\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
@@ -281,7 +281,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[Property( 'A note.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: [ self::class, 'needs_two' ] )]\npublic string \$note = '';\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: [ self::class, 'needs_two' ] )]\npublic string \$note = '';\n"
 				. "public static function needs_two( string \$value, string \$context ): string { return \$value; }\n"
 				. $this->open_get()
 		);
@@ -298,7 +298,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'An even widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
 				. "public static function is_even( \$value ): bool { return 0 === \$value % 2; }\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { \$GLOBALS['zestry_handle_ran'] = true; return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
@@ -325,7 +325,7 @@ final class RestApiTest extends TestCase {
 			'keys',
 			'v1',
 			'/keys',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A key.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_free' ] )]\npublic string \$key;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtolower' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_free' ] )]\npublic string \$key;\n"
 				. "public static function is_free( string \$value ): ?string { return 'victim-key' === \$value ? 'That key is taken.' : null; }\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'key' => \$this->key ] ); }\n"
@@ -381,7 +381,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'counted' ] )]\npublic int \$id;\n"
 				. "public static function counted( \$value ): ?string { \$GLOBALS['zestry_rule_calls']++; return 'Not yours.'; }\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return false; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [] ); }\n"
@@ -407,7 +407,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How many.' )]\npublic int \$count;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic int \$count;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return false; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -631,21 +631,21 @@ final class RestApiTest extends TestCase {
 			'by-id',
 			'v1',
 			'/widgets/{id}',
-			"#[Property( 'An id.' )]\npublic int \$id;\n" . $this->open_get_returning( "array( 'by' => 'id', 'value' => \$this->id )" )
+			"#[Property]\npublic int \$id;\n" . $this->open_get_returning( "array( 'by' => 'id', 'value' => \$this->id )" )
 		);
 		$this->write_route(
 			'get',
 			'by-shelf',
 			'v1',
 			'/widgets/{shelf}',
-			"#[Property( 'A shelf.' )]\npublic \\ZestryRouteShelf \$shelf;\n" . $this->open_get_returning( "array( 'by' => 'shelf', 'value' => \$this->shelf->value )" )
+			"#[Property]\npublic \\ZestryRouteShelf \$shelf;\n" . $this->open_get_returning( "array( 'by' => 'shelf', 'value' => \$this->shelf->value )" )
 		);
 		$this->write_route(
 			'get',
 			'by-slug',
 			'v1',
 			'/widgets/{slug}',
-			"#[Property( 'A slug.' )]\npublic string \$slug;\n" . $this->open_get_returning( "array( 'by' => 'slug', 'value' => \$this->slug )" )
+			"#[Property]\npublic string \$slug;\n" . $this->open_get_returning( "array( 'by' => 'slug', 'value' => \$this->slug )" )
 		);
 		$this->boot_and_discover();
 
@@ -667,14 +667,14 @@ final class RestApiTest extends TestCase {
 			'a-by-slug',
 			'v1',
 			'/widgets/{slug}',
-			"#[Property( 'A slug.' )]\npublic string \$slug;\n" . $this->open_get_returning( "array( 'by' => 'slug' )" )
+			"#[Property]\npublic string \$slug;\n" . $this->open_get_returning( "array( 'by' => 'slug' )" )
 		);
 		$this->write_route(
 			'get',
 			'b-by-id',
 			'v1',
 			'/widgets/{id}',
-			"#[Property( 'An id.' )]\npublic int \$id;\n" . $this->open_get_returning( "array( 'by' => 'id' )" )
+			"#[Property]\npublic int \$id;\n" . $this->open_get_returning( "array( 'by' => 'id' )" )
 		);
 		$this->boot_and_discover();
 
@@ -695,7 +695,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
 				. "public static function is_even( int \$value ): ?string { return 0 === \$value % 2 ? null : 'Must be even.'; }\n"
 				. $this->open_get_returning_id()
 		);
@@ -721,7 +721,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[{$v}Property( 'Widget ids.' ), {$v}ListOf( 'int' ), {$v}Each( new {$v}Rule( check: [ self::class, 'positive' ] ) ), {$v}Rule( check: [ self::class, 'whole' ] )]\npublic array \$ids;\n"
+			"#[{$v}ListOf( 'int' ), {$v}Each( new {$v}Rule( check: [ self::class, 'positive' ] ) ), {$v}Rule( check: [ self::class, 'whole' ] )]\npublic array \$ids;\n"
 				. "public static function positive( int \$value ): ?string { return \$value > 0 ? null : 'Must be positive.'; }\n"
 				. "public static function whole( array \$value ): ?string { \$GLOBALS['zestry_whole_ran'] = true; return null; }\n"
 				. $this->open_get()
@@ -751,7 +751,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Widget ids.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\ListOf( 'int' )]\npublic array \$ids;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\ListOf( 'int' )]\npublic array \$ids;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { \$GLOBALS['zestry_seen'] = \$this->ids; return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'ids' => \$this->ids ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -779,7 +779,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[Property( 'A name.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: 'strtolower' )]\npublic string \$name = '';\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( sanitize: 'strtolower' )]\npublic string \$name = '';\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { \$GLOBALS['zestry_seen'] = \$this->name; return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'name' => \$this->name ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -830,7 +830,7 @@ final class RestApiTest extends TestCase {
 			'widgets-post',
 			'v1',
 			'/widgets',
-			"#[Property( 'When.' )]\npublic \\DateTimeImmutable \$when;\n" . $this->open_get()
+			"#[Property]\npublic \\DateTimeImmutable \$when;\n" . $this->open_get()
 		);
 		$this->boot_and_discover();
 
@@ -852,7 +852,7 @@ final class RestApiTest extends TestCase {
 			'widgets-post',
 			'v1',
 			'/widgets',
-			"#[Property( 'A name.' ), {$v}Rule( sanitize: [ self::class, 'explode' ] )]\npublic string \$name = '';\n"
+			"#[{$v}Rule( sanitize: [ self::class, 'explode' ] )]\npublic string \$name = '';\n"
 				. "public static function explode( string \$value ): string { throw new \\RuntimeException( 'Ran.' ); }\n"
 				. $this->open_get()
 		);
@@ -874,7 +874,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[Property( 'A name.' ), {$v}Rule( sanitize: [ self::class, 'counted' ] )]\npublic string \$name = '';\n"
+			"#[{$v}Rule( sanitize: [ self::class, 'counted' ] )]\npublic string \$name = '';\n"
 				. "public static function counted( string \$value ): string { \$GLOBALS['zestry_sanitized']++; return \$value; }\n"
 				. $this->open_get()
 		);
@@ -898,7 +898,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( schema: [ 'minimum' => 1 ], check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( schema: [ 'minimum' => 1 ], check: [ self::class, 'is_even' ] )]\npublic int \$id;\n"
 				. "public static function is_even( int \$value ): ?string { return 0 === \$value % 2 ? null : 'Must be even.'; }\n"
 				. $this->open_get_returning_id()
 		);
@@ -930,7 +930,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( {$method}: [ self::class, 'listed' ] )]\npublic int \$id;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( {$method}: [ self::class, 'listed' ] )]\npublic int \$id;\n"
 				. "public static function listed( array \$value ): mixed { return \$value; }\n"
 				. $this->open_get_returning_id()
 		);
@@ -966,7 +966,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[Property( 'A widget id.' )]\npublic int \$id;\n"
+			"#[Property]\npublic int \$id;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return 5 === \$this->id; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -994,7 +994,7 @@ final class RestApiTest extends TestCase {
 			'items',
 			'v1',
 			'/items',
-			"#[Property( 'An id.' )]\npublic int \$id;\n"
+			"#[Property]\npublic int \$id;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { \$GLOBALS['zestry_seen'][] = \$this->id; return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'id' => \$this->id ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1022,13 +1022,13 @@ final class RestApiTest extends TestCase {
 	 */
 	public function test_the_allow_header_lists_a_method_whose_required_fields_were_not_sent(): void {
 		$this->write_route( 'get', 'widgets-get', 'v1', '/widgets', $this->open_get() );
-		$this->write_route( 'post', 'widgets-post', 'v1', '/widgets', "#[Property( 'A name.' )]\npublic string \$name;\n" . $this->open_get() );
+		$this->write_route( 'post', 'widgets-post', 'v1', '/widgets', "#[Property]\npublic string \$name;\n" . $this->open_get() );
 		$this->write_route(
 			'delete',
 			'widgets-delete',
 			'v1',
 			'/widgets',
-			"#[Property( 'A reason.' )]\npublic string \$reason;\n"
+			"#[Property]\npublic string \$reason;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return '' !== \$this->reason; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( null, 204 ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1069,7 +1069,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[Property( 'When.' )]\npublic \\DateTimeImmutable \$when;\n" . $this->open_get()
+			"#[Property]\npublic \\DateTimeImmutable \$when;\n" . $this->open_get()
 		);
 		$this->boot_and_discover();
 
@@ -1087,7 +1087,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The widget name.' )]\npublic string \$name;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic string \$name;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { \$GLOBALS['zestry_handle_ran'] = true; return new WP_REST_Response( [] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1111,7 +1111,7 @@ final class RestApiTest extends TestCase {
 			'gizmos',
 			'v1',
 			'/gizmos',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A gizmo name.' )]\npublic string \$name = '';\n" . $this->open_get()
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic string \$name = '';\n" . $this->open_get()
 		);
 
 		$this->boot_and_discover();
@@ -1141,8 +1141,8 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The widget to return.' )]\npublic int \$id;\n"
-				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'How to sort.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'date', 'title', 'slug' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic int \$id;\n"
+				. "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\OneOf( 'date', 'title', 'slug' )]\n"
 				. "public string \$order_by = 'date';\n"
 				. "public function args(): array {\n"
 				. "    return array(\n"
@@ -1277,7 +1277,7 @@ final class RestApiTest extends TestCase {
 			'widgets',
 			'v1',
 			'/widgets/{id}',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_numeric' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'absint' )]\npublic int \$id;\n" . $this->open_get_returning_id()
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rule( check: 'is_numeric' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'absint' )]\npublic int \$id;\n" . $this->open_get_returning_id()
 		);
 		$this->boot_and_discover();
 
@@ -1294,7 +1294,7 @@ final class RestApiTest extends TestCase {
 			'uploads',
 			'v1',
 			'/uploads',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The image to attach.' )]\npublic \\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic \\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'name' => \$this->image->name, 'ok' => \$this->image->is_ok() ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1336,7 +1336,7 @@ final class RestApiTest extends TestCase {
 			'uploads',
 			'v1',
 			'/uploads',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The image, if any.' )]\npublic ?\\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image = null;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic ?\\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image = null;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'image' => null === \$this->image ? null : \$this->image->tmp_name ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1365,7 +1365,7 @@ final class RestApiTest extends TestCase {
 			'uploads',
 			'v1',
 			'/uploads',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'The image to attach.' )]\npublic \\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic \\Zestry\\WPToolkit\\Modules\\Request\\UploadedFile \$image;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { \$GLOBALS['zestry_handle_ran'] = true; return new WP_REST_Response( [] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1391,7 +1391,7 @@ final class RestApiTest extends TestCase {
 			'shipping',
 			'v1',
 			'/shipping',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Two-letter country code.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Pattern( '^[A-Z]{2}\$' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Pattern( '^[A-Z]{2}\$' )]\n"
 				. "public string \$country = 'GB';\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { \$GLOBALS['zestry_handle_ran'] = true; return new WP_REST_Response( [ 'country' => \$this->country ] ); }\n"
@@ -1433,7 +1433,7 @@ final class RestApiTest extends TestCase {
 			'shipping',
 			'v1',
 			'/shipping',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Country code.' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtoupper' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Pattern( '^[A-Za-z]{2}\$' )]\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Sanitize( 'strtoupper' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Pattern( '^[A-Za-z]{2}\$' )]\n"
 				. "public string \$country = 'GB';\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'country' => \$this->country ] ); }\n"
@@ -1462,7 +1462,7 @@ final class RestApiTest extends TestCase {
 			'settings',
 			'v1',
 			'/settings',
-			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Whatever the caller keeps here.' )]\npublic \\stdClass \$params;\n"
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic \\stdClass \$params;\n"
 				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
 				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( [ 'colour' => \$this->params->colour, 'deep' => \$this->params->nested->level ] ); }\n"
 				. 'public function schema(): ?array { return null; }'
@@ -1889,7 +1889,7 @@ final class RestApiTest extends TestCase {
 	 * @return string
 	 */
 	private function bound_id(): string {
-		return "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'A widget id.' )]\npublic string \$id = '';\n";
+		return "#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property]\npublic string \$id = '';\n";
 	}
 
 	/**

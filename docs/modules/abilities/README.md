@@ -78,7 +78,7 @@ return new class extends Ability {
         return true;
     }
 
-    #[Property( 'The draft to publish.' )]
+    #[Property]
     public int $id;
 
     public function permission_check( mixed $input ): bool {

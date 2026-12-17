@@ -20,7 +20,7 @@ use Acme\Plugin\Core\Modules\Validation\Property;
 use Acme\Plugin\Core\Modules\Validation\Rules\Range;
 
 return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
-    #[Property( 'The widget to return.' ), Range( min: 1 )]
+    #[Range( min: 1 )]
     public int $id;
 
     public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -62,7 +62,6 @@ declare( strict_types=1 );
 
 use Acme\Plugin\Core\Modules\RestApi\Route;
 use Acme\Plugin\Core\Modules\RestApi\RestRoute;
-// use Acme\Plugin\Core\Modules\Validation\Property;
 // use Acme\Plugin\Core\Modules\Validation\Rule;
 // use Acme\Plugin\Core\Modules\Validation\Rules\Range;
 
@@ -75,7 +74,7 @@ return Route::get(
 		// typed property. A property with no default is required.
 		// Uncomment to use:
 
-		// #[Property( 'The widget to return.' ), Range( min: 1 )]
+		// #[Range( min: 1 )]
 		// public int $id;
 
 		// A rule that states its limit in the schema lets a client read the limit
@@ -93,12 +92,9 @@ return Route::get(
 		// When a second property needs the same rule, `wp zt make rule` gives it a
 		// class.
 
-		// An attribute cannot contain `__()`. To translate a description, drop it
-		// from the attribute and return it from args(). That method adds to the
-		// declarations, so the property keeps its type, rules and required state:
-
-		// #[Property]
-		// public int $id;
+		// Describe a parameter in args(), where `__()` can translate it. This adds
+		// to the declarations: the property keeps its type, rules and required
+		// state:
 
 		// public function args(): array {
 		//     return array(

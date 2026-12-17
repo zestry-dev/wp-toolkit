@@ -110,7 +110,7 @@ These nine modules do nothing on their own. They are listed in `bootstrap.php` l
 |---|---|---|
 | [`options`](modules/options/) | Settings, one array per plugin or group | `$this->with( Options::class )->get( 'per_page', 10 )` |
 | [`path`](modules/path/) | Plugin-relative paths and URLs | `$this->with( Path::class )->get_plugin_url( 'logo.png' )` |
-| [`validation`](modules/validation/) | Declared properties become a schema, a check and a built object | `#[Property( 'Which one.' ), Range( min: 1 )] public int $id;` |
+| [`validation`](modules/validation/) | Declared properties become a schema, a check and a built object | `#[Range( min: 1 )] public int $id;` |
 | [`request`](modules/request/) | What a route or action was sent, uploads included | `$this->with( Request::class )->get_submitted_values( $action )` |
 | [`views`](modules/views/) | Renders `resources/views/*.php` templates | `$this->with( Views::class )->render( 'emails/receipt', $data )` |
 | [`db`](modules/db/) | Names your tables and WordPress's | `$this->with( DB::class )->get_table( 'events' )` |

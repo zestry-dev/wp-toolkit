@@ -156,13 +156,11 @@ abstract class RestRoute implements PluginAware {
 	/**
 	 * State the parts of an argument's schema an attribute cannot carry.
 	 *
-	 * The usual use is a translated description. An attribute allows only
-	 * constant expressions, so `__()` cannot go inside one. Leave the
-	 * description off the attribute and name the argument here:
+	 * The usual use is a description, which goes here so `__()` can translate
+	 * it:
 	 *
 	 * ```
-	 * // Still the declaration: the type, the default and the binding come from
-	 * // here. Only the description moved.
+	 * // The type, the default and the binding still come from here.
 	 * #[Property]
 	 * public string $order_by = 'date';
 	 *

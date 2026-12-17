@@ -22,7 +22,7 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  */
 trait ValidationSchemaPaged {
 
-	#[Property( 'Which page.' )]
+	#[Property]
 	public int $page = 1;
 }
 
@@ -55,10 +55,10 @@ enum ValidationSchemaOrder {
  */
 final class ValidationSchemaParcel extends Structure {
 
-	#[Property( 'How heavy, in grams.' )]
+	#[Property]
 	public readonly int $weight;
 
-	#[Property( 'Where it is going.' )]
+	#[Property]
 	public string $destination = 'GB';
 }
 
@@ -67,10 +67,10 @@ final class ValidationSchemaParcel extends Structure {
  */
 final class ValidationSchemaAddress extends Structure {
 
-	#[Property( 'Street and number.' )]
+	#[Property]
 	public string $line1;
 
-	#[Property( 'Two-letter country code.' ), Pattern( '^[A-Z]{2}$' )]
+	#[Pattern( '^[A-Z]{2}$' )]
 	public string $country = 'US';
 }
 
@@ -108,13 +108,13 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_the_property_states_the_type_and_whether_it_is_required(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Which one.' )]
+				#[Property]
 				public int $id;
 
-				#[Property( 'Whether to notify.' )]
+				#[Property]
 				public bool $notify = true;
 
-				#[Property( 'A rating, if given.' )]
+				#[Property]
 				public ?float $rating = null;
 
 				// No attribute: not an argument, and not in the schema.
@@ -134,7 +134,7 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_rule_states_its_keywords_beside_the_derived_type(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'How to sort.' ), OneOf( 'date', 'title' )]
+				#[OneOf( 'date', 'title' )]
 				public string $order_by = 'date';
 
 				// An associative payload is a JSON object, which PHP's `array`
@@ -149,10 +149,38 @@ final class ValidationSchemaTest extends TestCase {
 		$this->assertSame( 'object', $schema['properties']['extra']['type'] );
 	}
 
+	/**
+	 * #[Property] took a description until 0.6.0. PHP ignores an extra
+	 * argument to a constructor, so without this check an old description
+	 * would vanish from a published schema without a word.
+	 */
+	public function test_a_description_on_the_attribute_is_refused_naming_the_property(): void {
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessageMatches( '/::\$order_id: #\[Property\] takes no description/' );
+
+		$this->validation()->get_schema(
+			new class() {
+				#[Property( 'The order to cancel.' )]
+				public int $order_id;
+			}
+		);
+	}
+
+	public function test_a_named_description_is_refused_too(): void {
+		$this->expectException( \InvalidArgumentException::class );
+
+		$this->validation()->get_schema(
+			new class() {
+				#[Property( description: 'The order to cancel.' )]
+				public int $order_id;
+			}
+		);
+	}
+
 	public function test_a_class_typed_argument_becomes_a_nested_object(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Where to ship it.' )]
+				#[Property]
 				public ValidationSchemaAddress $address;
 			}
 		);
@@ -160,7 +188,6 @@ final class ValidationSchemaTest extends TestCase {
 		$address = $schema['properties']['address'];
 
 		$this->assertSame( 'object', $address['type'] );
-		$this->assertSame( 'Where to ship it.', $address['description'] );
 		$this->assertSame( 'string', $address['properties']['line1']['type'] );
 		$this->assertSame( '^[A-Z]{2}$', $address['properties']['country']['pattern'] );
 		$this->assertSame( array( 'line1' ), $address['required'], 'The nested rules are the same rules.' );
@@ -169,7 +196,7 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_list_of_structures_names_its_class(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Where to ship each parcel.' ), ListOf( ValidationSchemaAddress::class )]
+				#[ListOf( ValidationSchemaAddress::class )]
 				public array $addresses;
 			}
 		);
@@ -182,10 +209,10 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_backed_enum_argument_publishes_its_values(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'What state it is in.' )]
+				#[Property]
 				public ValidationSchemaStatus $status;
 
-				#[Property( 'How urgent, if stated.' )]
+				#[Property]
 				public ?ValidationSchemaPriority $priority = null;
 			}
 		);
@@ -206,7 +233,7 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_pure_enum_argument_publishes_its_case_names(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Which way round.' )]
+				#[Property]
 				public ValidationSchemaOrder $order;
 			}
 		);
@@ -217,13 +244,13 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_an_enum_argument_arrives_as_a_case(): void {
 		$target = new class() {
-			#[Property( 'What state it is in.' )]
+			#[Property]
 			public ValidationSchemaStatus $status;
 
-			#[Property( 'Which way round.' )]
+			#[Property]
 			public ValidationSchemaOrder $order;
 
-			#[Property( 'Every state to include.' ), ListOf( ValidationSchemaStatus::class )]
+			#[ListOf( ValidationSchemaStatus::class )]
 			public array $states = array();
 		};
 
@@ -248,7 +275,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_value_naming_no_case_is_refused(): void {
 		$target = new class() {
-			#[Property( 'What state it is in.' )]
+			#[Property]
 			public ValidationSchemaStatus $status;
 		};
 
@@ -325,10 +352,6 @@ final class ValidationSchemaTest extends TestCase {
 				'#[Property] public ?\DateTimeInterface $subject = null;',
 				array( 'type' => array( 'string', 'null' ), 'format' => 'date-time' ),
 			),
-			'described'         => array(
-				"#[Property( 'Which one.' )] public int \$subject;",
-				array( 'type' => 'integer', 'description' => 'Which one.' ),
-			),
 		);
 	}
 
@@ -339,13 +362,13 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_free_form_object_argument_is_described_and_bound(): void {
 		$target = new class() {
-			#[Property( 'Whatever the client keeps here.' )]
+			#[Property]
 			public \stdClass $meta;
 
-			#[Property( 'Anything at all.' )]
+			#[Property]
 			public object $extra;
 
-			#[Property( 'Several of them.' ), ListOf( \stdClass::class )]
+			#[ListOf( \stdClass::class )]
 			public array $blobs = array();
 		};
 
@@ -380,13 +403,13 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_an_empty_object_binds_where_an_object_is_declared(): void {
 		$target = new class() {
-			#[Property( 'Whatever the client keeps here.' )]
+			#[Property]
 			public \stdClass $meta;
 
-			#[Property( 'Anything at all.' )]
+			#[Property]
 			public object $extra;
 
-			#[Property( 'Several of them.' ), ListOf( \stdClass::class )]
+			#[ListOf( \stdClass::class )]
 			public array $blobs = array();
 		};
 
@@ -413,10 +436,10 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_an_empty_list_stays_a_list_where_an_array_is_declared(): void {
 		$target = new class() {
-			#[Property( 'Plain values.' ), ListOf( 'string' )]
+			#[ListOf( 'string' )]
 			public array $tags = array( 'untouched' );
 
-			#[Property( 'Whatever the client keeps here.' )]
+			#[Property]
 			public \stdClass $meta;
 		};
 
@@ -443,7 +466,7 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_free_form_object_can_still_be_narrowed(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'Settings.' )]
+				#[Property]
 				public \stdClass $settings;
 			},
 			array( 'properties' => array( 'settings' => array( 'properties' => array( 'theme' => array( 'type' => 'string' ) ) ) ) )
@@ -470,10 +493,10 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_a_date_argument_arrives_as_a_date(): void {
 		$target = new class() {
-			#[Property( 'When it happened.' )]
+			#[Property]
 			public \DateTimeImmutable $when;
 
-			#[Property( 'When it is due, if ever.' )]
+			#[Property]
 			public ?\DateTimeInterface $due = null;
 		};
 
@@ -489,7 +512,7 @@ final class ValidationSchemaTest extends TestCase {
 	public function test_a_readonly_structure_is_described_and_built(): void {
 		$schema = $this->validation()->get_schema(
 			new class() {
-				#[Property( 'What is being shipped.' )]
+				#[Property]
 				public ValidationSchemaParcel $parcel;
 			}
 		);
@@ -502,7 +525,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_a_default_is_applied_when_the_caller_omits_it(): void {
 		$target = new class() {
-			#[Property( 'What is being shipped.' )]
+			#[Property]
 			public ValidationSchemaParcel $parcel;
 		};
 
@@ -522,7 +545,7 @@ final class ValidationSchemaTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'Anything.' )]
+				#[Property]
 				public \ArrayObject $thing;
 			}
 		);
@@ -563,10 +586,10 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_file_argument_is_left_out_of_a_schema(): void {
 		$target = new class() {
-			#[Property( 'The image to attach.' )]
+			#[Property]
 			public UploadedFile $image;
 
-			#[Property( 'What to call it.' )]
+			#[Property]
 			public string $title = '';
 		};
 
@@ -584,10 +607,10 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_file_argument_is_absent_from_a_routes_args(): void {
 		$target = new class() {
-			#[Property( 'The image to attach.' )]
+			#[Property]
 			public UploadedFile $image;
 
-			#[Property( 'What to call it.' )]
+			#[Property]
 			public string $title = '';
 		};
 
@@ -601,7 +624,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_a_file_argument_with_a_default_is_optional(): void {
 		$target = new class() {
-			#[Property( 'The image, if there is one.' )]
+			#[Property]
 			public ?UploadedFile $image = null;
 		};
 
@@ -610,7 +633,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_a_file_argument_arrives_as_an_uploaded_file(): void {
 		$target = new class() {
-			#[Property( 'The image to attach.' )]
+			#[Property]
 			public UploadedFile $image;
 		};
 
@@ -646,7 +669,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_file_value_that_is_not_an_upload_is_refused(): void {
 		$target = new class() {
-			#[Property( 'The image to attach.' )]
+			#[Property]
 			public UploadedFile $image;
 		};
 
@@ -662,7 +685,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_multi_file_argument_is_untangled_into_one_per_file(): void {
 		$target = new class() {
-			#[Property( 'Every page.' ), ListOf( UploadedFile::class )]
+			#[ListOf( UploadedFile::class )]
 			public array $pages;
 		};
 
@@ -691,7 +714,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_one_file_sent_to_a_multi_file_argument_is_still_a_list(): void {
 		$target = new class() {
-			#[Property( 'Every page.' ), ListOf( UploadedFile::class )]
+			#[ListOf( UploadedFile::class )]
 			public array $pages;
 		};
 
@@ -912,7 +935,7 @@ final class ValidationSchemaTest extends TestCase {
 		$target = new class() {
 			use ValidationSchemaPaged;
 
-			#[Property( 'Its own.' )]
+			#[Property]
 			public string $own = '';
 		};
 
@@ -936,7 +959,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_date_argument_refuses_what_is_not_a_moment( string $sent ): void {
 		$target = new class() {
-			#[Property( 'When to send it.' )]
+			#[Property]
 			public \DateTimeImmutable $send_at;
 		};
 
@@ -964,7 +987,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_date_argument_accepts_a_moment( string $sent, string $expected ): void {
 		$target = new class() {
-			#[Property( 'When to send it.' )]
+			#[Property]
 			public \DateTimeImmutable $send_at;
 		};
 
@@ -998,7 +1021,7 @@ final class ValidationSchemaTest extends TestCase {
 		update_option( 'timezone_string', 'Australia/Sydney' );
 
 		$target = new class() {
-			#[Property( 'When to send it.' )]
+			#[Property]
 			public \DateTimeImmutable $send_at;
 		};
 
@@ -1016,7 +1039,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_a_nullable_date_accepts_null_and_absence(): void {
 		$target = new class() {
-			#[Property( 'When to send it, if ever.' )]
+			#[Property]
 			public ?\DateTimeInterface $send_at = null;
 		};
 
@@ -1044,7 +1067,7 @@ final class ValidationSchemaTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'Some things.' )]
+				#[Property]
 				public array $things;
 			}
 		);
@@ -1056,7 +1079,7 @@ final class ValidationSchemaTest extends TestCase {
 
 		$this->validation()->get_schema(
 			new class() {
-				#[Property( 'Anything at all.' )]
+				#[Property]
 				public $whatever;
 			}
 		);
@@ -1064,10 +1087,10 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_a_structure_is_built_without_calling_its_constructor(): void {
 		$target = new class() {
-			#[Property( 'Where to ship it.' )]
+			#[Property]
 			public ValidationSchemaAddress $address;
 
-			#[Property( 'Where else.' ), ListOf( ValidationSchemaAddress::class )]
+			#[ListOf( ValidationSchemaAddress::class )]
 			public array $others = array();
 		};
 
@@ -1089,7 +1112,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_an_absent_value_leaves_the_declared_default_alone(): void {
 		$target = new class() {
-			#[Property( 'Whether to notify.' )]
+			#[Property]
 			public bool $notify = true;
 		};
 
@@ -1100,7 +1123,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_prepare_validates_then_sanitizes(): void {
 		$target = new class() {
-			#[Property( 'A name.' ), Rule( check: 'is_string' ), Sanitize( 'trim' )]
+			#[Rule( check: 'is_string' ), Sanitize( 'trim' )]
 			public string $name;
 		};
 
@@ -1111,7 +1134,7 @@ final class ValidationSchemaTest extends TestCase {
 
 	public function test_prepare_refuses_with_the_code_its_caller_asked_for(): void {
 		$target = new class() {
-			#[Property( 'A number.' ), Rule( check: 'is_int' )]
+			#[Rule( check: 'is_int' )]
 			public int $count;
 		};
 
@@ -1141,10 +1164,10 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_an_argument_left_out_of_a_second_bind_returns_to_its_default(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			public ?string $slug = null;
 
-			#[Property( 'How many.' )]
+			#[Property]
 			public int $limit = 10;
 		};
 
@@ -1168,7 +1191,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_an_argument_with_no_default_goes_back_to_uninitialized(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			public int $id;
 		};
 
@@ -1193,10 +1216,10 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_protected_argument_is_cleared_too(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			protected ?string $slug = null;
 
-			#[Property( 'A number.' )]
+			#[Property]
 			protected int $count;
 
 			public function get_slug(): ?string {
@@ -1229,7 +1252,7 @@ final class ValidationSchemaTest extends TestCase {
 	 */
 	public function test_a_readonly_argument_still_reports_itself_rather_than_being_cleared(): void {
 		$target = new class() {
-			#[Property( 'Which one.' )]
+			#[Property]
 			public readonly int $id;
 		};
 
@@ -1248,6 +1271,6 @@ final class ValidationSchemaTest extends TestCase {
 // phpcs:ignore Squiz.Classes.ClassFileName.NoMatch, PSR1.Classes.ClassDeclaration.MultipleClasses
 final class ValidationSchemaCycle extends Structure {
 
-	#[Property( 'Itself, forever.' )]
+	#[Property]
 	public ValidationSchemaCycle $inner;
 }

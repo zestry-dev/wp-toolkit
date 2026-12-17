@@ -10,10 +10,10 @@ A value with properties of its own, built from an array by `Validation`. A booki
 ```php
 final class Booking extends Structure {
 
-    #[Property( 'Guest email.' ), Email]
+    #[Email]
     public string $email;
 
-    #[Property( 'Anything we should know.' )]
+    #[Property]
     public ?string $note = null;
 }
 ```

@@ -52,6 +52,7 @@ Each release starts with a table of its changes. The Change column links to the 
 | [Fields keep backslashes and return their default](#fields-keep-backslashes-and-return-their-default) | you have the `fields` module | Remove slashing you added by hand, and state `items` on an array field shown in REST. |
 | [Duplicates and class rules and args parameters are checked](#duplicates-and-class-rules-and-args-parameters-are-checked) | you have the `validation` module | Check lists with `Distinct`, class rules that state a limit, and typed `args()` parameters. |
 | [An AJAX error is one object](#an-ajax-error-is-one-object) | you have the `ajax` module | Read `response.data.code` and `response.data.message` in your JavaScript. |
+| [Property takes no description](#property-takes-no-description) | a `#[Property]` in your code passes a description | Move each description into `args()` or `input_schema()`, or into a docblock where nothing publishes it. |
 
 ### Names your plugin builds join its slug with an underscore
 
@@ -270,6 +271,25 @@ The error's data joins the object, except its `status`:
 ```json
 {"success":false,"data":{"code":"slug_taken","message":"That slug is taken.","field":"slug"}}
 ```
+
+### Property takes no description
+
+An attribute cannot call `__()`, so a description there was never translated. Now it lives in the schema alone:
+
+```php
+#[Property]
+public int $order_id;
+
+public function input_schema(): array {
+    return array(
+        'properties' => array(
+            'order_id' => array( 'description' => __( 'The order to cancel.', 'acme' ) ),
+        ),
+    );
+}
+```
+
+A route's `args()` takes the same entry without the `properties` level. An AJAX action and a `parse()` target publish no schema, so a description there was read by nobody: keep it as a docblock on the property. A rule beside the attribute declares the property alone, so `#[Property( '…' ), Email]` becomes `#[Email]`.
 
 ## 0.5.0
 

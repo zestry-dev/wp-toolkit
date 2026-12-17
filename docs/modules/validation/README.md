@@ -17,7 +17,7 @@ $validation = $this->with( Validation::class );
 
 final class Guest extends Structure {
 
-    #[Property( 'The guest\'s name.' )]
+    #[Property]
     public string $name;
 
     #[Email]
@@ -26,7 +26,7 @@ final class Guest extends Structure {
 
 final class Booking extends Structure {
 
-    #[Property( 'The workshop to book.' )]
+    #[Property]
     public int $workshop_id;
 
     #[ListOf( Guest::class ), Count( max: 8 )]
@@ -96,7 +96,7 @@ Every problem is reported, one per place, keyed by a path such as `guests[2].ema
 
 ## Translating
 
-An attribute takes only constant expressions, so `__()` cannot go in one. Pass a partial schema instead. It goes in `$overrides` here, `args()` on a route and `input_schema()` on an ability:
+A description lives in the schema, never on an attribute, so `__()` can translate it. Pass a partial schema: `$overrides` here, `args()` on a route and `input_schema()` on an ability:
 
 ```php
 array(
@@ -147,7 +147,7 @@ Related classes:
 - [`NotBlank`](not-blank.md) — attribute, a string with at least one character that is not a space
 - [`OneOf`](one-of.md) — attribute, the only values allowed
 - [`Pattern`](pattern.md) — attribute, a regular expression a string must match
-- [`Property`](property.md) — attribute, declares a property as part of its class's shape, and describes it
+- [`Property`](property.md) — attribute, declares a property as part of its class's shape
 - [`Range`](range.md) — attribute, the values a number may take
 - [`Rule`](rule.md) — attribute, a limit on a value, written once and used on any property
 - [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed its schema

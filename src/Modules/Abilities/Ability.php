@@ -63,7 +63,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *         return Effect::Update;
  *     }
  *
- *     #[Property( 'The order to cancel.' )]
+ *     #[Property]
  *     public int $order_id;
  *
  *     public function permission_check( mixed $input ): bool {
@@ -201,13 +201,11 @@ abstract class Ability implements PluginAware {
 	 * onto the object. Your array is merged into the generated schema. A property
 	 * you do not mention stays as generated.
 	 *
-	 * An attribute argument allows only constant expressions, so `__()` cannot go
-	 * inside one. To translate a description, leave it off the attribute and name
-	 * the property here:
+	 * Describe each input here, where `__()` can translate it. An agent reads the
+	 * description to decide what to send:
 	 *
 	 * ```
-	 * // Still the declaration: the type, the required-ness and the binding are
-	 * // all still coming from here. Only the description moved.
+	 * // The type, the required-ness and the binding still come from here.
 	 * #[Property]
 	 * public int $order_id;
 	 *
@@ -246,7 +244,7 @@ abstract class Ability implements PluginAware {
 	 * properties then reads two:
 	 *
 	 * ```
-	 * #[Property( 'Which properties to return. All of them, if you leave it out.' )]
+	 * #[Property]
 	 * #[ListOf( 'string' ), Each( new OneOf( 'id', 'title', 'status' ) )]
 	 * public array $fields = array( 'id', 'title', 'status' );
 	 * ```

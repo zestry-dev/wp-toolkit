@@ -21,7 +21,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * A string with at least one character that is not a space.
  *
  * ```
- * #[Property( 'Your name.' ), NotBlank, Length( max: 80 ), Sanitize( 'trim' )]
+ * #[NotBlank, Length( max: 80 ), Sanitize( 'trim' )]
  * public string $name;
  * ```
  *

@@ -34,7 +34,7 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * final class Guest extends Structure {
  *
- *     #[Property( 'The guest\'s name.' )]
+ *     #[Property]
  *     public string $name;
  *
  *     #[Email]
@@ -43,7 +43,7 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * final class Booking extends Structure {
  *
- *     #[Property( 'The workshop to book.' )]
+ *     #[Property]
  *     public int $workshop_id;
  *
  *     #[ListOf( Guest::class ), Count( max: 8 )]
@@ -130,9 +130,9 @@ use Zestry\WPToolkit\Modules\Request\UploadedFile;
  *
  * ## Translating
  *
- * An attribute takes only constant expressions, so `__()` cannot go in one.
- * Pass a partial schema instead. It goes in `$overrides` here, `args()` on a
- * route and `input_schema()` on an ability:
+ * A description lives in the schema, never on an attribute, so `__()` can
+ * translate it. Pass a partial schema: `$overrides` here, `args()` on a route
+ * and `input_schema()` on an ability:
  *
  * ```
  * array(
@@ -867,6 +867,15 @@ class Validation extends Module {
 		foreach ( $property->getAttributes() as $attribute ) {
 			switch ( $attribute->getName() ) {
 				case Property::class:
+					if ( array() !== $attribute->getArguments() ) {
+						throw new \InvalidArgumentException(
+							\sprintf(
+								'%s: #[Property] takes no description. State it in args() on a route or input_schema() on an ability, where __() can translate it.',
+								\esc_html( $label )
+							)
+						);
+					}
+
 					$declared ??= $attribute->newInstance();
 					break;
 				case ListOf::class:
@@ -985,7 +994,6 @@ class Validation extends Module {
 				'property'    => $property,
 				'nullable'    => $type->allowsNull(),
 				'rules'       => $rules,
-				'description' => null !== $declared ? $declared->description : '',
 				'has_default' => $has_default,
 				'default'     => $default,
 			)
@@ -1446,10 +1454,6 @@ class Validation extends Module {
 			}
 
 			$properties[ $name ] = $this->get_slot_schema( $slot, $depth );
-
-			if ( '' !== $slot['description'] ) {
-				$properties[ $name ] = array( 'description' => $slot['description'] ) + $properties[ $name ];
-			}
 
 			if ( $slot['has_default'] ) {
 				$default = $this->to_array( $slot['default'] );

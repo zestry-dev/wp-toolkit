@@ -33,7 +33,7 @@ The page that triggers the action gets its URL, with a nonce attached, from the 
 Declare each input as a typed property with `Property`, as in a route and an ability. Read it as `$this->post_id`:
 
 ```php
-#[Property( 'Which post to act on.' )]
+#[Property]
 public int $post_id;
 ```
 
@@ -80,7 +80,7 @@ return new class() extends AjaxAction {
 	// $this->post_id, not $_POST['post_id']. A rule on the property refuses the
 	// request after permission_check(). Uncomment to use:
 	//
-	// #[Property( 'Which post to act on.' )]
+	// #[Property]
 	// public int $post_id;
 
 

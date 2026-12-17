@@ -264,7 +264,7 @@ use Acme\Books\Core\Modules\Validation\Rules\Sanitize;
 
 return Route::get( 'v1', '/books', new class extends RestRoute {
 
-    #[Property( 'Words to match in the title.' ), Length( max: 100 ), Sanitize( 'sanitize_text_field' )]
+    #[Length( max: 100 ), Sanitize( 'sanitize_text_field' )]
     public string $search = '';
 
     public function permission_check( WP_REST_Request $request ): bool|WP_Error {
