@@ -552,7 +552,8 @@ class Queue extends Module implements Bootable {
 		}
 
 		// $sql is built above from literals and placeholders only; every value is in $params.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		// Plugin Check cannot follow a query built over several lines, so its sniff is named too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A );
 
 		if ( ! \is_array( $rows ) || array() === $rows ) {
@@ -638,7 +639,8 @@ class Queue extends Module implements Bootable {
 		}
 
 		// $sql is built above from literals and placeholders only; every value is in $params.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		// Plugin Check cannot follow a query built over several lines, so its sniff is named too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		return (int) $wpdb->query( $wpdb->prepare( $sql, $params ) );
 	}
 
@@ -670,7 +672,8 @@ class Queue extends Module implements Bootable {
 		}
 
 		// $sql is built above from literals and placeholders only; every value is in $params.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		// Plugin Check cannot follow a query built over several lines, so its sniff is named too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		return (int) $wpdb->query( $wpdb->prepare( $sql, $params ) );
 	}
 
@@ -698,7 +701,8 @@ class Queue extends Module implements Bootable {
 		$sql .= ' GROUP BY status';
 
 		// $sql is built above from literals and placeholders only; every value is in $params.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		// Plugin Check cannot follow a query built over several lines, so its sniff is named too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A );
 
 		$counts = \array_fill_keys( self::get_statuses(), 0 );
@@ -747,7 +751,8 @@ class Queue extends Module implements Bootable {
 		$params[] = \max( 1, $limit );
 
 		// $sql is built above from literals and placeholders only; every value is in $params.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		// Plugin Check cannot follow a query built over several lines, so its sniff is named too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A );
 
 		return \array_map( array( $this, 'hydrate_row' ), \is_array( $rows ) ? $rows : array() );
@@ -1008,7 +1013,10 @@ class Queue extends Module implements Bootable {
 
 			$sql .= ' ORDER BY available_at ASC, id ASC LIMIT 1';
 
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			// $sql is built above from literals and placeholders only, one %s per runnable job;
+			// every value is in $params. Plugin Check cannot follow a query built over several
+			// lines, so its sniff is named too.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$row = $wpdb->get_row( $wpdb->prepare( $sql, $params ), ARRAY_A );
 
 			if ( ! \is_array( $row ) ) {
