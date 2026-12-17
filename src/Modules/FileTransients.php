@@ -22,83 +22,20 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
 /**
  * Stores values in PHP files that OPcache holds in memory.
  *
- * It has the same four methods as {@see Transients}: `get`, `set`, `has` and
- * `delete`. Each value is a PHP file that returns an array:
+ * It works like WordPress transients, with `get`, `set`, `has` and `delete`, plus
+ * {@see remember()}, {@see flush()} and {@see prune()}.
  *
- * - With OPcache, the array already sits in shared memory.
- * - A transient of the same size is read from the database and unserialized
- *   every time.
- * - An example is an index of a remote catalog: large, and read often.
+ * Each value is a PHP file that returns an array. With OPcache, the array
+ * already sits in shared memory. A transient of the same size is read from the
+ * database and unserialized every time.
  *
- * **Files or nothing.** Without OPcache, each file is compiled again on every
- * request. That is slower than the transient it replaces.
- *
- * The files are used only when OPcache is on and the folder is writable.
- * Otherwise nothing is stored:
- *
- * - {@see set()} does nothing.
- * - {@see get()} returns your fallback.
- * - {@see has()} is false.
- *
- * Rebuild the value, as for any cache miss.
- *
- * {@see is_available()} says which case you are in. {@see get_unavailable_reason()}
- * says why, in a sentence you can show an administrator.
- *
- * The `{slug}_file_transients_enabled` filter receives that answer and can change
- * it. The slug keeps its dashes, as in `acme-plugin_file_transients_enabled`:
- *
- * - `false` turns the files off.
- * - `true` uses them even without OPcache, which is slower than a transient.
- *
- * The module asks once per request.
- *
- * **Values:** arrays, strings, numbers, booleans and null, nested.
- *
- * - They come back exactly as stored, `false` and `null` included. {@see has()}
- *   tells a stored `null` from a missing key.
- * - An object, a closure or a resource is not stored, because a file can only
- *   hold what `var_export()` writes. `_doing_it_wrong()` reports it.
- * - An empty key throws, as it does for {@see Transients}.
- *
- * **No transient hooks.** {@see Transients} calls `set_transient()`.
- * WordPress's own `pre_transient_{$key}`, `set_transient_{$key}` and the other
- * hooks fire, and an object-cache plugin sees every call.
- *
- * This module never calls that API. None of those hooks fire, and no object
- * cache is involved.
- *
- * **Where:** the files are in a `cache` folder inside
- * {@see Path::get_plugin_protected_dir()}, which is `wp-content/<slug>/protected`.
- * Each site of a multisite network has its own folder. A direct request for a
- * file gets nothing, because each file exits before its value unless WordPress
- * loaded it.
- *
- * > [!CAUTION]
- * > **Keep secrets out of the FileTransients cache folder.** The values are not
- * > encrypted, so anyone who can read the server's files can read them.
- * > Anything that can write to the folder can run code through it, so never let
- * > another tool write there.
- *
- * **A write from another process may not be seen at once.** It may come from
- * WP-CLI, another server, or a host whose `opcache.restrict_api` blocks
- * invalidation. PHP-FPM then keeps its cached copy until OPcache revalidates
- * (`opcache.validate_timestamps`, `opcache.revalidate_freq`) or restarts.
+ * Use it for large values read on most requests, such as an index of a remote
+ * catalog.
  *
  * > [!IMPORTANT]
  * > **wordpress.org accepts writes to wp-content outside uploads only from
  * > plugins that need them.** Caching, backup and migration plugins qualify, and
  * > its review may refuse any other plugin that uses this module.
- *
- * **Keys come from a set you control**, such as a catalog name or a locale.
- * Never build a key from what a request sent.
- *
- * A site keeps at most {@see FileTransients::MAX_FILES} values. A new key past
- * that is not stored, and with `WP_DEBUG` on, `_doing_it_wrong()` reports it.
- *
- * **Treat every value as optional**, as with any transient: {@see flush()} or a
- * deploy can remove it. {@see prune()} deletes expired files, and runs with
- * WordPress's daily cleanup of expired transients.
  *
  * @example Caching a large index
  * ```
@@ -109,6 +46,71 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  *     DAY_IN_SECONDS
  * );
  * ```
+ *
+ * ## When nothing is stored
+ *
+ * Without OPcache, each file is compiled again on every request. That is slower
+ * than the transient it replaces.
+ *
+ * So the files are used only when OPcache is on and the folder is writable.
+ * Otherwise nothing is stored:
+ *
+ * - {@see set()} does nothing.
+ * - {@see get()} returns your fallback.
+ * - {@see has()} is false.
+ *
+ * Rebuild the value, as for any cache miss. Treat every value as optional:
+ * {@see flush()} or a deploy can remove it.
+ *
+ * {@see is_available()} says which case you are in. {@see get_unavailable_reason()}
+ * says why, in a sentence you can show an administrator. The module asks once
+ * per request.
+ *
+ * The `{slug}_file_transients_enabled` filter receives that answer and can change
+ * it, as in `acme-plugin_file_transients_enabled`:
+ *
+ * - `false` turns the files off.
+ * - `true` uses them even without OPcache, which is slower than a transient.
+ *
+ * ## Values and keys
+ *
+ * Values may be arrays, strings, numbers, booleans and null, nested.
+ *
+ * - They come back exactly as stored, `false` and `null` included. {@see has()}
+ *   tells a stored `null` from a missing key.
+ * - An object, a closure or a resource is not stored, because a file can only
+ *   hold what `var_export()` writes. `_doing_it_wrong()` reports it.
+ * - An empty key throws, as it does for {@see Transients}.
+ * - A key may be any string. Take it from a set you control, such as a locale,
+ *   and never from what a request sent.
+ * - A site keeps at most 1000 values ({@see FileTransients::MAX_FILES}). A new
+ *   key past that is not stored, and with `WP_DEBUG` on, `_doing_it_wrong()`
+ *   reports it.
+ *
+ * {@see prune()} deletes expired files, and runs with WordPress's daily
+ * cleanup of expired transients.
+ *
+ * ## Where the files are
+ *
+ * The files live in `wp-content/<slug>/protected/cache/`, found with
+ * {@see Path::get_plugin_protected_dir()}. Each site of a multisite network has
+ * its own folder. A direct request for a file gets nothing, because each file
+ * exits before its value unless WordPress loaded it.
+ *
+ * It does not use WordPress transients, so transient hooks and object caches do
+ * not see it.
+ *
+ * > [!CAUTION]
+ * > **Keep secrets out of the FileTransients cache folder.** The values are not
+ * > encrypted, so anyone who can read the server's files can read them. The
+ * > files are PHP, so never let another tool write there.
+ *
+ * ## Stale values after a write from another process
+ *
+ * A write from WP-CLI, another server, or a host whose `opcache.restrict_api`
+ * blocks invalidation may not be seen at once. PHP-FPM keeps its cached copy
+ * until OPcache revalidates (`opcache.validate_timestamps`,
+ * `opcache.revalidate_freq`) or restarts.
  *
  * @rationale
  * Measured on PHP 8.3 and Apache with a 1,000-item array:

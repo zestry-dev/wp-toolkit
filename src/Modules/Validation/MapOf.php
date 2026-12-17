@@ -18,6 +18,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
 /**
  * Marks an `array` property as a map with the caller's keys and typed values.
  *
+ * `StyleFile` is your own {@see Structure} and `Slug` your own {@see Rule}:
+ *
  * ```
  * #[MapOf( StyleFile::class ), Keys( new Slug() )]
  * public array $styles = array();
@@ -30,8 +32,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * A value takes the same types as a {@see ListOf} item. Rules for each value go
  * in {@see Each}, rules for each key in {@see Keys}.
  *
- * A route's `args()`, an ability's `input_schema()` and the overrides of
- * {@see Validation::parse()} can state a schema for the map. It is enforced as
+ * To limit the keys of a map, state a schema for it. Use a route's `args()`, an
+ * ability's `input_schema()` or the overrides of {@see Validation::parse()}.
  * WordPress enforces it, with each entry on its own schema:
  *
  * - `properties` gives the schema of a key it names.
@@ -40,22 +42,13 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * - `required` names keys that must be present, and `minProperties` and
  *   `maxProperties` count the entries.
  *
- * A schema stated for a key or a pattern narrows the declared value. It does
- * not replace it: on `#[MapOf( 'string' )]`, `'a' => array( 'maxLength' => 3 )`
- * still refuses a number.
+ * A schema stated for a key narrows the declared value. It does not replace it:
+ * on `#[MapOf( 'string' )]`, `'a' => array( 'maxLength' => 3 )` still refuses a
+ * number.
  *
- * Key rules run first:
- *
- * - A key they refuse is reported in their words.
- * - A key they clean is matched as cleaned. Name it in `properties` as
- *   `handle()` will see it.
- * - On an ability, WordPress also checks the published schema itself, against
- *   the keys as sent.
- *
- * On a route, a default is checked as if it were sent. Write an optional map
- * that must be complete when sent as `public ?array $meta = null;`. An empty
- * map would fail its own `required`, and in debug mode that throws as the route
- * registers.
+ * On a route, write an optional map that must be complete when sent as
+ * `public ?array $meta = null;`. An empty default would fail its own
+ * `required`. In debug mode that throws as the route registers.
  *
  * ```
  * #[MapOf( 'mixed' )]
@@ -79,6 +72,16 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * `[ "a" ]` to the same array, so `[ "a", "b" ]` is read as
  * `{ "0": "a", "1": "b" }`. An empty one is accepted either way, because `{}`
  * and `[]` decode to the same empty array.
+ *
+ * @rationale
+ * Key rules run first.
+ *
+ * - A key they refuse is reported in their words.
+ * - A key they clean is matched as cleaned, so name it in `properties` as
+ *   `handle()` will see it.
+ * - On an ability, WordPress also checks the published schema against the
+ *   keys as sent.
+ * - On a route, a default is checked as if it were sent.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class MapOf {

@@ -68,7 +68,7 @@ return new class() extends Migration {
 	// ) {$this->get_charset_collate()};" );
 	//
 	// $this->get_table( 'books' ) returns the plugin's table name,
-	// {$wpdb->prefix}{plugin_slug}_books, with the slug made safe for SQL.
+	// {$wpdb->prefix}{plugin_prefix}_books, the plugin slug with hyphens made underscores.
 	// Always use it. A slug may contain a hyphen, and an unquoted SQL name may
 	// not. MySQL refuses such a table, and db_delta() throws.
 	//
@@ -121,7 +121,7 @@ The method loads `wp-admin/includes/upgrade.php` on demand, since `dbDelta()` is
 - each `KEY`/`UNIQUE KEY` on its own line;
 - others, as the WordPress Codex documents.
 
-Name the table with `get_table()`, and do not compose the name yourself. The plugin slug is hyphenated by convention. A hyphen is illegal in an unquoted SQL identifier, which `dbDelta()` needs.
+Name the table with `get_table()`, and do not compose the name yourself. It turns the hyphens of the plugin slug into underscores, which an SQL table name needs.
 
 Afterwards the method checks that every table `dbDelta()` claimed to create exists, and throws when one does not. The check is needed because:
 
@@ -142,10 +142,10 @@ final public function get_table( string $name ): string
 |  | Details |
 |---|---|
 | **Parameters** | `$name` — The local table name, e.g. 'books' |
-| **Return** | The `{$wpdb->prefix}{plugin_slug}_{name}` table name |
+| **Return** | The `{$wpdb->prefix}{plugin_prefix}_{name}` table name |
 | **Throws** | `InvalidArgumentException` — When the name is empty, illegal, or too long for MySQL |
 
-The method delegates to `DB::get_table()`, which everything outside a migration uses too. Routes, blocks and commands query a table created here, so all of them must agree on its name.
+It is the same name `DB::get_table()` gives to routes, blocks and commands, so they find the table created here.
 
 <br>
 

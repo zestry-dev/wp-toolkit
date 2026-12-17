@@ -14,43 +14,59 @@ A jobs directory contains PHP files, one per kind of work. Each file returns a `
 The work is a row. `dispatch()` writes the job's name and a payload to the queue table and returns at once. A later process picks up the row and calls `handle()` with that payload.
 
 ```php
-// Anywhere in the request -- a form handler, a REST route, a webhook.
+// Inside a module, a form handler, a REST route or a webhook.
 $this->with( Queue::class )->dispatch( 'send-receipt', array( 'order_id' => 42 ) );
 ```
 
 > [!IMPORTANT]
-> **Nothing in this module runs by itself.** Booting the module only registers the `wp {slug} queue` commands. Call `process()` from a schedule, a real crontab, or a worker command.
-
-## Named queues
-
-Every job belongs to a queue, named by `Job::queue()` and defaulting to `default`. A queue is a label that is drained independently, not a separate table.
-
-- `process( 'mail' )` drains one queue.
-- `process()` drains every queue together.
-- Each queue can run on its own interval, and slow work in one queue does not hold up another.
-
-```php
-// resources/schedules/drain-mail.php  -- every five minutes
-$this->with( Queue::class )->process( 'mail' );
-
-// resources/schedules/drain-reports.php  -- nightly
-$this->with( Queue::class )->process( 'reports' );
-```
+> **Nothing in this module runs by itself.** Booting the module only registers the `wp acme-plugin queue` commands, where `acme-plugin` is your plugin slug. Call `process()` from a schedule or a real crontab.
 
 ## Draining the queue
 
-`process()` claims and runs jobs until the queue is empty or a budget runs out. The budgets are `set_batch_size()`, `set_time_limit()` and `set_memory_limit_fraction()`. It returns what it did, so a caller can tell "nothing left" from "ran out of time".
+`process()` runs the pending jobs. It stops when none are left, or when a budget runs out:
 
-Call it from one of these:
+- `set_batch_size()` limits the number of jobs.
+- `set_time_limit()` limits the seconds.
+- `set_memory_limit_fraction()` limits the memory.
 
-- **A schedule.** It has WP-Cron's limit: an event fires only when a page load notices it is due. On a quiet site it fires late.
-- **A real crontab** running `wp {slug} queue work`.
+It returns what it did, so a caller can tell "nothing left" from "ran out of time".
+
+The usual trigger is a [`Schedule`](../cron/schedule.md). This file drains the queue every hour. For a shorter interval, register one with `Cron::add_custom_interval()`:
+
+```php
+// resources/schedules/drain-queue.php
+use Acme\Plugin\Core\Modules\Cron\Schedule;
+use Acme\Plugin\Core\Modules\Queue\Queue;
+
+return new class() extends Schedule {
+
+    public function recurrence(): string {
+        return 'hourly';
+    }
+
+    public function run(): void {
+        $this->with( Queue::class )->process();
+    }
+};
+```
+
+The alternatives:
+
+- **A real crontab** running `wp acme-plugin queue work`. WP-Cron runs only when someone visits the site, so on a quiet site a schedule fires late.
 - **Your own code**, right after dispatching, when the work is short.
 
-> [!NOTE]
-> **Two workers running at once need no lock.** A job is claimed with a conditional `UPDATE` that only one worker can win. Overlapping runs divide the queue instead of duplicating it.
+Two workers running at once need no lock. Overlapping runs divide the queue instead of duplicating it.
+
+## Named queues
+
+Every job belongs to a queue, named by `Job::queue()` and defaulting to `default`. A queue is a name on the row, so you can drain each name on its own schedule:
+
+- `process( 'mail' )` drains one queue.
+- `process()` drains every queue together.
 
 ## Failure
+
+A row has one of three statuses: `pending` (waiting), `reserved` (a worker has it) and `failed` (out of attempts).
 
 `handle()` returns `true` when the work is done. `false`, a `WP_Error` or a thrown exception asks for a retry. `get_error_for()` turns all three into one `WP_Error`.
 
@@ -59,21 +75,17 @@ After a failed attempt:
 - The row goes back to `pending` at once. The next drain runs it once `Job::get_retry_delay()` has passed.
 - When `Job::get_max_attempts()` is reached, the row is marked `failed` and the error message is recorded.
 - Then `Job::failed()` is called.
-- Nothing deletes a failed row automatically. `wp {slug} queue list --status=failed` shows it, `wp {slug} queue retry` puts it back, and `purge()` deletes it.
+- Nothing deletes a failed row automatically. `wp acme-plugin queue list --status=failed` shows it, `wp acme-plugin queue retry` puts it back, and `purge()` deletes it.
 
-The attempt is counted **when the job is claimed**. A job that kills the PHP process still reaches `failed`. `release_stale_reservations()` reclaims its `reserved` row, and the count is already spent.
+**The attempt count goes up when a worker starts the job.** A job that crashes PHP still runs out of attempts instead of looping forever. `release_stale_reservations()` reclaims its `reserved` row.
 
 ## The table
 
 The queue uses one table, `{$wpdb->prefix}{plugin_prefix}_queue`. The migration that `wp zt add queue` writes creates it.
 
-Run your migrations before dispatching anything. Until then, every call that touches the table throws `MissingQueueTableException`, which names the command to run. Asking which jobs and queues exist reads only your job files, so it works before the table does.
+Run `wp acme-plugin migrations run` before dispatching anything. Until then, every call that touches the table throws `MissingQueueTableException`, which names the command to run.
 
-A payload is stored as JSON, so it holds scalars and arrays:
-
-- A queue row can outlive the code that wrote it.
-- A `serialize()`d object whose class has changed fails far from where it was written.
-- Put an id in the payload and load the object in `handle()`.
+Payloads are stored as JSON, so only scalars and arrays work. Put an order id in the payload, not an order object, because the code may change before the job runs. Load the object in `handle()`.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Job](#writing-a-job) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -99,7 +111,12 @@ return array(
 
 ## Changing the defaults
 
-Every budget `process()` runs under. All four are optional; the defaults suit a five-minute schedule on ordinary hosting.
+Four settings tune a run. All are optional, and the defaults suit a five-minute schedule on ordinary hosting:
+
+- `set_batch_size()`: 50 jobs.
+- `set_time_limit()`: 20 seconds.
+- `set_memory_limit_fraction()`: 0.9.
+- `set_stale_reservation_timeout()`: five minutes.
 
 ```php
 // bootstrap.php
@@ -207,7 +224,7 @@ public function set_batch_size( int $jobs ): void
 | **Return** | — |
 | **Throws** | — |
 
-The batch makes a run end at a predictable point. A queue filled faster than it drains would otherwise keep one worker busy indefinitely. Pass 0 to drain until the queue is empty or another budget stops it.
+The batch makes a run end at a predictable point, so one run cannot go on forever. Pass 0 to drain until the queue is empty or another budget stops it. The default is 50.
 
 <br>
 
@@ -226,8 +243,8 @@ public function set_time_limit( int $seconds ): void
 | **Throws** | — |
 
 - The check runs between jobs, never during one, because there is no safe point to interrupt a job.
-- The default is well under a typical PHP time limit. The run ends by choice and not by being killed.
-- PHP's `max_execution_time` caps the value at 80% when PHP has one. A generous value is harmless on a web request, and stays in effect under WP-CLI, which has no limit.
+- The default is 20 seconds, well under a typical PHP time limit.
+- On the web, the limit is never more than 80% of PHP's `max_execution_time`. In WP-CLI your value applies as set.
 
 <br>
 
@@ -284,7 +301,7 @@ public function dispatch( string $job, array $payload = array(), int $delay = 0 
 
 |  | Details |
 |---|---|
-| **Parameters** | `$job` — The job's local name<br>`$payload` — What `handle()` is given. Must be JSON-encodable<br>`$delay` — Seconds to wait before it may run |
+| **Parameters** | `$job` — The job file's name without `.php`<br>`$payload` — What `handle()` is given. Must be JSON-encodable<br>`$delay` — Seconds to wait before it may run |
 | **Return** | The queued row's id |
 | **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job<br>`RuntimeException` — When the row could not be inserted |
 
@@ -302,7 +319,7 @@ public function dispatch_at( string $job, array $payload, int $timestamp ): int
 
 |  | Details |
 |---|---|
-| **Parameters** | `$job` — The job's local name<br>`$payload` — What `handle()` is given. Must be JSON-encodable<br>`$timestamp` — Unix timestamp before which it will not run |
+| **Parameters** | `$job` — The job file's name without `.php`<br>`$payload` — What `handle()` is given. Must be JSON-encodable<br>`$timestamp` — Unix timestamp before which it will not run |
 | **Return** | The queued row's id |
 | **Throws** | `InvalidArgumentException` — When no job file matches, or the payload will not encode<br>`MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When the job file returns something other than a Job<br>`RuntimeException` — When the row could not be inserted |
 
@@ -321,10 +338,10 @@ public function process( ?string $queue = null ): array
 |  | Details |
 |---|---|
 | **Parameters** | `$queue` — The queue to drain, or null for every queue |
-| **Return** | What the run did |
+| **Return** | Counts of `processed`, `retried`, `failed` and `released` rows, and `stopped`, the reason the run ended |
 | **Throws** | `MissingQueueTableException` — When the queue table does not exist<br>`DiscoveryException` — When a job file returns something other than a Job |
 
-Pass a queue name to drain only that queue, or nothing to drain every queue. The method reclaims abandoned reservations first, so a worker that died needs one drain to recover.
+Pass a queue name to drain only that queue, or nothing to drain every queue. The method reclaims abandoned reservations first, so a worker that died needs one call to `process()` to recover.
 
 A `handle()` that throws is caught, retried or failed, and the run continues. It throws only for a queue problem, such as a missing table or a job file returning the wrong type.
 
@@ -408,7 +425,7 @@ public function purge( string $status, ?string $queue = null ): int
 | **Return** | How many rows were deleted |
 | **Throws** | `InvalidArgumentException` — When the status is not one this module uses<br>`MissingQueueTableException` — When the queue table does not exist |
 
-A status is always named, so there is no "delete everything", and the call cannot delete running rows by accident. For example, it clears failures you have dealt with, or pending work that a release made meaningless.
+You must pass a status, so you cannot wipe the table by accident. Use it to clear failures you have dealt with, or pending work that a release made meaningless. `reserved` is accepted too, but those rows may be running, so avoid it.
 
 <br>
 
@@ -589,7 +606,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

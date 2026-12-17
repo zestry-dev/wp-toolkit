@@ -24,11 +24,13 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for a file-based WordPress admin page.
  *
+ * A page describes itself (title, capability, placement) and renders its markup.
  * A page file returns an AdminPage subclass instance. The AdminPages module
  * assigns the plugin to it, so `with()` reaches every module.
  *
  * The module registers the page in the admin menu and calls render() when the
- * page is viewed. The slug comes from the page's path in the pages directory:
+ * page is viewed. The slug comes from the page's path in the pages directory.
+ * It joins the plugin slug and the file name with `_`:
  *
  * - `resources/admin-pages/settings.php` becomes `{plugin-slug}_settings`.
  * - `resources/admin-pages/reports/index.php` becomes `{plugin-slug}_reports`.
@@ -36,31 +38,30 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *   `{plugin-slug}`.
  *
  * The module checks authorization before render(). The current user needs the
- * capability() the page returns, and a POST needs a valid nonce. A page
- * describes itself (title, capability, placement) and renders its markup.
+ * capability() the page returns, and a POST needs a valid nonce.
  *
  * **A page reads `$_POST` and `$_FILES` itself.** A route, an ability and an
- * AJAX action declare what they accept with `#[Property]`. A page does not.
+ * AJAX action declare what they accept with `#[Property]`. A page does not:
  *
- * A page is reached by two requests: the GET that draws the form and the POST
- * that submits it. One declaration cannot describe both, because a field
- * required on the POST is absent on the GET.
+ * - A page is reached by two requests, the GET that draws the form and the POST
+ *   that submits it.
+ * - One declaration cannot describe both.
+ * - A field required on the POST is absent on the GET.
  *
- * The module still checks the nonce and the capability for you. With the
- * `validation` module, you can check a submission against a class:
+ * With the `validation` module, you can check a submission against a class of
+ * your own, here called `Form`:
  * `$this->with( Validation::class )->parse( Form::class, wp_unslash( $_POST ) )`.
  *
  * Return a ParentMenu case from `parent()` to nest a page under a core
  * WordPress menu, such as `ParentMenu::Settings`. Reach any declared module
  * with `$this->with( Path::class )`.
  *
- * A page also has {@see views()}, {@see cookies()} and {@see admin_pages()} as
- * typed accessors. `wp zt make page <name>` generates a starting point.
+ * A page also has {@see views()}, {@see cookies()} and {@see admin_pages()}, which
+ * return the `Views`, `Cookie` and `AdminPages` modules. `wp zt make page <name>`
+ * generates a starting point.
  *
- * A page with its own full-width application shell, and not the usual WordPress
- * "wrap" layout, should extend {@see ModernAdminPage}. That class is this class
- * plus a critical-CSS reset of wp-admin's default chrome. It replaces the
- * `extends AdminPage` of a generated file without other changes.
+ * For a React or custom UI that fills the screen, extend {@see ModernAdminPage}.
+ * It is this class plus a CSS reset of wp-admin's default layout.
  *
  * @stub page.php.stub
  */
@@ -124,9 +125,8 @@ abstract class AdminPage implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * Only a top-level page reads this label. It shows once something is nested
-	 * under the page. A page of yours, another plugin's page or a post type
-	 * whose `show_in_menu` names this page can nest there.
+	 * Only a top-level page reads this label. It shows only when other pages are
+	 * nested under this one.
 	 *
 	 * @return string
 	 */

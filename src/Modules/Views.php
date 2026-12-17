@@ -21,9 +21,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * Resolves and renders PHP view templates from the plugin directory.
  *
  * A view is an ordinary PHP file under `resources/views/`. Each key in the data
- * array becomes a local variable in the template. Only names that begin
- * `__include_` are reserved, so every ordinary key reaches the template, `view`
- * and `data` included.
+ * array becomes a local variable in the template. Don't start a key with
+ * `__include_`: those names are reserved.
  *
  * The `.php` extension is optional, and a name may address a subdirectory.
  * `'emails/receipt'` and `'emails/receipt.php'` resolve to the same file. A
@@ -33,7 +32,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * `render()` echoes the template, and `get()` returns it as a string.
  *
  * ```
- * $views = $plugin->get( Views::class );
+ * $views = $this->with( Views::class );
  *
  * // Echoes resources/views/emails/receipt.php, with $order and $total in scope:
  * $views->render( 'emails/receipt', array(
@@ -47,8 +46,10 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * @example Writing a template
  * The template is plain PHP, with the passed data as local variables. Inside
- * it, `$this` is this module. A template renders a subview with the same
- * `render()` everything else uses, and that costs no variable name.
+ * it, `$this` is this module, so `$this->render( 'other' )` includes a subview.
+ *
+ * The leading `-` in `emails/-lines` is a naming habit for partials. It has no
+ * effect on rendering.
  *
  * ```
  * <!-- resources/views/emails/receipt.php -->

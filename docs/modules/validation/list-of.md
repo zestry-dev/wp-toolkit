@@ -7,7 +7,7 @@
 
 Says an `array` property is a list, and what each item is.
 
-PHP has no typed arrays, so this says what `list<Guest>` would:
+PHP has no typed arrays, so this says what `list<Guest>` would. `Guest` is your own `Structure` and `Slug` your own `Rule`:
 
 ```php
 #[ListOf( Guest::class )]

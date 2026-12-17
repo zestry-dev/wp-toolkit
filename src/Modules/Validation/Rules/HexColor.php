@@ -29,7 +29,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
 final class HexColor extends Rule {
 
 	/**
-	 * The schema keywords the value must meet.
+	 * Publishes `format: hex-color`, which WordPress checks.
 	 *
 	 * @return array<string, mixed>
 	 */

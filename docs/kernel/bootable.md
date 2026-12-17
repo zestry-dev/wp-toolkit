@@ -7,13 +7,7 @@
 
 Runs a module's `on_boot()` when a hook fires.
 
-List the module under a hook in `bootstrap.php`. When that hook fires, the plugin builds the module and calls `on_boot()`.
-
-`'init' => array( Shortcode::class )` runs it on `init`; `'init:20'` sets the priority. Listed at the top level, it throws, since no hook would run it.
-
-When the hook has already fired, `run()` builds the module at once.
-
-A module without this interface runs only when your code calls it.
+List the module under a hook key in `bootstrap.php`. When that hook fires, the plugin builds the module and calls `on_boot()`.
 
 ```php
 class Shortcode extends Module implements Bootable {
@@ -27,11 +21,12 @@ class Shortcode extends Module implements Bootable {
 ```php
 // bootstrap.php
 return array(
-    'init' => array(
-        Shortcode::class,
-    ),
+    'init'    => array( Shortcode::class ),   // on init, at priority 10
+    'init:20' => array( Banner::class ),      // on init, at priority 20
 );
 ```
+
+Listed with no hook key, a `Bootable` module throws, because nothing would call `on_boot()`. When the hook has already fired, `Plugin::run()` builds the module at once. A module without this interface runs only when your code calls it.
 
 ## Methods
 
@@ -44,8 +39,8 @@ public function on_boot(): void
 ```
 
 > [!IMPORTANT]
-> **Under the plugin's loaded hook, `on_boot()` can run before `pluggable.php` and `init`.** That happens when your entry file calls `run()` as it loads. Then there is no current user, and `current_user_can()`, `wp_mail()` and the nonce functions are undefined.
+> **Under the plugin's loaded hook, `on_boot()` can run before `pluggable.php` and `init`.** The loaded hook is `{plugin-slug}_loaded`, which your entry file fires when it calls `run()`. Then there is no current user, and `current_user_can()`, `wp_mail()` and the nonce functions are undefined.
 
-Bind hooks there and do the work in them. On the request that activates the plugin, WordPress loads the file after `init`.
+Add your hooks in `on_boot()` and do the work inside them.
 
-Under the loaded hook, `__()` also finds no text domain. Under `init`, both are ready. A query in `on_boot()` runs on every request that builds the module.
+Before `init`, `__()` cannot load your text domain. Under `init`, it works.

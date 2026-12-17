@@ -30,18 +30,15 @@ use Zestry\WPToolkit\Modules\Path;
  * `resources/post-types/book.php` registers as `book`. The taxonomies directory
  * works the same way with {@see Taxonomy} instances.
  *
- * Neither name is prefixed with your plugin slug, like a meta key and a block
- * name. See {@see PostType} for why, and put your own prefix in the filename.
+ * These names take the filename as written, with no plugin slug in front,
+ * because WordPress limits their length. Add your own prefix in the filename.
+ * {@see PostType} explains the risk.
  *
  * Taxonomies are registered after every post type, whatever the file order. A
- * taxonomy's {@see Taxonomy::object_types()} can therefore name any post type
- * your plugin discovers.
+ * taxonomy can attach to any post type from this plugin.
  *
- * {@see get_discovered_post_types()} and {@see get_discovered_taxonomies()}
- * return everything the two directories declare, switched on or off. A screen can
- * list your post types without a second list. `is_enabled()` is read at
- * registration: a file that switches itself off is listed, and WordPress never
- * hears about it.
+ * A file can return `false` from `is_enabled()` to skip registration. The two
+ * `get_discovered_*()` methods still list it.
  *
  * A directory that does not exist is not an error: your plugin has none of those
  * files yet.

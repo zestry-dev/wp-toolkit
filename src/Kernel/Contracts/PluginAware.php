@@ -20,18 +20,20 @@ use Zestry\WPToolkit\Kernel\Plugin;
 /**
  * Contract for objects the plugin can wire.
  *
- * An object implementing this interface can be given the shared plugin. With the
- * plugin, the object reaches every module through `with()`.
+ * An object implementing this interface can be given the shared plugin. The
+ * plugin builds a module from `bootstrap.php`. It only wires an object that
+ * something else made, which means handing it the plugin.
  *
- * The {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin} trait implements it.
- * A class using the trait only declares `implements PluginAware`.
+ * The interface only stores the plugin. `with()`, which reaches every module,
+ * comes from the {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin} trait. A class
+ * using the trait also declares `implements PluginAware`.
  *
- * {@see \Zestry\WPToolkit\Kernel\Abstracts\Module} already does both. Everything
- * else that the plugin wires and does not build implements this interface:
+ * These base classes already do both, so you add nothing to a subclass of them:
  *
- * - a CLI command
- * - an AJAX action
- * - an admin page
+ * - {@see \Zestry\WPToolkit\Kernel\Abstracts\Module}
+ * - a CLI `Command`
+ * - an `AjaxAction`
+ * - an `AdminPage`
  * - anything else a discovered file returns
  */
 interface PluginAware {
@@ -41,6 +43,8 @@ interface PluginAware {
 	 *
 	 * @param Plugin $plugin The plugin instance.
 	 * @return void
+	 *
+	 * @internal
 	 */
 	public function set_plugin( Plugin $plugin ): void;
 

@@ -14,11 +14,9 @@ Two directories feed the two tabs:
 - A file in `resources/health-checks/` returns a `HealthCheck`. It appears on **Status** with a verdict.
 - A file in `resources/debug-sections/` returns a `DebugSection`. It appears on **Info** as a panel of values, with no verdict.
 
-In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}_api-key`.
+In both, the filename is the identifier, joined to the plugin slug with `_`: for plugin `acme-plugin`, `api-key.php` becomes `acme-plugin_api-key`.
 
-A user copies the Site Health report into a support ticket. A check that reports "the API key is missing" answers the first question you would ask.
-
-Checks run on the Site Health screen and on the weekly cron behind it. Keep them fast and free of side effects.
+Checks run on the Site Health screen, and WordPress also runs them weekly in the background. Keep them fast and free of side effects.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [A health check](#a-health-check) &nbsp;·&nbsp; [A debug section](#a-debug-section) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a HealthCheck](#writing-a-healthcheck) &nbsp;·&nbsp; [Writing a DebugSection](#writing-a-debugsection) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -73,7 +71,7 @@ return new class extends DebugSection {
             'mode' => array(
                 'label' => __( 'Mode', 'acme-plugin' ),
                 'value' => __( 'Live', 'acme-plugin' ),
-                'debug' => 'live',
+                'debug' => 'live', // the value in the copied report
             ),
         );
     }
@@ -94,9 +92,9 @@ A file in `resources/debug-sections/` returns a [`DebugSection`](debug-section.m
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
-- [`BadgeColor`](badge-color.md) — enum, the colour of the category badge beside a check's label
+- [`BadgeColor`](badge-color.md) — enum, the color of the badge beside a check's label on the Status tab
 
 ## Constants
 
@@ -214,7 +212,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

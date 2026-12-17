@@ -18,10 +18,12 @@ namespace Zestry\WPToolkit\Modules\Fields;
 /**
  * What kind of thing a field is stored against.
  *
- * WordPress keeps a separate meta table per type, and every meta function takes
- * the type as its first argument. A field declares one of these cases and not a
- * string. A typo in a string registers meta against a table that does not
- * exist, and WordPress gives no error.
+ * WordPress keeps a separate meta table per type. Its own meta functions take
+ * the type as their first argument, as in `get_metadata( 'post', ... )`.
+ *
+ * A field declares one of these cases and not a string. A typo in a string
+ * registers meta against a table that does not exist, and WordPress gives no
+ * error.
  */
 enum MetaType: string {
 

@@ -46,7 +46,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * A lifetime of `0` is a session cookie, gone when the browser closes.
  *
  * ```
- * $cookies = $plugin->get( Cookie::class );
+ * $cookies = $this->with( Cookie::class );
  *
  * $cookies->set( 'seen_tour', '1', WEEK_IN_SECONDS );
  *
@@ -74,7 +74,8 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * A `?updated=1` in the URL carries one fact across. It is bookmarkable, so the
  * notice shows again on every refresh.
  *
- * {@see set_flash()} carries a value to the next request, outside the URL.
+ * {@see set_flash()} carries a value to the next request, outside the URL. This
+ * example is inside an `AdminPage`.
  *
  * ```
  * public function handle_submit(): void {
@@ -93,20 +94,19 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * }
  * ```
  *
- * {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage::set_flash()} and `get_flash()`
- * do the same for an admin page, with no wiring.
+ * In an `AdminPage`, call `$this->set_flash()` and `$this->get_flash()` directly:
+ * see {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage::set_flash()}.
  *
  * > [!CAUTION]
  * > **Never decide what someone may do from a cookie's value.** A copied cookie
- * > reads the same for any user, and on any site of a network, until the salts
- * > change. Check `current_user_can()` and `get_current_user_id()` instead.
+ * > reads the same for any user until the `wp-config.php` salts change. Check
+ * > `current_user_can()` instead.
  *
  * > [!IMPORTANT]
- * > **A cookie value is limited to {@see MAX_COOKIE_BYTES} once encrypted.**
- * > Browsers drop a cookie over about 4 KB without an error, and encryption adds
- * > about a third. {@see set()} refuses a larger value with a
- * > `_doing_it_wrong()` notice, and {@see set_flash()} moves it into a
- * > transient.
+ * > **A cookie value is limited to {@see MAX_COOKIE_BYTES} (3072 bytes) once
+ * > encrypted.** Browsers drop a larger cookie without an error.
+ * > {@see set()} refuses it with a `_doing_it_wrong()` notice, and
+ * > {@see set_flash()} moves it into a transient.
  *
  * @rationale
  * A flash travels in the cookie, not in a record per user. A visitor who is not

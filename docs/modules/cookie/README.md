@@ -47,7 +47,7 @@ return array(
 A lifetime of `0` is a session cookie, gone when the browser closes.
 
 ```php
-$cookies = $plugin->get( Cookie::class );
+$cookies = $this->with( Cookie::class );
 
 $cookies->set( 'seen_tour', '1', WEEK_IN_SECONDS );
 
@@ -74,7 +74,7 @@ A form handler redirects after a POST, so a refresh does not submit the form aga
 
 A `?updated=1` in the URL carries one fact across. It is bookmarkable, so the notice shows again on every refresh.
 
-`set_flash()` carries a value to the next request, outside the URL.
+`set_flash()` carries a value to the next request, outside the URL. This example is inside an `AdminPage`.
 
 ```php
 public function handle_submit(): void {
@@ -93,13 +93,13 @@ public function render(): void {
 }
 ```
 
-`AdminPage::set_flash()` and `get_flash()` do the same for an admin page, with no wiring.
+In an `AdminPage`, call `$this->set_flash()` and `$this->get_flash()` directly: see `AdminPage::set_flash()`.
 
 > [!CAUTION]
-> **Never decide what someone may do from a cookie's value.** A copied cookie reads the same for any user, and on any site of a network, until the salts change. Check `current_user_can()` and `get_current_user_id()` instead.
+> **Never decide what someone may do from a cookie's value.** A copied cookie reads the same for any user until the `wp-config.php` salts change. Check `current_user_can()` instead.
 
 > [!IMPORTANT]
-> **A cookie value is limited to `MAX_COOKIE_BYTES` once encrypted.** Browsers drop a cookie over about 4 KB without an error, and encryption adds about a third. `set()` refuses a larger value with a `_doing_it_wrong()` notice, and `set_flash()` moves it into a transient.
+> **A cookie value is limited to `MAX_COOKIE_BYTES` (3072 bytes) once encrypted.** Browsers drop a larger cookie without an error. `set()` refuses it with a `_doing_it_wrong()` notice, and `set_flash()` moves it into a transient.
 
 ## Changing the defaults
 
@@ -290,7 +290,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

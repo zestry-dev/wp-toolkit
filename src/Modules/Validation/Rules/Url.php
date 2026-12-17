@@ -25,10 +25,10 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * public string $website;
  * ```
  *
- * It checks the address once WordPress has cleaned it. Cleaning adds `http://`
- * to an address written without a scheme, so `example.com` passes, as
- * `http://example.com`. The address is not fetched, so a well-formed address
- * that does not answer still passes.
+ * **`example.com` passes.** WordPress cleans the address first, and cleaning
+ * adds `http://` to an address with no scheme, so you get `http://example.com`.
+ * The address is not fetched, so a well-formed address that does not answer
+ * still passes.
  *
  * @rationale
  * WordPress publishes `format: uri` but only cleans it, with `sanitize_url()`.

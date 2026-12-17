@@ -31,14 +31,11 @@ use Zestry\WPToolkit\Modules\Path;
  * - A file in `resources/debug-sections/` returns a {@see DebugSection}. It
  *   appears on **Info** as a panel of values, with no verdict.
  *
- * In both, the filename is the identifier: `api-key.php` becomes
- * `{plugin-slug}_api-key`.
+ * In both, the filename is the identifier, joined to the plugin slug with `_`:
+ * for plugin `acme-plugin`, `api-key.php` becomes `acme-plugin_api-key`.
  *
- * A user copies the Site Health report into a support ticket. A check that
- * reports "the API key is missing" answers the first question you would ask.
- *
- * Checks run on the Site Health screen and on the weekly cron behind it. Keep
- * them fast and free of side effects.
+ * Checks run on the Site Health screen, and WordPress also runs them weekly in
+ * the background. Keep them fast and free of side effects.
  *
  * @discovers HealthCheck
  * @discovers DebugSection
@@ -72,7 +69,7 @@ use Zestry\WPToolkit\Modules\Path;
  *             'mode' => array(
  *                 'label' => __( 'Mode', 'acme-plugin' ),
  *                 'value' => __( 'Live', 'acme-plugin' ),
- *                 'debug' => 'live',
+ *                 'debug' => 'live', // the value in the copied report
  *             ),
  *         );
  *     }

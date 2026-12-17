@@ -29,7 +29,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
 final class Ip extends Rule {
 
 	/**
-	 * The schema keywords the value must meet.
+	 * Publishes `format: ip`, which WordPress checks.
 	 *
 	 * @return array<string, mixed>
 	 */

@@ -12,36 +12,11 @@ Discovers plugin database migrations and runs each one, at most once, in filenam
 > [!IMPORTANT]
 > **Nothing in this module runs by itself.** Booting the module only registers the `wp {slug} migrations run` and `migrations list` commands. Call `run_pending()` from whatever fits your release process.
 
-A hook cannot close the gap between new code and its migration. WordPress swaps the code in first, so a request landing mid-migration runs new code against the old schema. Instead:
+A migrations directory contains PHP files named `{timestamp}-{description}.php`, such as `20260115120000-create-books-table.php`. Each file returns a `Migration` instance. The module calls its `up()` once per site, in timestamp order.
 
-- put the site in maintenance mode, migrate, then let requests back in; or
-- migrate as a deploy step before the new code goes live.
+Give every timestamp the same width, since names sort as plain strings. `wp zt make migration` writes `YYYYMMDDHHmmss` in UTC.
 
-A migrations directory contains PHP files named `{timestamp}-{description}.php`, such as `20260115120000-create-books-table.php`.
-
-- The timestamp is the sort key, so migrations run in the order you authored them.
-- Each file returns a `Migration` instance.
-- The module calls `up()` once per site.
-- It records the filename without `.php` in a dedicated `Options` group, so a later run skips it.
-
-That recorded name is the migration's identity. Renaming any part of the file, not only the timestamp, makes it a migration your site has never run. The next run runs it again.
-
-A rename leaves an orphan: a recorded name with no file.
-
-- `migrations list` shows the orphan as `orphaned`, next to the new filename's `pending` row with the same timestamp prefix.
-- `run_pending()` refuses the whole batch when it sees that pair.
-
-The status and the refusal only detect a rename. The identity is still the filename, and a `Migration` cannot declare its own identifier.
-
-The module registers two commands:
-
-- `wp {slug} migrations run` runs every pending migration. It takes `--force`.
-- `wp {slug} migrations list` prints each identifier with the status `ran`, `pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`, default `table`.
-
-`wp zt migrations squash` writes a [`Baseline`](baseline.md) from the schema your migrations produced. It belongs to the devtools, not to this module. It writes into your plugin's directory, which nothing a plugin ships may do.
-
-> [!IMPORTANT]
-> **Give every migration's timestamp the same width.** Filenames sort as plain strings, so mixing widths (some zero-padded, some not) sorts them wrong without an error. `wp zt make migration` writes a `YYYYMMDDHHmmss` prefix in UTC, which sorts correctly across time zones.
+**Never rename a migration file after it has run.** The file name is the migration's identity, and a renamed file counts as one your site has never run.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Triggering a run](#triggering-a-run) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Migration](#writing-a-migration) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -69,9 +44,7 @@ return array(
 
 Call `run_pending()` from wherever fits your release process, here on activation. Other triggers are `wp {slug} migrations run` as a deploy step, or a reviewed action on an admin screen.
 
-A PHP timeout can cut `run_pending()` off partway through a batch. `maybe_resume_interrupted_run()` detects and resumes that when a periodic hook of your own calls it.
-
-[`wp zt make activation`](../../commands/make-activation.md) writes the class and declares it. `ActivationHandler` makes both `activate()` and `deactivate()` abstract, so neither is forgotten, even when there is nothing to undo. Your entry file must call `run()` as it loads: see [`ActivationHandler`](../activation-handler.md).
+[`wp zt make activation`](../../commands/make-activation.md) writes the class and declares it. Your entry file must call the plugin's `run()` as it loads: see [`ActivationHandler`](../activation-handler.md).
 
 ```php
 class MyActivation extends ActivationHandler {
@@ -84,6 +57,32 @@ class MyActivation extends ActivationHandler {
 }
 ```
 
+## Running migrations
+
+A hook cannot close the gap between new code and its migration. WordPress swaps the code in first, so a request landing mid-migration runs new code against the old schema.
+
+The best option is to run `wp {slug} migrations run` as a deploy step, with the site in maintenance mode. Running on activation, as above, is fine for a small plugin.
+
+A PHP timeout can cut `run_pending()` off partway through a batch. Call `maybe_resume_interrupted_run()` from a periodic hook of your own, such as `admin_init` or a schedule, to resume it.
+
+The module registers two commands:
+
+- `wp {slug} migrations run` runs every pending migration. It takes `--force`.
+- `wp {slug} migrations list` prints each identifier with the status `ran`, `pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`, default `table`.
+
+## Renames and orphans
+
+The module records the file name without `.php` in the database, so a later run skips it. A rename leaves an orphan: a recorded name with no file.
+
+- `migrations list` shows the orphan as `orphaned`, next to the new file's `pending` row with the same timestamp prefix.
+- `run_pending()` refuses the whole batch when it sees that pair.
+
+If you renamed the file, rename it back. If you deleted it, there is nothing to do.
+
+## Squashing old migrations
+
+`wp zt migrations squash` is a toolkit dev command, not shipped with your plugin. It merges old migrations into a [`Baseline`](baseline.md) from the schema they produced.
+
 ## Changing the defaults
 
 `Migrations` takes no configuration. The entry above is all it needs — reach it with `$this->with( Migrations::class )` from any module or discovered file, or `$plugin->get( Migrations::class )` from your entry file.
@@ -92,9 +91,9 @@ class MyActivation extends ActivationHandler {
 
 A file in `resources/migrations/` returns a [`Migration`](migration.md) instance, which [`wp zt make migration <name>`](../../commands/make-migration.md) generates.
 
-The toolkit also ships a specialised base to extend in place of `Migration`, satisfying the same guard:
+You can also extend this specialised base in place of `Migration`:
 
-- [`Baseline`](baseline.md) — a migration that stands in for the migrations it lists, on a site that has never run any of them
+- [`Baseline`](baseline.md) — a migration that creates your final schema in one step on a fresh install
 
 ## Constants
 
@@ -209,7 +208,7 @@ public function get_baseline(): ?string
 | **Return** | The baseline's identifier, or null when there is none |
 | **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the plugin has more than one baseline |
 
-Unlike `get_discovered_migrations()`, this requires every migration file. A baseline is identified by its class, not its name. A filename convention would be a second source of truth that drifts.
+Unlike `get_discovered_migrations()`, this requires every migration file. A baseline is found by its class, not its name.
 
 The method reads no database, so it works in a build with no MySQL.
 
@@ -364,7 +363,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

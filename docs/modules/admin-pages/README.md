@@ -12,10 +12,10 @@ Discovers plugin admin pages and registers them in the WordPress admin menu.
 The pages directory holds PHP files named after the page, such as `resources/admin-pages/settings.php`. Each file returns an AdminPage instance. On an admin request the module wires each page and registers it with the WordPress menu function that fits:
 
 - top-level,
-- a core submenu chosen by its ParentMenu, or
-- a custom parent.
+- a core submenu, when the page's `parent()` returns a ParentMenu case, or
+- a custom parent, when `parent()` returns a page slug or a menu slug.
 
-When the page is viewed, the module checks the page capability and then calls the page's render(). A POST is handled a step earlier, on `load-{$hook}`, so a page can still redirect after saving.
+When the page is viewed, the module checks the page capability and then calls the page's render(). `handle_submit()` runs before any output, so a page can still redirect after saving.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [A minimal page file](#a-minimal-page-file) &nbsp;·&nbsp; [Where the markup goes](#where-the-markup-goes) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an AdminPage](#writing-an-adminpage) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -44,11 +44,13 @@ return array(
 You mostly write the page files this module discovers, not this class. A page such as `resources/admin-pages/settings.php` only has to return an AdminPage subclass instance. The module then:
 
 - assigns the plugin, so `with()` reaches every module,
-- derives the slug from the file path, and
+- derives the slug from the file path (`settings.php` becomes `acme-plugin_settings`), and
 - wires up the menu entry.
 
 ```php
 <?php
+use Acme\Plugin\Core\Modules\AdminPages\AdminPage;
+
 return new class() extends AdminPage {
     public function title(): string {
         return __( 'Settings', 'acme-plugin' );
@@ -61,10 +63,10 @@ return new class() extends AdminPage {
             'admin-pages/settings',
             array(
                 'title'      => $this->title(),
-                'action'     => $this->get_page_url(),
-                'nonce'      => $this->get_nonce_action(),
-                'nonce_name' => $this->get_nonce_field_name(),
-                'notice'     => $this->get_flash( '' ),
+                'action'     => $this->get_page_url(),            // the form's target
+                'nonce'      => $this->get_nonce_action(),        // the nonce's action
+                'nonce_name' => $this->get_nonce_field_name(),    // the nonce field's name
+                'notice'     => $this->get_flash( '' ),           // a message saved by the last request
             )
         );
     }
@@ -75,7 +77,7 @@ return new class() extends AdminPage {
 
 Put a page's markup in a template. `wp zt make page` writes one next to the class. `AdminPage::view()` renders it through the `Views` module.
 
-The template gets what that call passes and nothing else. The call is the list of the template's inputs.
+Only the keys you pass in the `render()` call are available in the template.
 
 ```php
 <?php // resources/views/admin-pages/settings.php
@@ -87,13 +89,13 @@ The template gets what that call passes and nothing else. The call is the list o
     <?php endif; ?>
     <form method="post" action="<?php echo esc_url( $action ); ?>">
         <?php wp_nonce_field( $nonce, $nonce_name ); ?>
-        <?php $this->render( 'admin-pages/-fields' ); ?>
+        <?php $this->render( 'admin-pages/-fields' ); // views/admin-pages/-fields.php ?>
         <?php submit_button(); ?>
     </form>
 </div>
 ```
 
-To use a new name in the template, add a key to the `render()` call above. `$this` inside a template is the `views` module, so a subview uses the same call every other caller makes.
+To use a new name in the template, add a key to the `render()` call above. Inside a template, `$this->render()` renders another template.
 
 ## Changing the defaults
 
@@ -103,13 +105,13 @@ To use a new name in the template, add a key to the `render()` call above. `$thi
 
 A file in `resources/admin-pages/` returns an [`AdminPage`](admin-page.md) instance, which [`wp zt make page <name>`](../../commands/make-page.md) generates.
 
-The toolkit also ships a specialised base to extend in place of `AdminPage`, satisfying the same guard:
+You can also extend this specialised base in place of `AdminPage`:
 
 - [`ModernAdminPage`](modern-admin-page.md) — an AdminPage that gives a custom UI the whole admin canvas
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
 - [`AdminMenu`](admin-menu.md) — enum, which of WordPress's admin menus a page belongs to
 - [`ParentMenu`](parent-menu.md) — enum, the built-in WordPress menus an AdminPage can be nested under
@@ -141,7 +143,9 @@ public function get_page_slug( string $name ): string
 | **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
-Neither half is rewritten, so the name in the URL is the name you gave the file. An empty local slug (the root index page) gives the bare plugin slug.
+The name in the URL is the name you gave the file, joined to the plugin slug. An empty name (the root index page) gives the bare plugin slug.
+
+Inside a page, `$this->get_page_url()` is shorter. Use these methods from another module.
 
 Discovery throws a `DiscoveryException` for a slug that a URL could not carry, and this method does not repair it.
 
@@ -209,8 +213,6 @@ public function get_slug_of( AdminPage $page ): string
 | **Return** | The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier |
 | **Throws** | — |
 
-Resolved from the discovery registry, so a page never stores its own slug. Discovery runs on every admin request (admin_menu), so the page is in the registry during render() too.
-
 A page that is not discovered, such as one built in a test, uses its file's own name.
 
 <br>
@@ -229,9 +231,7 @@ public function get_nonce_field_name(): string
 | **Return** | `{plugin-slug}_page_nonce` |
 | **Throws** | — |
 
-This is not WordPress's `_wpnonce`. A `WP_List_Table` on the page posts its own nonce under that name.
-
-If both used `_wpnonce`, the field that comes last in the form would win. One of the two nonce checks would fail.
+This is not WordPress's `_wpnonce`, because a `WP_List_Table` on the page posts its own nonce under that name.
 
 <br>
 
@@ -299,7 +299,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

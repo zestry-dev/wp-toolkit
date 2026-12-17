@@ -9,7 +9,9 @@
 
 Base class for file-based WP-Cron scheduled events.
 
-A schedule file returns a subclass instance. The Cron module wires it, so `with()` reaches every module. The module schedules the recurrence with WordPress and binds `run()` to the hook that WP-Cron's pseudo-cron dispatches.
+A schedule file returns a subclass instance. The Cron module wires it, so `with()` reaches every module. The module schedules the recurrence with WordPress and binds `run()` to the hook that WP-Cron dispatches.
+
+WP-Cron runs when a page loads.
 
 A file at `resources/schedules/cleanup-logs.php` registers under the hook `{plugin-slug}_cleanup-logs` (see `Cron::get_schedule_slug()`). `wp zt make schedule <name>` generates a starting point.
 
@@ -52,7 +54,7 @@ return new class() extends Schedule {
 	}
 
 	// The timestamp of the first occurrence only. Every later occurrence falls at
-	// initial_run_at() + N * recurrence().
+	// initial_run_at() plus a whole number of intervals.
 	//
 	// Anchor it to a time of day, such as the next 6am, when that matters.
 	//
@@ -71,9 +73,8 @@ return new class() extends Schedule {
 		return false;
 	}
 
-	// The work to run. The Cron module catches and logs an exception thrown here.
-	// The exception does not stop other due schedules in the same request, and
-	// does not affect this schedule's next occurrence.
+	// The work to run. An exception thrown here is logged. Other schedules still
+	// run, and so does this one's next occurrence.
 	public function run(): void {
 	}
 };
@@ -112,7 +113,7 @@ Run the scheduled work.
 abstract public function run(): void
 ```
 
-Called when WP-Cron's pseudo-cron dispatches this event's hook. The Cron module catches and logs an exception thrown here. A failed occurrence does not stop other due hooks in the same request, and does not affect the next occurrence.
+Called when WP-Cron dispatches this event's hook. The Cron module catches and logs an exception thrown here. A failed occurrence does not stop other due hooks in the same request, and does not affect the next occurrence.
 
 ## Methods you can use
 
@@ -130,7 +131,7 @@ public function initial_run_at(): int
 | **Return** | Unix timestamp of the first occurrence |
 | **Throws** | — |
 
-The default is as soon as possible (`time()`). Override it to anchor a recurring event to a time of day, such as the next 6am. Every later occurrence falls at `initial_run_at() + N * recurrence_seconds`, so anchoring the first one anchors all of them.
+The default is as soon as possible (`time()`). Override it to anchor a recurring event to a time of day, such as the next 6am. Every later occurrence falls a whole number of intervals after it, so anchoring the first one anchors all of them.
 
 > [!NOTE]
 > **The Cron module reads this method only when it creates an occurrence.** That happens at first registration, and again when a changed `recurrence()` replaces the occurrence. A later release that changes only this method does not move an event a site already has.
@@ -155,9 +156,9 @@ The default is false. The Cron module wraps `run()` in a lock:
 
 - An occurrence still running when the next one is due is skipped.
 - The lock is released when `run()` returns.
-- A lock left by a request that died expires after the recurrence's interval, an hour at most. The next occurrence then starts beside the dead one.
+- If a run crashes, the lock frees itself after the interval, an hour at most.
 
-WP-Cron has no concurrency protection of its own. A slow task or a burst of simultaneous pseudo-cron requests can dispatch the same hook twice. Return true only for work that is safe to run concurrently with itself.
+WP-Cron has no concurrency protection of its own. A slow task or a burst of simultaneous requests can dispatch the same hook twice. Return true only for work that is safe to run concurrently with itself.
 
 <br>
 

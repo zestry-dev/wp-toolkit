@@ -30,37 +30,32 @@ use Zestry\WPToolkit\Modules\Path;
  * {@see Command} instance. The module registers every file it finds under the
  * plugin slug. You write no `WP_CLI::add_command()` call.
  *
+ * @example Arguments in the docblock
+ * `wp zt make command greet` writes the file `resources/commands/greet.php`,
+ * which you run as `wp plugin-slug greet Alice`. Its `handle()` docblock lists
+ * the arguments WP-CLI enforces. Here `<name>` is required and `[--yes]` is
+ * allowed:
+ *
+ * ```
+ * ## OPTIONS
+ *
+ * <name>
+ * : Who to greet.
+ *
+ * [--yes]
+ * : Skip the confirmation.
+ * ```
+ *
+ * ## Subdirectories
+ *
  * Command files can sit in subdirectories. A file at
  * `resources/commands/cache/clear.php` registers as `plugin-slug cache clear`,
  * where `plugin-slug` is your plugin slug.
  *
- * > [!IMPORTANT]
- * > **A name can be a command or a namespace, never both.** WP-CLI does not let
- * > a command have subcommands, so `resources/commands/cache.php` cannot sit
- * > beside a `resources/commands/cache/` directory. Make `cache` either a
- * > command or the namespace that holds `cache clear`.
+ * ## Arguments
  *
- * Plugin debug mode (`Plugin::is_plugin_debug()`) decides how a collision shows:
- *
- * - **Debug on:** discovery checks before loading anything and throws
- *   `\InvalidArgumentException` naming both files.
- * - **Debug off:** WP-CLI's own "can't have subcommands" error stops the `wp`
- *   invocation, without naming the files.
- *
- * A module's own commands follow the same rule:
- *
- * - A file cannot claim a name that a module already registered, such as
- *   `queue work` or `migrations run`. That throws `DiscoveryException` at boot
- *   in every mode.
- * - In plugin debug mode, a file named for the start of a module's command
- *   throws `\InvalidArgumentException` naming both. An example is `queue.php`
- *   beside `queue work`.
- *
- * A discovered file that returns anything other than a {@see Command} throws
- * `DiscoveryException`.
- *
- * WP-CLI enforces a command's arguments, so the module builds the synopsis from
- * the `## OPTIONS` section of the `handle()` docblock:
+ * The module builds the command's synopsis, WP-CLI's argument list, from the
+ * `## OPTIONS` section of the `handle()` docblock:
  *
  * - Every line that is itself an argument counts: `<name>`, `[<name>...]`,
  *   `[--flag]` and `[--key=<key>]`.
@@ -69,6 +64,35 @@ use Zestry\WPToolkit\Modules\Path;
  * - An explicit `@synopsis` tag in the docblock wins over all of that.
  * - A command that lists no arguments accepts none. WP-CLI refuses a stray
  *   positional argument or flag before the command runs.
+ *
+ * ## Name collisions
+ *
+ * > [!IMPORTANT]
+ * > **A name can be a command or a namespace, never both.** WP-CLI does not let
+ * > a command have subcommands, so `resources/commands/cache.php` cannot sit
+ * > beside a `resources/commands/cache/` directory. Make `cache` either a
+ * > command or the namespace that holds `cache clear`.
+ *
+ * Plugin debug mode (the `{SLUG}_DEBUG` constant, see
+ * {@see \Zestry\WPToolkit\Kernel\Plugin::is_plugin_debug()}) decides how a
+ * collision shows:
+ *
+ * - **Debug on:** discovery checks before loading anything and throws
+ *   `\InvalidArgumentException` naming both files.
+ * - **Debug off:** WP-CLI's own "can't have subcommands" error stops the `wp`
+ *   invocation, without naming the files.
+ *
+ * Some toolkit modules register commands too, such as `queue work` and
+ * `migrations run`. Don't name a file the same:
+ *
+ * - A file cannot claim a name that a module already registered. That throws
+ *   `DiscoveryException` at boot in every mode.
+ * - In plugin debug mode, a file named for the start of a module's command
+ *   throws `\InvalidArgumentException` naming both. An example is `queue.php`
+ *   beside `queue work`.
+ *
+ * A discovered file that returns anything other than a {@see Command} throws
+ * `DiscoveryException`.
  *
  * @setup-hook init
  */
@@ -95,19 +119,14 @@ class CLI extends Module implements Bootable {
 	/**
 	 * Register a command instance under a WP-CLI name, namespaced to the plugin slug.
 	 *
-	 * Registers a command instance that a module built in PHP, with no file in
-	 * `resources/commands/`. The module wires and namespaces the command as it
-	 * does a discovered one. `Migrations` registers `migrations run` and
+	 * For module authors. Registers a command a module built in PHP, with no file
+	 * in `resources/commands/`. `Migrations` registers `migrations run` and
 	 * `migrations list` this way.
 	 *
-	 * `$name` is relative to the plugin, as {@see walk_and_load()} prefixes every
-	 * discovered command with the slug. Pass the command's own name or namespace,
-	 * never the slug.
-	 *
-	 * Only a {@see Command} instance goes through
-	 * {@see \Zestry\WPToolkit\Kernel\Plugin::wire()}, because only that base class
-	 * uses the assigned plugin. An instance of another type registers as it is.
-	 * It must expose a compatible `handle()` method that reaches no module.
+	 * `$name` is relative to the plugin: pass the command's own name or
+	 * namespace, never the slug. An instance of another type than {@see Command}
+	 * registers as it is. It must expose a compatible `handle()` method that
+	 * reaches no module.
 	 *
 	 * This method wraps {@see register_command_for()}. From another module, prefer
 	 * the static form, which needs no CLI instance.
@@ -309,22 +328,16 @@ class CLI extends Module implements Bootable {
 	/**
 	 * Wire and register a command instance without a CLI instance.
 	 *
-	 * The method is `static` and takes the plugin as its first argument. You
-	 * never resolve the CLI module to reach it.
-	 *
-	 * Resolving a module boots it, and booting CLI walks `resources/commands/`.
-	 * A module with one command of its own has no reason to do that.
+	 * For module authors. The method is `static` and takes the plugin first, so
+	 * you never resolve the CLI module to reach it.
 	 *
 	 * If you already hold a CLI instance, {@see register_command()} does the same
 	 * without the first argument.
 	 *
-	 * The method adds the plugin slug. Every name is then namespaced the same way,
-	 * and `$name` stays relative to the plugin. It throws in two cases:
-	 *
-	 * - A command file already has the name.
-	 * - A command file later reaches a name registered here.
-	 *
-	 * WP-CLI would otherwise keep the last one without a message.
+	 * The method adds the plugin slug, and `$name` stays relative to the plugin.
+	 * It throws a `DiscoveryException` when a command file has the name, or later
+	 * reaches it, so a clash fails loudly. WP-CLI would otherwise keep the last
+	 * one without a message.
 	 *
 	 * @param Plugin $plugin   The plugin the command belongs to; supplies wiring and the slug.
 	 * @param string $name     The command name relative to the plugin slug, e.g. `'migrations run'`.

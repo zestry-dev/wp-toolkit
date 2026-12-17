@@ -11,30 +11,9 @@ Puts panels on the post and comment edit screens, and owns the save.
 
 A file in `resources/meta-boxes/` returns a `MetaBox`. Its filename is the box's identifier, prefixed with your plugin slug: `resources/meta-boxes/details.php` becomes `{plugin-slug}_details`.
 
-## What this module does
+A post box may name the `render()` and `save()` parameter `$post`, as the example does. A comment box receives a `WP_Comment`.
 
-This module does not touch the markup. It owns the save, because `save_post` fires far more often than a user pressing Update. Each of these guards is a bug when you omit it:
-
-- **An autosave carries none of your fields.** Reading them anyway stores empty values over what was there.
-- **A revision is saved as its own post.** Writing meta then attaches it to the revision and not the post.
-- **Without a nonce, any page can submit that form on a user's behalf.**
-- **Without a capability check, anyone who can reach the screen can write.**
-
-The module checks all four before your `save()` runs, and prints the nonce field before your `render()` runs.
-
-## The two screens that have boxes
-
-A box declares an `MetaBoxType`, `Post` or `Comment`. WordPress offers boxes on those two screens only.
-
-Terms and users take custom fields through action hooks that print table rows. Register their meta with `Fields` and render it on the term or profile form yourself.
-
-The comment screen has no autosaves and no revisions, so the nonce and the capability guard a comment box.
-
-## The block editor
-
-The block editor still shows classic boxes, and a post type without `editor` support has nothing else. With the block editor, the modern equivalent is a JavaScript sidebar panel on registered meta.
-
-A meta box is the option that needs no build step.
+In the block editor, boxes appear below the content. A JavaScript sidebar panel on registered meta is the modern option. A meta box needs no build step.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [A box](#a-box) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a MetaBox](#writing-a-metabox) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -82,6 +61,23 @@ return new class extends MetaBox {
 };
 ```
 
+## What this module does
+
+This module does not touch the markup. It owns the save, because `save_post` fires far more often than a user pressing Update. The module checks these four things before your `save()` runs, so you do not:
+
+- **Autosave.** An autosave carries none of your fields. Reading them anyway stores empty values over what was there.
+- **Revision.** A revision is saved as its own post, so meta would land on the revision and not the post.
+- **Nonce.** Without one, any page can submit that form on a user's behalf.
+- **Capability.** Without a check, anyone who can reach the screen can write.
+
+The module also prints the nonce field before your `render()` runs.
+
+## The two screens that have boxes
+
+A box declares a `MetaBoxType`, `Post` (the default) or `Comment`. WordPress offers boxes on those two screens only. For terms and users, see `Fields`.
+
+The comment screen has no autosaves and no revisions, so the nonce and the capability guard a comment box.
+
 ## Changing the defaults
 
 `MetaBoxes` takes no configuration. The entry above is all it needs — reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or `$plugin->get( MetaBoxes::class )` from your entry file.
@@ -92,7 +88,7 @@ A file in `resources/meta-boxes/` returns a [`MetaBox`](meta-box.md) instance, w
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
 - [`Context`](context.md) — enum, where on the edit screen a box appears
 - [`MetaBoxType`](meta-box-type.md) — enum, what kind of screen a box appears on
@@ -188,7 +184,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

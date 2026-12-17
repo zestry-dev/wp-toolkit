@@ -9,15 +9,17 @@
 
 One panel on the Site Health *Info* tab.
 
-A file in `resources/debug-sections/` returns one of these, and its filename is the section's identifier: `status.php` becomes `{plugin-slug}_status`.
+A file in `resources/debug-sections/` returns one of these. Its filename is the section's identifier: for plugin `acme-plugin`, `status.php` becomes `acme-plugin_status`. This page calls a section a panel.
 
-A `HealthCheck` has a verdict (good, recommended or critical). A section has none. It lists your plugin's current state, so the values reach you in a support ticket.
+A `HealthCheck` has a verdict (good, recommended or critical). A panel has none. It lists your plugin's current state.
 
-The tab's "Copy site info to clipboard" button copies the sections, and the user pastes the result.
+The tab's "Copy site info to clipboard" button copies every panel. The user pastes the result into a support ticket.
 
 ## A section
 
-`fields()` is keyed by field id; each field needs a translated `label` and a `value`. Reach any declared module with `$this->with( … )`, so the section reports real state.
+`fields()` is keyed by field id, any string you choose. Each field needs a translated `label` and a `value`. The `debug` key is what the copied text says instead of the value.
+
+Reach any module with `$this->with( … )`, so the section reports real state.
 
 ```php
 use Acme\Plugin\Core\Modules\Options;
@@ -152,11 +154,13 @@ return array(
 );
 ```
 
-- `label` and `value` are required. A `value` may be an array, which is rendered as name/value pairs.
-- `debug` replaces the value in the copied text. Keep it short and untranslated, because you read the paste in your language.
+- `label` and `value` are required. A `value` may be an array of `name => value` pairs, which is rendered as a list of pairs.
+- `debug` replaces the value in the copied text. Use a short English value, because support reads the pasted text and the user may use another language.
 
 > [!CAUTION]
 > **`private` does not hide a value.** The administrator still sees it on screen, and `private` only leaves it out of the copied text. Never put a credential in a field.
+
+To keep a whole panel out of the copy, see `is_private()`.
 
 ## Methods you can use
 
@@ -174,7 +178,7 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed: `status.php` gives `{plugin-slug}_status`.
+Your filename with the plugin slug prefixed, as in the class description. Code that filters WordPress's `debug_information` can find the panel by this key. Users do not see it.
 
 <br>
 
@@ -198,7 +202,7 @@ Rendered inside a paragraph, so inline HTML only. Empty by default.
 
 ### `show_count()`
 
-Whether to show the number of fields beside the heading.
+Whether to show the number of fields beside the heading. Default false.
 
 ```php
 public function show_count(): bool
@@ -226,7 +230,7 @@ public function is_private(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Like a field's `private`, this leaves the panel on screen. Default false.
+The panel stays on screen. Default false.
 
 <br>
 

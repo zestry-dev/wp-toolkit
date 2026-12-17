@@ -29,7 +29,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * ```
  *
  * Both ends are included. `step` asks for a multiple of it, counted from zero
- * rather than from `min`.
+ * rather than from `min`, as JSON Schema's `multipleOf` does.
  *
  * Prefer whole numbers for the limits. A fraction is enforced exactly, but
  * WordPress writes the limit into its message as a whole number.

@@ -9,19 +9,25 @@ Gives a class the plugin, and `with()` to reach every module through it.
 
 Implements the PluginAware contract. `Module` already uses it, so every module has it.
 
-A class the plugin did not build uses the trait itself and is passed to `$plugin->wire( $object )`. Such classes are a `Command`, an `AjaxAction`, an `AdminPage` or anything else a discovered file returns. The class must also declare `implements PluginAware`, because `wire()` refuses an object that does not.
+You rarely use the trait yourself. `Command`, `AjaxAction`, `AdminPage` and every other base class of a discovered file already do.
+
+Use it for a plain class you create yourself. Declare `implements PluginAware` as well, because `wire()` refuses an object that does not. Then pass the object to `$plugin->wire( $object )`.
 
 ```php
-class MyAction implements PluginAware {
+use Acme\Plugin\Core\Kernel\Contracts\PluginAware;
+use Acme\Plugin\Core\Kernel\Traits\WithPlugin;
+use Acme\Plugin\Core\Modules\Path;
+
+class ReportFormatter implements PluginAware {
     use WithPlugin;
 
-    public function handle(): void {
-        $absolute = $this->with( Path::class )->get_plugin_path( 'some/file.php' );
+    public function get_template_path(): string {
+        return $this->with( Path::class )->get_plugin_path( 'resources/views/report.php' );
     }
 }
 ```
 
-`with()` is the one way to reach a dependency. The call is the same in a module, a command and a template helper.
+`with()` is the one way to reach a dependency. The call is the same in a module, a command and a page.
 
 ## Methods
 
@@ -39,7 +45,7 @@ final public function get_plugin(): Plugin
 | **Return** | The plugin instance |
 | **Throws** | — |
 
-The plugin knows its slug, its entry file and its headers. To reach another module, use `with()`.
+The plugin knows its slug, its entry file and its headers, as `Plugin` describes. To reach another module, use `with()`.
 
 <br>
 
@@ -63,8 +69,6 @@ Returns the shared instance of a module. Two callers that ask for `Options` rece
 $this->with( Options::class )->get( 'api_key' );
 ```
 
-**List the module in `bootstrap.php` first.** Asking for a module that is not listed throws, and nothing is built because something asked for it.
+`with()` never builds a module. List it in `bootstrap.php` first, or the call throws and names the class and the file to add it to.
 
-The message names the class and the file to add it to. `bootstrap.php` is therefore the whole list of what the plugin is made of.
-
-A module listed under a hook key also throws when asked for before that hook has fired. Building it early would bind it before the hook it is declared to follow.
+A module listed under a hook key is not available before that hook fires. The call throws until then.

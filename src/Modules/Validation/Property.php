@@ -18,9 +18,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
 /**
  * Declares a property as part of its class's shape, and describes it.
  *
- * A property carrying any rule, {@see ListOf} or {@see MapOf} is already
- * declared. Use this only where nothing else declares the property, or to
- * describe one:
+ * `#[Property]` is only needed for a property with no other attribute, or to
+ * add a description. A rule, {@see ListOf} or {@see MapOf} already declares one:
  *
  * ```
  * #[Property( 'The order to cancel.' )]
@@ -37,9 +36,8 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * what to send, and cannot ask you. Write one wherever the name alone would
  * leave it guessing.
  *
- * A description cannot be translated here. An attribute takes only constant
- * expressions, so `__()` inside one fails when the file is compiled. State a
- * translated one in `args()` on a route or `input_schema()` on an ability.
+ * A description cannot be translated here, because `__()` fails inside an
+ * attribute. See [Translating](README.md#translating).
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Property {

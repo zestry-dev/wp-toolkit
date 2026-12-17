@@ -7,7 +7,7 @@
 
 An in-memory registry for values shared during one request.
 
-Unlike Options, this module never writes to the database. One module can store a value, and another module can read it later in the same request. No global and no database round trip is needed.
+Unlike WordPress options, this module never writes to the database. One module can store a value, and another can read it later in the same request. Use it when two classes that don't know each other need the same object for one request.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Sharing a value across one request](#sharing-a-value-across-one-request) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -32,7 +32,7 @@ return array(
 `has()` tells a stored `null` from an absent key. `get()` returns `null` for both.
 
 ```php
-$globals = $plugin->get( Globals::class );
+$globals = $this->with( Globals::class );
 
 $globals->set( 'current_job', $job );
 
@@ -64,8 +64,6 @@ public function set( string $key, $value ): void
 | **Parameters** | `$key` — The registry key<br>`$value` — The value to store |
 | **Return** | — |
 | **Throws** | — |
-
-Setters here do not chain. Only the builder methods of `Plugin` are fluent.
 
 <br>
 
@@ -133,7 +131,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

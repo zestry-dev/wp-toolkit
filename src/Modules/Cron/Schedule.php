@@ -24,8 +24,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *
  * A schedule file returns a subclass instance. The Cron module wires it, so
  * `with()` reaches every module. The module schedules the recurrence with
- * WordPress and binds `run()` to the hook that WP-Cron's pseudo-cron
- * dispatches.
+ * WordPress and binds `run()` to the hook that WP-Cron dispatches.
+ *
+ * WP-Cron runs when a page loads.
  *
  * A file at `resources/schedules/cleanup-logs.php` registers under the hook
  * `{plugin-slug}_cleanup-logs` (see {@see Cron::get_schedule_slug()}).
@@ -72,7 +73,7 @@ abstract class Schedule implements PluginAware {
 	/**
 	 * Run the scheduled work.
 	 *
-	 * Called when WP-Cron's pseudo-cron dispatches this event's hook. The Cron
+	 * Called when WP-Cron dispatches this event's hook. The Cron
 	 * module catches and logs an exception thrown here. A failed occurrence
 	 * does not stop other due hooks in the same request, and does not affect
 	 * the next occurrence.
@@ -86,8 +87,8 @@ abstract class Schedule implements PluginAware {
 	 *
 	 * The default is as soon as possible (`time()`). Override it to anchor a
 	 * recurring event to a time of day, such as the next 6am. Every later
-	 * occurrence falls at `initial_run_at() + N * recurrence_seconds`, so
-	 * anchoring the first one anchors all of them.
+	 * occurrence falls a whole number of intervals after it, so anchoring the
+	 * first one anchors all of them.
 	 *
 	 * > [!NOTE]
 	 * > **The Cron module reads this method only when it creates an
@@ -108,11 +109,11 @@ abstract class Schedule implements PluginAware {
 	 *
 	 * - An occurrence still running when the next one is due is skipped.
 	 * - The lock is released when `run()` returns.
-	 * - A lock left by a request that died expires after the recurrence's interval,
-	 *   an hour at most. The next occurrence then starts beside the dead one.
+	 * - If a run crashes, the lock frees itself after the interval, an hour at
+	 *   most.
 	 *
 	 * WP-Cron has no concurrency protection of its own. A slow task or a burst
-	 * of simultaneous pseudo-cron requests can dispatch the same hook twice.
+	 * of simultaneous requests can dispatch the same hook twice.
 	 * Return true only for work that is safe to run concurrently with itself.
 	 *
 	 * @return bool

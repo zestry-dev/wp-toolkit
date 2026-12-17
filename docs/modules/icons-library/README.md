@@ -17,16 +17,7 @@ A registered icon is available in three places:
 - The REST API, at `wp/v2/icons`.
 - PHP, through `$icons->get( 'arrow-right' )`.
 
-WordPress cleans every icon through `wp_kses()`, which keeps a few SVG elements and removes the rest:
-
-- WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`. An icon drawn as outlines renders empty.
-- WordPress 7.2 adds `<rect>`, `<circle>` and the stroke attributes.
-- On both versions, `<g>`, `<use>`, `<ellipse>` and any attribute outside a short list are removed.
-
-Export icons as filled paths if the plugin supports 7.1.
-
-> [!IMPORTANT]
-> **An icon registers even when WordPress removes parts of it.** It then renders as a fragment or as nothing. In your plugin's debug mode (`wp zt debug on`), a lossy icon throws a `DiscoveryException` naming the file and the loss.
+Keep icons simple: filled paths, no `<g>` or `<use>`. WordPress removes the rest.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [An icon](#an-icon) &nbsp;·&nbsp; [A plain `.svg`, when that is all you need](#a-plain-svg-when-that-is-all-you-need) &nbsp;·&nbsp; [Using one](#using-one) &nbsp;·&nbsp; [Naming one something other than its file](#naming-one-something-other-than-its-file) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -50,9 +41,7 @@ return array(
 
 ## An icon
 
-**Write icons as `.php`.** The template echoes the SVG and returns the icon's label.
-
-This is the only shape that lets the label be translated. A label from a filename is not translated. A label kept in a second file has to be kept in step with the first.
+**Write icons as `.php`**, so the label can be translated. The template echoes the SVG and returns the icon's label.
 
 ```php
 <!-- resources/svg-icons/arrow-right.php -->
@@ -67,9 +56,22 @@ return array(
 
 The label is what the picker shows and what a screen reader announces. Return nothing and the label is built from the filename: `arrow-right.php` becomes "Arrow Right", which is not translated.
 
+## What WordPress keeps
+
+WordPress cleans every icon through `wp_kses()`, which keeps a few SVG elements and removes the rest:
+
+- WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`. Convert outlines to filled shapes, or an outlined icon renders empty.
+- WordPress 7.2 adds `<rect>`, `<circle>` and the stroke attributes.
+- On both versions, `<g>`, `<use>`, `<ellipse>` and any attribute outside a short list are removed.
+
+Export icons as filled paths if the plugin supports 7.1.
+
+> [!IMPORTANT]
+> **An icon registers even when WordPress removes parts of it.** It then renders as a fragment or as nothing. In debug mode (`wp zt debug on`), a lossy icon throws a `DiscoveryException` naming the file and the loss.
+
 ## A plain `.svg`, when that is all you need
 
-A bare `.svg` in the same directory is registered too, straight from the file a designer exported. You write nothing, and WordPress reads the file only when it renders the icon.
+A bare `.svg` in the same directory is registered too, straight from the file a designer exported. You write nothing.
 
 ```php
 resources/svg-icons/
@@ -77,13 +79,13 @@ resources/svg-icons/
   logo.svg           a file: label built from the filename, read on demand
 ```
 
-The label is the only difference. `logo.svg` is announced as "Logo" in every language. Use `.svg` where nobody reads the name, and rename the file to `.php` when somebody does.
+The label is the only difference. `logo.svg` is announced as "Logo" in every language. Use `.svg` only when the label does not matter.
 
 `arrow.php` and `arrow.svg` are one icon. Two files with one name throw a DiscoveryException.
 
 ## Using one
 
-Ask for the module where you need it, not in a property, because building a module boots it.
+Call `$this->with( IconsLibrary::class )` where you need the module.
 
 ```php
 public function render(): string {
@@ -102,20 +104,20 @@ public function render(): string {
 <svg …>…</svg>
 <?php
 return array(
-    'name'  => 'brand_mark',
+    'name'  => 'brand-mark',
     'label' => __( 'Acme logo', 'acme-plugin' ),
 );
 ```
 
-**Do not put your plugin slug in `name`.** WordPress names an icon `collection/icon-name`, and the collection is your plugin. The `name` is the half after the slash, so `{plugin-slug}/brand_mark` is what registers.
+**Do not put your plugin slug in `name`.** WordPress names an icon `collection/icon-name`, and the collection is your plugin. The `name` is the half after the slash, so `{plugin-slug}/brand-mark` is what registers.
 
-A name you prefix yourself registers as `{plugin-slug}/{plugin-slug}-brand_mark`.
+A name you prefix yourself registers as `{plugin-slug}/{plugin-slug}-brand-mark`.
 
 Declare a name only when the file cannot be called what the icon is.
 
 ## Changing the defaults
 
-Group them
+To group icons into your own collections:
 
 ```php
 // bootstrap.php
@@ -135,9 +137,9 @@ return array(
 );
 ```
 
-You have one collection already, slugged with your plugin slug and labelled `{slug} icons` until you say otherwise. The callback runs on `init`, right before the module registers anything. That is what makes the `__()` calls safe, and why this module is listed under a hook.
+You have one collection already, slugged with your plugin slug and labelled `{slug} icons` until you say otherwise. Translations are safe in the callback because it runs on `init`.
 
-An icon may name a collection another plugin registers, and this module refuses one it cannot find. If yours does, list it under `'init:20'` so that plugin gets its turn first.
+An icon may name a collection another plugin registers, and this module refuses one it cannot find. If yours does, list it under `'init:20'` so that plugin gets its turn first. The number after the colon is the hook priority, and the default is 10.
 
 ## Constants
 
@@ -314,7 +316,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

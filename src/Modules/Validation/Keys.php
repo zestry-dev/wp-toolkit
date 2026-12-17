@@ -18,14 +18,16 @@ namespace Zestry\WPToolkit\Modules\Validation;
 /**
  * Rules for every key of a {@see MapOf}.
  *
+ * Inside `Keys` and `Each`, write a rule with `new`, since an attribute cannot
+ * hold another attribute. `Slug` is your own rule, see {@see Rule}.
+ *
  * ```
  * #[MapOf( 'string' ), Keys( new Slug() )]
  * public array $remap = array();
  * ```
  *
- * A key is always a string by the time a rule sees it, even one PHP stored as
- * a number. Its `pattern` is published through `patternProperties`, which
- * WordPress enforces; anything else a key rule says is checked here.
+ * Keys are always strings. Only a `pattern` is published to clients, and the
+ * toolkit checks every other key rule itself.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Keys {

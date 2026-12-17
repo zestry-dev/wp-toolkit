@@ -21,9 +21,7 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * The class does not exist, or it is not a
  * {@see \Zestry\WPToolkit\Kernel\Abstracts\Module}, so no instance can be created.
  *
- * The plugin checks this before it looks up the declaration. A name that can
- * never be a module gets this exception. It does not get a message that tells
- * you to add the name to `bootstrap.php`.
+ * The plugin checks this first, before it looks up the declaration.
  */
 class ModuleNotFoundException extends ModuleException {
 }

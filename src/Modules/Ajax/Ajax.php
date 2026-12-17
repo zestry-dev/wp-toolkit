@@ -31,8 +31,9 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * instance. During an AJAX request the module maps the file to the hook
  * `wp_ajax_{plugin-slug}_{action}`.
  *
- * It always registers the `wp_ajax_nopriv_` hook too. That hook runs the action
- * only when `is_public()` returns true.
+ * `wp_ajax_` is WordPress's hook for logged-in users. The module also registers
+ * `wp_ajax_nopriv_`, the hook for visitors, and it runs the action only when
+ * `is_public()` returns true.
  *
  * The module loads only the action that the request names, because
  * `admin-ajax.php` answers one action per request:
@@ -42,7 +43,7 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * - A request for anything else, such as WordPress's heartbeat or another
  *   plugin's action, loads no file.
  *
- * So an action that calls another action finds no hooks of the other registered.
+ * So one action cannot call another through hooks.
  *
  * ## Reach for a REST route first
  *
@@ -50,18 +51,16 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * the better choice. The difference is more than the transport:
  *
  * - **A route publishes what it accepts.** Both take `#[Property]` on a typed
- *   property, checked and bound before your code runs. Only a route turns it
- *   into a schema that a client can read.
- * - **A route is callable by anything.** `admin-ajax.php` answers one URL with an
- *   `action` parameter, a WordPress convention. A route is an ordinary HTTP
- *   endpoint with a versioned namespace.
- * - **A route composes with the rest of this toolkit.** An
+ *   property. Only a route turns it into a schema, a machine-readable
+ *   description that a client can read.
+ * - **A route is an ordinary HTTP endpoint** with a versioned namespace.
+ *   `admin-ajax.php` is one URL that takes an `action` parameter.
+ * - **A route fits the rest of the toolkit.** An
  *   {@see \Zestry\WPToolkit\Modules\Abilities\Ability} is reachable over REST,
- *   from an AI agent and from your own PHP at once. An AJAX action cannot take
- *   part.
+ *   and an AJAX action cannot take part.
  *
- * An action is served by `admin-ajax.php`, which WordPress's heartbeat and many
- * existing admin screens already call.
+ * Use an action when a screen already calls `admin-ajax.php`, as WordPress's
+ * heartbeat and many existing admin screens do.
  *
  * @setup-hook init
  */
@@ -114,8 +113,7 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Determine whether the current request is handled by admin-ajax.php.
 	 *
-	 * Calls `wp_doing_ajax()`, not the `DOING_AJAX` constant, so the result passes
-	 * through the `wp_doing_ajax` filter.
+	 * It calls `wp_doing_ajax()`.
 	 *
 	 * @return bool True for an AJAX request.
 	 */
@@ -136,12 +134,8 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Create a nonce for an action and optional context.
 	 *
-	 * `$context` accepts an int as well as a string, such as a post ID. The method
-	 * appends it to the action name either way, so `123` and `'123'` produce the same
-	 * nonce.
-	 *
-	 * Only `null` and `''` mean "no context". A context of `0` scopes the nonce
-	 * like any other value.
+	 * Pass a string or an int, such as a post ID. Only `null` and `''` mean "no
+	 * context", so a context of `0` scopes the nonce like any other value.
 	 *
 	 * @rationale
 	 * Both guards test `null` and `''` only, so a post ID of `0` scopes the
@@ -164,7 +158,9 @@ class Ajax extends Module implements Bootable {
 	/**
 	 * Build the admin-ajax.php URL for an action.
 	 *
-	 * Pass `$context_key` to scope the nonce to one of the request arguments.
+	 * Pass `$context_key` to scope the nonce to one request argument. A nonce made
+	 * for one post then cannot be reused for another.
+	 *
 	 * `get_action_url( 'edit', array( 'post_id' => 123 ), 'post_id' )` creates the
 	 * nonce against `123`, and the action's {@see AjaxAction::get_nonce_context()}
 	 * must return `123` for verification to pass.

@@ -9,13 +9,23 @@
 
 One check on the Site Health screen.
 
-A file in `resources/health-checks/` returns one of these. Its filename is the check's identifier, so `api-key.php` becomes `{plugin-slug}_api-key` on the screen.
+A file in `resources/health-checks/` returns one of these. Its filename is the check's identifier. For plugin `acme-plugin`, `api-key.php` becomes `acme-plugin_api-key`.
+
+If you rename the file, the id changes. Code that unhooked the old id stops working.
+
+`run()` returns the result of one of three helpers:
+
+| Helper | Meaning |
+| --- | --- |
+| `good()` | Everything is as it should be. |
+| `recommended()` | Worth improving, but nothing is broken. |
+| `critical()` | Something is broken and the user should act. |
 
 ## A check
 
-`run()` returns one of `good()`, `recommended()` or `critical()`. Reach any declared module with `$this->with( … )`, so the check reads real state rather than guessing.
+Reach any module with `$this->with( … )`, so the check reads real state rather than guessing. This one reads a setting from [`Options`](../options/README.md).
 
-The sentence and the actions are printed as HTML on the administrator's Site Health screen. Escape with `esc_html()` anything you did not write yourself: a stored setting, a remote response or an error message. Escape a link's address with `esc_url()`, as the example does.
+`$description` and `$actions` are printed as HTML on the administrator's Site Health screen. Escape with `esc_html()` anything you did not write yourself: a stored setting, a remote response or an error message. Escape a link's address with `esc_url()`, as the example does.
 
 ```php
 use Acme\Plugin\Core\Modules\SiteHealth\HealthCheck;
@@ -166,7 +176,7 @@ abstract public function run(): array
 | **Return** | The result, as WordPress expects it |
 | **Throws** | — |
 
-Runs on the Site Health screen and on the weekly cron behind it. Keep it fast and free of side effects. Return `good()`, `recommended()` or `critical()`.
+Keep it fast and free of side effects. Return `good()`, `recommended()` or `critical()`.
 
 ## Methods you can use
 
@@ -184,13 +194,13 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed: `api-key.php` gives `{plugin-slug}_api-key`. The report shows this name.
+Your filename with the plugin slug prefixed, as in the class description. Use it to unhook this check from the `site_status_tests` filter. The Site Health Info report shows this name.
 
 <br>
 
 ### `badge_label()`
 
-The category this check is filed under on the screen.
+The label of the badge beside this check.
 
 ```php
 public function badge_label(): string
@@ -202,13 +212,15 @@ public function badge_label(): string
 | **Return** | A short, translated badge label |
 | **Throws** | — |
 
-Defaults to your plugin's name, which groups your checks and tells a reader whose check failed. Override it to use a WordPress category such as `Performance` or `Security`.
+WordPress shows the badge as a colored pill on the Status tab, for a category such as `Performance`. The default is your plugin's name, which groups your checks and tells a reader whose check failed.
+
+Override it to use a WordPress category such as `Security`.
 
 <br>
 
 ### `badge_color()`
 
-The color of the badge beside the category.
+The color of the badge. See `badge_label()`.
 
 ```php
 public function badge_color(): BadgeColor
@@ -240,7 +252,7 @@ final protected function site_health(): SiteHealth
 
 ### `good( $description, $actions )`
 
-Nothing to do.
+Nothing to do. Returns the result array for `run()` to return.
 
 ```php
 protected function good( string $description, string $actions = '' ): array

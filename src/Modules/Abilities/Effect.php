@@ -18,9 +18,8 @@ namespace Zestry\WPToolkit\Modules\Abilities;
 /**
  * What running an ability does to the site.
  *
- * A caller acts on this metadata. WordPress turns it into the HTTP method that
- * the REST endpoint demands, and answers any other method with `405`. An AI
- * agent uses it for two decisions:
+ * It tells WordPress which HTTP method `/run` accepts, and answers any other
+ * method with `405`. It also tells an AI agent two things:
  *
  * - Whether it can call your ability without asking its user first.
  * - Whether a retry after a timeout is safe.
@@ -29,7 +28,7 @@ namespace Zestry\WPToolkit\Modules\Abilities;
  * |----------|--------------------------------------|----------------|
  * | `Read`   | Changes nothing                      | `GET`          |
  * | `Create` | Adds something new each time         | `POST`         |
- * | `Update` | Sets something; twice is once        | `POST`         |
+ * | `Update` | Repeating it gives the same result   | `POST`         |
  * | `Delete` | Removes something                    | `DELETE`       |
  *
  * `Create` and `Update` differ in one way. Calling `Create` twice does the
@@ -45,8 +44,8 @@ namespace Zestry\WPToolkit\Modules\Abilities;
  *   `?input[order_id]=42&input[notify]=1`.
  * - A `POST` carries it in the JSON body, as `{ "input": { "order_id": 42 } }`.
  *
- * A JSON string in the query string arrives as a string. WordPress refuses it
- * with a 400, because it is not an object.
+ * Do not send `?input={"a":1}`. WordPress refuses it with a 400, because a JSON
+ * string in the query string is not an object. Use `?input[a]=1`.
  */
 enum Effect: string {
 

@@ -34,7 +34,7 @@ return new class() extends Migration {
 	// ) {$this->get_charset_collate()};" );
 	//
 	// $this->get_table( 'books' ) returns the plugin's table name,
-	// {$wpdb->prefix}{plugin_slug}_books, with the slug made safe for SQL.
+	// {$wpdb->prefix}{plugin_prefix}_books, the plugin slug with hyphens made underscores.
 	// Always use it. A slug may contain a hyphen, and an unquoted SQL name may
 	// not. MySQL refuses such a table, and db_delta() throws.
 	//

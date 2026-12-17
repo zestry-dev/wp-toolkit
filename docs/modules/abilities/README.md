@@ -13,38 +13,22 @@ A file in `resources/abilities/` returns an `Ability`. Its filename is the name 
 
 Each ability carries a description and JSON Schemas for its input and output. A program that has never seen your code can call it from them.
 
-WordPress gives every ability that is shown in REST an endpoint at `wp-json/wp-abilities/v1/abilities/{ability}/run`. An MCP adapter installed on the site turns the same registration into a tool for an AI agent. You write no protocol code.
+An ability marked public (see `Ability::is_public()`) gets a REST endpoint at `wp-json/wp-abilities/v1/abilities/{ability}/run`. An MCP adapter installed on the site turns the same registration into a tool for an AI agent.
+
+MCP, the Model Context Protocol, is how AI agents call tools. You write no protocol code.
 
 Requires WordPress 7.1 or newer.
 
 > [!IMPORTANT]
-> **No adapter ships with WordPress, and your ability does not need one.** WordPress serves the REST half itself, so you can test against REST today. An adapter is a separate plugin, and it picks up the same registration when a site installs it.
-
-Three commands check the REST half end to end:
-
-```bash
-# Every ability registered on this site, yours among them.
-wp eval 'echo wp_json_encode( array_keys( wp_get_abilities() ) );'
-
-# And the endpoint, as a client sees it.
-curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities"
-
-# Running one. The arguments go under a single `input`, never at the top level.
-curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities/acme-plugin/list-orders/run?input[status]=open"
-```
-
-- An ability missing from the first output is not registered.
-- An ability missing from the second is registered but not shown in REST (see `Ability::is_shown_in_rest()`, which follows `is_public()`).
-- The third is a `GET` because that ability reads. `Effect` decides the method, and whether `input` travels in the query string or the JSON body.
+> You do not need an adapter to build or test abilities. REST works without one. An adapter is a separate plugin that picks up the same registration.
 
 One operation, described once, is reachable from these callers:
 
 - a REST client
 - an AI agent
-- a WP-CLI command
 - your own PHP, through `run()`
 
-[Adding it](#adding-it) &nbsp;·&nbsp; [An ability](#an-ability) &nbsp;·&nbsp; [Calling one from your own code](#calling-one-from-your-own-code) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an Ability](#writing-an-ability) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
+[Adding it](#adding-it) &nbsp;·&nbsp; [An ability](#an-ability) &nbsp;·&nbsp; [Checking that it works](#checking-that-it-works) &nbsp;·&nbsp; [Calling one from your own code](#calling-one-from-your-own-code) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an Ability](#writing-an-ability) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
 ## Adding it
 
@@ -66,7 +50,13 @@ return array(
 
 ## An ability
 
-A typed property with a [`#[Property]`](../validation/property.md) is both the input schema and the value. You describe it once, WordPress checks it, and the module binds it before your code runs. The property states the type and whether the input is required: a property with no default must be supplied.
+A typed property with a [`#[Property]`](../validation/property.md) is both the input schema and the value:
+
+1. Declare `public int $id;`. A property with no default is required.
+2. WordPress checks the input against it.
+3. The module copies the checked value into the property, so you read `$this->id`.
+
+`permission_check()` and `handle()` also get the raw `$input` array, for an ability that declares no properties.
 
 ```php
 // resources/abilities/publish-post.php
@@ -101,11 +91,32 @@ return new class extends Ability {
 };
 ```
 
+## Checking that it works
+
+Three commands check the REST half end to end. Replace `publish-post` with the name of your ability file.
+
+```bash
+# Every ability registered on this site, yours among them.
+wp eval 'echo wp_json_encode( array_keys( wp_get_abilities() ) );'
+
+# The endpoint, as a client sees it. Listing needs a logged-in user.
+curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities"
+
+# Running one. The arguments go under a single `input`, never at the top level.
+curl -s -X POST "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities/acme-plugin/publish-post/run" \
+  -H 'Content-Type: application/json' -d '{"input":{"id":42}}'
+```
+
+- An ability missing from the first output is not registered.
+- An ability missing from the second is registered but not public. A public ability is shown in REST.
+- `Effect` decides the method. An ability that reads is a `GET`, with `input` in the query string. This one writes, so it is a `POST` with `input` in the JSON body.
+
 ## Calling one from your own code
 
 ```php
 $abilities = $this->with( Abilities::class );
 
+// 'publish-post' is the file name, without the plugin slug.
 $result = $abilities->run( 'publish-post', array( 'id' => 42 ) );
 
 if ( is_wp_error( $result ) ) {
@@ -115,7 +126,9 @@ if ( is_wp_error( $result ) ) {
 
 ## Changing the defaults
 
-Filing abilities under your own categories
+Grouping abilities in your own categories
+
+Abilities are grouped in categories. By default yours go in one named after your plugin. To add more:
 
 ```php
 // bootstrap.php
@@ -135,7 +148,7 @@ return array(
 );
 ```
 
-The callback runs on that hook, right before the module registers anything. That makes the `__()` calls safe. A call that ran at plugin load would report `_load_textdomain_just_in_time` on every request.
+The callback runs on `init`, right before the module registers anything. That makes the `__()` calls safe. A call at plugin load would raise a WordPress notice on every request.
 
 ## Writing an Ability
 
@@ -143,7 +156,7 @@ A file in `resources/abilities/` returns an [`Ability`](ability.md) instance, wh
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
 - [`Effect`](effect.md) — enum, what running an ability does to the site
 
@@ -317,7 +330,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

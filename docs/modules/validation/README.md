@@ -7,16 +7,27 @@
 
 Describe data with a class, then check it, clean it and build it.
 
-A class with typed, declared properties is the whole description. It gives the schema a caller reads, the checks a value passes and the object you get back. Nothing to extend and nothing to register:
+A class with typed, declared properties is the whole description. It gives the schema a caller reads, the checks a value passes and the object you get back.
+
+Nothing to register. A value with properties extends `Structure`:
 
 ```php
+// Inside a module, `$validation` comes from `with()`.
+$validation = $this->with( Validation::class );
+
+final class Guest extends Structure {
+
+    #[Property( 'The guest\'s name.' )]
+    public string $name;
+
+    #[Email]
+    public string $email;
+}
+
 final class Booking extends Structure {
 
     #[Property( 'The workshop to book.' )]
     public int $workshop_id;
-
-    #[Email]
-    public string $email;
 
     #[ListOf( Guest::class ), Count( max: 8 )]
     public array $guests = array();
@@ -34,15 +45,15 @@ if ( is_wp_error( $booking ) ) {
 $booking->guests[0]->name;
 ```
 
-A route, an ability and an AJAX action use the same declarations on their own properties. They check what arrives before your code runs, so most of the time you declare and never call this.
+A route, an ability and an AJAX action use the same declarations on their own properties. They check what arrives before your code runs, so most of the time you declare and never call this. An ability is a WordPress Abilities API operation, see [Abilities](../abilities/README.md).
 
 ## Declaring a property
 
-A property is part of the shape when it carries `Property`, any `Rule`, `ListOf` or `MapOf`. Its PHP type says what it holds:
+A property joins the shape through `Property`, `ListOf`, `MapOf` or a rule such as `Email`. Its PHP type says what it holds:
 
 | Type | Accepts | You get |
 | --- | --- | --- |
-| `string`, `int`, `float`, `bool` | that type, or a string that reads as it | the type |
+| `string`, `int`, `float`, `bool` | that type, or a string that reads as it, such as `"5"` for an `int` | the type |
 | an enum | a case's backing value, or a pure enum's case name | the case |
 | `\DateTimeImmutable`, `\DateTimeInterface` | a date-time string | the date |
 | a `Structure` | an object matching its declarations | an instance |
@@ -51,13 +62,13 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 | `object`, `\stdClass` | any object | a `\stdClass` |
 | `UploadedFile` | an upload, on a REST route or an AJAX action | the file |
 
-**No default makes a property required.** A default makes it optional, and callers are told the default is what they get when they leave it out. Write `?Type $x = null` for "optional, with no value".
+**No default makes a property required.** A default makes it optional, and the published schema shows the default. Write `?Type $x = null` for "optional, with no value".
 
-**A value with properties of its own extends `Structure`.** Its constructor is private. A request or `parse()` builds one, and every property has been checked.
+**A Structure's constructor is private.** A request or `parse()` builds one, and every property has been checked. A test builds one with `parse()` too.
 
 ## In what order
 
-Each value goes through these steps, in this order:
+A `Rule` is an attribute with up to three parts. They are a JSON Schema, a `check()` that refuses a value and a `sanitize()` that cleans it. Each value goes through these steps:
 
 1. Its type and the schema of its rules are checked against what was sent.
 2. It is cast.
@@ -65,9 +76,17 @@ Each value goes through these steps, in this order:
 4. Each rule's `check()` runs, in the order written.
 5. An enum, a date or an object is built from it.
 
-A `check()` therefore sees the value `handle()` gets. A `check()` typed `int` gets 5 where a query string sent `"5"`. A `check()` that looks a slug up gets it already cleaned.
+A `check()` therefore sees the value `handle()` gets. A `check()` typed `int` gets 5 where a query string sent `"5"`.
 
-A class, a list or a map is checked from the inside out. Every property, item and entry is checked first, then the rules on the whole. A level whose contents failed is not checked as a whole.
+A class, a list or a map is checked from the inside out. Every property, item and entry is checked first, then the rules on the whole. If an item fails, the rules on its list, such as `Count`, are skipped.
+
+On a route, an ability or an AJAX action, the request runs in this order:
+
+1. The schema is checked. A wrong shape is a 400, before `permission_check()`.
+2. Each `sanitize()` runs and the values are bound.
+3. `permission_check()` runs.
+4. Each `check()` runs, so a caller who is not allowed never learns what exists.
+5. `handle()` runs.
 
 Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error`:
 
@@ -75,11 +94,9 @@ Every problem is reported, one per place, keyed by a path such as `guests[2].ema
 - Its data holds the names of the top-level properties involved under `params`.
 - Its code is `rest_invalid_param` from a route or an AJAX action, `ability_invalid_input` from an ability, `validation_failed` from `parse()`.
 
-On a route, an ability or an AJAX action, the permission check runs before each `check()`. Each `check()` then runs directly before `handle()`. See `Rule` for what that means for a `sanitize()`.
-
 ## Translating
 
-An attribute takes only constant expressions, so `__()` cannot go in one. State what is worked out at runtime as a partial schema over the derived one. It goes in `$overrides` here, `args()` on a route and `input_schema()` on an ability:
+An attribute takes only constant expressions, so `__()` cannot go in one. Pass a partial schema instead. It goes in `$overrides` here, `args()` on a route and `input_schema()` on an ability:
 
 ```php
 array(
@@ -89,21 +106,7 @@ array(
 )
 ```
 
-The overrides merge like this:
-
-- A keyed map is merged into, so naming one description leaves the type, the rules and the required-ness alone.
-- A list, such as `required` or an `enum`, is replaced whole.
-- An empty schema changes nothing: `properties` naming nothing, or a property or `items` given as `array()`.
-
-See [`Arr::replace_recursive()`](../../kernel/arr.md).
-
-What you state is enforced, not only published, at any depth:
-
-- `properties`, `patternProperties`, `additionalProperties` and `required` on a `MapOf`;
-- `items` on a `ListOf`;
-- any schema on a value declared as `'mixed'`, which WordPress checks whole and which is kept as sent.
-
-A wrong shape is refused with the schema, before the permission check.
+Naming one description leaves the type, the rules and the required-ness alone. A list, such as `required` or an `enum`, is replaced whole.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Methods](#methods)
 
@@ -129,9 +132,9 @@ return array(
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
-- [`Count`](count.md) — attribute, how many items a list, or entries a map, may have
+- [`Count`](count.md) — attribute, how many items a list, or entries a map, may have. `Guest` is your own `Structure`
 - [`Distinct`](distinct.md) — attribute, no item of a list may appear twice
 - [`Each`](each.md) — attribute, rules for every item of a `ListOf`, or every value of a `MapOf`
 - [`Email`](email.md) — attribute, an email address, cleaned with `sanitize_email()`
@@ -270,7 +273,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

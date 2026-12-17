@@ -24,9 +24,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * holds it when the site has one, and the options table when it does not. You
  * get the same API either way.
  *
- * Keys are prefixed with your plugin slug. Every plugin's transients share one
- * namespace, so an unprefixed key such as `config` can collide with another
- * plugin's.
+ * Pass keys unprefixed. Every plugin's transients share one namespace, so
+ * `Transients` stores `'rates'` as `{plugin-slug}_rates`, which cannot collide
+ * with another plugin's `rates`.
  *
  * Values come back exactly as you stored them, `false` and `null` included. You
  * can store "we asked and there was nothing", and {@see has()} tells that apart
@@ -35,12 +35,15 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * > [!CAUTION]
  * > **Treat every transient value as optional.** An object cache can evict a
  * > transient before its expiry, and a deploy can clear the cache. Store
- * > anything you cannot recompute in {@see Options}.
+ * > anything you cannot recompute in [`Options`](../options/README.md).
  *
  * A value that only has to survive the current request is cheaper in
- * {@see Globals}.
+ * [`Globals`](../globals/README.md).
  *
  * @example Storing something expensive to work out
+ * `remember()` returns the stored value on a hit. On a miss it runs the
+ * callback, stores the result and returns it.
+ *
  * ```
  * public function get_summary(): array {
  *     return $this->with( Transients::class )->remember(
@@ -63,9 +66,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 class Transients extends Module {
 
 	/**
-	 * The longest a key may be once prefixed.
+	 * The longest a key may be once prefixed. Keep keys short.
 	 *
-	 * Without an object cache a transient is two options, `_transient_{key}` and
+	 * @rationale Without an object cache a transient is two options, `_transient_{key}` and
 	 * `_transient_timeout_{key}`, and `option_name` is `varchar(191)`. The
 	 * longer prefix is 19 characters, so 172 is what remains.
 	 */
@@ -108,7 +111,7 @@ class Transients extends Module {
 	 *
 	 * @param string $key   Your own key, unprefixed.
 	 * @param mixed  $value Anything serializable.
-	 * @param int    $ttl   Seconds to keep it. 0 keeps it with no expiry, and WordPress then loads it on every request: only for a small value under a key from a fixed set.
+	 * @param int    $ttl   Seconds to keep it. 0 means no expiry. WordPress then autoloads it on every request, so use it only for small values with a fixed key.
 	 * @return void
 	 * @throws \InvalidArgumentException When the key is empty or too long.
 	 */
@@ -138,10 +141,7 @@ class Transients extends Module {
 	 *
 	 * Deleting a key that was never stored is not an error.
 	 *
-	 * There is no method that deletes every transient. An object cache cannot
-	 * list keys, and every plugin's transients share one group. Track the keys
-	 * you need to clear, or give them a `$ttl` short enough that clearing is
-	 * unnecessary.
+	 * There is no "delete all": keep your own list of keys, or use a short `$ttl`.
 	 *
 	 * @param string $key Your own key, unprefixed.
 	 * @return void
@@ -157,12 +157,13 @@ class Transients extends Module {
 	 * The callback runs only on a miss. Whatever it returns is stored, `null` and
 	 * `false` included, so "there was nothing" is remembered too.
 	 *
-	 * To skip storing on failure, throw from the callback. A returned `WP_Error`
-	 * is a value like any other and is kept for the whole `$ttl`.
+	 * To skip storing on failure, throw from the callback. The exception reaches
+	 * your caller and nothing is stored. A returned `WP_Error` is a value like
+	 * any other and is kept for the whole `$ttl`.
 	 *
 	 * @param string   $key      Your own key, unprefixed.
 	 * @param callable $callback Works the value out. Called with no arguments.
-	 * @param int      $ttl      Seconds to keep it. 0 keeps it with no expiry, loaded on every request, as for {@see set()}.
+	 * @param int      $ttl      Seconds to keep it. 0 means no expiry and autoloading, as for {@see set()}.
 	 * @return mixed The stored value, or what the callback returned.
 	 * @throws \InvalidArgumentException When the key is empty or too long.
 	 */

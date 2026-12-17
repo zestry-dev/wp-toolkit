@@ -26,16 +26,17 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * name it registers under: `create-order.php` becomes
  * `{plugin-slug}/create-order`.
  *
- * WordPress puts every ability on a REST endpoint. An MCP adapter turns the
- * same registration into a tool that an AI agent can call. It works from your
- * `description()` and your schemas alone.
+ * A public ability gets a REST endpoint. An MCP adapter turns the same
+ * registration into a tool that an AI agent can call. It works from your
+ * `description()` and the schemas of your input and output alone.
  *
- * A {@see \Zestry\WPToolkit\Modules\RestApi\Route} is a URL that you document
- * for developers. An ability is a contract that a program reads on its own.
+ * Use a {@see \Zestry\WPToolkit\Modules\RestApi\Route} for a URL that
+ * developers read about. Use an ability when a program must understand the
+ * operation without documentation.
  *
  * - `description()` is the whole brief an agent gets, to decide whether to call
  *   the ability.
- * - `input_schema()` tells the agent what to send.
+ * - The declared properties, or `input_schema()`, tell the agent what to send.
  *
  * @stub ability.php.stub
  *
@@ -59,7 +60,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  *     }
  *
  *     public function effect(): Effect {
- *         return Effect::Delete;
+ *         return Effect::Update;
  *     }
  *
  *     #[Property( 'The order to cancel.' )]
@@ -119,8 +120,8 @@ abstract class Ability implements PluginAware {
 	 * You must state it. WordPress turns it into the HTTP method that the REST
 	 * endpoint demands, and answers every other method with `405`.
 	 *
-	 * WordPress reads an unstated effect as "no", not "unknown". That would make
-	 * a read-only ability accept `POST` only. See {@see Effect}.
+	 * If you skip it, WordPress assumes the ability is not read-only, so only
+	 * `POST` would work. See {@see Effect}.
 	 *
 	 * @return Effect
 	 */
@@ -136,10 +137,11 @@ abstract class Ability implements PluginAware {
 	 * being acted on: `current_user_can( 'edit_post', $this->id )`. They are
 	 * checked against their schema, cast, and cleaned by each rule's `sanitize()`.
 	 *
-	 * No rule's `check()` has run yet. The rules run after this method allows the
-	 * call, so a refused caller never learns what they would have said.
+	 * The order is: input schema, bind, `permission_check()`, each rule's
+	 * `check()`, `handle()`. A refused caller never learns what a rule would have
+	 * said.
 	 *
-	 * Unlike {@see \Zestry\WPToolkit\Modules\RestApi\RestRoute::permission_check()},
+	 * Unlike {@see \Zestry\WPToolkit\Modules\RestApi\Route::permission_check()},
 	 * this method returns a plain `bool`, so it cannot return a `WP_Error`.
 	 * WordPress replaces a `false` with its own message before the caller sees
 	 * it. A check cannot leak why it refused someone.
@@ -196,9 +198,8 @@ abstract class Ability implements PluginAware {
 	 *
 	 * The toolkit builds the schema from your declared properties (see
 	 * {@see \Zestry\WPToolkit\Modules\Validation\Property}), and binds the values
-	 * onto the object. What you return here is laid over the built schema. A
-	 * property you name nothing for keeps its type, required-ness, rules and
-	 * binding.
+	 * onto the object. Your array is merged into the generated schema. A property
+	 * you do not mention stays as generated.
 	 *
 	 * An attribute argument allows only constant expressions, so `__()` cannot go
 	 * inside one. To translate a description, leave it off the attribute and name
@@ -222,9 +223,8 @@ abstract class Ability implements PluginAware {
 	 * - A keyed map is merged into the built schema, so the rest of that property
 	 *   stays.
 	 * - A list, such as `required` or an `enum`, is replaced whole.
-	 * - A property that you describe here but never declared is published.
-	 *   WordPress checks it when it states a `type`. Nothing binds it, so read
-	 *   its value from `$input`.
+	 * - A property you add only here is in the schema but not bound. Read it from
+	 *   `$input`.
 	 * - If you declare no properties, what you return is the whole schema, written
 	 *   by hand. An ability that declares nothing and returns nothing takes no
 	 *   input.
@@ -264,9 +264,10 @@ abstract class Ability implements PluginAware {
 	 * The category this ability is filed under.
 	 *
 	 * The default is a category named after your plugin, which the toolkit
-	 * registers. Return `'site'` or `'user'` for WordPress's own categories, or the
-	 * slug of a category that you registered. The category must exist by the time
-	 * abilities register, or WordPress refuses this ability.
+	 * registers when an ability uses it. Return `'site'` or `'user'` for
+	 * WordPress's own categories, or the slug of a category that you registered.
+	 * The category must exist by the time abilities register, or WordPress refuses
+	 * this ability.
 	 *
 	 * @return string
 	 */
@@ -278,8 +279,8 @@ abstract class Ability implements PluginAware {
 	 * Whether anything outside your own PHP may call this.
 	 *
 	 * False by default, as in WordPress. Return true to offer this ability to any
-	 * MCP adapter installed on the site. It also sets the default of
-	 * {@see is_shown_in_rest()}, which puts the ability on the REST API.
+	 * MCP adapter installed on the site. A true here also puts it on the REST API,
+	 * unless {@see is_shown_in_rest()} says otherwise.
 	 *
 	 * {@see permission_check()} still runs for a public ability. It is the only
 	 * guard: see the warning on {@see is_shown_in_rest()}.

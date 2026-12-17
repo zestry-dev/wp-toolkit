@@ -16,7 +16,7 @@ public string $email;
 
 ### `get_schema()`
 
-The schema keywords the value must meet.
+Publishes `format: email`, which WordPress checks.
 
 ```php
 public function get_schema(): array
@@ -59,8 +59,6 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
-
-A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 <br>
 

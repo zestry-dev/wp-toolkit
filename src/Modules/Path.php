@@ -21,23 +21,33 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
 /**
  * Resolves paths and URLs for your plugin's files and directories.
  *
- * Every location derives from the plugin's entry file.
+ * Every location is built from the main plugin file, the one with the
+ * `Plugin Name:` header.
  *
- * Resource paths are contained in the plugin root:
+ * A path must stay inside the plugin folder. `..`, a NUL byte, and a symlink
+ * that leaves the folder throw `InvalidArgumentException`. A refused path never
+ * returns a falsy value.
  *
- * - A leading separator is trimmed.
- * - A parent-directory (`..`) segment or a NUL byte is refused.
- * - For a file that exists, the real target, after symlinks are resolved, must
- *   still sit inside the plugin.
+ * Where a method offers it, pass `$allow_escape = true` to skip the check.
  *
- * So a path cannot resolve outside the plugin, even through a symlink. A
- * refused path throws and does not return a falsy value. On the methods that
- * offer it, pass `$allow_escape = true` to waive containment for a deliberate
- * case.
+ * ## Writing outside uploads
+ *
+ * `get_plugin_protected_dir()` and `get_plugin_content_dir()` write to
+ * wp-content, outside the uploads folder.
+ *
+ * > [!IMPORTANT]
+ * > **This is a rule of the wordpress.org plugin directory, not a technical
+ * > limit.** Its review accepts such writes only from caching, backup and
+ * > migration plugins, and may refuse any other plugin. Any other plugin should
+ * > write files to {@see get_plugin_uploads_dir()}.
  *
  * @example Resolving paths and URLs
+ * Inside a module, `$this->with( Path::class )` returns the module. Elsewhere,
+ * `$plugin->get( Path::class )` does, with `$plugin` being the `Plugin` built in
+ * your main plugin file.
+ *
  * ```
- * $path = $plugin->get( Path::class );
+ * $path = $this->with( Path::class );
  *
  * // Absolute filesystem path to a file inside the plugin:
  * require $path->get_plugin_path( 'resources/views/email.php' );
@@ -48,7 +58,8 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * // The plugin's own directory inside wp-content/uploads:
  * $dir = $path->get_plugin_uploads_dir();
  *
- * // A value kept as a PHP file OPcache holds in memory, in wp-content/<slug>/protected:
+ * // A value kept as a PHP file in wp-content/<slug>/protected, which OPcache
+ * // holds in memory. See put_protected_file() below.
  * $path->put_protected_file( 'catalog', $catalog );
  * $catalog = $path->get_protected_file( 'catalog', array() );
  * ```
@@ -182,6 +193,8 @@ class Path extends Module {
 	/**
 	 * Get the WordPress uploads directory.
 	 *
+	 * The plugin's own folder inside it is {@see get_plugin_uploads_dir()}.
+	 *
 	 * @return string The uploads directory path without trailing slash.
 	 */
 	public function get_uploads_dir(): string {
@@ -192,7 +205,8 @@ class Path extends Module {
 	/**
 	 * Get the plugin-specific uploads directory.
 	 *
-	 * Creates the directory if it does not exist.
+	 * It is a subfolder of the uploads directory named with the plugin slug. The
+	 * method creates it if it does not exist.
 	 *
 	 * @return string The plugin uploads directory path.
 	 * @throws \RuntimeException When the directory cannot be created.
@@ -247,27 +261,18 @@ class Path extends Module {
 	}
 
 	/**
-	 * Get the directory for files WordPress includes and no browser should load.
+	 * Get the directory for PHP files that only your plugin loads, never a
+	 * visitor's browser.
 	 *
 	 * The path is `wp-content/<slug>/protected`, without a trailing slash. On
-	 * multisite it adds a folder per site (`protected/<blog id>`), because every
-	 * site of a network shares wp-content. The method creates the directory if
-	 * it does not exist, with two guards:
+	 * multisite it adds a folder per site (`protected/<blog id>`). The method
+	 * creates the directory if it does not exist.
 	 *
-	 * - An `.htaccess` in `protected` that refuses every request. Apache obeys
-	 *   it.
-	 * - An `index.php` holding only a comment, in each folder down to the
-	 *   site's own. A server that lists directories then lists nothing.
+	 * An `.htaccess` protects it on Apache. On nginx, which ignores `.htaccess`,
+	 * each file exits unless WordPress loaded it. {@see put_protected_file()}
+	 * writes every file that way.
 	 *
-	 * nginx ignores `.htaccess`. There, each file exits unless WordPress loaded
-	 * it, and that keeps its value from a visitor.
-	 * {@see put_protected_file()} writes every file that way.
-	 *
-	 * > [!IMPORTANT]
-	 * > **wordpress.org accepts writes to wp-content outside uploads only from
-	 * > plugins that need them.** Caching, backup and migration plugins qualify,
-	 * > and its review may refuse any other plugin. Use the protected directory
-	 * > only if you accept that.
+	 * See "Writing outside uploads" above for the wordpress.org rule.
 	 *
 	 * @return string The plugin protected directory path.
 	 * @throws \RuntimeException When the directory cannot be created.
@@ -295,21 +300,17 @@ class Path extends Module {
 	/**
 	 * Store a value in a protected file.
 	 *
-	 * The file is PHP that returns the value:
+	 * The file is PHP that returns the value. OPcache keeps it in memory, and
+	 * {@see get_protected_file()} reads it back without unserializing.
 	 *
-	 * - OPcache keeps it in memory, and {@see get_protected_file()} reads it
-	 *   back without unserializing.
-	 * - Arrays, strings, numbers, booleans and null, nested, come back exactly
-	 *   as stored.
-	 * - A value reaches the file only through `var_export()`, so it is always
-	 *   data.
-	 * - The file is written to a temporary name and renamed into place. A reader
-	 *   never sees half of it.
+	 * - Arrays, strings, numbers, booleans and null, nested, are stored through
+	 *   `var_export()` and come back exactly as stored.
+	 * - A reader never sees half of a file.
 	 * - Where OPcache is off, each read compiles the file again. For a large
 	 *   value that costs more than an option would.
 	 *
-	 * The name is hashed into the file name, so it can hold anything. Every new
-	 * name is a new file, so build names from a set you control.
+	 * Every new name is a new file. Do not use user input as a name, or you
+	 * create unlimited files.
 	 *
 	 * Each read loads the whole value, so bound its size. Store what your plugin
 	 * built, and not what a request sent as it arrived.
@@ -320,12 +321,10 @@ class Path extends Module {
 	 * > **Treat the protected directory as code.** Anything that can write there
 	 * > can run PHP on the site, so never let another tool write files there.
 	 *
-	 * **A write from another process may not be seen at once.** It may come from
-	 * WP-CLI, another server, or a host whose `opcache.restrict_api` blocks
-	 * invalidation. PHP-FPM then keeps its cached copy until OPcache revalidates
-	 * (`opcache.validate_timestamps`, `opcache.revalidate_freq`) or restarts.
+	 * After a write from WP-CLI or another server, a web request may keep the old
+	 * value until OPcache revalidates.
 	 *
-	 * @param string $name  Your own name for the value. Anything goes; it is hashed.
+	 * @param string $name  Any non-empty string. It is hashed into the file name.
 	 * @param mixed  $value Arrays, strings, numbers, booleans and null, nested.
 	 * @return void
 	 * @throws \InvalidArgumentException When the name is empty, or the value holds an object, a closure or a resource.
@@ -423,14 +422,10 @@ class Path extends Module {
 	 * On multisite, unlike the uploads directory, this folder is shared by every
 	 * site. If you need one per site, add a blog-id folder yourself.
 	 *
-	 * > [!IMPORTANT]
-	 * > **wordpress.org accepts writes to wp-content outside uploads only from
-	 * > plugins that need them.** Caching, backup and migration plugins qualify.
-	 * > Any other plugin should write files to {@see get_plugin_uploads_dir()}.
+	 * See "Writing outside uploads" above for the wordpress.org rule.
 	 *
-	 * **Without a `$folder`, this is the directory that holds `protected/`.** It is
-	 * `wp-content/<slug>`. Pass a subfolder name, such as `cache`, for your own
-	 * files, so they stay clear of `protected/`.
+	 * With no `$folder`, it is `wp-content/<slug>`. Pass a subfolder name, such
+	 * as `cache`, for your own files, so they stay clear of `protected/`.
 	 *
 	 * `$folder` must stay inside wp-content. The method throws for these, and
 	 * there is no `$allow_escape` option:
@@ -507,11 +502,9 @@ class Path extends Module {
 	 * PHP file's opening comment (`<?php // Expires: 1763380000`), a docblock, or
 	 * a stylesheet's first comment.
 	 *
-	 * This method calls `get_file_data()`, the function WordPress uses for
-	 * `Version:` in your entry file and `Theme Name:` in a `style.css`. It reads
-	 * only the first 8 KB and never runs the file.
-	 *
-	 * The name match ignores case, and the first line naming it wins.
+	 * It reads the header comment that WordPress reads for `Version:` in a plugin
+	 * file. It never runs the file. The name match ignores case, and the first
+	 * line naming it wins.
 	 *
 	 * ```
 	 * $version = $path->read_file_header( $path->get_plugin_path( 'blocks/hero/style.css' ), 'Version' );
@@ -537,15 +530,9 @@ class Path extends Module {
 	/**
 	 * Include a PHP file, keeping both its return value and its output.
 	 *
-	 * A PHP file that is data and not a class produces two things. PHP discards
-	 * one of them, depending on how you call it:
-	 *
-	 * - `include` returns what the file returned and lets its output escape to
-	 *   the page.
-	 * - Output buffering keeps the output and discards the return value.
-	 *
-	 * This method keeps both. `returned` is the value, and `buffer` is the
-	 * output, exactly as written and not trimmed.
+	 * `include` gives you the return value but lets the output print. This method
+	 * returns both, as `array( 'returned' => ..., 'buffer' => ... )`. `buffer` is
+	 * the output, exactly as written and not trimmed.
 	 *
 	 * So one file can be a template and also say what it is called. It echoes its
 	 * markup and returns `array( 'label' => __( … ) )`, a label that is
@@ -558,13 +545,12 @@ class Path extends Module {
 	 * {@see \Zestry\WPToolkit\Modules\Views} passes itself, which makes
 	 * `$this->render( … )` a subview call from inside a template.
 	 *
-	 * Each key in `$data` becomes a local variable. The scope holds two names,
-	 * both beginning `__include_`. Every other key arrives, `file` and `data`
-	 * included.
+	 * Each key in `$data` becomes a local variable. Do not use names that begin
+	 * with `__include_`.
 	 *
 	 * The path is used as given and is not resolved against the plugin root. If
 	 * the name came from anything but your own source, resolve and contain it
-	 * first, as `Views` does.
+	 * first, as the [`Views`](../views/README.md) module does.
 	 *
 	 * @rationale
 	 * Rendering runs in a closure whose locals all start with `__include_`.

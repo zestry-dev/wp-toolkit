@@ -32,12 +32,12 @@ use Zestry\WPToolkit\Modules\Path;
  * with the WordPress menu function that fits:
  *
  * - top-level,
- * - a core submenu chosen by its ParentMenu, or
- * - a custom parent.
+ * - a core submenu, when the page's `parent()` returns a ParentMenu case, or
+ * - a custom parent, when `parent()` returns a page slug or a menu slug.
  *
  * When the page is viewed, the module checks the page capability and then calls
- * the page's render(). A POST is handled a step earlier, on `load-{$hook}`, so
- * a page can still redirect after saving.
+ * the page's render(). `handle_submit()` runs before any output, so a page can
+ * still redirect after saving.
  *
  * @example A minimal page file
  * You mostly write the page files this module discovers, not this class. A page
@@ -45,11 +45,14 @@ use Zestry\WPToolkit\Modules\Path;
  * subclass instance. The module then:
  *
  * - assigns the plugin, so `with()` reaches every module,
- * - derives the slug from the file path, and
+ * - derives the slug from the file path (`settings.php` becomes
+ *   `acme-plugin_settings`), and
  * - wires up the menu entry.
  *
  * ```
  * <?php
+ * use Acme\Plugin\Core\Modules\AdminPages\AdminPage;
+ *
  * return new class() extends AdminPage {
  *     public function title(): string {
  *         return __( 'Settings', 'acme-plugin' );
@@ -62,10 +65,10 @@ use Zestry\WPToolkit\Modules\Path;
  *             'admin-pages/settings',
  *             array(
  *                 'title'      => $this->title(),
- *                 'action'     => $this->get_page_url(),
- *                 'nonce'      => $this->get_nonce_action(),
- *                 'nonce_name' => $this->get_nonce_field_name(),
- *                 'notice'     => $this->get_flash( '' ),
+ *                 'action'     => $this->get_page_url(),            // the form's target
+ *                 'nonce'      => $this->get_nonce_action(),        // the nonce's action
+ *                 'nonce_name' => $this->get_nonce_field_name(),    // the nonce field's name
+ *                 'notice'     => $this->get_flash( '' ),           // a message saved by the last request
  *             )
  *         );
  *     }
@@ -77,8 +80,7 @@ use Zestry\WPToolkit\Modules\Path;
  * class. {@see AdminPage::view()} renders it through the
  * {@see \Zestry\WPToolkit\Modules\Views} module.
  *
- * The template gets what that call passes and nothing else. The call is the
- * list of the template's inputs.
+ * Only the keys you pass in the `render()` call are available in the template.
  *
  * ```
  * <?php // resources/views/admin-pages/settings.php
@@ -90,15 +92,14 @@ use Zestry\WPToolkit\Modules\Path;
  *     <?php endif; ?>
  *     <form method="post" action="<?php echo esc_url( $action ); ?>">
  *         <?php wp_nonce_field( $nonce, $nonce_name ); ?>
- *         <?php $this->render( 'admin-pages/-fields' ); ?>
+ *         <?php $this->render( 'admin-pages/-fields' ); // views/admin-pages/-fields.php ?>
  *         <?php submit_button(); ?>
  *     </form>
  * </div>
  * ```
  *
  * To use a new name in the template, add a key to the `render()` call above.
- * `$this` inside a template is the `views` module, so a subview uses the same
- * call every other caller makes.
+ * Inside a template, `$this->render()` renders another template.
  */
 class AdminPages extends Module implements Bootable {
 
@@ -171,9 +172,11 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * Build the full slug of a page, with the plugin prefix.
 	 *
-	 * Neither half is rewritten, so the name in the URL is the name you gave
-	 * the file. An empty local slug (the root index page) gives the bare plugin
-	 * slug.
+	 * The name in the URL is the name you gave the file, joined to the plugin
+	 * slug. An empty name (the root index page) gives the bare plugin slug.
+	 *
+	 * Inside a page, `$this->get_page_url()` is shorter. Use these methods from
+	 * another module.
 	 *
 	 * Discovery throws a `DiscoveryException` for a slug that a URL could not
 	 * carry, and this method does not repair it.
@@ -237,10 +240,6 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * The full plugin slug of a given page.
 	 *
-	 * Resolved from the discovery registry, so a page never stores its own
-	 * slug. Discovery runs on every admin request (admin_menu), so the page is
-	 * in the registry during render() too.
-	 *
 	 * A page that is not discovered, such as one built in a test, uses its
 	 * file's own name.
 	 *
@@ -263,11 +262,8 @@ class AdminPages extends Module implements Bootable {
 	/**
 	 * The name of the field every page's nonce travels in.
 	 *
-	 * This is not WordPress's `_wpnonce`. A `WP_List_Table` on the page posts
-	 * its own nonce under that name.
-	 *
-	 * If both used `_wpnonce`, the field that comes last in the form would win.
-	 * One of the two nonce checks would fail.
+	 * This is not WordPress's `_wpnonce`, because a `WP_List_Table` on the page
+	 * posts its own nonce under that name.
 	 *
 	 * @return string `{plugin-slug}_page_nonce`.
 	 */

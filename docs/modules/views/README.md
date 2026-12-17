@@ -9,7 +9,7 @@ Reads from `resources/views/` &nbsp;·&nbsp; Dependencies [`path`](../path/)
 
 Resolves and renders PHP view templates from the plugin directory.
 
-A view is an ordinary PHP file under `resources/views/`. Each key in the data array becomes a local variable in the template. Only names that begin `__include_` are reserved, so every ordinary key reaches the template, `view` and `data` included.
+A view is an ordinary PHP file under `resources/views/`. Each key in the data array becomes a local variable in the template. Don't start a key with `__include_`: those names are reserved.
 
 The `.php` extension is optional, and a name may address a subdirectory. `'emails/receipt'` and `'emails/receipt.php'` resolve to the same file. A name that escapes the views root throws an `InvalidArgumentException`.
 
@@ -36,7 +36,7 @@ return array(
 `render()` echoes the template, and `get()` returns it as a string.
 
 ```php
-$views = $plugin->get( Views::class );
+$views = $this->with( Views::class );
 
 // Echoes resources/views/emails/receipt.php, with $order and $total in scope:
 $views->render( 'emails/receipt', array(
@@ -50,7 +50,9 @@ $html = $views->get( 'emails/receipt', array( 'order' => $order ) );
 
 ## Writing a template
 
-The template is plain PHP, with the passed data as local variables. Inside it, `$this` is this module. A template renders a subview with the same `render()` everything else uses, and that costs no variable name.
+The template is plain PHP, with the passed data as local variables. Inside it, `$this` is this module, so `$this->render( 'other' )` includes a subview.
+
+The leading `-` in `emails/-lines` is a naming habit for partials. It has no effect on rendering.
 
 ```php
 <!-- resources/views/emails/receipt.php -->
@@ -142,7 +144,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

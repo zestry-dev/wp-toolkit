@@ -20,16 +20,17 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 /**
  * An in-memory registry for values shared during one request.
  *
- * Unlike Options, this module never writes to the database. One module can
- * store a value, and another module can read it later in the same request. No
- * global and no database round trip is needed.
+ * Unlike WordPress options, this module never writes to the database. One
+ * module can store a value, and another can read it later in the same request.
+ * Use it when two classes that don't know each other need the same object for
+ * one request.
  *
  * @example Sharing a value across one request
  * `has()` tells a stored `null` from an absent key. `get()` returns `null` for
  * both.
  *
  * ```
- * $globals = $plugin->get( Globals::class );
+ * $globals = $this->with( Globals::class );
  *
  * $globals->set( 'current_job', $job );
  *
@@ -53,9 +54,6 @@ class Globals extends Module {
 
 	/**
 	 * Store a value under a key.
-	 *
-	 * Setters here do not chain. Only the builder methods of `Plugin` are
-	 * fluent.
 	 *
 	 * @rationale
 	 * Every setter here returns void. A setter that returned `$this` would make

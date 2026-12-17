@@ -29,8 +29,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
  * written. It matches anywhere in the string unless you anchor it with `^` and
  * `$`. `Pattern( '[a-z]+' )` accepts `ABCa`, since `a` is in there.
  *
- * Nothing anchors it for you. A caller reads the same pattern and has to reach
- * the same answer.
+ * The pattern is published as is, so API clients apply it exactly as written.
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
 final class Pattern extends Rule {

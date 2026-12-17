@@ -22,31 +22,29 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
 /**
  * Base class for everything a plugin is made of.
  *
- * `Path` resolves paths, `Options` stores settings and `Ajax` binds hooks. All
- * three extend this class, are listed in `bootstrap.php`, are built by the plugin
- * and are reached the same way.
+ * `Path` and `Options` are modules. Each extends this class, is listed in
+ * `bootstrap.php` and is built by the plugin.
  *
  * **List a module in `bootstrap.php` to create it.** Nothing else builds a module,
  * and asking for a module that is not listed throws.
+ *
+ * **Implement {@see Bootable} to have `on_boot()` run when a hook fires.** List the
+ * module under that hook key in `bootstrap.php`, not at the top level. A module
+ * without it runs only when your code calls it.
+ *
+ * To reach another module from inside a module, call
+ * {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin::with()}:
  *
  * ```
  * $path = $this->with( Path::class );
  * ```
  *
- * {@see \Zestry\WPToolkit\Kernel\Traits\WithPlugin::with()} reaches another module.
+ * **A module has no constructor.** Get settings from the `bootstrap.php`
+ * configuration callback and other modules from `with()`.
  *
- * **Implement {@see Bootable} to have `on_boot()` run when a hook fires.** List the
- * module under that hook in `bootstrap.php`, not at the top level. A module without
- * it runs only when your code calls it.
- *
- * **Your class may not declare a constructor.** `__construct()` is `final` and
- * takes no arguments, so the plugin builds every module as `new YourModule()`.
- *
- * - Configuration comes from the callback that the `bootstrap.php` entry names.
- * - Dependencies come from `with()`.
- * - A class with constructor arguments is a value object, not a module. Write a
- *   plain class, add `use WithPlugin` if it needs the plugin, and pass it to
- *   `$plugin->wire( $object )`.
+ * A class with constructor arguments is a value object, not a module. Write a
+ * plain class, add `use WithPlugin` if it needs the plugin, and pass it to
+ * `$plugin->wire( $object )`.
  *
  * @example One that only works when called
  * No {@see Bootable}, so nothing happens until something calls it.
@@ -100,10 +98,11 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * ```
  *
  * @example One that takes configuration
- * A class entry's value is the callback that configures the module. It runs after
- * the plugin builds the module and before `on_boot()`, so `on_boot()` can rely on
- * what the callback set. A module that needs no configuration stays bare, as
- * `CLI::class` does here.
+ * A bare entry is a list item. An entry with configuration is `Class::class =>
+ * callback`. The callback runs after the plugin builds the module and before
+ * `on_boot()`.
+ *
+ * `CLI::class` needs no configuration, so it stays bare.
  *
  * ```
  * // bootstrap.php
@@ -119,18 +118,20 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  *
  * @example Doing something on `init`
  * WordPress registers a post type, a block or a taxonomy on `init`. The build
- * time of a module depends on its hook key:
+ * time of a module depends on the hook key it is listed under. The plugin fires
+ * `{slug}_loaded` when its entry file calls `run()`, so `acme-plugin_loaded` is
+ * the hook of a plugin slugged `acme-plugin`:
  *
- * - Under the plugin's loaded hook, it is built as the plugin file loads, before
- *   `init`. This holds if your entry file calls `run()` there.
+ * - Under `acme-plugin_loaded`, the module is built as the plugin file loads,
+ *   before `init`.
  * - Under `init`, the plugin builds it on `init`.
  *
  * {@see on_wp_init()} works under either hook key. It runs the callback on `init`,
- * or at once when `init` has fired. A plain `add_action( 'init', ... )` never
- * runs once `init` has passed.
+ * or at once when `init` has fired. A plain `add_action( 'init', ... )` would
+ * never run if the module is built after `init`.
  *
- * It also avoids `_load_textdomain_just_in_time`: a `__()` before `init` asks
- * WordPress for translations before it can give them.
+ * Calling `__()` before `init` triggers a WordPress notice. `on_wp_init()` avoids
+ * it.
  *
  * ```
  * public function on_boot(): void {
@@ -167,8 +168,7 @@ abstract class Module implements PluginAware {
 	 * Runs a callback on `init`, or immediately if `init` has already fired.
 	 *
 	 * Use it where you would write `add_action( 'init', ... )`. That callback never
-	 * runs once `init` has passed, and the plugin can build a module before or after
-	 * `init`.
+	 * runs when the module is built after `init`.
 	 *
 	 * The callback receives the module, so a closure declared elsewhere needs no
 	 * `use` to reach it:
@@ -181,9 +181,8 @@ abstract class Module implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * `$priority` is the WordPress hook priority. Use it to order your callback
-	 * against another registration on `init`. Examples are another plugin's
-	 * registration and the post type that one of your taxonomies attaches to.
+	 * `$priority` is the WordPress hook priority. Use a higher number to run after
+	 * another plugin, or after the post type your taxonomy attaches to.
 	 *
 	 * **The priority applies only while `init` is still ahead.** A module built
 	 * after `init` has fired runs its callback immediately, in registration order,
@@ -191,7 +190,7 @@ abstract class Module implements PluginAware {
 	 * inside one callback.
 	 *
 	 * @param callable(static $module): void $callback What to run.
-	 * @param int                            $priority WordPress hook priority, honored only while `init` is still ahead.
+	 * @param int                            $priority WordPress hook priority, applies only if `init` has not run yet.
 	 * @return void
 	 */
 	final public function on_wp_init( callable $callback, int $priority = 10 ): void {

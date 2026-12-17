@@ -20,48 +20,34 @@ use Zestry\WPToolkit\Modules\AdminPages\Contracts\RendersCriticalStyles;
 /**
  * An AdminPage that gives a custom UI the whole admin canvas.
  *
- * Extend this instead of {@see AdminPage} for a page that renders its own
- * full-width application shell. Such a page does not use the usual WordPress
- * `.wrap` layout.
+ * Extend this instead of {@see AdminPage} for a page where your own JavaScript
+ * app fills the screen. It implements
+ * {@see \Zestry\WPToolkit\Modules\AdminPages\Contracts\RendersCriticalStyles},
+ * which is how the module knows to inline the reset.
  *
  * Everything `AdminPage` offers is unchanged: title, capability, menu
  * placement, nonce-verified POST handling, wiring, and discovery from the same
  * `resources/admin-pages/` directory. To move an existing page here, change
  * its `extends` clause and the `use` line that imports the class.
  *
- * The difference is a CSS reset, inlined before first paint. The page never
- * renders in the default layout and then jumps.
+ * It adds a small inline CSS reset, so the page does not jump while it loads.
+ * The reset applies only on this plugin's own pages. It removes the padding and
+ * margins of wp-admin's content area and hides the footer.
  *
- * The reset applies only on this plugin's own pages. No other wp-admin screen
- * is touched. It changes:
- *
- * - `#wpcontent` and `#wpbody-content` lose their padding. The page starts at
- *   the viewport edge and gets the full width, collapsed sidebar included.
- * - The background is white, and a short page still fills the screen rather
- *   than ending in grey.
- * - `.wrap` and the content wrapper lose their margins, and everything inside
- *   them is `border-box`.
- * - `#wpfooter` is hidden.
- * - `#wpwrap` scrolls on its own below 782px, so a mobile layout does not trap
- *   content.
+ * The page starts at the viewport edge, with a white background.
  *
  * Write no wrapper markup of your own. {@see AdminPages} wraps whatever
- * `render()` echoes in a `.{plugin-slug}-admin-page-content` div, the one
- * element the reset spares.
+ * `render()` echoes in a `.{plugin-slug}-admin-page-content` div, on every page,
+ * and the reset spares that div.
  *
  * > [!IMPORTANT]
- * > **Admin notices are hidden, so render your own success and failure
- * > messages.** The reset hides everything in `#wpbody-content` except your
- * > content and `#screen-meta`, and `add_settings_error()` and `admin_notices`
- * > print there. WordPress's own script moves a notice after
- * > `<hr class="wp-header-end">` or the
- * first `h1` or `h2` in a `.wrap`. A notice shows only if your markup has one
- * of these elements.
+ * > **WordPress notices are hidden on this page, so render your own success and
+ * > failure messages.** `add_settings_error()` and `admin_notices` print into the
+ * > area that the reset hides. Use `set_flash()` for a message after saving.
  *
  * @example Taking the full canvas
- * `wp zt make page <name>` generates a file extending `AdminPage`. Changing
- * that one word is the entire migration. Every other method behaves exactly as
- * it did.
+ * `wp zt make page <name>` generates a file extending `AdminPage`. Change its
+ * `extends` and its `use` line. Every other method behaves as before.
  *
  * ```
  * <?php
@@ -73,8 +59,7 @@ use Zestry\WPToolkit\Modules\AdminPages\Contracts\RendersCriticalStyles;
  *         return 'manage_options';
  *     }
  *     public function render(): void {
- *         // No .wrap and no wrapper div: the module supplies the container,
- *         // and a .wrap here would only have its margins reset anyway.
+ *         // Do not add .wrap or a wrapper div; the module provides the container.
  *         echo '<div id="acme-plugin-app"></div>';
  *     }
  * };
@@ -82,11 +67,11 @@ use Zestry\WPToolkit\Modules\AdminPages\Contracts\RendersCriticalStyles;
  *
  * @example Adding the page's own assets
  * Override `enqueue_assets()`, which runs only while this page is being
- * displayed. The reset is not in it, so there is no `parent::` call to make.
+ * displayed.
  *
  * ```
  * public function enqueue_assets(): void {
- *     wp_enqueue_script( 'acme-plugin-dashboard' );
+ *     wp_enqueue_script( 'acme-plugin_dashboard' );
  * }
  * ```
  */

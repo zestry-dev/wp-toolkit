@@ -19,16 +19,12 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
 /**
  * The string operations you would otherwise write out at every use.
  *
- * Most methods spell a name the way its destination spells names. The names are
- * Laravel's `Str` names, and the methods do the same things.
+ * Most methods spell a name the way its destination spells names. Most names
+ * come from Laravel's `Str`, and three methods behave differently, as listed
+ * below.
  *
- * Each method calls a WordPress function where one exists. `_wp_to_kebab_case()`
- * splits a name, `remove_accents()` transliterates, and `wp_trim_words()` trims
- * to whole words.
- *
- * The class is static, not a {@see \Zestry\WPToolkit\Kernel\Abstracts\Module}. Every
- * method is a pure function of its arguments, so there is nothing to configure
- * or inject.
+ * All methods are static, so there is nothing to set up. Call `Str::kebab()`
+ * directly.
  *
  * @example Spelling a name for where it is going
  * ```
@@ -42,7 +38,7 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
  * Str::slug( 'Café Menu' );         // 'cafe-menu'     an ability, a block, an npm scope
  * ```
  *
- * The five case methods call `_wp_to_kebab_case()` first. They agree with each
+ * `kebab()`, `snake()`, `camel()`, `pascal()` and `headline()` agree with each
  * other and with the names the toolkit derives from your filenames.
  * `XMLHttpRequest` becomes `xml-http-request`, not one word.
  *
@@ -50,19 +46,16 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
  *
  * - An acronym stays whole. `snake( 'LaravelPHPFramework' )` gives
  *   `laravel_php_framework`, not `laravel_p_h_p_framework`.
- * - `headline()` labels an identifier. Laravel's `title()`, which cases a whole
- *   sentence, has no counterpart here.
- * - `limit()` counts its suffix towards the limit and keeps whole words. Laravel
- *   appends the suffix after the limit and takes a flag for words.
+ * - `headline()` is for identifiers, not sentences.
+ * - `limit()` counts its suffix towards the limit and keeps whole words.
  */
 final class Str {
 
 	/**
 	 * Returns the kebab-case spelling, such as `send-invoice`.
 	 *
-	 * It calls WordPress's `_wp_to_kebab_case()`, which the other four case methods
-	 * agree with. The toolkit spells a discovered filename, an ability and a
-	 * command this way.
+	 * It calls WordPress's `_wp_to_kebab_case()`, which splits a name into words.
+	 * The toolkit turns filenames into ability and command names this way.
 	 *
 	 * @param string $value Any spelling.
 	 * @return string
@@ -111,14 +104,12 @@ final class Str {
 	/**
 	 * Returns a label such as `Send Invoice`, made from an identifier.
 	 *
-	 * Pass an identifier: a filename, a slug or a key. The method splits on a change
-	 * of case to keep `XMLHttpRequest` readable. Prose with irregular capitals comes
-	 * apart the same way: `jefFErson` becomes `Jef F Erson`.
+	 * Pass an identifier: a filename, a slug or a key. Use it for identifiers, not
+	 * prose: `jefFErson` becomes `Jef F Erson`.
 	 *
 	 * For prose, use `mb_convert_case( $value, MB_CASE_TITLE, 'UTF-8' )`.
 	 *
-	 * The result is a first guess at a title. Write a translated label for text that
-	 * someone reads, because a label derived from a filename cannot be translated.
+	 * Do not show a derived label to users. Write a label with `__()` instead.
 	 *
 	 * @param string $value Any spelling.
 	 * @return string
@@ -141,10 +132,11 @@ final class Str {
 	 * block name and an ability name refuse. `slug()` drops CJK letters, so
 	 * `slug( '漢字' )` returns an empty string.
 	 *
-	 * This method loses characters, unlike the other five. Use it only where the
-	 * destination publishes that character set as a rule.
+	 * This method loses characters, unlike the other case methods. Use it only for
+	 * names that must be ASCII, such as a block name.
 	 *
-	 * @param string $value Any spelling.
+	 * @param string $value     Any spelling.
+	 * @param string $separator What replaces a dash. Default `-`.
 	 * @return string
 	 */
 	public static function slug( string $value, string $separator = '-' ): string {
@@ -171,9 +163,6 @@ final class Str {
 	 *
 	 * The suffix counts towards the limit, so the result is never longer than the
 	 * limit you pass. That matters for a column width or a meta description length.
-	 *
-	 * Laravel's `Str::limit()` appends its suffix after the limit and cuts mid-word
-	 * by default. This method does neither.
 	 *
 	 * @param string $value  The string to shorten.
 	 * @param int    $limit  The most characters to return, suffix included.

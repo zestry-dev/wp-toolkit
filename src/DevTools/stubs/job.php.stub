@@ -28,8 +28,7 @@ return new class() extends Job {
 	}
 
 	// How many times a job may run before it is given up. 3 is one attempt and
-	// two retries, and 1 never retries. The attempt is counted when the job is
-	// claimed. Work that kills the PHP process therefore still runs out.
+	// two retries, and 1 never retries.
 	public function get_max_attempts(): int {
 		return 3;
 	}
@@ -47,7 +46,7 @@ return new class() extends Job {
 	// Return true when the work is done. Return false or a WP_Error to put the job
 	// back on the queue until the attempts run out.
 	//
-	// Prefer a WP_Error, because `queue list` shows its message. Many WordPress
+	// Prefer a WP_Error, because `wp {plugin-slug} queue list` shows its message. Many WordPress
 	// functions already return one:
 	//
 	//     $response = \wp_remote_post( $url, $args );

@@ -58,7 +58,7 @@ final class Uuid extends Rule {
 	}
 
 	/**
-	 * The schema keywords the value must meet.
+	 * Publishes a `pattern` that matches a UUID, and its version when you set one.
 	 *
 	 * @return array<string, mixed>
 	 */

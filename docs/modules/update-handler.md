@@ -19,53 +19,9 @@ It is the counterpart to `ActivationHandler`, for the half of the lifecycle that
 
 This class compares versions instead, as WordPress does with `db_version`. It checks the `Version:` header of the loaded entry file against the version recorded when `update()` last completed. The two differ exactly when new code is running, whatever delivered it.
 
-## When the check runs
-
-The check runs when `bootstrap.php` builds the class, so the hook key the class is listed under is its timing.
-
-- `wp zt make update-handler` writes `admin_init|cli_init`: the plugin builds the class on whichever of the two fires first.
-- The check runs once `init` has finished, so anything registered on `init` is available to `update()`.
-- An update through the WordPress updater ends in wp-admin, so the check runs on the next request.
-- WP-CLI never fires `admin_init`, so `cli_init` builds the class there.
-- The check runs only for a user who can `manage_options`, or under WP-CLI. `admin_init` also fires for a visitor's or a subscriber's request to `admin-ajax.php` and `admin-post.php`.
-
-```php
-// bootstrap.php
-'admin_init|cli_init' => array( Update::class ),
-```
-
-An earlier hook key, such as `'plugins_loaded'`, runs the check on any request by an administrator, front end included.
-
-The check waits in two cases:
-
-- Under a hook key that fires before `wp_loaded`, the check waits for `wp_loaded`. Such hook keys are `cli_init`, which WP-CLI fires during `init`, and the plugin's loaded hook. By `wp_loaded`, WordPress knows the user and every `init` callback has run.
-- While WordPress includes the plugin to activate it, the check waits for the next request. `update()` therefore never runs before `activate()`.
-
-The check runs under a lock, so two requests never run the work together. A request that arrives during the update leaves without running it. The lock does not make the work faster.
-
-## On multisite
-
-**The check is per site and lazy.** Each site records its own version and updates itself the first time somebody opens its dashboard.
-
-- `ActivationHandler` sets up sites the same lazy way.
-- A loop over every site here would risk the timeout that `wp_is_large_network()` exists to avoid.
-
-A site that nobody administers waits until somebody opens it. `update_site()` updates one site from a command or an action of your own. Under WP-CLI, the `cli_init` hook key has built the class before your command runs:
-
-```php
-foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
-    $plugin->get( Update::class )->update_site( (int) $site_id );
-}
-```
-
-> [!IMPORTANT]
-> **No hook closes the gap between new code and its update work, whatever hook you choose.** Where you control deployment, run the work as a deploy step (`wp {slug} migrations run`) in maintenance mode. Elsewhere, tolerate the gap: add a column in one release and read it in the next.
-
 ## Writing one
 
-`$previous` is null when the site has no recorded version: a fresh install, or a site that predates this handler. You cannot tell the two apart, so do work that brings a site up to date from any state.
-
-`Migrations::run_pending()` does that. It runs the baseline on a new site and the pending migrations on an old one.
+`update()` runs once per site, on the first admin or WP-CLI request after the code changed. List the class in `bootstrap.php` under `'admin_init|cli_init'`, which `wp zt make update-handler` writes for you. A `|` means whichever hook fires first.
 
 ```php
 namespace Acme\Plugin\Modules;
@@ -98,11 +54,62 @@ return array(
 );
 ```
 
+`update()` returns one of these:
+
+- `true`: done. The version is recorded.
+- `null`: not now. Nothing is recorded and no notice shows. The check tries again once the lock's time has passed.
+- `false`, a `WP_Error` or a thrown exception: failed. A notice shows and the check retries.
+
+`$previous` is null when the site has no recorded version: a fresh install, or a site that predates this handler. You cannot tell the two apart.
+
+So do work that brings a site up to date from any state. `Migrations::run_pending()` does that. It runs the baseline on a new site and the pending migrations on an old one.
+
+```php
+// bootstrap.php
+return array(
+    'admin_init|cli_init' => array( Update::class ),
+);
+```
+
+> [!IMPORTANT]
+> **No hook closes the gap between new code and its update work, whatever hook you choose.** Where you control deployment, run the work as a deploy step (`wp {slug} migrations run`) in maintenance mode. Elsewhere, ship the schema change one release before the code that needs it.
+
+## When the check runs
+
+The class runs its check on the hook you list it under in `bootstrap.php`. With `admin_init|cli_init`, that is the first admin or WP-CLI request after an update:
+
+| Request | Checked? |
+| --- | --- |
+| wp-admin, by a user who can `manage_options` | Yes |
+| WP-CLI, on `cli_init` (WP-CLI never fires `admin_init`) | Yes |
+| `admin-ajax.php` or `admin-post.php`, by a visitor or subscriber | No |
+| The request that activates the plugin | No, it waits for the next one |
+| A front-end request | No |
+
+An update through the WordPress updater ends in wp-admin, so the check runs on the next request. A hook key earlier than `admin_init`, such as `'plugins_loaded'`, checks any request by an administrator, front end included.
+
+Under an early hook key, the check waits until `wp_loaded`. By then WordPress knows the user and every `init` callback has run. `update()` therefore never runs before `activate()`.
+
+The check runs under a lock, so two requests never run the work together. A request that arrives during the update leaves without running it.
+
+## On multisite
+
+**The check is per site and lazy.** Each site records its own version and updates itself the first time somebody opens its dashboard. `ActivationHandler` sets up sites the same lazy way.
+
+A site that nobody administers waits until somebody opens it. `update_site()` updates one site from a command or an action of your own:
+
+```php
+// In your own command, where $plugin is your Plugin instance.
+foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
+    $plugin->get( Update::class )->update_site( (int) $site_id );
+}
+```
+
 ## Keeping the state with the rest of your settings
 
-By default the class stores its state in two `wp_option` rows, written with `update_option()`. The class lives in the kernel, which every plugin gets from `wp zt init`. [`options`](../modules/options/) is a module you add, so calling it here would break the kernel in a plugin without it.
+By default the class stores its state in two `wp_option` rows. It uses plain WordPress options, so it works without the [`options`](../modules/options/) module.
 
-Override the two readers, the two writers and `forget_recorded_version()` to keep the state with the rest of yours. This example uses one row in its own group:
+To keep the state with the rest of your settings, override `get_recorded_version()`, `get_last_error()`, `record_version()`, `record_error()` and `forget_recorded_version()`. This example uses one row in its own group:
 
 ```php
 public function get_recorded_version(): ?string {
@@ -366,7 +373,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

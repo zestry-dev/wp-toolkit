@@ -30,12 +30,17 @@ namespace Zestry\WPToolkit\Modules\Validation;
  * }
  * ```
  *
- * Type a property as one, and a route, an ability or an AJAX action builds it
- * from what was sent. `$validation->parse( Booking::class, $data )` builds one
- * anywhere else. Either way every property of the instance has been checked.
+ * Type a property as a Structure class. A route, an ability or an AJAX action
+ * builds it from what was sent.
+ *
+ * Anywhere else, call `$validation->parse( Booking::class, $data )`. Every
+ * property of the result has been checked.
  *
  * **That is the only way to get one.** The constructor is private, so `new
- * Booking()` is an error, and a subclass cannot declare a constructor.
+ * Booking()` is an error, and a subclass cannot declare a constructor. Give a
+ * property a default value instead.
+ *
+ * Where to put things:
  *
  * - A check goes in a rule on the class.
  * - A cleanup goes in a rule's `sanitize()`.

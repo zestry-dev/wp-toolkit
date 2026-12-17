@@ -18,7 +18,8 @@ namespace Zestry\WPToolkit\Modules\Validation\Rules;
 use Zestry\WPToolkit\Modules\Validation\Rule;
 
 /**
- * How many items a list, or entries a map, may have.
+ * How many items a list, or entries a map, may have. `Guest` is your own
+ * `Structure`.
  *
  * ```
  * #[ListOf( Guest::class ), Count( min: 1, max: 8 )]

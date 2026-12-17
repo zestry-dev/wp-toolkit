@@ -207,6 +207,8 @@ function zestry_read_module( string $path ): ?array {
 		'roots'       => $roots[2],
 		'root_of'     => zestry_pair_roots_to_bases( $roots[1], $roots[2], array_values( array_unique( $found ) ) ),
 		'returns'     => array_values( array_unique( $found ) ),
+		// `@optional-files` says a module works without a file of its own, as a static block does.
+		'optional'    => 1 === preg_match( '/^\s*\*?\s*@optional-files\b/m', $docblock ),
 	);
 }
 
@@ -491,6 +493,8 @@ function zestry_base_class_pages(): array {
 		'Module'            => 'modules/module.md',
 		'ActivationHandler' => 'modules/activation-handler.md',
 		'UpdateHandler'     => 'modules/update-handler.md',
+		'AdminPage'         => 'modules/admin-pages/admin-page.md',
+		'Migration'         => 'modules/migrations/migration.md',
 		'WithPlugin'        => 'kernel/with-plugin.md',
 		'WithEnablement'    => 'kernel/with-enablement.md',
 		'WithFolderWalker'  => 'kernel/with-folder-walker.md',
@@ -1203,8 +1207,8 @@ function zestry_generate_module_pages( string $root ): int {
 
 			if ( array() !== $alternates ) {
 				$page[] = 1 === count( $alternates )
-					? sprintf( 'The toolkit also ships a specialised base to extend in place of `%s`, satisfying the same guard:', $base )
-					: sprintf( 'The toolkit also ships specialised bases to extend in place of `%s`, each satisfying the same guard:', $base );
+					? sprintf( 'You can also extend this specialised base in place of `%s`:', $base )
+					: sprintf( 'You can also extend these specialised bases in place of `%s`:', $base );
 				$page[] = '';
 
 				foreach ( $alternates as $alternate ) {
@@ -1247,7 +1251,7 @@ function zestry_generate_module_pages( string $root ): int {
 		if ( array() !== $companions ) {
 			$page[] = '## Related classes';
 			$page[] = '';
-			$page[] = 'Shipped with this module, and written against directly:';
+			$page[] = 'Related classes:';
 			$page[] = '';
 
 			foreach ( $companions as $companion => $kind ) {
@@ -1323,18 +1327,18 @@ function zestry_generate_module_pages( string $root ): int {
 	}
 
 	$kernel_types = array(
-		'ModuleException'             => 'Every module failure, and the one class that catches them all',
+		'ModuleException'             => 'The one class that catches every module failure',
 		'DiscoveryException'          => 'A discovered file returned the wrong thing, or two files claim one name',
 		'ModuleNotFoundException'     => 'A class was asked for that cannot be built',
 		'CircularDependencyException' => 'Two classes depend on each other',
-		'PluginAware'                 => 'The contract that makes an object wireable',
+		'PluginAware'                 => 'The contract for an object the plugin hands itself to',
 		'WithPlugin'                  => 'The trait that satisfies it',
 		'Bootable'                    => 'Makes the plugin call a module\'s on_boot() when a hook fires',
 		'WithFolderWalker'            => 'How every discovery module reads its directory',
 		'WithEnablement'              => 'Let a discovered file say it should not register',
 		'Arr'                         => 'Nested array paths, and the operations you reach for on a list of rows',
-		'Str'                         => 'Spelling a name the way the thing you hand it to spells names',
-		'Lock'                        => 'The lock `with_lock()` hands your callback, for work that must not run twice at once',
+		'Str'                         => 'Convert a name to kebab, snake, camel or Pascal case',
+		'Lock'                        => 'The lock `Plugin::with_lock()` gives your callback',
 	);
 
 	$index = zestry_generated_banner( 'src/Kernel/ and the classes it declares' );
@@ -1342,18 +1346,33 @@ function zestry_generate_module_pages( string $root ): int {
 	$index[] = '# Kernel reference';
 	$index[] = '';
 	$index[] = 'The classes underneath every plugin: what you catch, what you implement, and';
-	$index[] = 'what the discovery modules share. You rarely name these directly — but when';
-	$index[] = 'something fails, this is what it fails with.';
+	$index[] = 'what the discovery modules share. Read [`Plugin`](../plugin.md) first. A discovery';
+	$index[] = 'module finds files in a folder, such as `resources/commands/`, and registers each';
+	$index[] = 'one. You rarely use these classes directly. Read them when something fails.';
 	$index[] = '';
+
+	$groups = array(
+		'Exceptions'           => array( 'ModuleException', 'DiscoveryException', 'ModuleNotFoundException', 'CircularDependencyException' ),
+		'Contracts and traits' => array( 'PluginAware', 'WithPlugin', 'Bootable', 'WithFolderWalker', 'WithEnablement' ),
+		'Helpers'              => array( 'Arr', 'Str', 'Lock' ),
+	);
 
 	foreach ( $kernel_types as $type => $blurb ) {
 		zestry_write_base_class_page( $root, $kernel_dir, $type, null );
-
-		$index[] = sprintf( '- [`%s`](%s.md) — %s', $type, zestry_base_slug( $type ), $blurb );
 	}
 
-	$index[] = '';
-	$index[] = 'See also [`Plugin`](../plugin.md) and [`Module`](../modules/module.md).';
+	foreach ( $groups as $group => $types ) {
+		$index[] = '## ' . $group;
+		$index[] = '';
+
+		foreach ( $types as $type ) {
+			$index[] = sprintf( '- [`%s`](%s.md) — %s', $type, zestry_base_slug( $type ), $kernel_types[ $type ] );
+		}
+
+		$index[] = '';
+	}
+
+	$index[] = 'See also [`Module`](../modules/module.md).';
 	$index[] = '';
 
 	zestry_write_page( $kernel_dir . '/README.md', $index );
@@ -1375,16 +1394,17 @@ function zestry_generate_module_pages( string $root ): int {
 
 		$index[] = '# Modules';
 		$index[] = '';
-		$index[] = 'A module is anything a plugin is made of, and `bootstrap.php` lists every'
-			. ' one. Some implement `Bootable`, and the plugin calls their `on_boot()` when a'
-			. ' hook fires. The rest run only when your code calls them. Listing one is'
-			. ' what builds it, and nothing outside that file is ever built.';
+		$index[] = 'A module is a PHP class that does one job for your plugin, such as storing'
+			. ' options, serving REST routes or running cron jobs. You list each one in'
+			. ' `bootstrap.php`, and a module exists only if that file lists it. Some modules'
+			. ' implement `Bootable`, and the plugin calls their `on_boot()` when a hook'
+			. ' fires. The rest run only when your code calls them.';
 		$index[] = '';
 		$index[] = '## What your files are named';
 		$index[] = '';
 		$index[] = 'A discovered file\'s name is the thing it registers as: `resources/commands/greet.php`'
-			. ' is `wp your-plugin greet`, `post-types/book.php` is the `book` post type,'
-			. ' `fields/acme_rating.php` is the `acme_rating` meta key. You never repeat that'
+			. ' is `wp {plugin-slug} greet`, `resources/post-types/book.php` is the `book` post type,'
+			. ' `resources/fields/acme_rating.php` is the `acme_rating` meta key. You never repeat that'
 			. ' name inside the file.';
 		$index[] = '';
 		$index[] = 'Whether your plugin slug is prefixed onto that name depends on where the'
@@ -1403,16 +1423,14 @@ function zestry_generate_module_pages( string $root ): int {
 		$index[] = '';
 		$index[] = 'A block is its own case. The folder is only the second half of its name; the'
 			. ' namespace is set in its `block.json`, and it must be exactly your plugin slug,'
-			. ' not just a prefix of it. A block namespaced anything else still registers and'
-			. ' works in the editor, but its PHP render never runs.';
+			. ' not just a prefix of it. See [`Blocks`](blocks/README.md).';
 		$index[] = '';
-		$index[] = 'All of them extend [`Module`](module.md). One that implements'
-			. ' [`Bootable`](../kernel/bootable.md) has its `on_boot()` run when the hook it is'
-			. ' listed under fires; a module without it runs only when your code calls it.';
+		$index[] = 'All of them extend [`Module`](module.md).';
 
 	$index[] = '';
 	$index[] = 'Everything here is optional. `wp zt add <name>` copies one into your'
-		. ' plugin, along with anything it depends on.';
+		. ' plugin, along with anything it depends on. [Getting started](../getting-started.md)'
+		. ' explains `wp zt`.';
 	$index[] = '';
 
 	/*
@@ -1421,7 +1439,10 @@ function zestry_generate_module_pages( string $root ): int {
 	 */
 	$index[]  = '## Every module';
 	$index[]  = '';
-	$index[]  = 'Add nothing up front. Reach for one when you hit what it solves:';
+	$index[]  = 'Add nothing up front. Reach for one when you hit what it solves.'
+		. ' "Also copies" lists the modules that come along with `wp zt add`.'
+		. ' "(read, not walked)" means the module loads a file by name and never scans'
+		. ' the folder:';
 	$index[]  = '';
 	$headings = array( 'Module', 'Reach for it to…', 'Discovers', 'A file returns', 'Also copies' );
 
@@ -1519,12 +1540,9 @@ function zestry_generate_module_pages( string $root ): int {
 		. ' need no config file. Everything either writes is additive, and'
 		. ' [`wp zt add`](../commands/add.md) lists it.';
 	$index[] = '';
-	$index[] = 'One worth calling out: **`ajax` serves `admin-ajax.php`**, not the REST'
+	$index[] = '**`ajax` serves `admin-ajax.php`**, not the REST'
 		. ' API. Reach for it when something already speaks that protocol -- an'
 		. ' existing script, a third-party integration -- and `rest-api` otherwise.';
-	$index[] = '';
-	$index[] = '**`path` arrives on its own** with almost every other entry, so it is'
-		. ' rarely worth naming.';
 
 	$index[] = '';
 	$index[] = '> [!NOTE]';
@@ -1585,7 +1603,7 @@ function zestry_render_facts_table( array $module ): array {
 	}
 
 	if ( array() !== $module['returns'] ) {
-		$facts[] = 'Each file returns ' . implode(
+		$facts[] = ( ( $module['optional'] ?? false ) ? 'A PHP file, when you write one, returns ' : 'Each file returns ' ) . implode(
 			', ',
 			array_map(
 				static function ( string $base ): string {
@@ -1711,8 +1729,19 @@ function zestry_render_api_section( string $root, string $class, string $level, 
 	 */
 	$required = array();
 	$optional = array();
+	$parented = array();
+
+	// A subclass of one of these reprints nothing of it: it lists the names and links.
+	$handoff = array( 'AdminPage', 'Migration' );
 
 	foreach ( $methods as $method ) {
+		// A subclass such as ModernAdminPage or Baseline reprinted its parent's whole API.
+		// It lists those methods by name and links to the parent, and shows only what it adds.
+		if ( ( $method['inherited'] ?? false ) && in_array( $method['origin'] ?? '', $handoff, true ) && '' !== $page ) {
+			$parented[ $method['origin'] ][] = $method;
+			continue;
+		}
+
 		if ( $method['abstract'] ?? false ) {
 			$required[] = $method;
 			continue;
@@ -1738,6 +1767,23 @@ function zestry_render_api_section( string $root, string $class, string $level, 
 		$lines[] = array() === $required ? $level . ' Methods' : $level . ' Methods you can use';
 		$lines[] = '';
 		$lines   = array_merge( $lines, zestry_render_method_list( $optional, $level, $page ) );
+	}
+
+	foreach ( $parented as $origin => $inherited ) {
+		$lines[] = $level . ' Inherited from ' . $origin;
+		$lines[] = '';
+		$lines[] = sprintf(
+			'Everything else works as on [`%s`](%s). The methods are:',
+			$origin,
+			zestry_relative_page( $page, zestry_base_class_pages()[ $origin ] )
+		);
+		$lines[] = '';
+
+		foreach ( $inherited as $method ) {
+			$lines[] = sprintf( '- `%s`', $method['label'] );
+		}
+
+		$lines[] = '';
 	}
 
 	return $lines;

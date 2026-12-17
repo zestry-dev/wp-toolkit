@@ -26,37 +26,31 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * A schedules directory contains PHP files, one per recurring event. Each file
  * returns a {@see Schedule} instance. A file named `cleanup-logs.php` registers
- * under the hook `{plugin-slug}_cleanup-logs` ({@see get_schedule_slug()}).
+ * under the hook `{plugin-slug}_cleanup-logs`, for example
+ * `acme-plugin_cleanup-logs` ({@see get_schedule_slug()}).
  *
- * On every request, the module binds that hook to the schedule's `run()`.
- * WP-Cron dispatches through a fresh request with no memory of any other.
+ * WP-Cron runs each event in a new request. So the module binds that hook to
+ * the schedule's `run()` on every request.
  *
- * The module also checks that each event is scheduled:
- *
- * - The check runs in wp-admin, during a cron run and under WP-CLI. It does not
- *   run on a front-end page view.
- * - The module calls `wp_schedule_event()` only when the event is not
- *   scheduled, so it never stacks duplicates.
- * - The `{slug}_cron_check_schedules` filter changes which requests check. The
- *   slug keeps its dashes, as in `acme-plugin_cron_check_schedules`.
+ * The module also schedules each event itself, in wp-admin, during a cron run
+ * and under WP-CLI. It does nothing when the event is already scheduled, so it
+ * never stacks duplicates. The `{slug}_cron_check_schedules` filter changes
+ * which requests check, as in `acme-plugin_cron_check_schedules`.
  *
  * > [!IMPORTANT]
  * > **WP-Cron has no background process, so an event can fire late or never.**
  * > An event fires only when a page load notices it is due. For time-sensitive
- * > work, set `define( 'DISABLE_WP_CRON', true );` and run
+ * > work, set `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` and run
  * > `wp cron event run --due-now` from a real crontab.
  *
  * `wp cron event list` shows what this module scheduled, under the hook names
  * {@see get_schedule_slug()} returns. This module adds no commands of its own.
  *
- * A changed `recurrence()` takes effect. The check compares the scheduled
- * recurrence with what the method returns now, and re-schedules the event when
- * they differ.
+ * Changing `recurrence()` re-schedules the event.
  *
  * @setup
- * Declare a custom interval schedules can then ask for by name. The entry's
- * value is the callback that configures the module. It runs on the boot hook,
- * before anything is registered.
+ * Declare a custom interval schedules can then ask for by name. Give the entry
+ * a function: it receives the module before anything is registered.
  *
  * ```
  * // bootstrap.php

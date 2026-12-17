@@ -5,7 +5,7 @@
 
 # Count
 
-How many items a list, or entries a map, may have.
+How many items a list, or entries a map, may have. `Guest` is your own `Structure`.
 
 ```php
 #[ListOf( Guest::class ), Count( min: 1, max: 8 )]

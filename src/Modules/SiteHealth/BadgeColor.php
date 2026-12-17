@@ -16,11 +16,10 @@ namespace Zestry\WPToolkit\Modules\SiteHealth;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * The colour of the category badge beside a check's label.
+ * The color of the badge beside a check's label on the Status tab.
  *
- * WordPress renders it as a class name, `<span class="badge {color}">`, and
- * styles exactly these six. Any other string gives an unstyled badge, and
- * nothing warns you. This enum limits the choice to the six.
+ * WordPress styles six badge colors. This enum lists them, so a typo cannot
+ * give an unstyled badge.
  */
 enum BadgeColor: string {
 
@@ -34,11 +33,23 @@ enum BadgeColor: string {
 	 */
 	case Gray = 'gray';
 
+	/**
+	 * Good news, such as a passing check.
+	 */
 	case Green = 'green';
 
+	/**
+	 * A warning.
+	 */
 	case Orange = 'orange';
 
+	/**
+	 * A neutral accent.
+	 */
 	case Purple = 'purple';
 
+	/**
+	 * Something is wrong.
+	 */
 	case Red = 'red';
 }

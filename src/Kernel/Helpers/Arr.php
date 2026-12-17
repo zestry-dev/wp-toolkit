@@ -21,11 +21,10 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
  *
  * The methods read a nested array without four `isset()` calls. They also keep
  * only the keys you accept and pluck one field from a list of rows. The names
- * and the behavior follow Laravel's `Arr`.
+ * come from Laravel's `Arr`.
  *
- * The class is static, not a {@see \Zestry\WPToolkit\Kernel\Abstracts\Module}. Every
- * method is a pure function of its arguments, so there is nothing to configure
- * or inject.
+ * All methods are static, so there is nothing to set up. Call `Arr::get()`
+ * directly.
  *
  * @example Reading a nested value
  * Each call is one line and replaces a chain of `isset()` calls. It returns the
@@ -38,15 +37,15 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
  * $rate = Arr::get( $settings, array( 'tax', 'rates', 0 ), 0.0 );
  *
  * if ( Arr::has( $request, 'meta.consent' ) ) {
- *     // Present, even when its value is null -- which `get() !== null` cannot tell you.
+ *     // True even when the value is null. `get()` returns null for a null value and for a missing key.
  * }
  *
  * Arr::set( $settings, 'mail.from.name', 'Acme' );
  * ```
  *
- * A dot in a string path always means one level down, in `get()`, `has()`,
- * `set()` and `forget()` alike. A key that itself contains a dot is reached by
- * passing the path as an array: `get( $data, array( 'acme.version' ) )`.
+ * In `get()`, `has()`, `set()`, `forget()` and `pluck()`, a dot in a string path
+ * means one level down. To reach a key that contains a dot, pass the path as an
+ * array: `get( $data, array( 'acme.version' ) )`.
  *
  * @example Shaping a list
  * ```
@@ -60,16 +59,14 @@ namespace Zestry\WPToolkit\Kernel\Helpers;
  * foreach ( Arr::wrap( $post_types ) as $post_type ) { ... }
  * ```
  *
- * `pluck()` takes a dotted path where Laravel's takes a plain key. It reads a
- * nested field in one call.
  */
 final class Arr {
 
 	/**
 	 * Returns a value from a nested array, found by path.
 	 *
-	 * The method splits a string path on every dot. To read a key that has a dot in
-	 * its name, pass the path as an array: `get( $data, array( 'acme.version' ) )`.
+	 * A missing step returns `$fallback`. A dot in a string path means one level
+	 * down. The class description covers a key that has a dot in its name.
 	 *
 	 * @rationale
 	 * `get()`, `has()`, `set()` and `forget()` all split a string path on every dot.
@@ -102,12 +99,9 @@ final class Arr {
 	/**
 	 * Returns whether a path resolves, whatever value is at the end of it.
 	 *
-	 * `null !== get( ... )` gives a different answer. A key that is present and
-	 * holds `null` returns true here and false there. An unchecked box and an absent
-	 * field differ, and only an absent field means the form never had that field.
-	 *
-	 * The method splits a string path on every dot. Pass an array to name a key
-	 * that has a dot in it.
+	 * `null !== get( ... )` gives a different answer for a key that is present and
+	 * holds `null`: true here, false there. Use `has()` to tell a missing field
+	 * from an empty one.
 	 *
 	 * @param array<array-key, mixed>       $data The array to look in.
 	 * @param string|array<int, string|int> $path A dotted path, or its segments.
@@ -133,10 +127,8 @@ final class Arr {
 	 * The method takes the array by reference and returns nothing.
 	 *
 	 * - It creates a step that does not exist.
-	 * - It replaces a step that exists and is not an array. The path you give is
-	 *   the path you get.
-	 * - It splits a string path on every dot, so `set()` and `get()` agree on
-	 *   `'a.b'`. Pass an array to write a key that has a dot in its name.
+	 * - It replaces a step that is not an array. `set( $a, 'x.y', 1 )` on
+	 *   `array( 'x' => 'text' )` turns `x` into an array.
 	 *
 	 * @param array<array-key, mixed>       $data  The array to write into, by reference.
 	 * @param string|array<int, string|int> $path  A dotted path, or its segments.
@@ -161,8 +153,6 @@ final class Arr {
 	 * Removes a value from a nested array by path.
 	 *
 	 * A path that does not resolve is not an error, and the array stays as it is.
-	 * The method splits a string path on every dot. Pass an array to remove a key
-	 * that has a dot in its name.
 	 *
 	 * @param array<array-key, mixed>       $data The array to remove from, by reference.
 	 * @param string|array<int, string|int> $path A dotted path, or its segments.
@@ -192,7 +182,7 @@ final class Arr {
 	/**
 	 * Returns the array with only the named keys.
 	 *
-	 * Use it before you write request input anywhere: it lists what you accept.
+	 * Use it to keep only the fields you expect from `$_POST`.
 	 *
 	 * @param array<array-key, mixed>  $data The array to filter.
 	 * @param array<int, string|int>   $keys The keys to keep.
@@ -216,8 +206,8 @@ final class Arr {
 	/**
 	 * Returns one value from every row.
 	 *
-	 * Both arguments take a path, so a nested value needs no loop. Pass `$key` to
-	 * key the result by another value of the row.
+	 * Both arguments take a dotted path, so a nested value needs no loop. Pass
+	 * `$key` to key the result by another value of the row.
 	 *
 	 * ```
 	 * Arr::pluck( $orders, 'billing.email' );
@@ -252,8 +242,8 @@ final class Arr {
 	/**
 	 * Returns the first value that passes the test, or `$fallback` when none does.
 	 *
-	 * Without a callback, it returns the first value, which `$data[0]` does not give
-	 * for a keyed array.
+	 * Without a callback, it returns the first value. `$data[0]` fails when the
+	 * keys are names.
 	 *
 	 * @param array<array-key, mixed>                 $data     The array to search.
 	 * @param callable(mixed, array-key): bool|null   $matches  The test, or null for the first of anything.
@@ -290,16 +280,8 @@ final class Arr {
 	 * It tells you how to walk an array: you loop a numbered list and read a keyed
 	 * array by name.
 	 *
-	 * "Numbered" means PHP's `array_is_list()`: the keys are `0, 1, 2…` in that
-	 * order and nothing else. These arrays are associative here:
-	 *
-	 * - an array with gaps or out-of-order keys
-	 * - **a map keyed by id**: PHP casts a numeric string key to an integer, so
-	 *   `array( '1' => 'a', '7' => 'b' )` has integer keys. You read it by name
-	 *
-	 * WordPress's `wp_is_numeric_array()` asks only whether any key is a string, so
-	 * it calls that map numeric.
-	 *
+	 * It is true unless the keys are `0, 1, 2…` in that order. An array with gaps
+	 * counts as keyed, and so does `array( '1' => 'a', '7' => 'b' )`.
 	 * An empty array is a list, so it is not associative.
 	 *
 	 * @param array<array-key, mixed> $data The array to test.
@@ -312,8 +294,8 @@ final class Arr {
 	/**
 	 * Replaces values in a nested array and descends only into keyed maps.
 	 *
-	 * Use it to merge configuration. State the one value you change, at its depth,
-	 * and everything beside it stays as it was.
+	 * Use it to merge configuration. Pass only the values you want to change, and
+	 * everything beside them stays as it was.
 	 *
 	 * ```
 	 * $settings = Arr::replace_recursive(
@@ -331,27 +313,20 @@ final class Arr {
 	 * // array( 'editor' ).
 	 * ```
 	 *
-	 * PHP's `array_replace_recursive()` differs in one way: it also descends into
-	 * **lists** and replaces them by position. `array( 'editor' )` over
-	 * `array( 'editor', 'author' )` leaves both values, because nothing replaced
-	 * index 1.
+	 * A "keyed map" is anything {@see is_assoc()} accepts. How the method treats a
+	 * value depends on its shape:
 	 *
-	 * A value you meant to drop stays in the array, and nothing tells you. This
-	 * method takes a list as a value, as written.
+	 * - A map over a map merges key by key.
+	 * - A list replaces the whole list. PHP's `array_replace_recursive()` would
+	 *   replace by position, so `array( 'editor' )` over `array( 'editor', 'author' )`
+	 *   would still hold `author`. Here `author` is gone.
+	 * - An empty array empties that key.
 	 *
-	 * A "keyed map" is anything {@see is_assoc()} accepts. The method descends into a
-	 * map keyed by id as it does into a map keyed by name.
-	 *
-	 * An empty array is a list, so **stating an empty array empties that key**.
-	 * `array( 'default' => array() )` leaves `default` as `array()` whatever was
-	 * there, and does not merge into nothing.
-	 *
-	 * Both sides must be maps for the method to descend. That keeps a real list
-	 * safe from a replacement whose keys have gaps. `array_filter()` leaves gaps,
-	 * and its result stated over `array( 'a', 'b' )` is still taken whole.
+	 * Both sides must be maps for the method to descend. An `array_filter()` result
+	 * has gaps in its keys, and it still replaces a list whole.
 	 *
 	 * @param array<array-key, mixed> $data         The array to replace into.
-	 * @param array<array-key, mixed> $replacements The values to state over it.
+	 * @param array<array-key, mixed> $replacements The values to put on top.
 	 * @return array<array-key, mixed>
 	 */
 	public static function replace_recursive( array $data, array $replacements ): array {
@@ -371,7 +346,6 @@ final class Arr {
 	/**
 	 * Wraps a value in an array unless it already is one.
 	 *
-	 * Many WordPress arguments take one value or several under the same name.
 	 * `null` becomes an empty array, not an array holding `null`.
 	 *
 	 * @param mixed $value Anything.
@@ -387,6 +361,9 @@ final class Arr {
 
 	/**
 	 * Flattens nested arrays into one level.
+	 *
+	 * `flatten( array( 1, array( 2, array( 3 ) ) ) )` returns `array( 1, 2, 3 )`.
+	 * Pass `$depth` to flatten fewer levels.
 	 *
 	 * @param array<array-key, mixed> $data  The array to flatten.
 	 * @param int                     $depth How many levels to descend; default all of them.

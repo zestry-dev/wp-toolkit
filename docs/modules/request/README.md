@@ -7,15 +7,27 @@
 
 Dependencies [`validation`](../validation/)
 
-Reads a request into the properties a route or an action declares.
+Fills the properties of a route or an AJAX action from the request.
 
-`Validation` owns the declarations: a typed property with `Property` or a rule. This module adds what only an HTTP request has:
+You never call it from a route. You declare properties, and the module that discovered the route fills them before `handle()` runs:
+
+```php
+// In a route's class (see the rest-api page).
+#[Property( 'The widget to return.' ), Range( min: 1 )]
+public int $id;
+
+public function handle( WP_REST_Request $request ): mixed {
+    return array( 'id' => $this->id ); // filled from the request
+}
+```
+
+[`Validation`](../validation/README.md) owns the declarations: a typed property with [`Property`](../validation/property.md) or a rule. This module adds what only an HTTP request has:
 
 - the parameters WordPress registers for a route;
 - the order a value is looked up in;
 - uploads.
 
-You rarely call it. The module that discovered your route or action does.
+`rest-api` and `ajax` need it. `wp zt add rest-api` adds it for you.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -41,7 +53,7 @@ return array(
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
 - [`UploadedFile`](uploaded-file.md) — class, a file the request carried, as an object rather than five array keys
 
@@ -58,10 +70,10 @@ public function get_submitted_values( object $target ): array
 |  | Details |
 |---|---|
 | **Parameters** | `$target` — The object declaring the properties |
-| **Return** | The values present, unslashed and otherwise raw |
+| **Return** | The values present, keyed by property name, unslashed and otherwise raw |
 | **Throws** | `InvalidArgumentException` — When a declaration cannot be described |
 
-A route gets its parameters from `WP_REST_Request::get_param()`, and an ability is passed them. An AJAX action is a plain hook. This method resolves each name for it as a route does, from the first source that holds the name:
+This method fills an AJAX action's properties, as a route's are filled. For each property name, the first of these sources that holds it wins. So a JSON value beats the same name in the query string:
 
 1. the **JSON body**, when the `Content-Type` says the body is one;
 2. the **form body**, `$_POST`, on a method that carries one;
@@ -83,7 +95,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

@@ -29,8 +29,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * @stub meta-box.php.stub
  *
  * @example A box
- * `render()` writes the form. The module already prints a nonce field, so the
- * only escaping to think about is your own.
+ * `render()` writes the form. The module prints the nonce field. Escape what you
+ * print.
  *
  * ```
  * use Acme\Plugin\Core\Modules\Fields\Fields;
@@ -118,6 +118,9 @@ abstract class MetaBox implements PluginAware {
 	 * You escape everything you print: `esc_attr()` for a value in an attribute
 	 * and `esc_html()` for a value in text. The module prints the nonce field
 	 * before this method runs.
+	 *
+	 * A post box may name the parameter `$post`, as the example does. It is a
+	 * `WP_Comment` on the comment screen.
 	 *
 	 * @param \WP_Post|\WP_Comment $edited The object being edited.
 	 * @return void

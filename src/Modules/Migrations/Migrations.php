@@ -33,68 +33,26 @@ use Zestry\WPToolkit\Modules\Path;
  * > registers the `wp {slug} migrations run` and `migrations list` commands.
  * > Call {@see run_pending()} from whatever fits your release process.
  *
- * A hook cannot close the gap between new code and its migration. WordPress
- * swaps the code in first, so a request landing mid-migration runs new code
- * against the old schema. Instead:
- *
- * - put the site in maintenance mode, migrate, then let requests back in; or
- * - migrate as a deploy step before the new code goes live.
- *
  * A migrations directory contains PHP files named
  * `{timestamp}-{description}.php`, such as
- * `20260115120000-create-books-table.php`.
+ * `20260115120000-create-books-table.php`. Each file returns a {@see Migration}
+ * instance. The module calls its `up()` once per site, in timestamp order.
  *
- * - The timestamp is the sort key, so migrations run in the order you authored
- *   them.
- * - Each file returns a {@see Migration} instance.
- * - The module calls `up()` once per site.
- * - It records the filename without `.php` in a dedicated `Options` group, so a
- *   later run skips it.
+ * Give every timestamp the same width, since names sort as plain strings.
+ * `wp zt make migration` writes `YYYYMMDDHHmmss` in UTC.
  *
- * That recorded name is the migration's identity. Renaming any part of the
- * file, not only the timestamp, makes it a migration your site has never run.
- * The next run runs it again.
- *
- * A rename leaves an orphan: a recorded name with no file.
- *
- * - `migrations list` shows the orphan as `orphaned`, next to the new filename's
- *   `pending` row with the same timestamp prefix.
- * - `run_pending()` refuses the whole batch when it sees that pair.
- *
- * The status and the refusal only detect a rename. The identity is still the
- * filename, and a `Migration` cannot declare its own identifier.
- *
- * The module registers two commands:
- *
- * - `wp {slug} migrations run` runs every pending migration. It takes `--force`.
- * - `wp {slug} migrations list` prints each identifier with the status `ran`,
- *   `pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`,
- *   default `table`.
- *
- * `wp zt migrations squash` writes a [`Baseline`](baseline.md) from the schema
- * your migrations produced. It belongs to the devtools, not to this module. It
- * writes into your plugin's directory, which nothing a plugin ships may do.
- *
- * > [!IMPORTANT]
- * > **Give every migration's timestamp the same width.** Filenames sort as
- * > plain strings, so mixing widths (some zero-padded, some not) sorts them
- * > wrong without an error. `wp zt make migration` writes a `YYYYMMDDHHmmss`
- * > prefix in UTC, which sorts correctly across time zones.
+ * **Never rename a migration file after it has run.** The file name is the
+ * migration's identity, and a renamed file counts as one your site has never
+ * run.
  *
  * @example Triggering a run
  * Call `run_pending()` from wherever fits your release process, here on
  * activation. Other triggers are `wp {slug} migrations run` as a deploy step,
  * or a reviewed action on an admin screen.
  *
- * A PHP timeout can cut `run_pending()` off partway through a batch.
- * {@see maybe_resume_interrupted_run()} detects and resumes that when a
- * periodic hook of your own calls it.
- *
  * [`wp zt make activation`](../../commands/make-activation.md) writes the class
- * and declares it. `ActivationHandler` makes both `activate()` and
- * `deactivate()` abstract, so neither is forgotten, even when there is nothing
- * to undo. Your entry file must call `run()` as it loads: see
- * [`ActivationHandler`](../activation-handler.md).
+ * and declares it. Your entry file must call the plugin's `run()` as it loads:
+ * see [`ActivationHandler`](../activation-handler.md).
  *
  * ```
  * class MyActivation extends ActivationHandler {
@@ -106,6 +64,45 @@ use Zestry\WPToolkit\Modules\Path;
  *     }
  * }
  * ```
+ *
+ * ## Running migrations
+ *
+ * A hook cannot close the gap between new code and its migration. WordPress
+ * swaps the code in first, so a request landing mid-migration runs new code
+ * against the old schema.
+ *
+ * The best option is to run `wp {slug} migrations run` as a deploy step, with
+ * the site in maintenance mode. Running on activation, as above, is fine for a
+ * small plugin.
+ *
+ * A PHP timeout can cut `run_pending()` off partway through a batch. Call
+ * {@see maybe_resume_interrupted_run()} from a periodic hook of your own, such
+ * as `admin_init` or a schedule, to resume it.
+ *
+ * The module registers two commands:
+ *
+ * - `wp {slug} migrations run` runs every pending migration. It takes `--force`.
+ * - `wp {slug} migrations list` prints each identifier with the status `ran`,
+ *   `pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`,
+ *   default `table`.
+ *
+ * ## Renames and orphans
+ *
+ * The module records the file name without `.php` in the database, so a later
+ * run skips it. A rename leaves an orphan: a recorded name with no file.
+ *
+ * - `migrations list` shows the orphan as `orphaned`, next to the new file's
+ *   `pending` row with the same timestamp prefix.
+ * - `run_pending()` refuses the whole batch when it sees that pair.
+ *
+ * If you renamed the file, rename it back. If you deleted it, there is nothing
+ * to do.
+ *
+ * ## Squashing old migrations
+ *
+ * `wp zt migrations squash` is a toolkit dev command, not shipped with your
+ * plugin. It merges old migrations into a [`Baseline`](baseline.md) from the
+ * schema they produced.
  */
 class Migrations extends Module implements Bootable {
 
@@ -227,8 +224,7 @@ class Migrations extends Module implements Bootable {
 	 * Return the baseline on disk, if the plugin has one.
 	 *
 	 * Unlike {@see get_discovered_migrations()}, this requires every migration
-	 * file. A baseline is identified by its class, not its name. A filename
-	 * convention would be a second source of truth that drifts.
+	 * file. A baseline is found by its class, not its name.
 	 *
 	 * The method reads no database, so it works in a build with no MySQL.
 	 *

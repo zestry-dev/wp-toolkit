@@ -85,8 +85,8 @@ abstract class Migration implements PluginAware {
 	 * - others, as the WordPress Codex documents.
 	 *
 	 * Name the table with {@see get_table()}, and do not compose the name
-	 * yourself. The plugin slug is hyphenated by convention. A hyphen is
-	 * illegal in an unquoted SQL identifier, which `dbDelta()` needs.
+	 * yourself. It turns the hyphens of the plugin slug into underscores, which
+	 * an SQL table name needs.
 	 *
 	 * Afterwards the method checks that every table `dbDelta()` claimed to
 	 * create exists, and throws when one does not. The check is needed because:
@@ -136,12 +136,11 @@ abstract class Migration implements PluginAware {
 	/**
 	 * The full, plugin-namespaced name of a custom table.
 	 *
-	 * The method delegates to {@see DB::get_table()}, which everything outside
-	 * a migration uses too. Routes, blocks and commands query a table created
-	 * here, so all of them must agree on its name.
+	 * It is the same name {@see DB::get_table()} gives to routes, blocks and
+	 * commands, so they find the table created here.
 	 *
 	 * @param string $name The local table name, e.g. 'books'.
-	 * @return string The `{$wpdb->prefix}{plugin_slug}_{name}` table name.
+	 * @return string The `{$wpdb->prefix}{plugin_prefix}_{name}` table name.
 	 * @throws \InvalidArgumentException When the name is empty, illegal, or too long for MySQL.
 	 */
 	final public function get_table( string $name ): string {

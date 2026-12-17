@@ -12,7 +12,7 @@ An absolute `http` or `https` address.
 public string $website;
 ```
 
-It checks the address once WordPress has cleaned it. Cleaning adds `http://` to an address written without a scheme, so `example.com` passes, as `http://example.com`. The address is not fetched, so a well-formed address that does not answer still passes.
+**`example.com` passes.** WordPress cleans the address first, and cleaning adds `http://` to an address with no scheme, so you get `http://example.com`. The address is not fetched, so a well-formed address that does not answer still passes.
 
 ## Methods
 
@@ -61,8 +61,6 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 | **Parameters** | `$schema` — Schema keywords the value must meet<br>`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )`<br>`$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
-
-A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 <br>
 

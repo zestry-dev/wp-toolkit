@@ -9,14 +9,14 @@ Reads and writes transients, under keys namespaced to your plugin.
 
 WordPress decides where a transient is stored. An external object cache holds it when the site has one, and the options table when it does not. You get the same API either way.
 
-Keys are prefixed with your plugin slug. Every plugin's transients share one namespace, so an unprefixed key such as `config` can collide with another plugin's.
+Pass keys unprefixed. Every plugin's transients share one namespace, so `Transients` stores `'rates'` as `{plugin-slug}_rates`, which cannot collide with another plugin's `rates`.
 
 Values come back exactly as you stored them, `false` and `null` included. You can store "we asked and there was nothing", and `has()` tells that apart from never having asked.
 
 > [!CAUTION]
-> **Treat every transient value as optional.** An object cache can evict a transient before its expiry, and a deploy can clear the cache. Store anything you cannot recompute in `Options`.
+> **Treat every transient value as optional.** An object cache can evict a transient before its expiry, and a deploy can clear the cache. Store anything you cannot recompute in [`Options`](../options/README.md).
 
-A value that only has to survive the current request is cheaper in `Globals`.
+A value that only has to survive the current request is cheaper in [`Globals`](../globals/README.md).
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Storing something expensive to work out](#storing-something-expensive-to-work-out) &nbsp;·&nbsp; [Reading and writing directly](#reading-and-writing-directly) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -37,6 +37,8 @@ return array(
 ```
 
 ## Storing something expensive to work out
+
+`remember()` returns the stored value on a hit. On a miss it runs the callback, stores the result and returns it.
 
 ```php
 public function get_summary(): array {
@@ -70,7 +72,7 @@ $this->with( Transients::class )->delete( 'rates' );
 const MAX_KEY_LENGTH = 172;
 ```
 
-The longest a key may be once prefixed.
+The longest a key may be once prefixed. Keep keys short.
 
 ## Methods
 
@@ -100,7 +102,7 @@ public function set( string $key, mixed $value, int $ttl ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key, unprefixed<br>`$value` — Anything serializable<br>`$ttl` — Seconds to keep it. 0 keeps it with no expiry, and WordPress then loads it on every request: only for a small value under a key from a fixed set |
+| **Parameters** | `$key` — Your own key, unprefixed<br>`$value` — Anything serializable<br>`$ttl` — Seconds to keep it. 0 means no expiry. WordPress then autoloads it on every request, so use it only for small values with a fixed key |
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
@@ -142,7 +144,7 @@ public function delete( string $key ): void
 
 Deleting a key that was never stored is not an error.
 
-There is no method that deletes every transient. An object cache cannot list keys, and every plugin's transients share one group. Track the keys you need to clear, or give them a `$ttl` short enough that clearing is unnecessary.
+There is no "delete all": keep your own list of keys, or use a short `$ttl`.
 
 <br>
 
@@ -156,13 +158,13 @@ public function remember( string $key, callable $callback, int $ttl ): mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key, unprefixed<br>`$callback` — Works the value out. Called with no arguments<br>`$ttl` — Seconds to keep it. 0 keeps it with no expiry, loaded on every request, as for `set()` |
+| **Parameters** | `$key` — Your own key, unprefixed<br>`$callback` — Works the value out. Called with no arguments<br>`$ttl` — Seconds to keep it. 0 means no expiry and autoloading, as for `set()` |
 | **Return** | The stored value, or what the callback returned |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
 The callback runs only on a miss. Whatever it returns is stored, `null` and `false` included, so "there was nothing" is remembered too.
 
-To skip storing on failure, throw from the callback. A returned `WP_Error` is a value like any other and is kept for the whole `$ttl`.
+To skip storing on failure, throw from the callback. The exception reaches your caller and nothing is stored. A returned `WP_Error` is a value like any other and is kept for the whole `$ttl`.
 
 <br>
 
@@ -212,7 +214,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

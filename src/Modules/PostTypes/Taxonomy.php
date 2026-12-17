@@ -26,25 +26,21 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * calls {@see get_args()} and passes the result to WordPress core's
  * `register_taxonomy()`.
  *
- * Only `singular_name()`, `plural_name()` and `object_types()` are required.
- * Unlike a {@see PostType}, a taxonomy must also say what it attaches to.
+ * A taxonomy works like a [`PostType`](post-type.md) and needs three methods:
+ * `singular_name()`, `plural_name()` and `object_types()`, the post types it
+ * attaches to. The labels and the null defaults work as they do there.
  *
- * {@see get_args()} builds a full label set from the first two. Without that
- * label set, WordPress core falls back to the generic 'Tags' and 'Categories'
- * wording of the built-in taxonomies.
+ * {@see get_args()} builds all the labels from the two names. Without them your
+ * taxonomy would show 'Tags' or 'Categories' labels.
  *
  * The taxonomy's name comes from its filename, not from this class:
- * `resources/taxonomies/genre.php` registers as `genre`. Like a post type name,
- * it is not prefixed with your plugin slug. WordPress caps a taxonomy name at 32
- * characters, so use a short, plain, globally unique name.
+ * `resources/taxonomies/genre.php` registers as `genre`. WordPress caps it at
+ * 32 characters. Taxonomies are registered after every post type, so
+ * `object_types()` can name any post type from this plugin.
  *
- * Taxonomies are registered after every post type (see {@see PostTypes}).
- * {@see object_types()} can therefore name any post type your plugin discovers,
- * in either directory, whatever the file order.
- *
- * A file at `resources/taxonomies/genre.php` attaches to a `book` post type discovered
- * from `resources/post-types/book.php`. `wp zt make taxonomy <name>` generates a
- * starting point.
+ * If `object_types()` returns `array( 'book' )`, the taxonomy attaches to the
+ * post type in `resources/post-types/book.php`. `wp zt make taxonomy <name>`
+ * generates a starting point.
  *
  * @stub taxonomy.php.stub
  *
@@ -81,7 +77,8 @@ abstract class Taxonomy implements PluginAware {
 	abstract public function plural_name(): string;
 
 	/**
-	 * The post type name(s) this taxonomy attaches to.
+	 * The post type name(s) this taxonomy attaches to, as a list such as
+	 * `array( 'book' )`.
 	 *
 	 * An entry may be a post type from your plugin's `resources/post-types/`
 	 * directory (see {@see PostType}). It may also be any other registered post
@@ -107,10 +104,8 @@ abstract class Taxonomy implements PluginAware {
 	/**
 	 * Whether this taxonomy behaves like categories (true) or tags (false).
 	 *
-	 * - A hierarchical taxonomy supports parent and child terms. The admin edits it
-	 *   with a checkbox tree, like WordPress's Category taxonomy.
-	 * - A non-hierarchical taxonomy is flat. The admin edits it with a
-	 *   comma-separated tag input, like WordPress's Tag taxonomy.
+	 * True allows parent and child terms, edited with a checkbox tree. False is
+	 * flat, edited with a comma-separated tag input.
 	 *
 	 * @return bool
 	 */
@@ -132,8 +127,8 @@ abstract class Taxonomy implements PluginAware {
 	 *
 	 * This is a bundle: WordPress derives `publicly_queryable`, `show_ui` and
 	 * `show_in_nav_menus` from it, and `show_in_menu`, `show_tagcloud` and
-	 * `show_in_quick_edit` from `show_ui`. Each of those has its own method
-	 * below to break out of the bundle one argument at a time.
+	 * `show_in_quick_edit` from `show_ui`. Each has its own method below to
+	 * break out of the bundle. See {@see PostType::is_public()} for the table.
 	 *
 	 * @return bool
 	 */
@@ -157,8 +152,9 @@ abstract class Taxonomy implements PluginAware {
 
 	/**
 	 * Whether the taxonomy gets a submenu entry under its post type's menu.
+	 * With several post types in `object_types()`, it appears under each.
 	 *
-	 * Requires {@see is_shown_in_ui()} to be on, and defaults to it.
+	 * Needs {@see is_shown_in_ui()} to be on. Null (the default) follows it.
 	 *
 	 * @return bool|null
 	 */

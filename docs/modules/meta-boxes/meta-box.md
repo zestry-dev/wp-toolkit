@@ -13,7 +13,7 @@ A file in `resources/meta-boxes/` returns one of these. You write the markup and
 
 ## A box
 
-`render()` writes the form. The module already prints a nonce field, so the only escaping to think about is your own.
+`render()` writes the form. The module prints the nonce field. Escape what you print.
 
 ```php
 use Acme\Plugin\Core\Modules\Fields\Fields;
@@ -163,6 +163,8 @@ abstract public function render( object $edited ): void
 | **Throws** | — |
 
 You escape everything you print: `esc_attr()` for a value in an attribute and `esc_html()` for a value in text. The module prints the nonce field before this method runs.
+
+A post box may name the parameter `$post`, as the example does. It is a `WP_Comment` on the comment screen.
 
 <br>
 

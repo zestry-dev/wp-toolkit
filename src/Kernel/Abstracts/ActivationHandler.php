@@ -23,30 +23,29 @@ use Zestry\WPToolkit\Kernel\Lock;
  *
  * Extend it for installation and cleanup work: creating tables, seeding options,
  * flushing rewrite rules, and the teardown on deactivation. It is a {@see Module},
- * so you declare it in `bootstrap.php`. `on_boot()` is already written: it
- * registers your `activate()` and `deactivate()` with WordPress.
+ * so you list it in `bootstrap.php`, under the plugin's loaded hook (see the
+ * first example). `on_boot()` is already written: it registers your `activate()`
+ * and `deactivate()` with WordPress.
  *
- * **Call `run()` as the entry file loads.** To activate a plugin, WordPress
- * includes its file and fires `activate_{plugin}` right after. That request has
- * already passed `plugins_loaded` and `init`.
+ * **Your entry file must call `run()` as it loads.** To activate a plugin,
+ * WordPress includes its file and fires `activate_{plugin}` right after. That
+ * request has already passed `plugins_loaded` and `init`.
  *
- * - If your entry file defers `run()` to `plugins_loaded` or `init`, `run()` never
- *   happens in that request. `activate()` never runs, and nothing warns you.
+ * - If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()`
+ *   never runs, and nothing warns you. The last example shows the working shape.
  * - Deactivation still works, because that hook fires on a later request.
  *
  * **On a network, activation sets up the site it runs on. Every other site sets
  * itself up on its first request afterwards.** No loop runs over the sites, so a
  * network of any size activates without a timeout.
  *
- * `activate()` can therefore run on a front-end request. It must not redirect or
- * assume that wp-admin is loaded.
- *
- * Activating the network again runs `activate()` again on every site, so make it
- * safe to repeat.
- *
- * A network deactivation runs `deactivate()` for every site. On a large network
- * (`wp_is_large_network()`, more than 10,000 sites) it runs for none. Do not rely
- * on it to clean up there.
+ * - A site set up on its first request runs `activate()` during a normal page
+ *   load. `activate()` must not redirect or assume that wp-admin is loaded.
+ * - Activating the network again runs `activate()` again on each site, on that
+ *   site's first request. Make it safe to repeat.
+ * - A network deactivation runs `deactivate()` for every site. On a large network
+ *   (`wp_is_large_network()`, more than 10,000 sites) it runs for none. Do not
+ *   rely on it to clean up there.
  *
  * @rationale
  * - Each network activation stores a generation (`{slug}_network_activated`, a
@@ -99,10 +98,11 @@ use Zestry\WPToolkit\Kernel\Lock;
  * ```
  *
  * On a network, `activate()` and `deactivate()` can run inside `switch_to_blog()`.
- * There `flush_rewrite_rules()` writes the current site's rules into the other
- * site. Delete the `rewrite_rules` option instead, as `reset_rewrite_rules()` does.
+ * After the switch, `flush_rewrite_rules()` can write the wrong site's rules.
+ * Delete the `rewrite_rules` option instead, as `reset_rewrite_rules()` does.
  *
- * `wp zt make activation` writes the declaration under the plugin's loaded hook:
+ * List the class in `bootstrap.php` under the plugin's loaded hook. `wp zt make
+ * activation` writes this entry for you:
  *
  * ```
  * // bootstrap.php
@@ -112,8 +112,8 @@ use Zestry\WPToolkit\Kernel\Lock;
  * ```
  *
  * @example Getting the timing right
- * The entry file must run the plugin as it loads. `wp zt init` documents this
- * shape, and it is the only one that works for activation:
+ * The entry file must run the plugin as it loads. `wp zt init` generates this
+ * file, and this shape is the only one that works for activation:
  *
  * ```
  * // acme-plugin.php
@@ -143,10 +143,9 @@ use Zestry\WPToolkit\Kernel\Lock;
  * carry on running without what you remove. Undo what costs nothing to rebuild,
  * and leave anything a user would miss.
  *
- * - An update is not a deactivation. WordPress deactivates the plugin silently
- *   while it replaces the files, and no deactivation hook fires.
- * - Deleting the plugin is a separate WordPress lifecycle that this class does
- *   not handle.
+ * - During an update, `deactivate()` does not run.
+ * - Deleting the plugin is a separate WordPress step that this class does not
+ *   handle. Put that work in your plugin's `uninstall.php`.
  *
  * ```
  * public function deactivate( bool $network_wide ): void {
@@ -169,24 +168,24 @@ abstract class ActivationHandler extends Module implements Bootable {
 	/**
 	 * Runs the plugin's activation tasks for one site.
 	 *
-	 * One site is always active when it is called, so it never has to think about
-	 * networks. On a network activation it runs for these sites:
+	 * It runs for one site at a time, with WordPress switched to that site. On a
+	 * network activation it runs for these sites:
 	 *
 	 * - the site where the activation happens
 	 * - every other site, on its first request afterwards
 	 * - a site created later, when the site is created
 	 *
-	 * It can run on a front-end request, so
-	 * do not redirect and do not assume that wp-admin is loaded.
+	 * It can run on a front-end request, so do not redirect and do not assume that
+	 * wp-admin is loaded.
 	 *
 	 * If it throws on a site's first request, the page still loads. The failure is
 	 * reported as a PHP warning under `WP_DEBUG`, and the site is tried again about
 	 * ten minutes later. If it throws for a new site, the site is still created and
 	 * its first request tries again.
 	 *
-	 * `$network_wide` says that the plugin was activated for the whole network. Use it
-	 * to seed something once and not per site. The per-site work is the same either
-	 * way.
+	 * `$network_wide` is true when the plugin was activated for the whole network.
+	 * Use it to seed something once, such as a network option. The per-site work is
+	 * the same either way.
 	 *
 	 * @param bool $network_wide Whether the plugin was activated network-wide.
 	 * @return void
@@ -196,10 +195,9 @@ abstract class ActivationHandler extends Module implements Bootable {
 	/**
 	 * Runs the plugin's deactivation tasks for one site.
 	 *
-	 * One site is active when it is called, and it is called once per site on a
-	 * network deactivation. A network too large for `wp_is_large_network()` is
-	 * skipped, because the request would time out part-way. A site cannot do the work
-	 * later, because the plugin no longer loads there.
+	 * It is called once per site on a network deactivation. A network too large for
+	 * `wp_is_large_network()` is skipped, because the request would time out
+	 * part-way. Nothing can run later: the plugin is off.
 	 *
 	 * @param bool $network_wide Whether the plugin was deactivated network-wide.
 	 * @return void
@@ -210,8 +208,8 @@ abstract class ActivationHandler extends Module implements Bootable {
 	 * Runs activation for one site, by ID.
 	 *
 	 * A WP-CLI command calls it to set a site up by hand. It switches into the
-	 * site, runs {@see activate()}, records the current network activation for the
-	 * site, and switches back.
+	 * site, runs {@see activate()}, records that the site is set up, and switches
+	 * back.
 	 *
 	 * @param int $site_id The site to set up.
 	 * @return void

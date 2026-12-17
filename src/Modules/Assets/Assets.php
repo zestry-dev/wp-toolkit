@@ -23,23 +23,62 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * Registers what the JavaScript build produced, and composes plugin asset URLs.
  *
- * On `init`, this module registers each entry and shared package in the build
- * manifest. It uses the handle the build composed for each one.
- *
- * `enqueue_entry( 'settings' )` therefore works from anywhere, with no
+ * Your JavaScript is built into `build/`. On `init`, this module registers each
+ * built script, so `enqueue_entry( 'settings' )` works from anywhere, with no
  * registration call first.
  *
- * For an asset the build did not produce, `register_script()` and
- * `register_style()` resolve a URL under the plugin's `assets/` directory. They
- * prefix the handle with the plugin slug, so `'app'` becomes `'{plugin-slug}_app'`.
- * The prefix keeps it from colliding with core, a theme or another plugin.
+ * `wp zt add assets` brings the build with it: a `webpack.config.js` that builds
+ * three kinds of source.
  *
- * **Every method that returns a handle returns a real one**, ready to pass to
- * WordPress. Call WordPress's own functions with that handle to:
+ * | Source | Built to | Registered by |
+ * | --- | --- | --- |
+ * | `src/blocks/{name}/` | `build/blocks/{name}/` | WordPress, from `block.json` |
+ * | `src/entries/{name}/` | `build/entries/{name}` | this module, as `{plugin-slug}_{name}` |
+ * | `src/shared/{name}/` | `build/shared/{name}` | this module, as `{plugin-slug}_shared-{name}` |
  *
- * - attach inline code or data;
- * - add registration metadata;
- * - enqueue something registered by hand.
+ * An entry and a shared package may share a name. Their handles differ, as in
+ * `{plugin-slug}_collections` and `{plugin-slug}_shared-collections`. The
+ * [JavaScript](../../javascript.md) guide covers the build.
+ *
+ * An entry is a classic script. A `package.json` beside it with `kind` set to
+ * `module` makes it an ES module, registered with `wp_register_script_module()`.
+ *
+ * Prefer `enqueue_entry()` to `wp_enqueue_script()`.
+ *
+ * Every method that returns a handle returns the WordPress handle, so you can
+ * pass it to `wp_add_inline_script()` and the like.
+ *
+ * @example Your own script, built and registered
+ * `wp zt make script settings` writes `src/entries/settings/`. The build compiles
+ * it and this module registers it on `init`. Using it takes one call, from an
+ * admin page, a shortcode or anywhere.
+ *
+ * Inside one of your modules, reach `$assets` with `$this->with( Assets::class )`:
+ *
+ * ```
+ * $assets = $this->with( Assets::class );
+ * $assets->enqueue_entry( 'settings' );
+ * ```
+ *
+ * The stylesheet the entry imports is registered under the same handle, so it
+ * comes along, including the RTL version.
+ *
+ * @example An asset the build did not produce
+ * `register_script()` and `register_style()` resolve a URL under the plugin's
+ * `assets/` directory. They prefix the handle with the plugin slug, so `'app'`
+ * becomes `'{plugin-slug}_app'`. The prefix keeps it from colliding with core, a
+ * theme or another plugin.
+ *
+ * `$src` is relative to `assets/`, so you never build asset URLs by hand.
+ *
+ * ```
+ * $app = $assets->register_script( 'app', 'app.js' );
+ * $assets->register_script( 'widgets', 'widgets.js', array( $app ) );
+ * wp_enqueue_script( $app );
+ * ```
+ *
+ * @example Adding data to a script
+ * Call WordPress's own functions with the handle to attach inline code or data.
  *
  * ```
  * $handle = $assets->enqueue_entry( 'dashboard' );
@@ -52,86 +91,37 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  *
  * **Pass data to the script by calling a function the bundle defines, not by
- * setting a global.** Printed `after`, the call throws `initialize is not a
- * function` when the bundle did not load.
+ * setting a global.** If the bundle did not load, the call throws `initialize is
+ * not a function`. A global would be left unread, and the screen would show
+ * nothing.
  *
- * A global would be left unread, and the screen would show nothing. Core uses the
- * same shape: `wp.editWidgets.initialize( ... )`.
+ * Core uses the same shape: `wp.editWidgets.initialize( ... )`.
  *
- * `after` is safe because an entry registers blocking, in the footer. If you give
- * a script a `defer` strategy of your own, the inline code also needs core's
- * `wp_add_inline_script( $handle, 'wp.domReady( ... )' )` wrapper.
+ * An entry registers in the footer and blocks, so `after` is safe. Do not give
+ * the script a `defer` strategy unless you know how inline scripts then run.
  *
- * Encode the data with `wp_json_encode()`, not `wp_localize_script()`, which casts
- * every scalar to a string: `bindable: false` arrives as `""`.
- *
- * `wp zt add assets` brings the build with it: a `webpack.config.js`
- * that compiles three directories, each with a different owner.
- *
- * | Source | Built to | Registered by |
- * | --- | --- | --- |
- * | `src/blocks/{name}/` | `{build}/blocks/{name}/` | WordPress, from `block.json` |
- * | `src/entries/{name}/` | `{build}/entries/{name}` | this module, as `{plugin-slug}_{name}` |
- * | `src/shared/{name}/` | `{build}/shared/{name}` | this module, as `{plugin-slug}_shared-{name}` |
- *
- * That merge is why the config exists: a stock `@wordpress/scripts` setup builds
- * one of the three and drops the rest. The [JavaScript](../../javascript.md) guide
- * covers why.
- *
- * The build composes every handle, and this module reads them. An entry and a
- * shared package can therefore share a name, such as `src/entries/collections` and
- * `src/shared/collections`.
- *
- * @example Your own script, built and registered
- * `wp zt make script settings` writes `src/entries/settings/`. The build compiles
- * it and this module registers it on `init`. Using it takes one call, from an
- * admin page, a shortcode or anywhere:
- *
- * ```
- * $assets->enqueue_entry( 'settings' );
- * ```
- *
- * The stylesheet the entry imports is registered under the same handle, so it
- * comes along. Nothing derives its filename: `@wordpress/scripts` writes a source
- * file called `style.scss` as `style-{entry}.css` and any other name as
- * `{entry}.css`. The build records what it emitted, including the RTL variant,
- * which WordPress swaps in as it does for block styles.
- *
- * @example An asset the build did not produce
- * `$src` is relative to the plugin's `assets/` directory. The `path` module
- * resolves it through `get_asset_url()` into a full URL, so you never build asset
- * URLs by hand.
- *
- * ```
- * $app = $assets->register_script( 'app', 'app.js' );
- * $assets->register_script( 'widgets', 'widgets.js', array( $app ) );
- * wp_enqueue_script( $app );
- * ```
+ * Encode the data with `wp_json_encode()`. `wp_localize_script()` turns every
+ * scalar into a string, so `false` arrives as `""`.
  *
  * @example Sharing code between entries
- * A directory under `src/shared/` is an npm workspace imported by name. The build
- * compiles it once into `{build}/shared/` instead of copying it into every entry
- * that imports it.
+ * Code used by several entries goes in `src/shared/{name}/`, an npm workspace
+ * imported by name. The build compiles it once into `build/shared/`.
  *
- * - There is usually nothing to call. An importer declares the package in its own
- *   `.asset.php`, so loading the importer loads the package.
- * - A shared package's stylesheet loads with whatever imports it. It is a
- *   dependency of the importer's own stylesheet, or is enqueued directly when the
- *   importer has none.
+ * - WordPress loads the shared code when you load an entry that imports it.
+ *   There is usually nothing to call.
+ * - A shared package's stylesheet loads with whatever imports it.
  *
- * A script that imports `@wordpress/i18n` gets its translations pointed at your
- * plugin's text domain and languages folder. A script module does not yet.
+ * ES-module entries cannot use `@wordpress/i18n`, because WordPress ships no
+ * module for it. The build refuses it. Translate the strings in PHP and pass them
+ * with `wp_interactivity_state()` or the data the module receives.
  *
- * WordPress ships no `@wordpress/i18n` module, and the build refuses a module that
- * imports the script. Translate a module's strings in PHP and pass them with
- * `wp_interactivity_state()` or the data the module receives.
+ * Classic scripts that import `@wordpress/i18n` get your plugin's text domain.
  *
  * ```
  * // Only for a package nothing imports, or one a hand-registered script needs.
  * $assets->enqueue_shared( 'formatting' );
  * $assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_handle( 'formatting' ) ) );
  * ```
- *
  *
  * @setup-hook init
  */
@@ -278,7 +268,7 @@ class Assets extends Module implements Bootable {
 	 * from the same manifest, because `@wordpress/scripts` writes no separate one
 	 * for the stylesheet.
 	 *
-	 * Scripts and styles are separate registries, so the handle cannot collide.
+	 * You rarely need this. Use `enqueue_entry()`.
 	 *
 	 * The script defaults to `in_footer`, so it runs after the DOM and after
 	 * dependencies such as `wp-element` and `wp-api-fetch`. Pass an explicit `$args`
@@ -353,11 +343,6 @@ class Assets extends Module implements Bootable {
 	 * $assets->enqueue_entry( 'settings' );
 	 * ```
 	 *
-	 * An entry is a classic script unless a `package.json` beside it declares `kind`
-	 * as `module`. A module entry is built as an ES module and registered with
-	 * `wp_register_script_module()`, a separate registry. Prefer
-	 * {@see enqueue_entry()} to `wp_enqueue_script()`.
-	 *
 	 * Blocks are not listed here: WordPress registers them from their own
 	 * `block.json`. Registering a block's script again under a second handle would
 	 * load it twice.
@@ -421,13 +406,9 @@ class Assets extends Module implements Bootable {
 	 * Pass it as a dependency of a script registered by hand, as you would
 	 * `'wp-element'`.
 	 *
-	 * The build decides it:
-	 *
-	 * - For a script it is `{plugin-slug}_shared-{name}`.
-	 * - For a module it is the package's own npm name, because that is the
-	 *   specifier its importers import.
-	 *
-	 * Either way it is the string in every importer's `.asset.php`.
+	 * Use the returned string as a dependency. Do not build it yourself. It is
+	 * `{plugin-slug}_shared-{name}` for a script, and the package's own npm name for
+	 * a module.
 	 *
 	 * @param string $name The package's local name, e.g. `formatting`.
 	 * @return string The registered handle or module id.
@@ -440,8 +421,8 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Whether a package is loaded as an ES module instead of a classic script.
 	 *
-	 * The two are separate registries that cannot depend on each other. This tells
-	 * you which registry a package is in.
+	 * Scripts and script modules are separate registries that cannot depend on each
+	 * other. This tells you which registry a package is in.
 	 *
 	 * @param string $name The package's local name.
 	 * @return bool
@@ -456,8 +437,8 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Enqueue a package, and its stylesheet when the build produced one.
 	 *
-	 * Rarely needed: an entry that imports a package already declares it as a
-	 * dependency. For example, call it for a package nothing imports.
+	 * Call it only for a package that no entry imports. An entry that imports a
+	 * package already depends on it.
 	 *
 	 * @param string $name The package's local name.
 	 * @return string The handle or module id that was enqueued.

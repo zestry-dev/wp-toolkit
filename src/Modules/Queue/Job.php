@@ -32,9 +32,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * A file at `resources/jobs/send-receipt.php` is not a receipt waiting to be
  * sent. It is the code that sends one receipt:
  *
- * - It runs for every row, and again for each retry of a row.
- * - Keep it stateless: a property set in `handle()` is visible to the next job in
- *   the same batch.
+ * It runs for every row, and again for each retry of a row. Keep it stateless:
+ * a property set in `handle()` is visible to the next job in the same batch.
  *
  * `wp zt make job <name>` generates a starting point.
  *
@@ -61,7 +60,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * ```
  *
  * ```
- * // Anywhere at all. The request returns without waiting for the mail.
+ * // From a module, a form handler or a route. The request returns without
+ * // waiting for the mail.
  * $this->with( Queue::class )->dispatch( 'send-receipt', array( 'order_id' => $order->ID ) );
  * ```
  *
@@ -89,14 +89,14 @@ abstract class Job implements PluginAware {
 	 * **`true` is the only return value that means done.** Return `false` or a
 	 * `WP_Error` and the job is retried. Prefer a `WP_Error`:
 	 *
-	 * - `queue list` shows its message;
+	 * - `wp acme-plugin queue list` shows its message;
 	 * - {@see failed()} can branch on its code;
 	 * - a function such as `wp_remote_post()` returns one on failure, so you can
 	 *   return it unchanged.
 	 *
-	 * Return `true` on success. `wp_insert_post()` succeeds with an id, and `handle()`
-	 * returns `bool|WP_Error`, so an id is a `TypeError` and the job runs again.
-	 * Check with `is_wp_error()` and return `true`, as the generated job does.
+	 * Do not return a non-bool, such as the id from `wp_insert_post()`. PHP throws
+	 * a `TypeError` and the job retries. Check with `is_wp_error()` and return
+	 * `true` instead, as the generated job does.
 	 *
 	 * **Throwing means the same thing.** The exception is caught and becomes a
 	 * `WP_Error` coded {@see Queue::ERROR_EXCEPTION}, with the original
@@ -105,7 +105,6 @@ abstract class Job implements PluginAware {
 	 *
 	 * Either way:
 	 *
-	 * - the attempt is counted;
 	 * - the job goes back on the queue after {@see get_retry_delay()};
 	 * - when {@see get_max_attempts()} is spent, the row is marked `failed` and
 	 *   {@see failed()} is called;
@@ -122,9 +121,9 @@ abstract class Job implements PluginAware {
 	/**
 	 * The queue this job's work goes on.
 	 *
-	 * A queue is a label that is drained independently. Each queue can have its own
-	 * drain interval, for example receipts every five minutes and a nightly report
-	 * rebuild.
+	 * A queue is a name on the row, drained on its own schedule. For example,
+	 * receipts every five minutes and a report rebuild nightly. See
+	 * [Queue](README.md).
 	 *
 	 * Work sharing a queue is drained in dispatch order. Slow work holds up the work
 	 * behind it.
@@ -139,10 +138,8 @@ abstract class Job implements PluginAware {
 	 * How many times this job may run before it is given up on.
 	 *
 	 * Counting starts at the first run, so `3` means one attempt and two
-	 * retries. `1` never retries.
-	 *
-	 * The attempt is counted when the job is claimed, so a job that kills its
-	 * worker still reaches its limit.
+	 * retries. `1` never retries. See [Queue](README.md#failure) for when an
+	 * attempt is counted.
 	 *
 	 * @return int
 	 */
@@ -153,7 +150,8 @@ abstract class Job implements PluginAware {
 	/**
 	 * How long to wait before the next attempt.
 	 *
-	 * The default doubles each time: one minute, two, four. A job that fails
+	 * The default doubles each time: one minute after the first failure, then two,
+	 * four. A job that fails
 	 * because another service is down then stops calling it so often. Return 0
 	 * to retry at the next drain.
 	 *
@@ -167,9 +165,11 @@ abstract class Job implements PluginAware {
 	/**
 	 * React to this job being given up on.
 	 *
-	 * Called once, after the last attempt has failed and the row is marked
-	 * `failed`. The record is already written. For example, notify an admin,
-	 * mark the order, or put a notice where a person will see it.
+	 * Optional. Called once, after the last attempt has failed and the row is
+	 * marked `failed`.
+	 *
+	 * Use it to notify an admin, mark the order, or put a notice where a person
+	 * will see it.
 	 *
 	 * A throw here is caught and logged, and the row stays as it is.
 	 *
@@ -190,8 +190,8 @@ abstract class Job implements PluginAware {
 	 * This job's name, as `dispatch()` takes it.
 	 *
 	 * Your filename without `.php`: `resources/jobs/send-receipt.php` is
-	 * `send-receipt`. Unlike most registered names, it has no plugin slug,
-	 * because the queue table already belongs to your plugin.
+	 * `send-receipt`. It has no plugin slug, because the queue table already
+	 * belongs to your plugin.
 	 *
 	 * @return string
 	 */

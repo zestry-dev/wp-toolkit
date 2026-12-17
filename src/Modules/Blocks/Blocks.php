@@ -25,23 +25,28 @@ use WP_Block_Type_Registry;
 /**
  * Discovers plugin editor blocks and registers them with WordPress.
  *
+ * You write blocks in `src/blocks/`. The module reads the built blocks in
+ * `build/blocks/`, one subdirectory per block, each with the `block.json` that
+ * `@wordpress/scripts` compiled there. It registers every one it finds, so adding
+ * a block means building it, not writing another `register_block_type()` call.
+ *
  * > [!NOTE]
  * > **This module registers blocks; it does not help you write one.** It covers
- * > the PHP half: discovery, registration, wiring and rendering. The editor half
- * > is React against `@wordpress/block-editor`, and `wp zt make block` writes a
- * > working `edit.tsx` and stops there.
+ * > the PHP half: discovery, registration, wiring and rendering. For the editor
+ * > half, see the WordPress Block Editor handbook.
  *
- * A blocks directory holds one subdirectory per block, each with the `block.json`
- * that `@wordpress/scripts` compiled there. The module registers every one it
- * finds, so adding a block means building it, not writing another
- * `register_block_type()` call.
+ * A block is dynamic when it declares PHP, and static when it does not. A static
+ * block's markup is saved into the post content.
  *
- * The root is the built directory (`build/blocks`), not the source directory.
- * The `file:` paths in `block.json` are relative to the file, so they resolve
- * from the build output without rewriting.
+ * A block's optional `block.php` returns a {@see Block} instance.
+ * `wp zt make block --dynamic` writes it, and asks when you leave the flag out.
  *
- * A block declares its PHP with `"supports": { "{plugin-slug}-php":
- * "file:./block.php" }`. That file returns a {@see Block} instance.
+ * This custom `supports` key in `block.json` tells the module where the PHP file
+ * is:
+ *
+ * ```json
+ * "supports": { "acme-plugin-php": "file:./block.php" }
+ * ```
  *
  * - The module loads the file the first time the block renders.
  * - It wires the instance, so its PHP reaches the plugin's modules with
@@ -52,23 +57,19 @@ use WP_Block_Type_Registry;
  * PHP of any other block. That block still registers and works in the editor, but
  * its render never runs.
  *
- * `wp zt make block` writes the right namespace into `block.json`, and the
- * toolkit renames nothing.
+ * `wp zt make block` writes the right namespace for you.
  *
- * A block that declares WordPress's own `render` field is left alone. A block
- * that declares neither is static. Both still register.
+ * | The block declares | The module |
+ * | --- | --- |
+ * | `supports.{plugin-slug}-php` | loads that file and renders with it |
+ * | WordPress's own `render` field | leaves the render alone |
+ * | neither | registers a static block |
  *
- * A block is dynamic when it declares PHP. `wp zt make block --dynamic` writes the
- * `block.php`, and asks when you leave the flag out.
- * {@see \Zestry\WPToolkit\Modules\Blocks\Block} covers what that file returns.
- *
- * Registration reads `blocks-manifest.php` when one is present (see
- * `wp-scripts build --blocks-manifest`), which saves WordPress one `block.json`
- * read and decode per block. Without a manifest, the module walks the blocks
- * directory.
- *
+ * @optional-files
  * @setup-hook init
  * @setup Group them in the inserter
+ * Block categories group blocks in the inserter. To add yours:
+ *
  * ```
  * // bootstrap.php
  * return array(
@@ -88,10 +89,8 @@ use WP_Block_Type_Registry;
  * );
  * ```
  *
- * The callback runs on that hook, right before the module registers anything,
- * so `__()` is safe there. A callback that runs at plugin load is before `init`.
- * A text domain used there logs `_load_textdomain_just_in_time` on every
- * request.
+ * The callback runs on `init`, right before the module registers anything, so
+ * `__()` is safe there. Use a category's slug as the `category` in `block.json`.
  */
 class Blocks extends Module implements Bootable {
 
@@ -153,9 +152,8 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Declare the block categories this plugin's blocks sit in.
 	 *
-	 * Call this from the module's entry in `bootstrap.php`, as its callback. A block
-	 * claims a category with the `category` field in its own `block.json`. Declaring
-	 * the category here makes the inserter show it as a group with its own title.
+	 * Call this from the module's entry in `bootstrap.php`, as its callback. Add a
+	 * category here, and use its slug in the `category` field of `block.json`.
 	 *
 	 * Pass an array keyed by slug. A plain string is the title, and an array carries
 	 * an `icon` alongside it:
@@ -186,13 +184,10 @@ class Blocks extends Module implements Bootable {
 	 * that they match. A block that names an undeclared category is filed under
 	 * Uncategorized, with no error. Keep the two in step by hand.
 	 *
-	 * A slug is registered as given. It is not prefixed with your plugin slug,
-	 * because it must match what a hand-written `block.json` says. Prefixing would
-	 * register `{plugin-slug}_reports` while every block still asked for `reports`.
-	 *
-	 * Choose a distinctive slug. Reusing a WordPress slug adds a second entry and
-	 * does not rename the first. Those slugs are `text`, `media`, `design`,
-	 * `widgets`, `theme` and `embed`.
+	 * - A slug is registered as given, without your plugin slug in front.
+	 * - Choose a distinctive slug. Reusing a WordPress slug adds a second entry and
+	 *   does not rename the first. Those slugs are `text`, `media`, `design`,
+	 *   `widgets`, `theme` and `embed`.
 	 *
 	 * Categories appear in the inserter after WordPress's own, in the order declared.
 	 * A later call appends to an earlier one.

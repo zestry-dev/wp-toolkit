@@ -11,24 +11,24 @@ Discovers plugin AJAX actions and registers their WordPress hooks.
 
 An action directory contains PHP files named after the action, such as `resources/actions/save-profile.php`. Each file returns an AjaxAction instance. During an AJAX request the module maps the file to the hook `wp_ajax_{plugin-slug}_{action}`.
 
-It always registers the `wp_ajax_nopriv_` hook too. That hook runs the action only when `is_public()` returns true.
+`wp_ajax_` is WordPress's hook for logged-in users. The module also registers `wp_ajax_nopriv_`, the hook for visitors, and it runs the action only when `is_public()` returns true.
 
 The module loads only the action that the request names, because `admin-ajax.php` answers one action per request:
 
 - A request for `{plugin-slug}_save-profile` loads `save-profile.php` and no other file.
 - A request for anything else, such as WordPress's heartbeat or another plugin's action, loads no file.
 
-So an action that calls another action finds no hooks of the other registered.
+So one action cannot call another through hooks.
 
 ## Reach for a REST route first
 
 For a new feature, a `Route` is usually the better choice. The difference is more than the transport:
 
-- **A route publishes what it accepts.** Both take `#[Property]` on a typed property, checked and bound before your code runs. Only a route turns it into a schema that a client can read.
-- **A route is callable by anything.** `admin-ajax.php` answers one URL with an `action` parameter, a WordPress convention. A route is an ordinary HTTP endpoint with a versioned namespace.
-- **A route composes with the rest of this toolkit.** An `Ability` is reachable over REST, from an AI agent and from your own PHP at once. An AJAX action cannot take part.
+- **A route publishes what it accepts.** Both take `#[Property]` on a typed property. Only a route turns it into a schema, a machine-readable description that a client can read.
+- **A route is an ordinary HTTP endpoint** with a versioned namespace. `admin-ajax.php` is one URL that takes an `action` parameter.
+- **A route fits the rest of the toolkit.** An `Ability` is reachable over REST, and an AJAX action cannot take part.
 
-An action is served by `admin-ajax.php`, which WordPress's heartbeat and many existing admin screens already call.
+Use an action when a screen already calls `admin-ajax.php`, as WordPress's heartbeat and many existing admin screens do.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an AjaxAction](#writing-an-ajaxaction) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -92,7 +92,7 @@ public function is_ajax_request(): bool
 | **Return** | True for an AJAX request |
 | **Throws** | — |
 
-Calls `wp_doing_ajax()`, not the `DOING_AJAX` constant, so the result passes through the `wp_doing_ajax` filter.
+It calls `wp_doing_ajax()`.
 
 <br>
 
@@ -126,9 +126,7 @@ public function create_action_nonce( string $name, string|int|null $context = nu
 | **Return** | The generated nonce |
 | **Throws** | — |
 
-`$context` accepts an int as well as a string, such as a post ID. The method appends it to the action name either way, so `123` and `'123'` produce the same nonce.
-
-Only `null` and `''` mean "no context". A context of `0` scopes the nonce like any other value.
+Pass a string or an int, such as a post ID. Only `null` and `''` mean "no context", so a context of `0` scopes the nonce like any other value.
 
 <br>
 
@@ -146,7 +144,9 @@ public function get_action_url( string $name, array $args = array(), ?string $co
 | **Return** | The action URL |
 | **Throws** | `InvalidArgumentException` — When the named argument is not a string or an int |
 
-Pass `$context_key` to scope the nonce to one of the request arguments. `get_action_url( 'edit', array( 'post_id' => 123 ), 'post_id' )` creates the nonce against `123`, and the action's `AjaxAction::get_nonce_context()` must return `123` for verification to pass.
+Pass `$context_key` to scope the nonce to one request argument. A nonce made for one post then cannot be reused for another.
+
+`get_action_url( 'edit', array( 'post_id' => 123 ), 'post_id' )` creates the nonce against `123`, and the action's `AjaxAction::get_nonce_context()` must return `123` for verification to pass.
 
 <br>
 
@@ -214,7 +214,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

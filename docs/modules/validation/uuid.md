@@ -39,7 +39,7 @@ public function __construct( private readonly ?int $version = null )
 
 ### `get_schema()`
 
-The schema keywords the value must meet.
+Publishes a `pattern` that matches a UUID, and its version when you set one.
 
 ```php
 public function get_schema(): array

@@ -19,17 +19,30 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Modules\Validation\Validation;
 
 /**
- * Reads a request into the properties a route or an action declares.
+ * Fills the properties of a route or an AJAX action from the request.
  *
- * {@see Validation} owns the declarations: a typed property with
- * {@see \Zestry\WPToolkit\Modules\Validation\Property} or a rule. This module
+ * You never call it from a route. You declare properties, and the module that
+ * discovered the route fills them before `handle()` runs:
+ *
+ * ```
+ * // In a route's class (see the rest-api page).
+ * #[Property( 'The widget to return.' ), Range( min: 1 )]
+ * public int $id;
+ *
+ * public function handle( WP_REST_Request $request ): mixed {
+ *     return array( 'id' => $this->id ); // filled from the request
+ * }
+ * ```
+ *
+ * [`Validation`](../validation/README.md) owns the declarations: a typed
+ * property with [`Property`](../validation/property.md) or a rule. This module
  * adds what only an HTTP request has:
  *
  * - the parameters WordPress registers for a route;
  * - the order a value is looked up in;
  * - uploads.
  *
- * You rarely call it. The module that discovered your route or action does.
+ * `rest-api` and `ajax` need it. `wp zt add rest-api` adds it for you.
  */
 class Request extends Module {
 
@@ -139,10 +152,9 @@ class Request extends Module {
 	/**
 	 * Read an object's declared properties out of the current request.
 	 *
-	 * A route gets its parameters from {@see \WP_REST_Request::get_param()}, and
-	 * an ability is passed them. An AJAX action is a plain hook. This method
-	 * resolves each name for it as a route does, from the first source that
-	 * holds the name:
+	 * This method fills an AJAX action's properties, as a route's are filled.
+	 * For each property name, the first of these sources that holds it wins. So a
+	 * JSON value beats the same name in the query string:
 	 *
 	 * 1. the **JSON body**, when the `Content-Type` says the body is one;
 	 * 2. the **form body**, `$_POST`, on a method that carries one;
@@ -168,7 +180,7 @@ class Request extends Module {
 	 *   control it.
 	 *
 	 * @param object $target The object declaring the properties.
-	 * @return array<string,mixed> The values present, unslashed and otherwise raw.
+	 * @return array<string,mixed> The values present, keyed by property name, unslashed and otherwise raw.
 	 * @throws \InvalidArgumentException When a declaration cannot be described.
 	 */
 	public function get_submitted_values( object $target ): array {

@@ -26,61 +26,30 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * A file in `resources/fields/` returns a {@see Field}. It is post meta by
  * default, or term, user or comment meta when it says so. It names the subtypes
- * (post types or taxonomies) it attaches to.
+ * it attaches to.
+ *
+ * A subtype is a post type for post meta and a taxonomy for term meta.
  *
  * Fields register and protect meta. They render nothing.
  *
- * `wp zt make field` files each field under `{object-type}/{subtype}/`, so the
- * directory reads as an index. **Nothing reads those folders.**
+ * The block editor edits a registered field through REST. For a classic editor
+ * screen, add the `meta-boxes` module.
  *
- * - The filename is the key.
+ * **Folders mean nothing.** The walk goes to any depth, and only the filename
+ * counts. `resources/fields/acme_rating.php` and
+ * `resources/fields/post/book/acme_rating.php` are the same field.
+ *
+ * Put files in folders to keep them tidy, as `wp zt make field` does.
+ *
+ * - The filename is the meta key.
  * - {@see Field::subtypes()} says what the field attaches to.
- * - Two folders may hold the same filename. That is how one key holds an
- *   integer on `book` and a string on `movie`.
+ * - Two files with one name in different folders are two registrations of one
+ *   key. That is how a key holds an integer on `book` and a string on `movie`.
  *
  * **A field holds one value per object.** To find posts by one of several
  * values, use a taxonomy (see
  * {@see \Zestry\WPToolkit\Modules\PostTypes\Taxonomy}), not an array in a
  * field.
- *
- * ## Reading and writing
- *
- * {@see get()}, {@see has()}, {@see set()} and {@see delete()} work on **the
- * fields this plugin registers** and refuse anything else:
- *
- * - a key that no file declares,
- * - a key whose file switched itself off,
- * - a key declared for a subtype other than the object's (another post type,
- *   for post meta).
- *
- * A mistyped key passed to `get_post_meta()` returns `''`, which looks like a
- * field nobody has filled in. The refusal prevents that.
- *
- * **A meta key is owned per subtype,** as WordPress registers it. These methods
- * therefore take the object and not the key alone. They ask
- * `get_object_subtype()` what they hold and look the key up for that subtype.
- *
- * A field naming `book` is not found for a movie, where the key may belong to
- * another plugin.
- *
- * To list what a plugin declares, including switched-off fields, use
- * {@see get_all_fields()} or {@see get_fields_of()}.
- *
- * These methods are not a general post-meta helper. Reading meta needs to know
- * whether a key holds one value or many, and only a registration says. For
- * unregistered meta, use `get_post_meta()`.
- *
- * WordPress's classic keys have better functions:
- *
- * - `get_post_thumbnail_id()` for `_thumbnail_id`,
- * - `get_page_template_slug()` for `_wp_page_template`.
- *
- * This module renders no form. The block editor edits a registered field
- * through REST. For a classic editor screen, add the `meta-boxes` module.
- *
- * A `MetaBox` names the keys its form submits. Each key is read, unslashed and
- * written back through this module, so the field's `validate()` and
- * `sanitize()` apply.
  *
  * @example A field
  * ```
@@ -96,6 +65,34 @@ use Zestry\WPToolkit\Modules\Path;
  *     }
  * };
  * ```
+ *
+ * ## Reading and writing
+ *
+ * Read a field with `$this->with( Fields::class )->get( $post_id, 'acme_rating' )`.
+ * {@see get()}, {@see has()}, {@see set()} and {@see delete()} work on **the
+ * fields this plugin registers** and refuse anything else:
+ *
+ * - a key that no file declares,
+ * - a key whose file switched itself off,
+ * - a key declared for a subtype other than the object's (another post type,
+ *   for post meta).
+ *
+ * A mistyped key passed to `get_post_meta()` returns `''`, which looks like a
+ * field nobody has filled in. The refusal prevents that.
+ *
+ * A field naming `book` is not found for a movie, where the key may belong to
+ * another plugin. These methods therefore take the object and not the key alone.
+ *
+ * To list what a plugin declares, including switched-off fields, use
+ * {@see get_all_fields()} or {@see get_fields_of()}.
+ *
+ * Use these methods only for registered fields. For other meta, use
+ * `get_post_meta()`. WordPress's classic keys have better functions:
+ * `get_post_thumbnail_id()` for `_thumbnail_id` and `get_page_template_slug()`
+ * for `_wp_page_template`.
+ *
+ * A `MetaBox` saves its fields through this module, so the field's `validate()`
+ * and `sanitize()` apply.
  *
  *
  * @setup-hook init

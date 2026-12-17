@@ -29,7 +29,7 @@ use Zestry\WPToolkit\Modules\Validation\Rule;
 final class Email extends Rule {
 
 	/**
-	 * The schema keywords the value must meet.
+	 * Publishes `format: email`, which WordPress checks.
 	 *
 	 * @return array<string, mixed>
 	 */

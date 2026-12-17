@@ -7,15 +7,13 @@
 
 Persists plugin configuration in the WordPress options table.
 
-The whole plugin shares one `wp_options` row, so a setting costs no extra row and no extra query. The row is read when you first touch the group. A request that never asks for a setting never queries for one.
-
-On multisite each site has its own row. A change made while switched to another site stays unsaved until you switch back to that site and call `save()`.
+Your plugin's settings live in one `wp_options` row, the main row. The first read loads the whole row once. A request that never reads a setting never queries for one.
 
 **Nothing is written until you call `save()`.** `set()` and `delete()` change the copy in memory. `save()` is the only method that reaches the database.
 
-Call it once, when the work is finished and correct. Good points are after a form has validated and at the end of a migration step. A request that dies halfway then leaves the stored settings as they were.
+Call it once, when the work is finished and correct, such as after a form has validated. A request that dies halfway then leaves the stored settings as they were.
 
-A key is a dotted path, so a group holds structure rather than a flat list: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot always means one level down in `set()`, `get()`, `has()` and `delete()`. A top-level key with a dot in its name cannot be reached through a group.
+A key is a dotted path, so the row holds structure rather than a flat list: `set( 'mail.from.name', 'Acme' )` writes `['mail']['from']['name']`. A dot always means one level down. A key that contains a dot, such as `a.b`, cannot be read or written.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Reading and writing settings](#reading-and-writing-settings) &nbsp;·&nbsp; [Isolating settings in a group](#isolating-settings-in-a-group) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -37,10 +35,10 @@ return array(
 
 ## Reading and writing settings
 
-`save()` writes; without it nothing leaves memory.
+`save()` writes; without it nothing leaves memory. Inside a module, `$this->with( Options::class )` returns the module. Elsewhere, `$plugin->get( Options::class )` does, with `$plugin` being the `Plugin` built in your main plugin file.
 
 ```php
-$options = $plugin->get( Options::class );
+$options = $this->with( Options::class );
 
 $options->set( 'api_key', $key );
 $options->set( 'mail.from.name', 'Acme' );
@@ -55,7 +53,7 @@ if ( $options->has( 'api_key' ) ) { ... }
 
 ## Isolating settings in a group
 
-`group( 'api' )` returns a separate instance backed by its own option row, for settings worth isolating from the plugin's main blob. Each group is saved on its own.
+`group( 'api' )` returns a separate instance backed by its own option row, for settings worth isolating from the main row. Each group is saved on its own.
 
 ```php
 $api = $options->group( 'api' );
@@ -65,11 +63,13 @@ $api->save();
 
 ## Changing the defaults
 
-**The plugin's own settings autoload; a group does not.**
+**Autoloading groups.** The main row autoloads, and a group does not.
 
-A plugin reads the default row on ordinary requests. It loads with WordPress's other autoloaded options and costs no query. A group exists because fewer requests read it, so it is not autoloaded and is read on demand.
+The main row is read on ordinary requests, so it loads with WordPress's other autoloaded options and costs no query. A group is read by fewer requests, so it is read on demand.
 
-Name a group that *is* read on most requests through `add_autoloaded_groups()`. `save()` reads that list when it writes. A module and your own `bootstrap.php` entry can each add groups without knowing about the other.
+Autoloading costs memory on every request and saves one query on the requests that read the group. Autoload a group only when most requests read it and it is small. When unsure, leave it out.
+
+Name a group that should autoload with `add_autoloaded_groups()`, which `save()` reads when it writes. A module and your own `bootstrap.php` entry can each add groups without knowing about the other.
 
 ```php
 // bootstrap.php
@@ -80,10 +80,7 @@ return array(
 );
 ```
 
-Both answers are written as WordPress's `auto-on` or `auto-off`, not `on` or `off`:
-
-- The module chooses on your behalf, from where the settings live. You did not state a decision about this row.
-- Core may reconsider the `auto-` values under its own autoloaded-size limits.
+`save()` stores autoload as WordPress's `auto-on` or `auto-off`, not `on` or `off`. That lets WordPress override the choice when the autoloaded size grows too large.
 
 ## Constants
 
@@ -167,9 +164,7 @@ public function delete( string $key ): void
 | **Return** | — |
 | **Throws** | — |
 
-Deleting a key that is not there is not an error, and queues no write. Like `set()`, it reaches the database only through `save()`.
-
-A key literally named `a.b`, written outside Options, cannot be deleted here, because a dotted path is always split.
+Deleting a key that is not there is not an error, and queues no write. Like `set()`, it reaches the database only through `save()`. A key that contains a dot cannot be deleted here, because a dot always splits.
 
 <br>
 
@@ -199,7 +194,7 @@ public function set_group_name( string $group_name ): void
 | **Return** | — |
 | **Throws** | — |
 
-`group()` calls it before anything reads a value. A call after the first read does not re-read. The values in memory still belong to the previous name, and `save()` would write them under the new name.
+You normally never call this, because `group()` does. Call it before any read. Later, the loaded values stay and `save()` writes them under the new name.
 
 <br>
 
@@ -217,19 +212,9 @@ public function add_autoloaded_groups( array $group_names ): void
 | **Return** | — |
 | **Throws** | — |
 
-It declares groups only. The default (ungrouped) row always autoloads, because a plugin reads it on ordinary requests. A `group()` is the exception, so it does not autoload unless it is named here.
+The main row always autoloads, so this declares groups only. A `group()` does not autoload unless it is named here.
 
-Each call adds to the registry and does not replace it, so several callers can declare groups independently. Register a name before the save it should apply to. The order relative to `group()` does not matter.
-
-## Whether a group is worth autoloading
-
-Autoloading costs memory on *every* request and saves a query on the requests that read the group. The question is what share of requests read it:
-
-- **Read on most requests** (a setting the front end reads on every page): autoload it.
-- **Read on a few** (a setting only a form submission or an admin screen reads): do not autoload it. A query on the rare request is cheaper.
-- **Large either way**: do not autoload it. WordPress unserializes the autoloaded bundle whole, so a big group slows every request.
-
-When unsure, leave a group out: not autoloading costs one query, when the group is first read.
+Each call adds to the list, so several callers can declare groups independently. Register a name before the save it should apply to.
 
 <br>
 
@@ -278,7 +263,7 @@ Only this request's own changes are written:
 - A key another request saved meanwhile is kept.
 - If two requests change the same key, the last save wins.
 
-Two saves in the same instant can still race. Put a value that must never be lost under `$plugin->with_lock()`.
+Two requests saving at the same moment can still overwrite each other. Put a value that must never be lost under `$plugin->with_lock()`.
 
 It does nothing when nothing changed, so you can call it on every path out of a handler.
 
@@ -296,7 +281,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

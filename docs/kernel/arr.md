@@ -9,9 +9,9 @@
 
 The array operations you would otherwise write out at every use.
 
-The methods read a nested array without four `isset()` calls. They also keep only the keys you accept and pluck one field from a list of rows. The names and the behavior follow Laravel's `Arr`.
+The methods read a nested array without four `isset()` calls. They also keep only the keys you accept and pluck one field from a list of rows. The names come from Laravel's `Arr`.
 
-The class is static, not a `Module`. Every method is a pure function of its arguments, so there is nothing to configure or inject.
+All methods are static, so there is nothing to set up. Call `Arr::get()` directly.
 
 ## Reading a nested value
 
@@ -24,13 +24,13 @@ $city = Arr::get( $order, 'billing.address.city', '' );
 $rate = Arr::get( $settings, array( 'tax', 'rates', 0 ), 0.0 );
 
 if ( Arr::has( $request, 'meta.consent' ) ) {
-    // Present, even when its value is null -- which `get() !== null` cannot tell you.
+    // True even when the value is null. `get()` returns null for a null value and for a missing key.
 }
 
 Arr::set( $settings, 'mail.from.name', 'Acme' );
 ```
 
-A dot in a string path always means one level down, in `get()`, `has()`, `set()` and `forget()` alike. A key that itself contains a dot is reached by passing the path as an array: `get( $data, array( 'acme.version' ) )`.
+In `get()`, `has()`, `set()`, `forget()` and `pluck()`, a dot in a string path means one level down. To reach a key that contains a dot, pass the path as an array: `get( $data, array( 'acme.version' ) )`.
 
 ## Shaping a list
 
@@ -44,8 +44,6 @@ $rest   = Arr::except( $attributes, array( 'className' ) );
 // A value that may arrive as one thing or several, which WordPress does often.
 foreach ( Arr::wrap( $post_types ) as $post_type ) { ... }
 ```
-
-`pluck()` takes a dotted path where Laravel's takes a plain key. It reads a nested field in one call.
 
 ## Methods
 
@@ -63,7 +61,7 @@ public static function get( array $data, string|array $path, mixed $fallback = n
 | **Return** | The value found, or `$fallback` |
 | **Throws** | — |
 
-The method splits a string path on every dot. To read a key that has a dot in its name, pass the path as an array: `get( $data, array( 'acme.version' ) )`.
+A missing step returns `$fallback`. A dot in a string path means one level down. The class description covers a key that has a dot in its name.
 
 <br>
 
@@ -81,9 +79,7 @@ public static function has( array $data, string|array $path ): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-`null !== get( ... )` gives a different answer. A key that is present and holds `null` returns true here and false there. An unchecked box and an absent field differ, and only an absent field means the form never had that field.
-
-The method splits a string path on every dot. Pass an array to name a key that has a dot in it.
+`null !== get( ... )` gives a different answer for a key that is present and holds `null`: true here, false there. Use `has()` to tell a missing field from an empty one.
 
 <br>
 
@@ -104,8 +100,7 @@ public static function set( array &$data, string|array $path, mixed $value ): vo
 The method takes the array by reference and returns nothing.
 
 - It creates a step that does not exist.
-- It replaces a step that exists and is not an array. The path you give is the path you get.
-- It splits a string path on every dot, so `set()` and `get()` agree on `'a.b'`. Pass an array to write a key that has a dot in its name.
+- It replaces a step that is not an array. `set( $a, 'x.y', 1 )` on `array( 'x' => 'text' )` turns `x` into an array.
 
 <br>
 
@@ -123,7 +118,7 @@ public static function forget( array &$data, string|array $path ): void
 | **Return** | — |
 | **Throws** | — |
 
-A path that does not resolve is not an error, and the array stays as it is. The method splits a string path on every dot. Pass an array to remove a key that has a dot in its name.
+A path that does not resolve is not an error, and the array stays as it is.
 
 <br>
 
@@ -141,7 +136,7 @@ public static function only( array $data, array $keys ): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Use it before you write request input anywhere: it lists what you accept.
+Use it to keep only the fields you expect from `$_POST`.
 
 <br>
 
@@ -175,7 +170,7 @@ public static function pluck( array $rows, string|array $value, string|array|nul
 | **Return** | `array` |
 | **Throws** | — |
 
-Both arguments take a path, so a nested value needs no loop. Pass `$key` to key the result by another value of the row.
+Both arguments take a dotted path, so a nested value needs no loop. Pass `$key` to key the result by another value of the row.
 
 ```php
 Arr::pluck( $orders, 'billing.email' );
@@ -198,7 +193,7 @@ public static function first( array $data, ?callable $matches = null, mixed $fal
 | **Return** | `mixed` |
 | **Throws** | — |
 
-Without a callback, it returns the first value, which `$data[0]` does not give for a keyed array.
+Without a callback, it returns the first value. `$data[0]` fails when the keys are names.
 
 <br>
 
@@ -236,14 +231,7 @@ public static function is_assoc( array $data ): bool
 
 It tells you how to walk an array: you loop a numbered list and read a keyed array by name.
 
-"Numbered" means PHP's `array_is_list()`: the keys are `0, 1, 2…` in that order and nothing else. These arrays are associative here:
-
-- an array with gaps or out-of-order keys
-- **a map keyed by id**: PHP casts a numeric string key to an integer, so `array( '1' => 'a', '7' => 'b' )` has integer keys. You read it by name
-
-WordPress's `wp_is_numeric_array()` asks only whether any key is a string, so it calls that map numeric.
-
-An empty array is a list, so it is not associative.
+It is true unless the keys are `0, 1, 2…` in that order. An array with gaps counts as keyed, and so does `array( '1' => 'a', '7' => 'b' )`. An empty array is a list, so it is not associative.
 
 <br>
 
@@ -257,11 +245,11 @@ public static function replace_recursive( array $data, array $replacements ): ar
 
 |  | Details |
 |---|---|
-| **Parameters** | `$data` — The array to replace into<br>`$replacements` — The values to state over it |
+| **Parameters** | `$data` — The array to replace into<br>`$replacements` — The values to put on top |
 | **Return** | `array` |
 | **Throws** | — |
 
-Use it to merge configuration. State the one value you change, at its depth, and everything beside it stays as it was.
+Use it to merge configuration. Pass only the values you want to change, and everything beside them stays as it was.
 
 ```php
 $settings = Arr::replace_recursive(
@@ -279,15 +267,13 @@ $settings = Arr::replace_recursive(
 // array( 'editor' ).
 ```
 
-PHP's `array_replace_recursive()` differs in one way: it also descends into **lists** and replaces them by position. `array( 'editor' )` over `array( 'editor', 'author' )` leaves both values, because nothing replaced index 1.
+A "keyed map" is anything `is_assoc()` accepts. How the method treats a value depends on its shape:
 
-A value you meant to drop stays in the array, and nothing tells you. This method takes a list as a value, as written.
+- A map over a map merges key by key.
+- A list replaces the whole list. PHP's `array_replace_recursive()` would replace by position, so `array( 'editor' )` over `array( 'editor', 'author' )` would still hold `author`. Here `author` is gone.
+- An empty array empties that key.
 
-A "keyed map" is anything `is_assoc()` accepts. The method descends into a map keyed by id as it does into a map keyed by name.
-
-An empty array is a list, so **stating an empty array empties that key**. `array( 'default' => array() )` leaves `default` as `array()` whatever was there, and does not merge into nothing.
-
-Both sides must be maps for the method to descend. That keeps a real list safe from a replacement whose keys have gaps. `array_filter()` leaves gaps, and its result stated over `array( 'a', 'b' )` is still taken whole.
+Both sides must be maps for the method to descend. An `array_filter()` result has gaps in its keys, and it still replaces a list whole.
 
 <br>
 
@@ -305,7 +291,7 @@ public static function wrap( mixed $value ): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Many WordPress arguments take one value or several under the same name. `null` becomes an empty array, not an array holding `null`.
+`null` becomes an empty array, not an array holding `null`.
 
 <br>
 
@@ -322,3 +308,5 @@ public static function flatten( array $data, int $depth = PHP_INT_MAX ): array
 | **Parameters** | `$data` — The array to flatten<br>`$depth` — How many levels to descend; default all of them |
 | **Return** | `array` |
 | **Throws** | — |
+
+`flatten( array( 1, array( 2, array( 3 ) ) ) )` returns `array( 1, 2, 3 )`. Pass `$depth` to flatten fewer levels.

@@ -11,11 +11,11 @@ Discovers plugin custom post types and taxonomies and registers them with WordPr
 
 The post types directory holds one PHP file per post type. Each file returns a `PostType` instance and registers under the file's name: `resources/post-types/book.php` registers as `book`. The taxonomies directory works the same way with `Taxonomy` instances.
 
-Neither name is prefixed with your plugin slug, like a meta key and a block name. See `PostType` for why, and put your own prefix in the filename.
+These names take the filename as written, with no plugin slug in front, because WordPress limits their length. Add your own prefix in the filename. `PostType` explains the risk.
 
-Taxonomies are registered after every post type, whatever the file order. A taxonomy's `Taxonomy::object_types()` can therefore name any post type your plugin discovers.
+Taxonomies are registered after every post type, whatever the file order. A taxonomy can attach to any post type from this plugin.
 
-`get_discovered_post_types()` and `get_discovered_taxonomies()` return everything the two directories declare, switched on or off. A screen can list your post types without a second list. `is_enabled()` is read at registration: a file that switches itself off is listed, and WordPress never hears about it.
+A file can return `false` from `is_enabled()` to skip registration. The two `get_discovered_*()` methods still list it.
 
 A directory that does not exist is not an error: your plugin has none of those files yet.
 
@@ -153,7 +153,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

@@ -22,17 +22,16 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * Writes namespaced, levelled messages to wherever WordPress sends errors.
  *
  * Records go to `error_log()`, which WordPress already routes for the site.
- * `WP_DEBUG_LOG` decides whether that is `wp-content/debug.log`, a path of the
- * site's choosing, or the server's own error log.
+ * Where it ends up depends on `WP_DEBUG_LOG`.
  *
  * Every line carries the plugin slug and the level. One plugin's records stay
  * greppable in a log that other plugins also write to.
  *
- * The levels are PSR-3's names. The PSR-3 interface is not implemented.
+ * Level names follow the PSR-3 standard: `debug` up to `emergency`.
  *
  * @setup
- * Add a callback only to change what gets through. Everything at `info` and
- * above is logged by default, plus `debug` when `WP_DEBUG` is on.
+ * Add a callback only to change what gets through. By default `info` and
+ * higher are logged, and `debug` too when `WP_DEBUG` is on.
  *
  * ```
  * // bootstrap.php
@@ -50,7 +49,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * JSON-encoded onto the line, so it lands in the log with the message.
  *
  * ```
- * $log = $plugin->get( Log::class );
+ * $log = $this->with( Log::class );
  *
  * $log->error( 'Payment capture failed', array( 'order' => 42 ) );
  * // acme-plugin.ERROR: Payment capture failed {"order":42}
@@ -59,9 +58,10 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Sending records somewhere else
- * There is no hook to attach to, because this file belongs to your plugin.
- * Edit `write()`, and every record goes wherever it says. Add to the method and
- * do not replace it, or the records you did not name are no longer written.
+ * The toolkit copies this module into your plugin, so you can edit it. Add your
+ * code to the private `write()` method, and every record goes wherever it says.
+ * Add to the method and do not replace it, or the records you did not name are
+ * no longer written.
  *
  * ```
  * private function write( string $level, string $message, array $context = array() ): void {
@@ -74,12 +74,11 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * }
  * ```
  *
- * The one hook this module binds is for its siblings, not for extension:
+ * Other modules, such as `Cron`, report failures through the `{plugin-slug}_log`
+ * action. They work for a plugin that never added this module. When nothing
+ * listens, `Cron` falls back to `error_log()`.
  *
- * - `Cron` announces a failed event on a `{plugin-slug}_log` action.
- * - `Cron` names a hook and not a class, so it works for a plugin that never
- *   added this module.
- * - When nothing listens, `Cron` falls back to `error_log()`.
+ * You can fire the action too: `do_action( $log->get_hook(), ... )`.
  */
 class Log extends Module implements Bootable {
 

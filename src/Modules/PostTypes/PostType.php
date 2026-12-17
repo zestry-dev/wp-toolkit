@@ -22,31 +22,25 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * Base class for a file-based custom post type registration.
  *
- * A post type file returns a subclass instance. The PostTypes module wires it,
- * so `with()` reaches every module. It then calls {@see get_args()} and passes
- * the result to WordPress core's `register_post_type()`.
+ * A post type file returns a subclass instance. The PostTypes module calls
+ * {@see get_args()} and passes the result to WordPress core's
+ * `register_post_type()`. Inside the class, `$this->with( Module::class )`
+ * gives you any module.
  *
  * The post type's name comes from the file's name, not from this class.
  * `resources/post-types/book.php` registers as `book`. `wp zt make post-type
  * <name>` generates a starting point.
  *
  * Only `singular_name()` and `plural_name()` are required. {@see get_args()}
- * builds the commonly needed label set from them.
+ * builds all the labels (Add New Book, Edit Book, ...) from your two names.
+ * Without them WordPress would show 'Add Post' and 'Search Posts'.
  *
- * - Without that set, WordPress core derives only `name`, `singular_name`,
- *   `menu_name`, `all_items` and `archives` from your names.
- * - Its other defaults read 'Add Post' and 'Search Posts', which is wrong for a
- *   custom post type.
- * - Labels outside the set keep WordPress's defaults unless `labels()` supplies
- *   them: `name_admin_bar`, `parent_item_colon`, `items_list` and the `item_*`
- *   status strings.
+ * A few labels keep WordPress's defaults unless `labels()` supplies them:
+ * `name_admin_bar`, `parent_item_colon`, `items_list` and the `item_*` strings.
  *
- * WordPress caps a post type name at 20 characters, in the `wp_posts.post_type`
- * column and in `register_post_type()`. A plugin slug prefix leaves little room.
- *
- * The name is therefore not prefixed, like a taxonomy, a meta key and a block
- * name. Use a short, plain, globally unique name, as core and WooCommerce's
- * `product` do.
+ * WordPress caps a post type name at 20 characters, so a plugin slug prefix
+ * would leave little room. Use a short, plain, globally unique name, as
+ * WooCommerce's `product` does.
  *
  * @stub post-type.php.stub
  *
@@ -55,6 +49,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
  * > plugin that registers `book` replaces the first one's arguments, labels and
  * > capabilities. Put your own prefix in the filename:
  * > `resources/post-types/acme-book.php`.
+ * >
+ * > **Renaming the file orphans your posts.** Every saved post keeps the old
+ * > name, stays in the database and appears nowhere.
  *
  */
 abstract class PostType implements PluginAware {
@@ -73,8 +70,8 @@ abstract class PostType implements PluginAware {
 	 * The singular display name, e.g. 'Book'.
 	 *
 	 * Used as written for the `singular_name` label and the labels that name one
-	 * item (`Add New Book`, `Edit Book`, ...). The menu label uses
-	 * {@see plural_name()}.
+	 * item (`Add New Book`, `Edit Book`, ...). Write it in sentence case and pass
+	 * it through `__()`. The menu label uses {@see plural_name()}.
 	 *
 	 * @return string
 	 */
@@ -113,10 +110,17 @@ abstract class PostType implements PluginAware {
 	/**
 	 * Whether the post type is intended for public display on the front end.
 	 *
-	 * This is a bundle: WordPress derives `publicly_queryable`, `show_ui`,
-	 * `show_in_nav_menus` and `exclude_from_search` from it. `show_in_menu` follows
-	 * `show_ui`, and `show_in_admin_bar` follows `show_in_menu`. Each has its own
-	 * method below to break out of the bundle.
+	 * This is a bundle. WordPress derives the arguments in this table from it.
+	 * Each has a method below that breaks out of the bundle:
+	 *
+	 * | WordPress argument | Method | Follows |
+	 * | --- | --- | --- |
+	 * | `publicly_queryable` | {@see is_publicly_queryable()} | `public` |
+	 * | `show_ui` | {@see is_shown_in_ui()} | `public` |
+	 * | `show_in_nav_menus` | {@see is_shown_in_nav_menus()} | `public` |
+	 * | `exclude_from_search` | {@see is_excluded_from_search()} | the inverse of `public` |
+	 * | `show_in_menu` | {@see is_shown_in_menu()} | `show_ui` |
+	 * | `show_in_admin_bar` | {@see is_shown_in_admin_bar()} | `show_in_menu` |
 	 *
 	 * @return bool
 	 */
@@ -141,7 +145,7 @@ abstract class PostType implements PluginAware {
 	/**
 	 * Where the post type appears in the admin menu.
 	 *
-	 * Requires {@see is_shown_in_ui()} to be on, and defaults to it.
+	 * Needs {@see is_shown_in_ui()} to be on. Null (the default) follows it.
 	 *
 	 * @return bool|string|null True for a top-level menu of its own, false for
 	 *                           no menu entry, or the slug of an existing
@@ -178,9 +182,8 @@ abstract class PostType implements PluginAware {
 	/**
 	 * Whether front-end queries may request this post type.
 	 *
-	 * Null (the default) derives it from {@see is_public()}. Turn this off and
-	 * leave {@see is_shown_in_ui()} on to make a post type admin-only while it
-	 * keeps its editing screens.
+	 * Null (the default) derives it from {@see is_public()}. To make a post type
+	 * admin-only, see {@see is_shown_in_ui()}.
 	 *
 	 * @return bool|null
 	 */
@@ -252,8 +255,7 @@ abstract class PostType implements PluginAware {
 	 *   `delete_private_books`
 	 *
 	 * A role that writes only its own posts gets the ones without `others`.
-	 * WordPress checks each post's author and status against them, as
-	 * {@see has_mapped_capabilities()} describes.
+	 * See {@see has_mapped_capabilities()} for how WordPress applies them.
 	 *
 	 * @return string
 	 */
@@ -267,13 +269,15 @@ abstract class PostType implements PluginAware {
 	 * On by default. Editing someone else's book then needs `edit_others_books`,
 	 * and editing a published one needs `edit_published_books`.
 	 *
-	 * WordPress leaves it off for a capability type of its own, so this method
-	 * turns it on. The value becomes WordPress's `map_meta_cap` argument.
+	 * This is `true` here even though WordPress defaults it to false for a
+	 * capability type of its own. The value becomes WordPress's `map_meta_cap`
+	 * argument.
 	 *
 	 * > [!CAUTION]
 	 * > **Turning this off lets any holder of `edit_book` edit every post of the
 	 * > type.** Private posts are included. Turn it off only when your own
-	 * > `map_meta_cap` filter checks the post's author and status.
+	 * > [`map_meta_cap` filter](https://developer.wordpress.org/reference/hooks/map_meta_cap/)
+	 * > checks the post's author and status.
 	 *
 	 * @return bool
 	 */
@@ -297,7 +301,7 @@ abstract class PostType implements PluginAware {
 	/**
 	 * The dashicon or custom icon shown in the admin menu.
 	 *
-	 * @return string
+	 * @return string A dashicon class such as `dashicons-book`, an icon URL, or a `data:image/svg+xml;base64,` URI.
 	 */
 	public function menu_icon(): string {
 		return 'dashicons-admin-post';
@@ -305,6 +309,8 @@ abstract class PostType implements PluginAware {
 
 	/**
 	 * The admin menu position, or null for the default ordering.
+	 *
+	 * A lower number sits higher. Posts is at 5 and Comments at 25.
 	 *
 	 * @return int|null
 	 */
@@ -315,9 +321,8 @@ abstract class PostType implements PluginAware {
 	/**
 	 * This post type's own name, as registered.
 	 *
-	 * Read from the PostTypes module's registry, which derives it from the
-	 * file's name in the post types directory. The post type object stores no
-	 * name.
+	 * The registered name, taken from the file name. Use it when you need the
+	 * name from inside the class, for example in a query.
 	 *
 	 * @return string
 	 */

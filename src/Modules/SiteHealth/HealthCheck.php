@@ -22,17 +22,29 @@ use Zestry\WPToolkit\Kernel\Traits\WithEnablement;
 /**
  * One check on the Site Health screen.
  *
- * A file in `resources/health-checks/` returns one of these. Its filename is the check's
- * identifier, so `api-key.php` becomes `{plugin-slug}_api-key` on the screen.
+ * A file in `resources/health-checks/` returns one of these. Its filename is the
+ * check's identifier. For plugin `acme-plugin`, `api-key.php` becomes
+ * `acme-plugin_api-key`.
+ *
+ * If you rename the file, the id changes. Code that unhooked the old id stops
+ * working.
+ *
+ * `run()` returns the result of one of three helpers:
+ *
+ * | Helper | Meaning |
+ * | --- | --- |
+ * | {@see good()} | Everything is as it should be. |
+ * | {@see recommended()} | Worth improving, but nothing is broken. |
+ * | {@see critical()} | Something is broken and the user should act. |
  *
  * @stub health-check.php.stub
  *
  * @example A check
- * `run()` returns one of {@see good()}, {@see recommended()} or
- * {@see critical()}. Reach any declared module with `$this->with( … )`, so the
- * check reads real state rather than guessing.
+ * Reach any module with `$this->with( … )`, so the check reads real state
+ * rather than guessing. This one reads a setting from
+ * [`Options`](../options/README.md).
  *
- * The sentence and the actions are printed as HTML on the administrator's
+ * `$description` and `$actions` are printed as HTML on the administrator's
  * Site Health screen. Escape with `esc_html()` anything you did not write
  * yourself: a stored setting, a remote response or an error message. Escape a
  * link's address with `esc_url()`, as the example does.
@@ -103,9 +115,8 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * Run the check.
 	 *
-	 * Runs on the Site Health screen and on the weekly cron behind it. Keep it
-	 * fast and free of side effects. Return {@see good()}, {@see recommended()}
-	 * or {@see critical()}.
+	 * Keep it fast and free of side effects. Return {@see good()},
+	 * {@see recommended()} or {@see critical()}.
 	 *
 	 * @return array<string, mixed> The result, as WordPress expects it.
 	 */
@@ -114,8 +125,9 @@ abstract class HealthCheck implements PluginAware {
 	/**
 	 * The identifier this check is registered under.
 	 *
-	 * Your filename with the plugin slug prefixed: `api-key.php` gives
-	 * `{plugin-slug}_api-key`. The report shows this name.
+	 * Your filename with the plugin slug prefixed, as in the class description.
+	 * Use it to unhook this check from the `site_status_tests` filter. The Site
+	 * Health Info report shows this name.
 	 *
 	 * @return string
 	 */
@@ -124,11 +136,13 @@ abstract class HealthCheck implements PluginAware {
 	}
 
 	/**
-	 * The category this check is filed under on the screen.
+	 * The label of the badge beside this check.
 	 *
-	 * Defaults to your plugin's name, which groups your checks and tells a reader
-	 * whose check failed. Override it to use a WordPress category such as
-	 * `Performance` or `Security`.
+	 * WordPress shows the badge as a colored pill on the Status tab, for a
+	 * category such as `Performance`. The default is your plugin's name, which
+	 * groups your checks and tells a reader whose check failed.
+	 *
+	 * Override it to use a WordPress category such as `Security`.
 	 *
 	 * @return string A short, translated badge label.
 	 */
@@ -137,7 +151,7 @@ abstract class HealthCheck implements PluginAware {
 	}
 
 	/**
-	 * The color of the badge beside the category.
+	 * The color of the badge. See {@see badge_label()}.
 	 *
 	 * @return BadgeColor
 	 */
@@ -155,7 +169,7 @@ abstract class HealthCheck implements PluginAware {
 	}
 
 	/**
-	 * Nothing to do.
+	 * Nothing to do. Returns the result array for `run()` to return.
 	 *
 	 * @param string $description What is fine, in a sentence. Printed as HTML: escape what you did not write.
 	 * @param string $actions     Optional HTML, usually a link. Escaped by you.

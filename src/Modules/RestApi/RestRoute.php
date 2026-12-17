@@ -23,15 +23,15 @@ use WP_REST_Request;
 /**
  * Base class for a file-based REST API route that handles one HTTP method.
  *
- * A route file returns a {@see Route}, which wraps a RestRoute instance. Build
- * the `Route` with the static constructor for the HTTP method. It declares the
- * namespace version and the URL pattern (see {@see RestApi}).
+ * A route file returns a {@see Route}, which wraps a `RestRoute` instance.
+ * `Route` declares the method, version and URL pattern. This class does the
+ * work (see {@see RestApi}).
  *
- * The module wires the instance and binds its declared properties from the
- * request (see {@see \Zestry\WPToolkit\Modules\Validation\Property}).
+ * Inside it, `$this->with()` gives you any module. Before `handle()` runs, the
+ * module sets each declared property to the checked value from the request.
+ * See [`Property`](../validation/property.md).
  *
- * - It registers the route with `register_rest_route()`.
- * - It publishes a response `schema()` only if you override it.
+ * A response `schema()` is published only if you override it.
  *
  * A route file describes its permission and its bound parameters, and
  * implements one `handle()` for the method its `Route` declares.
@@ -59,21 +59,22 @@ abstract class RestRoute implements PluginAware {
 	/**
 	 * Decide whether the current request may reach this route.
 	 *
-	 * Return false to refuse the request with a 401 or 403. A `WP_Error` goes out
-	 * with the `status` in its data, or 500, so use {@see deny()} for a refusal.
-	 * Return `true` explicitly from a route open to the public.
+	 * Return false to refuse the request with a 401 or 403. Return `true`
+	 * explicitly from a route open to the public.
+	 *
+	 * To refuse with a message, use {@see deny()}. If you return your own
+	 * `WP_Error`, add `'status' => 403`, or it goes out as a 500.
 	 *
 	 * ## Authentication is already done: this method is authorization
 	 *
 	 * WordPress has identified the caller before this method runs:
 	 *
-	 * - **`current_user_can()` is accurate** whichever way the caller signed in.
-	 *   A login cookie and an application password both arrive as an identified
-	 *   user, and application passwords need nothing from you.
-	 * - **A cookie request with a wrong `wp_rest` nonce never reaches this
-	 *   method.** `rest_cookie_check_errors()` refuses it with a 403.
-	 * - **A cookie request with no nonce reaches it as a logged-out visitor**
-	 *   (user 0).
+	 * | How the caller signed in | What `current_user_can()` sees |
+	 * | --- | --- |
+	 * | A login cookie with a valid `wp_rest` nonce | that user |
+	 * | An application password (for scripts) | that user |
+	 * | A login cookie with a wrong nonce | the request never reaches this method: a 403 |
+	 * | A login cookie with no nonce | a logged-out visitor (user 0) |
 	 *
 	 * `current_user_can()` is usually the whole answer, and its `false` gives the
 	 * right status. {@see deny()} adds a message. {@see is_application_password()}
@@ -81,9 +82,10 @@ abstract class RestRoute implements PluginAware {
 	 *
 	 * ## Your arguments are already bound
 	 *
-	 * Every declared property holds what the caller sent: checked against its
-	 * schema, cast, and cleaned by each rule's `sanitize()`. Decide on `$this->id`,
-	 * the value `handle()` acts on.
+	 * Every declared property holds what the caller sent. It is checked against
+	 * its schema, cast, and cleaned by each rule's `sanitize()` (see
+	 * [Rule](../validation/rule.md)). Decide on `$this->id`, the value
+	 * `handle()` acts on.
 	 *
 	 * ```
 	 * public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -97,11 +99,6 @@ abstract class RestRoute implements PluginAware {
 	 *   request, so a refused caller never learns what it would have said.
 	 * - An optional property that the caller left out holds its default.
 	 *
-	 * WordPress also calls this method to build the `Allow` header for a request
-	 * to another method on the same path. Such a request rarely carries this
-	 * route's fields. A required property it did not send is unset, and reading
-	 * it leaves this method out of the header.
-	 *
 	 * ## A public route is public to the internet
 	 *
 	 * `return true;` means anyone can call the route, signed in or not. Every
@@ -110,11 +107,16 @@ abstract class RestRoute implements PluginAware {
 	 *
 	 * - Check and clean every input.
 	 * - Rate-limit by IP or by another key you control.
-	 * - Carry your own per-request token, to know a submission came from a page
-	 *   you rendered.
+	 * - Add a token of your own that your page sends with the submission.
 	 *
 	 * @param WP_REST_Request $request The current REST request.
 	 * @return bool|\WP_Error True to allow the request, false or a WP_Error to refuse it.
+	 *
+	 * @rationale
+	 * WordPress also calls this method to build the `Allow` header for a request
+	 * to another method on the same path. Such a request rarely carries this
+	 * route's fields. A required property it did not send is unset, and reading
+	 * it leaves this method out of the header.
 	 */
 	abstract public function permission_check( WP_REST_Request $request ): bool|\WP_Error;
 
@@ -140,12 +142,10 @@ abstract class RestRoute implements PluginAware {
 	/**
 	 * Describe the shape of this route's response, conforming to JSON Schema.
 	 *
-	 * Optional, like an ability's `output_schema()`. Left out, the route
-	 * publishes no schema. The schema documents the response that handle()
-	 * returns, not what a request accepts.
+	 * Optional. Left out, the route publishes no schema.
 	 *
-	 * A client retrieves a non-null schema with an OPTIONS request or
-	 * `?context=help`, as with {@see \WP_REST_Controller::get_item_schema()}.
+	 * The schema documents the response that handle() returns, not what a request
+	 * accepts. A client retrieves it with an OPTIONS request or `?context=help`.
 	 *
 	 * @return array<string, mixed>|null A JSON Schema description of the response, or null to publish none.
 	 */
@@ -156,20 +156,13 @@ abstract class RestRoute implements PluginAware {
 	/**
 	 * State the parts of an argument's schema an attribute cannot carry.
 	 *
-	 * Your declared properties already become the `args` that WordPress checks
-	 * (see {@see \Zestry\WPToolkit\Modules\Validation\Property}). What you return
-	 * here is laid over those args, keyed by argument name.
-	 *
-	 * An argument you name nothing for keeps its type, required-ness, rules and
-	 * binding. Values are bound before {@see handle()} runs.
-	 *
-	 * An attribute argument allows only constant expressions, so `__()` cannot go
-	 * inside one. To translate a description, leave it off the attribute and name
-	 * the argument here:
+	 * The usual use is a translated description. An attribute allows only
+	 * constant expressions, so `__()` cannot go inside one. Leave the
+	 * description off the attribute and name the argument here:
 	 *
 	 * ```
-	 * // Still the declaration: the type, the default and the binding are all
-	 * // still coming from here. Only the description moved.
+	 * // Still the declaration: the type, the default and the binding come from
+	 * // here. Only the description moved.
 	 * #[Property]
 	 * public string $order_by = 'date';
 	 *
@@ -180,41 +173,46 @@ abstract class RestRoute implements PluginAware {
 	 * }
 	 * ```
 	 *
-	 * Anything worked out while the request runs, which an attribute cannot hold
-	 * either, goes here too: `'enum' => get_post_types()`.
+	 * What you return is merged into the args your declared properties already
+	 * produce (see [`Property`](../validation/property.md)), keyed by argument
+	 * name. An argument you name nothing for keeps everything it had.
 	 *
-	 * **These are `register_rest_route()`'s `args`, not an ability's
-	 * `input_schema()`.** The shapes differ where WordPress differs:
+	 * Values computed at runtime, like the list of post types, go here too:
+	 * `'enum' => get_post_types()`.
 	 *
-	 * - Entries are flat, not under `properties`.
-	 * - `required` is a boolean on the entry, not a list of names beside it.
-	 * - An entry may carry `validate_callback` and `sanitize_callback`, which JSON
-	 *   Schema has no keyword for.
+	 * **Write the entries flat, as `register_rest_route()` does, not under
+	 * `properties`:**
 	 *
-	 * A nested schema written here registers parameters called `type` and
-	 * `properties`, and checks nothing.
+	 * ```
+	 * // Right.
+	 * return array( 'order_by' => array( 'description' => '...' ) );
 	 *
-	 * How your entry combines with the derived one:
+	 * // Wrong: registers two parameters called "type" and "properties".
+	 * return array( 'type' => 'object', 'properties' => array( ... ) );
+	 * ```
 	 *
-	 * - A keyed map is merged into the derived entry.
-	 * - A list, such as an `enum` or a nullable `type`, is replaced whole.
-	 * - Everything you write wins, `validate_callback` and `sanitize_callback`
-	 *   included. Both run before {@see permission_check()}.
-	 * - A `validate_callback` replaces the schema check of that argument, not its
-	 *   rules. The rules' `check()` still runs after `permission_check()`. The
-	 *   property is built from what your callback lets through, so refuse
+	 * An entry is a map, and a map is merged into the derived entry. A list, such
+	 * as an `enum`, is replaced whole. `required` is a boolean on the entry.
+	 *
+	 * An argument with no property behind it is published and nothing binds it.
+	 * Read its value from `$request`.
+	 *
+	 * @return array<string, array<string, mixed>> Partial schemas, keyed by argument name.
+	 *
+	 * @rationale
+	 * An entry may carry `validate_callback` and `sanitize_callback`, which JSON
+	 * Schema has no keyword for.
+	 *
+	 * - Everything you write wins, and both callbacks run before
+	 *   {@see permission_check()}.
+	 * - A `validate_callback` replaces the schema check of that argument, not
+	 *   its rules. Their `check()` still runs after `permission_check()`.
+	 * - The property is built from what your callback lets through, so refuse
 	 *   anything its type cannot hold.
 	 * - A `sanitize_callback` changes what `$request` holds and what the
 	 *   property is built from.
-	 *
-	 * An argument with no declaration behind it is published, and nothing binds
-	 * it. Read its value from `$request`.
-	 *
-	 * WordPress checks it against its schema when it states a `type`, even beside
-	 * a `sanitize_callback`. A `validate_callback` of your own replaces that
-	 * check.
-	 *
-	 * @return array<string, array<string, mixed>> Partial schemas, keyed by argument name.
+	 * - WordPress checks an unbound argument against its schema when it states a
+	 *   `type`, even beside a `sanitize_callback`.
 	 */
 	public function args(): array {
 		return array();
@@ -239,12 +237,9 @@ abstract class RestRoute implements PluginAware {
 	 * // {"code":"trial_expired","message":"Your trial has ended.", ...}
 	 * ```
 	 *
-	 * A code does **not** start with your plugin slug, unlike the hooks and
-	 * options this toolkit registers. It appears only in your own route's
-	 * response. The default is core's `rest_forbidden`, so a client that handles
-	 * it generically keeps working.
-	 *
-	 * Pick a code specific to your API, so it does not shadow a core code.
+	 * A code does not start with your plugin slug. The default is core's
+	 * `rest_forbidden`, so a client that handles it generically keeps working.
+	 * Pick a code unlikely to clash with core's, such as `trial_expired`.
 	 *
 	 * @param string $message Why the request is refused, already translated.
 	 * @param string $code    Distinguishes this refusal from your others.
@@ -261,9 +256,11 @@ abstract class RestRoute implements PluginAware {
 	/**
 	 * Whether an application password authenticated this request.
 	 *
-	 * Accepting an application password needs nothing from you. It is long-lived
-	 * and often sits in a script. A route that changes credentials or billing can
-	 * refuse it, to require a person:
+	 * An application password is a long-lived WordPress credential, often kept
+	 * in a script. Accepting one needs nothing from you.
+	 *
+	 * A route that changes credentials or billing can refuse it, to require a
+	 * person:
 	 *
 	 * ```
 	 * if ( $this->is_application_password() ) {

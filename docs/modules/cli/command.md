@@ -9,18 +9,20 @@
 
 Base class for file-based WP-CLI commands.
 
-It has helper methods for output (log, success, error, warning, debug) and prompts (confirm, ask). They wrap the `\WP_CLI` static calls.
+It has helper methods for output (log, success, error, warning, debug) and prompts (confirm, ask). They call WP-CLI's own `WP_CLI::log()` and the like, after cleaning the text.
 
-A command file returns an instance of a Command subclass. `CLI` assigns the plugin before WP-CLI calls `handle()`, so `$this->with( Path::class )` reaches any declared module.
+A command file returns an instance of a Command subclass. Inside `handle()`, use `$this->with( Path::class )` to reach a module listed in `bootstrap.php`.
 
-A file at `resources/commands/greet.php` registers as `wp {plugin-slug} greet <name>`. `CLI` describes how subdirectories become nested command namespaces. `wp zt make command <name>` generates a starting point.
+A file at `resources/commands/greet.php` registers as `wp {plugin-slug} greet <name>`. The file name is the command name.
+
+See `CLI` for subdirectories. `wp zt make command <name>` generates a starting point.
 
 Give `handle()` its own docblock. WP-CLI parses its `## OPTIONS` and `## EXAMPLES` sections for `wp {plugin-slug} greet --help`. The `## OPTIONS` section is also the command's synopsis, which decides what WP-CLI accepts:
 
 - WP-CLI refuses a positional argument that the section does not list.
 - WP-CLI refuses a `--flag` that the section does not list, `--yes` included.
 
-List a flag that turns something off as `[--no-cache]` or `[--[no-]cache]`. Either way WP-CLI passes `--no-cache` to `handle()` as `'cache' => false`, never as a `no-cache` key. Read it as `$assoc_args['cache'] ?? true`.
+To offer `--no-cache`, declare `[--[no-]cache]`. WP-CLI passes `--no-cache` as `$assoc_args['cache'] === false`. Read it as `$assoc_args['cache'] ?? true`.
 
 ## Generated starting point
 
@@ -278,11 +280,11 @@ Writes the prompt to STDOUT with a `[Y/n]` or `[y/N]` hint that follows `$defaul
 
 `--yes` on the invocation answers yes without reading STDIN. It is WP-CLI's convention for running a confirming command unattended (see `WP_CLI::confirm()`).
 
-Core's version exits the process on any other answer. This method returns the answer, so the caller decides what a "no" means.
+Unlike WP-CLI's own `confirm()`, this method returns the answer, so you decide what a "no" means.
 
-WP-CLI refuses a flag the command does not declare. So `--yes` reaches this method only when the `handle()` docblock lists `[--yes]` under `## OPTIONS`.
+List `[--yes]` under `## OPTIONS` in the `handle()` docblock, or WP-CLI rejects the flag.
 
-Without it, an unattended run such as a crontab line finds no terminal. It reads the end of input as "no", and the command carries on without the confirmed work.
+Without `--yes`, an unattended run such as a crontab line reads the end of input as "no". The command then carries on without the confirmed work.
 
 <br>
 
@@ -302,9 +304,16 @@ final public function ask( string $message, string $fallback = '' ): string
 
 Writes the prompt to STDOUT and appends `$fallback` to the message when one is given. It then reads one line from STDIN. Empty or whitespace-only input returns `$fallback`, not an empty string.
 
-`--yes` on the invocation returns `$fallback` without reading STDIN. As for `confirm()`, the `handle()` docblock must list `[--yes]` under `## OPTIONS`. WP-CLI has no free-text counterpart to `WP_CLI::confirm()`, so this method reads `--yes` as "ask nothing".
+With `--yes`, `ask()` returns `$fallback` immediately and reads nothing. As for `confirm()`, list `[--yes]` under `## OPTIONS`.
 
-Under `--yes`, this method returns an empty fallback as it is. Your command must refuse the empty result, because asking again returns the same value.
+An empty `$fallback` comes back empty, so refuse an empty answer yourself: asking again returns the same value.
+
+```php
+$email = $this->ask( 'Email?' );
+if ( '' === $email ) {
+    $this->error( 'An email is required.' );
+}
+```
 
 <br>
 
@@ -362,7 +371,7 @@ protected function write_prompt( string $text ): void
 | **Return** | — |
 | **Throws** | — |
 
-A separate method, like `read_line()`, so tests can read prompts.
+Tests override this method to read prompts.
 
 <br>
 
@@ -380,11 +389,9 @@ protected function read_line()
 | **Return** | The raw input line, or false on EOF |
 | **Throws** | — |
 
-A separate method, so tests can override it to exercise prompts. Production reads from STDIN.
+Tests override this method to exercise prompts. Production reads from STDIN.
 
-Do not pass the result straight to `trim()`. The method returns `false` at end of input, as `fgets()` does. Under `declare( strict_types=1 )`, `trim()` throws a TypeError for a non-string argument.
-
-Guard for `false` first, for example `$input === false ? '' : $input`.
+The method returns `false` at end of input, as `fgets()` does. Check for `false` before calling `trim()` on the result.
 
 <br>
 

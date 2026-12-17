@@ -7,9 +7,11 @@
 
 Pairs a route's version, URL pattern and HTTP method with its RestRoute.
 
-A route file returns one of these, not a bare RestRoute. Build it with the static constructor for the route's HTTP method.
+A route file returns one of these, not a bare `RestRoute`. `Route` says where and how the route is reached. [`RestRoute`](rest-route.md) is the class you extend, and it does the work.
 
-The file declares its own URL. Unlike Ajax and AdminPages, the folder and file name play no part in it, so folders are only organization.
+Build the `Route` with the static constructor for the HTTP method.
+
+The file declares its own URL. Its folder and file name play no part in it.
 
 ```php
 use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -35,22 +37,13 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 } );
 ```
 
-`{id}` in the pattern is a string, not a filename. The Plugin Check rule `badly_named_files` refuses a file or folder name with `[`, `]`, `(`, `)`, `{` or `}`. It does not apply to the pattern.
+The property named like a `{token}` in the pattern binds to it, and its type decides what the token matches. See [RestApi](README.md).
 
-RestApi turns each `{name}` token into a named regex capture group. The property named `name` binds to it, and the property's type narrows the match:
+`$version` is combined with the plugin's slug to form WordPress's REST namespace, `{plugin-slug}/{version}`. For plugin `acme-plugin`, the route above is `/wp-json/acme-plugin/v1/widgets/1`.
 
-- An `int` matches an integer: digits, with an optional minus.
-- A backed enum matches one of its cases.
-- Any other type matches any run of non-slash characters.
+RestApi registers the routes with the fewest open tokens first. An open token is one whose property is not an `int` or an enum.
 
-`/widgets/{id}` and `/widgets/{slug}` can both exist, and a URL reaches the route whose type fits. A rule does not narrow the match. It refuses a value that reached the route.
-
-RestApi registers the routes with the fewest open tokens first. An open token matches any run of non-slash characters.
-
-- Routes with equal counts register in filename order.
-- So `/widgets/special` wins over `/widgets/{slug}`.
-
-`$version` is combined with the plugin's slug to form WordPress's REST namespace, `{plugin-slug}/{version}`.
+Routes with equal counts register in filename order. So `/widgets/special` wins over `/widgets/{slug}`.
 
 ## Generated starting point
 
@@ -193,7 +186,7 @@ public static function put( string $version, string $pattern, RestRoute $route )
 | **Return** | `self` |
 | **Throws** | — |
 
-Registers the method as the string `PUT`, not `WP_REST_Server::EDITABLE`. That constant means `'POST, PUT, PATCH'`, which core uses to accept all three through one handler. A PUT route registers PUT alone, independent of any PATCH route on the same pattern.
+A PUT route accepts PUT only, independent of any PATCH route on the same pattern.
 
 <br>
 

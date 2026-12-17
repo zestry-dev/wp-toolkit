@@ -25,7 +25,7 @@ return new class() extends Schedule {
 	}
 
 	// The timestamp of the first occurrence only. Every later occurrence falls at
-	// initial_run_at() + N * recurrence().
+	// initial_run_at() plus a whole number of intervals.
 	//
 	// Anchor it to a time of day, such as the next 6am, when that matters.
 	//
@@ -44,9 +44,8 @@ return new class() extends Schedule {
 		return false;
 	}
 
-	// The work to run. The Cron module catches and logs an exception thrown here.
-	// The exception does not stop other due schedules in the same request, and
-	// does not affect this schedule's next occurrence.
+	// The work to run. An exception thrown here is logged. Other schedules still
+	// run, and so does this one's next occurrence.
 	public function run(): void {
 	}
 };

@@ -26,47 +26,52 @@ use Zestry\WPToolkit\Modules\Request\Request;
 /**
  * Discovers plugin REST API routes and registers them with WordPress.
  *
- * A routes directory contains one PHP file per route. Unlike Ajax and
- * AdminPages, a route's folder and file name play no part in its URL. Folders
- * are only organization.
+ * A routes directory contains one PHP file per route. A route's URL comes from
+ * the pattern in the file, not from its folder or file name. Folders are only
+ * organization.
  *
- * A route file returns a {@see Route}, built with the static constructor for
- * its HTTP method. The `Route` declares the namespace version and the URL
- * pattern as strings.
+ * Two classes make a route:
  *
- * Each file's RestRoute handles one HTTP method. The module wires the instance,
- * so `with()` reaches every module.
+ * - `Route` declares the HTTP method, the namespace version and the URL
+ *   pattern, as in `Route::get( 'v1', '/widgets/{id}', ... )`.
+ * - `RestRoute` is the class you extend. It holds the `permission_check()` and
+ *   `handle()` for that one method.
  *
- * - {@see \Zestry\WPToolkit\Modules\Request\Request} turns the declared
- *   properties into WordPress's args schema.
- * - The module binds each checked and cleaned value onto its property before
- *   `handle()` runs.
+ * The file returns the `Route` and passes it a `RestRoute`.
  *
- * Each `{name}` token in a pattern becomes a named regex capture group. It
- * matches any run of non-slash characters, unless the type of the bound
- * property narrows it:
+ * Before `handle()` runs, the module checks the request against the properties
+ * you declare on the `RestRoute`. It sets each property to the cleaned value,
+ * so read `$this->id`, not the request. Inside the class, `$this->with()`
+ * gives you any module.
  *
- * - An `int` matches an integer: digits, with an optional minus.
+ * Each `{name}` token in a pattern is matched by the type of the property of
+ * that name:
+ *
+ * - An `int` property matches digits, so `/widgets/abc` is a 404.
  * - A backed enum matches only its cases.
+ * - Any other type matches any run of non-slash characters.
  *
- * Any other URL is a 404. A [`#[Property]`](../validation/property.md) or a
- * [rule](../validation/rule.md) refuses further, with a 400. The module throws
- * at registration if a token has no property to bind to.
+ * A rule that fails gives a 400 instead. The module throws at registration if a
+ * token has no property to bind to.
  *
  * > [!NOTE]
  * > **A property bound to a pattern token is always required**, whatever its
  * > declaration says. WordPress refuses a request whose URL does not provide the
- * > token before routing begins. Every other argument is required only when its
- * > property has no default.
+ * > token before routing begins.
+ *
+ * Every other property is required when it has no default. WordPress counts a
+ * parameter sent as `null` as not sent, so a client's `null` is handled like
+ * this:
+ *
+ * | Property declared as | When the client sends `null` |
+ * | --- | --- |
+ * | `?string $note = null` | bound as `null` |
+ * | `?string $note = 'x'` | bound as `null`, over the default |
+ * | `string $note = 'x'` | counts as not sent, so it keeps `'x'` |
+ * | `?string $note`, no default | refused as missing |
  *
  * **To accept `null`, give the property a default**, such as
- * `?string $note = null`. WordPress counts a parameter sent as `null` as not
- * sent. So `?string $note` with no default refuses `{"note": null}` as missing.
- *
- * - A `null` sent for a property that can hold one is bound as `null`, even over
- *   a non-null default.
- * - A `null` sent for a property that cannot hold one counts as not sent. The
- *   property keeps its default.
+ * `?string $note = null`.
  *
  * @example A minimal route file
  * ```
@@ -94,12 +99,10 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * ```
  *
  * @example Narrowing what a route accepts
- * The property's type is already a rule. `int $id` makes the token match
- * integers only, so `/widgets/abc` reaches no route and gets a 404. A rule
- * states the rest.
- *
- * A client can read every limit that a rule publishes, so prefer a rule to a
- * `check`:
+ * The property's type is already a limit: `int $id` makes `/widgets/abc` a 404.
+ * Use a [rule](../validation/rule.md) for more, such as a minimum. A client
+ * reads every limit a rule publishes, so prefer a rule to a `check`, your own
+ * code in `#[Rule( check: ... )]`:
  *
  * ```
  * use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -133,8 +136,8 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * A `check` runs your code. It can say what JSON Schema cannot, such as whether
  * a row exists or a slug is free.
  *
- * - It runs after `permission_check()` has allowed the caller. A lookup then
- *   tells nothing to a caller who may not ask.
+ * - It runs after `permission_check()`, so a caller who is not allowed never
+ *   learns whether a record exists.
  * - A returned message refuses the request with a 400 before `handle()` runs.
  *   The shape is core's own for a refused parameter.
  * - The top-level message is `Invalid parameter(s): account_id`. Your message is
@@ -142,19 +145,14 @@ use Zestry\WPToolkit\Modules\Request\Request;
  * - A number reaches the check cast, so `is_own_account()` gets 5 for
  *   `?account_id=5`.
  *
- * A check across two fields cannot be a rule on the route itself. A route, an
- * ability or an action that carries a class rule throws on its first call. Two
- * ways around it:
- *
- * - Put the fields in a {@see \Zestry\WPToolkit\Modules\Validation\Structure}
- *   with the rule on it, and declare one property of that type.
- * - Compare the fields in `handle()`, where every property is bound.
+ * To compare two fields, check in `handle()`, where every property is bound.
+ * Or declare one property typed as a
+ * {@see \Zestry\WPToolkit\Modules\Validation\Structure} with a class rule.
  *
  * @example One route per HTTP method
  * A sibling file can declare the same `/widgets/{id}` pattern under another
  * method, with its own stricter `permission_check()`. Group the files into
- * folders as you like. The directory is only organization, and the pattern lives
- * in the file.
+ * folders as you like.
  *
  * ```
  * // resources/routes/widgets/delete-one.php

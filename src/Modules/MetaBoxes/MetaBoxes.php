@@ -30,41 +30,12 @@ use Zestry\WPToolkit\Modules\Path;
  * the box's identifier, prefixed with your plugin slug:
  * `resources/meta-boxes/details.php` becomes `{plugin-slug}_details`.
  *
- * ## What this module does
+ * A post box may name the `render()` and `save()` parameter `$post`, as the
+ * example does. A comment box receives a `WP_Comment`.
  *
- * This module does not touch the markup. It owns the save, because `save_post`
- * fires far more often than a user pressing Update. Each of these guards is a
- * bug when you omit it:
- *
- * - **An autosave carries none of your fields.** Reading them anyway stores
- *   empty values over what was there.
- * - **A revision is saved as its own post.** Writing meta then attaches it to
- *   the revision and not the post.
- * - **Without a nonce, any page can submit that form on a user's behalf.**
- * - **Without a capability check, anyone who can reach the screen can write.**
- *
- * The module checks all four before your `save()` runs, and prints the nonce
- * field before your `render()` runs.
- *
- * ## The two screens that have boxes
- *
- * A box declares an {@see MetaBoxType}, `Post` or `Comment`. WordPress offers
- * boxes on those two screens only.
- *
- * Terms and users take custom fields through action hooks that print table
- * rows. Register their meta with {@see \Zestry\WPToolkit\Modules\Fields\Fields}
- * and render it on the term or profile form yourself.
- *
- * The comment screen has no autosaves and no revisions, so the nonce and the
- * capability guard a comment box.
- *
- * ## The block editor
- *
- * The block editor still shows classic boxes, and a post type without `editor`
- * support has nothing else. With the block editor, the modern equivalent is a
- * JavaScript sidebar panel on registered meta.
- *
- * A meta box is the option that needs no build step.
+ * In the block editor, boxes appear below the content. A JavaScript sidebar
+ * panel on registered meta is the modern option. A meta box needs no build
+ * step.
  *
  * @example A box
  * ```
@@ -88,6 +59,30 @@ use Zestry\WPToolkit\Modules\Path;
  *     }
  * };
  * ```
+ *
+ * ## What this module does
+ *
+ * This module does not touch the markup. It owns the save, because `save_post`
+ * fires far more often than a user pressing Update. The module checks these
+ * four things before your `save()` runs, so you do not:
+ *
+ * - **Autosave.** An autosave carries none of your fields. Reading them anyway
+ *   stores empty values over what was there.
+ * - **Revision.** A revision is saved as its own post, so meta would land on
+ *   the revision and not the post.
+ * - **Nonce.** Without one, any page can submit that form on a user's behalf.
+ * - **Capability.** Without a check, anyone who can reach the screen can write.
+ *
+ * The module also prints the nonce field before your `render()` runs.
+ *
+ * ## The two screens that have boxes
+ *
+ * A box declares a {@see MetaBoxType}, `Post` (the default) or `Comment`.
+ * WordPress offers boxes on those two screens only. For terms and users, see
+ * {@see \Zestry\WPToolkit\Modules\Fields\Fields}.
+ *
+ * The comment screen has no autosaves and no revisions, so the nonce and the
+ * capability guard a comment box.
  */
 class MetaBoxes extends Module implements Bootable {
 

@@ -16,10 +16,11 @@ namespace Zestry\WPToolkit\Kernel;
 \defined( 'ABSPATH' ) || exit;
 
 /**
- * A lock that one request holds at a time, for work that must not run twice at once.
+ * A lock for work that must not run twice at once. One request holds it at a time.
  *
- * You get a lock through {@see Plugin::with_lock()}. It takes the lock, runs your
- * callback and releases the lock. The callback receives the lock, so a long run
+ * You get a lock through {@see Plugin::with_lock()}, which takes a name, your
+ * callback and a lifetime in seconds. It takes the lock, runs your callback and
+ * releases the lock. The callback receives the lock, so a long run
  * can {@see renew()} it between steps:
  *
  * ```
@@ -29,24 +30,23 @@ namespace Zestry\WPToolkit\Kernel;
  *         foreach ( $batches as $batch ) {
  *             $this->index( $batch );
  *
- *             // Taken over: another request is running it now.
+ *             // Another request took the lock. Stop.
  *             if ( ! $lock->renew() ) {
  *                 return;
  *             }
  *         }
  *     },
- *     10 * MINUTE_IN_SECONDS
+ *     10 * MINUTE_IN_SECONDS // the lock's lifetime
  * );
  * ```
  *
- * A lock that outlives its time is taken over by the next request that asks. Choose
- * a time longer than the work takes, or renew the lock as you go.
+ * A lock older than its lifetime counts as stale. The next request that asks takes
+ * it over. Choose a lifetime longer than the work takes, or renew the lock as you go.
  *
- * The lock is a row in the options table. One statement writes it, and the
- * database refuses that statement when the row exists. Two requests that arrive
- * together cannot both get the lock.
+ * The lock is a row in the options table, written by an `INSERT` that fails when
+ * the row exists. Two requests that arrive together cannot both get the lock.
  *
- * On multisite the lock is per site.
+ * On multisite the lock is per site, so two sites can run the same work at once.
  *
  * @rationale
  * `add_option()` cannot serve here. It is `INSERT ... ON DUPLICATE KEY UPDATE`, so
@@ -164,8 +164,7 @@ final class Lock {
 	/**
 	 * Extends the lock by its full time, counted from now.
 	 *
-	 * @return bool False when this request no longer holds the lock, because it
-	 *              went stale and another request took it over. Stop the work then.
+	 * @return bool False when another request took the lock over. Stop the work then.
 	 */
 	public function renew(): bool {
 		if ( null === $this->value ) {

@@ -15,7 +15,7 @@ public int $seats = 1;
 public int $weight = 400;
 ```
 
-Both ends are included. `step` asks for a multiple of it, counted from zero rather than from `min`.
+Both ends are included. `step` asks for a multiple of it, counted from zero rather than from `min`, as JSON Schema's `multipleOf` does.
 
 Prefer whole numbers for the limits. A fraction is enforced exactly, but WordPress writes the limit into its message as a whole number. `Range( min: 0.5 )` refuses `0.2` with "must be greater than or equal to 0".
 
