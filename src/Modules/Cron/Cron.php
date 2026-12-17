@@ -104,11 +104,13 @@ class Cron extends Module implements Bootable {
 	private ?array $discovered = null;
 
 	/**
-	 * The hooks this module has scheduled on this site, as a set, once read.
+	 * The hooks this module has scheduled, as a set per site ID, once read.
 	 *
-	 * @var array<string, true>|null
+	 * Keyed by site, since one request can switch between the sites of a network.
+	 *
+	 * @var array<int, array<string, true>>
 	 */
-	private ?array $armed = null;
+	private array $armed = array();
 
 	/**
 	 * Register a custom WP-Cron interval.
@@ -238,7 +240,7 @@ class Cron extends Module implements Bootable {
 		}
 
 		\delete_option( $this->get_armed_option_name() );
-		$this->armed = array();
+		$this->armed[ \get_current_blog_id() ] = array();
 	}
 
 	/**
@@ -673,18 +675,20 @@ class Cron extends Module implements Bootable {
 	 * @return array<string, true>
 	 */
 	private function get_armed_hooks(): array {
-		if ( null === $this->armed ) {
-			$stored      = \get_option( $this->get_armed_option_name(), array() );
-			$this->armed = array();
+		$site = \get_current_blog_id();
+
+		if ( ! isset( $this->armed[ $site ] ) ) {
+			$stored               = \get_option( $this->get_armed_option_name(), array() );
+			$this->armed[ $site ] = array();
 
 			foreach ( \is_array( $stored ) ? $stored : array() as $hook ) {
 				if ( \is_string( $hook ) ) {
-					$this->armed[ $hook ] = true;
+					$this->armed[ $site ][ $hook ] = true;
 				}
 			}
 		}
 
-		return $this->armed;
+		return $this->armed[ $site ];
 	}
 
 	/**
@@ -700,8 +704,9 @@ class Cron extends Module implements Bootable {
 			return;
 		}
 
-		$this->armed[ $hook ] = true;
-		\update_option( $this->get_armed_option_name(), \array_keys( $this->armed ), false );
+		$armed[ $hook ]                        = true;
+		$this->armed[ \get_current_blog_id() ] = $armed;
+		\update_option( $this->get_armed_option_name(), \array_keys( $armed ), false );
 	}
 
 	/**
@@ -715,8 +720,9 @@ class Cron extends Module implements Bootable {
 			return;
 		}
 
-		$this->armed = \array_diff_key( $this->get_armed_hooks(), \array_flip( $hooks ) );
-		\update_option( $this->get_armed_option_name(), \array_keys( $this->armed ), false );
+		$armed                                 = \array_diff_key( $this->get_armed_hooks(), \array_flip( $hooks ) );
+		$this->armed[ \get_current_blog_id() ] = $armed;
+		\update_option( $this->get_armed_option_name(), \array_keys( $armed ), false );
 	}
 
 	/**

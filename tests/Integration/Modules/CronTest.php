@@ -747,6 +747,37 @@ final class CronTest extends TestCase {
 	}
 
 	/**
+	 * A network deactivation runs unschedule_all() for every site in one request,
+	 * with one module. Each site's record of its events must be its own.
+	 */
+	public function test_unschedule_all_reads_each_sites_own_record_after_a_switch(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Needs a network to switch sites.' );
+		}
+
+		$site = self::factory()->blog->create();
+		$hook = 'zestry-test_renamed';
+
+		switch_to_blog( $site );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', $hook );
+		update_option( 'zestry-test_cron_events', array( $hook ), false );
+		restore_current_blog();
+
+		$cron = $this->fresh_cron();
+		$cron->unschedule_all();
+
+		switch_to_blog( $site );
+
+		try {
+			$cron->unschedule_all();
+
+			$this->assertFalse( wp_next_scheduled( $hook ), 'The second site clears its own orphaned event.' );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Reporting, never pruning, and never automatic: an event whose file is
 	 * gone may be one a later release brings back.
 	 */

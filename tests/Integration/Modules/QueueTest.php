@@ -35,14 +35,14 @@ final class QueueTest extends TestCase {
 		// A listener on the plugin's log hook, so a deliberately failing job
 		// reports there instead of falling back to error_log() and filling the
 		// test output with expected failures.
-		add_action( 'zestry-test_log', '__return_null' );
+		\add_action( 'zestry-test_log', '__return_null' );
 
 		$this->create_queue_table();
 	}
 
 	public function tear_down(): void {
 		unset( $GLOBALS['zestry_queue_log'] );
-		remove_action( 'zestry-test_log', '__return_null' );
+		\remove_action( 'zestry-test_log', '__return_null' );
 
 		$this->drop_queue_table();
 
@@ -57,7 +57,11 @@ final class QueueTest extends TestCase {
 		);
 
 		$this->assertSame(
-			array( 'pending' => 0, 'reserved' => 0, 'failed' => 0 ),
+			array(
+				'pending'  => 0,
+				'reserved' => 0,
+				'failed'   => 0,
+			),
 			$this->queue()->get_counts(),
 			'Every status is present in the counts, so a caller never has to check a key first.'
 		);
@@ -81,7 +85,11 @@ final class QueueTest extends TestCase {
 		$this->queue()->process();
 
 		$this->assertSame(
-			array( 'pending' => 0, 'reserved' => 0, 'failed' => 0 ),
+			array(
+				'pending'  => 0,
+				'reserved' => 0,
+				'failed'   => 0,
+			),
 			$this->queue()->get_counts(),
 			'The table stays the size of the work outstanding, not of everything ever run.'
 		);
@@ -95,7 +103,10 @@ final class QueueTest extends TestCase {
 
 		$payload = array(
 			'id'     => 42,
-			'nested' => array( 'a' => 1, 'b' => array( true, null, 'x' ) ),
+			'nested' => array(
+				'a' => 1,
+				'b' => array( true, null, 'x' ),
+			),
 		);
 
 		$this->queue()->dispatch( 'echo', $payload );
@@ -249,7 +260,11 @@ final class QueueTest extends TestCase {
 		$this->assertSame( 1, $result['retried'] );
 		$this->assertSame( 0, $result['failed'] );
 		$this->assertSame(
-			array( 'pending' => 0, 'reserved' => 0, 'failed' => 0 ),
+			array(
+				'pending'  => 0,
+				'reserved' => 0,
+				'failed'   => 0,
+			),
 			$this->queue()->get_counts(),
 			'A job that eventually succeeds leaves no row behind.'
 		);
@@ -318,7 +333,7 @@ final class QueueTest extends TestCase {
 		$this->queue()->dispatch( 'boom' );
 		$this->queue()->process();
 
-		$command = new class() extends RetryQueueCommand {
+		$command       = new class() extends RetryQueueCommand {
 			public string $line = '';
 
 			protected function read_line() {
@@ -329,9 +344,9 @@ final class QueueTest extends TestCase {
 		$this->plugin->wire( $command );
 		$command->set_arguments( array(), $assoc_args );
 
-		ob_start();
+		\ob_start();
 		$command->handle( array(), $assoc_args );
-		ob_end_clean();
+		\ob_end_clean();
 
 		$this->assertCount( $failed, $this->queue()->get_rows( Queue::STATUS_FAILED ) );
 	}
@@ -358,24 +373,12 @@ final class QueueTest extends TestCase {
 		};
 		$this->plugin->wire( $command );
 
-		ob_start();
+		\ob_start();
 		$command->handle( array(), array() );
-		ob_end_clean();
+		\ob_end_clean();
 
 		$this->assertStringContainsString( 'Pass --yes', (string) \WP_CLI::last( 'error' )[0] );
 		$this->assertCount( 1, $this->queue()->get_rows( Queue::STATUS_FAILED ) );
-	}
-
-	/**
-	 * @return array<string, array{0: array<string, mixed>, 1: int}>
-	 */
-	public static function provide_retry_answers(): array {
-		return array(
-			'no'               => array( array(), "n\n", 1 ),
-			'an empty answer'  => array( array(), "\n", 1 ),
-			'a piped y'        => array( array(), "y\n", 0 ),
-			'--yes'            => array( array( 'yes' => true ), '', 0 ),
-		);
 	}
 
 	public function test_a_failed_job_is_announced_on_the_plugins_log_hook(): void {
@@ -387,7 +390,7 @@ final class QueueTest extends TestCase {
 
 		$seen = array();
 
-		add_action(
+		\add_action(
 			'zestry-test_log',
 			static function ( string $level, string $message ) use ( &$seen ): void {
 				$seen[] = $level . ':' . $message;
@@ -449,7 +452,7 @@ final class QueueTest extends TestCase {
 			array(
 				'status'      => Queue::STATUS_RESERVED,
 				'attempts'    => 1,
-				'reserved_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+				'reserved_at' => \gmdate( 'Y-m-d H:i:s', \time() - HOUR_IN_SECONDS ),
 			)
 		);
 
@@ -499,7 +502,7 @@ final class QueueTest extends TestCase {
 			array(
 				'status'      => Queue::STATUS_RESERVED,
 				'attempts'    => 1,
-				'reserved_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+				'reserved_at' => \gmdate( 'Y-m-d H:i:s', \time() - HOUR_IN_SECONDS ),
 			)
 		);
 
@@ -509,7 +512,7 @@ final class QueueTest extends TestCase {
 			// The other drain's write lands between this one's read and its own.
 			static $done = false;
 
-			if ( ! $done && str_starts_with( $query, 'UPDATE `' . $table . '`' ) ) {
+			if ( ! $done && \str_starts_with( $query, 'UPDATE `' . $table . '`' ) ) {
 				$done = true;
 				$wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s, reserved_at = NULL', $table, Queue::STATUS_FAILED ) );
 			}
@@ -517,16 +520,69 @@ final class QueueTest extends TestCase {
 			return $query;
 		};
 
-		add_filter( 'query', $other );
+		\add_filter( 'query', $other );
 
 		try {
 			$released = $this->queue()->release_stale_reservations();
 		} finally {
-			remove_filter( 'query', $other );
+			\remove_filter( 'query', $other );
 		}
 
 		$this->assertSame( 0, $released, 'The other drain released it.' );
 		$this->assertSame( array(), $GLOBALS['zestry_queue_log'], 'failed() belongs to the drain that failed it.' );
+	}
+
+	/**
+	 * Another worker can claim the row, fail it and put it back between this
+	 * worker's read and its claim. The claim must then miss: the row waits for
+	 * its retry delay, and its attempt count stays the other worker's.
+	 */
+	public function test_a_row_another_worker_ran_and_put_back_is_not_claimed_again(): void {
+		$this->write_job( 'record', $this->recording_body() );
+		$this->insert_row( 'record', Queue::DEFAULT_QUEUE );
+
+		$wpdb  = $this->plugin->get( DB::class )->get_wpdb();
+		$table = $this->plugin->get( DB::class )->get_table( Queue::TABLE_NAME );
+		$later = \gmdate( 'Y-m-d H:i:s', \time() + HOUR_IN_SECONDS );
+		$other = static function ( string $query ) use ( $wpdb, $table, $later ): string {
+			// The other worker's whole run lands between this one's read and its claim.
+			static $done = false;
+
+			if ( ! $done && \str_starts_with( $query, 'UPDATE `' . $table . '`' ) && \str_contains( $query, "status = 'reserved'" ) ) {
+				$done = true;
+				$wpdb->query(
+					$wpdb->prepare(
+						'UPDATE %i SET status = %s, attempts = 1, available_at = %s, reserved_at = NULL',
+						$table,
+						Queue::STATUS_PENDING,
+						$later
+					)
+				);
+			}
+
+			return $query;
+		};
+
+		\add_filter( 'query', $other );
+
+		try {
+			$result = $this->queue()->process();
+		} finally {
+			\remove_filter( 'query', $other );
+		}
+
+		$this->assertSame( array(), $GLOBALS['zestry_queue_log'], 'The job waits for its retry delay.' );
+		$this->assertSame( 0, $result['processed'] );
+
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT status, attempts FROM %i', $table ), ARRAY_A );
+
+		$this->assertSame(
+			array(
+				'status'   => Queue::STATUS_PENDING,
+				'attempts' => '1',
+			),
+			$row
+		);
 	}
 
 	public function test_a_dead_worker_cannot_retry_a_job_forever(): void {
@@ -543,7 +599,7 @@ final class QueueTest extends TestCase {
 			array(
 				'status'      => Queue::STATUS_RESERVED,
 				'attempts'    => 2,
-				'reserved_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+				'reserved_at' => \gmdate( 'Y-m-d H:i:s', \time() - HOUR_IN_SECONDS ),
 			)
 		);
 
@@ -626,8 +682,8 @@ final class QueueTest extends TestCase {
 
 		$this->plugin->get( Queue::class );
 
-		$registered = array_column(
-			array_filter(
+		$registered = \array_column(
+			\array_filter(
 				\WP_CLI::$calls,
 				static function ( array $call ): bool {
 					return 'add_command' === $call[0];
@@ -649,8 +705,8 @@ final class QueueTest extends TestCase {
 	 * @return void
 	 */
 	private function define_wp_cli(): void {
-		if ( ! defined( 'WP_CLI' ) ) {
-			define( 'WP_CLI', true );
+		if ( ! \defined( 'WP_CLI' ) ) {
+			\define( 'WP_CLI', true );
 		}
 	}
 
@@ -704,15 +760,15 @@ final class QueueTest extends TestCase {
 
 		$wpdb->insert(
 			$this->plugin->get( DB::class )->get_table( Queue::TABLE_NAME ),
-			array_merge(
+			\array_merge(
 				array(
 					'queue'        => $queue,
 					'job'          => $job,
 					'payload'      => '{"id":1}',
 					'status'       => Queue::STATUS_PENDING,
 					'attempts'     => 0,
-					'available_at' => gmdate( 'Y-m-d H:i:s' ),
-					'created_at'   => gmdate( 'Y-m-d H:i:s' ),
+					'available_at' => \gmdate( 'Y-m-d H:i:s' ),
+					'created_at'   => \gmdate( 'Y-m-d H:i:s' ),
 				),
 				$overrides
 			)
@@ -731,7 +787,7 @@ final class QueueTest extends TestCase {
 	 */
 	private function create_queue_table(): void {
 		$rendered = $this->plugin->make( StubRenderer::class )->render(
-			dirname( __DIR__, 3 ) . '/src/DevTools/stubs/queue-table.php.stub',
+			\dirname( __DIR__, 3 ) . '/src/DevTools/stubs/queue-table.php.stub',
 			array( 'copied_namespace' => 'Zestry\\WPToolkit' )
 		);
 
@@ -755,5 +811,17 @@ final class QueueTest extends TestCase {
 		$table = $this->plugin->get( DB::class )->get_table( Queue::TABLE_NAME );
 
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . $table . '`' );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>, 1: int}>
+	 */
+	public static function provide_retry_answers(): array {
+		return array(
+			'no'              => array( array(), "n\n", 1 ),
+			'an empty answer' => array( array(), "\n", 1 ),
+			'a piped y'       => array( array(), "y\n", 0 ),
+			'--yes'           => array( array( 'yes' => true ), '', 0 ),
+		);
 	}
 }

@@ -982,7 +982,7 @@ class Queue extends Module implements Bootable {
 			$placeholders = \implode( ', ', \array_fill( 0, \count( $runnable ), '%s' ) );
 
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$sql    = 'SELECT id, job, payload, attempts FROM %i WHERE status = %s AND available_at <= %s'
+			$sql    = 'SELECT id, job, payload, attempts, available_at FROM %i WHERE status = %s AND available_at <= %s'
 				. ' AND job IN (' . $placeholders . ')';
 			$params = \array_merge( array( $table, self::STATUS_PENDING, $now ), $runnable );
 
@@ -1000,17 +1000,21 @@ class Queue extends Module implements Bootable {
 				return null;
 			}
 
-			// The status in the WHERE is the whole claim: whoever's UPDATE lands
-			// first changes it, and every other worker's matches nothing.
+			// The WHERE is the whole claim: it matches only the row as it was read.
+			// Another worker may claim it, fail it and put it back in between.
+			// The attempts and the time then differ, and this UPDATE matches nothing.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$claimed = $wpdb->query(
 				$wpdb->prepare(
-					'UPDATE %i SET status = %s, reserved_at = %s, attempts = attempts + 1 WHERE id = %d AND status = %s',
+					'UPDATE %i SET status = %s, reserved_at = %s, attempts = attempts + 1'
+						. ' WHERE id = %d AND status = %s AND attempts = %d AND available_at = %s',
 					$table,
 					self::STATUS_RESERVED,
 					$now,
 					(int) $row['id'],
-					self::STATUS_PENDING
+					self::STATUS_PENDING,
+					(int) $row['attempts'],
+					(string) $row['available_at']
 				)
 			);
 
