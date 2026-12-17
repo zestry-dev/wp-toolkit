@@ -5,9 +5,18 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/admin-pages/parent-menu.md
 
 The built-in WordPress menus an AdminPage can be nested under.
 
-Returning one of these from AdminPage::parent() places the page there; returning a plain slug string nests it under a custom parent (typically another AdminPage), and returning null places it by its folder: a top-level menu for a file at the root of the pages directory, nested under its top-level folder's page otherwise.
+What `AdminPage::parent()` returns decides where the page goes:
 
-The two admin menus hold different sections. `Sites` exists only in the network menu, and `Posts`, `Media`, `Pages`, `Comments` and `Tools` only in a site's — a page that asks for a section its `AdminMenu` does not have throws, rather than registering somewhere invisible.
+* One of these cases places the page under that built-in menu.
+* A slug string nests the page under a custom parent, typically another AdminPage.
+* Null places the page by its folder. A file at the root of the pages directory becomes a top-level menu. Any other file nests under the page of its top-level folder.
+
+The two admin menus hold different sections:
+
+* `Sites` exists only in the network menu.
+* `Posts`, `Media`, `Pages`, `Comments` and `Tools` exist only in a site's menu.
+
+A page that asks for a section its `AdminMenu` lacks throws an exception. The page is never registered where nobody sees it.
 
 ## Cases
 

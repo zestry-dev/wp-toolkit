@@ -5,9 +5,9 @@ url: https://zestry-dev.github.io/wp-toolkit/first-plugin.md
 
 One plugin, built end to end. **Acme Books** registers a `book` post type, serves it over a REST route, saves a setting from an admin page, writes to a log, and flushes rewrite rules on activation. Every file it contains is on this page in full.
 
-Eight files do the work, and the two ideas behind them are the whole toolkit: **a file in the right directory is a feature**, and `$this->with( X::class )` reaches any module from anywhere.
+Eight files do the work (the entry file, `bootstrap.php`, a post type, a route, a settings page and its template, a script and an activation handler), and the two ideas behind them are the whole toolkit: **a file in the right directory is a feature**, and `$this->with( X::class )` reaches any module from anywhere.
 
-If you have not installed the toolkit before, [Getting started](getting-started.md) covers what `wp zt init` asks and why the code ends up in your namespace. This page assumes none of it.
+Terms like *module*, *hook key* and *Bootable* are in the [glossary](glossary.md). [Getting started](getting-started.md) explains what `wp zt init` asks and why the code ends up in your namespace.
 
 ## 1. Set up
 
@@ -17,7 +17,7 @@ Start with an empty plugin directory, `wp-content/plugins/acme-books/`. Everythi
 composer require zestry-dev/wp-toolkit --dev
 ```
 
-`wp zt` is a WP-CLI command that lives in this package, and WordPress only loads a plugin's `vendor/autoload.php` for an **active** plugin. So the entry file and the activation come first:
+`wp zt` only exists once an **active** plugin has loaded its `vendor/autoload.php`, so the entry file and the activation come first. Section 2 completes this file:
 
 ```php
 <?php
@@ -39,14 +39,13 @@ require_once __DIR__ . '/vendor/autoload.php';
 wp plugin activate acme-books
 ```
 
-Now initialize. Answer `Acme\Books` for the namespace and take the default text domain. (Scripting it instead? Add the `"Acme\\Books\\": "lib/"` PSR-4 entry to `composer.json` yourself first, then `wp zt init --yes` — unattended, it infers the namespace from that entry rather than guessing.)
+Now initialize. Answer `Acme\Books` for the namespace and take the default text domain.
 
 ```bash
 $ wp zt init
 Namespace (e.g. Vendor\MyPlugin): Acme\Books
 Text domain: (default: acme-books) acme-books
 Copy the kernel into lib/Core/Kernel/ under Acme\Books? [Y/n] y
-Created bootstrap.php. Read it with `$plugin->bootstrap()` in your entry file.
 ...
 Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 ```
@@ -73,7 +72,16 @@ Declared in bootstrap.php: path, post-types, validation, request, rest-api, tran
 Success: Done.
 ```
 
-Each module arrives after whatever it needs, which is why the list interleaves. `path` came along because three of those modules resolve plugin-relative directories with it, `validation` because that is how a REST route declares what it accepts, `request` because that is how it reads what was sent, and `views` because that is how an admin page renders its markup. `cookie` is how a page carries a notice across the redirect that follows a save, and it brings `transients` for a payload too big for a cookie. All six are modules like the rest, and `add` declared each one for you.
+Each module arrives after whatever it needs. The six extra ones are modules like the rest, and `add` declared each for you:
+
+| Module | Why it came along |
+|---|---|
+| `path` | Resolves plugin-relative directories for three of the modules. |
+| `validation` | A REST route declares what it accepts with it. |
+| `request` | A route reads what was sent through it. |
+| `views` | An admin page renders its markup with it. |
+| `cookie` | A page carries a notice across the redirect after a save. |
+| `transients` | `cookie` uses it for a payload too big for a cookie. |
 
 ## 2. The entry file
 
@@ -99,7 +107,11 @@ use Acme\Books\Core\Kernel\Plugin;
 function acme_books(): Plugin {
     static $plugin = null;
 
-    $plugin ??= ( new Plugin( __FILE__ ) )->bootstrap()->run();
+    if ( null === $plugin ) {
+        // Stored first, so a call during run() gets this same plugin.
+        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+        $plugin->run();
+    }
 
     return $plugin;
 }
@@ -107,17 +119,15 @@ function acme_books(): Plugin {
 acme_books();
 ```
 
-That is the entry file finished. It does not change as the plugin grows: `bootstrap()` reads `bootstrap.php`, and `run()` builds everything declared there.
-
-Three details:
+That is the entry file finished. It does not change as the plugin grows: `bootstrap()` reads `bootstrap.php`, and `run()` builds everything declared there. Two details:
 
 * The slug defaults to the entry file's **directory** name, `acme-books`. Every name the modules register carries it — the REST namespace `acme-books/v1`, the admin page slug `acme-books-settings`, the option row, the log prefix.
-* `acme_books()` holds the instance for code outside the module system — a template, a test, a hand-registered callback. The files you are about to write rarely need it, because a discovered file is wired and reaches every module with `with()`.
-* `acme_books();` on the last line runs the plugin **as the file loads**. Keep it there. Deferring it to `plugins_loaded` is what breaks activation, and section 8 depends on it.
+* `acme_books()` holds the instance for code outside the module system — a template, a test, a hand-registered callback. The files you are about to write rarely need it, because they reach every module with `with()`.
+* `acme_books();` on the last line runs the plugin **as the file loads**. Keep it there: section 8 explains why.
 
 ## 3. `bootstrap.php`
 
-`wp zt add` appended an entry per module, under the heading each one needs. With `Assets` and `Activation` added in sections 7 and 8, it reads:
+`wp zt add` appended an entry per module, under the hook key each one needs. With `Assets` and `Activation` added in sections 7 and 8, it reads as follows. [Getting started](getting-started.md#a-complete-bootstrapphp) has an annotated sample of every key shape.
 
 ```php
 <?php
@@ -154,7 +164,7 @@ return array(
     Cookie::class,
     Transients::class,
 
-    'acme_books_loaded' => array(
+    'acme-books_loaded' => array(
         Log::class,
         AdminPages::class,
         Activation::class,
@@ -168,30 +178,15 @@ return array(
 );
 ```
 
-**Everything the plugin is made of is here, and the key says when each part starts.**
+The keys:
 
-* **The top level** is for modules that do nothing until something asks. `Options` is one: it reads its row when you call `get()`, and never before. So are `Path`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` — the six `add` brought along in section 1, each reached by one of the modules below it.
-* **`acme_books_loaded`** is this plugin's own action, fired at the end of `run()` once every module exists. `Log` goes here so its hook is bound before anything can log through it, and `Activation` because WordPress fires the activation hook right after the plugin file loads — this is the last moment that is still early enough.
-* **`init`** is WordPress's, and is where anything WordPress will not accept earlier belongs: the `book` post type, the REST routes, the script handles.
+* **The top level** is for modules without `Bootable`: `Path`, `Options`, `Views`, `Validation`, `Request`, `Cookie` and `Transients`. They run only when your code calls them, and the modules below them reach them with `with()`.
+* **`acme-books_loaded`** is this plugin's own action, fired at the end of `run()`. `Activation` goes here because WordPress fires the activation hook right after the plugin file loads, and this is the last moment early enough.
+* **`init`** is WordPress's, and is where the `book` post type, the REST routes and the script handles belong.
 
-A module that acts on its own has to be under a heading — left at the top level it throws, naming these two.
+`Assets` and `Activation` are not there yet. `wp zt add assets` appends the first in section 7, and `wp zt make activation` the second in section 8.
 
-A class entry's value is the callback that configures it, and a heading takes the same shape, so a module needing a hook *and* configuration is one entry:
-
-```php
-'init' => array(
-    Cron::class => static function ( Cron $cron ): void {
-        $cron->add_custom_interval( 'every_15_minutes', 900, 'Every 15 Minutes' );
-    },
-),
-```
-
-`Assets` and `Activation` are the two lines that are not there yet — `wp zt add assets` appends the first in section 7, and `wp zt make activation` the second in section 8. Both are shown here so the finished file is in one place.
-
-Leaving a module out is not a saving. `PostTypes` reaches for `Path` the moment it boots, and `AdminPages` reaches for `Views` to render a page; drop either declaration and the plugin throws `is not declared, so nothing built it` on the first request that needs it.
-
-> \[!IMPORTANT]
-> Nothing outside this list is ever built, so reading it tells you what the plugin has — and in what order it comes up.
+Leaving a module out is not a saving. A module nothing lists is never built, and the first request that reaches for it throws `is not declared, so nothing built it`.
 
 ## 4. The post type
 
@@ -200,7 +195,7 @@ $ wp zt make post-type book --plural=Books
 Success: Created resources/post-types/book.php
 ```
 
-The generated file carries every overridable method with a comment explaining it. Keep the two that are abstract, keep the two you are changing, and delete the rest — anything you do not override takes its default:
+The generated file lists every overridable method as a commented-out default. Keep the two abstract methods, add the two you are changing, and delete the commented rest. Anything you do not override takes its default:
 
 ```php
 <?php
@@ -240,7 +235,7 @@ That is the whole registration. `PostTypes` walks `resources/post-types/` on `in
 `singular_name()` and `plural_name()` are the only abstract methods. From those two you get the full label set: *Add New Book*, *Edit Book*, *No Books found in Trash*, and the rest.
 
 > \[!NOTE]
-> A post type name is the one thing this toolkit does **not** prefix with your plugin slug — WordPress caps it at 20 characters. Pick something short and globally unique, the same care you would take naming a database table.
+> The toolkit does **not** prefix a post type name with your plugin slug, because WordPress caps it at 20 characters. Prefix it yourself, for example `acme_book`.
 
 ## 5. The REST route
 
@@ -249,7 +244,7 @@ $ wp zt make route books --method=get --version=v1 --pattern=/books
 Success: Created resources/routes/books.php
 ```
 
-A route file returns a `Route` — the HTTP method, the namespace version, the URL pattern, and the handler — rather than a bare handler, so the file is the single source of truth for its own URL. Fill it in:
+A route file returns a `Route`: the HTTP method, the namespace version, the URL pattern and the handler, so the file holds its own URL. The generated file wraps a `RestRoute` class in `Route::get( ... )`. Fill it in:
 
 ```php
 <?php
@@ -272,7 +267,7 @@ use Acme\Books\Core\Modules\Validation\Rules\Sanitize;
 
 return Route::get( 'v1', '/books', new class extends RestRoute {
 
-    #[Property( 'Words to match in the title.' ), Length( max: 100 ), Sanitize( 'sanitize_text_field' )]
+    #[Length( max: 100 ), Sanitize( 'sanitize_text_field' )]
     public string $search = '';
 
     public function permission_check( WP_REST_Request $request ): bool|WP_Error {
@@ -340,14 +335,12 @@ The namespace is `{plugin-slug}/{version}`, so the full path is `/wp-json/acme-b
 * **`handle()`** — runs only after the permission check passes and after every bound property is populated.
 * **`schema()`** — optional. Describes the *response*. Return `null` to publish none; return an array and WordPress exposes it through an `OPTIONS` request, the same way core's own routes do.
 
-`#[Property]` binds a request parameter — a `{token}` in the pattern, a query-string value, or a body field — onto a typed property, so `handle()` reads `$this->search` and never `$request->get_param( 'search' )`.
+`#[Property]` binds a request parameter, a `{token}` in the pattern, a query-string value or a body field, onto a typed property. `handle()` reads `$this->search` and never `$request->get_param( 'search' )`.
 
-The property is the declaration: `string` makes WordPress reject anything else with a 400 before `handle()` runs, and the description is published to whoever is calling. A rule beside it narrows the value — `Length`, `Range`, `OneOf`, `Email` — and is published too, so a caller can read the limit and meet it before calling. For what a schema cannot say, such as a row existing, `#[Rule( check: ... )]` runs your own callback, and `#[Sanitize( ... )]` cleans the value on the way in.
-
-The same attribute declares an [ability](modules/abilities/)'s input, because a route and an ability ask the same question. Every type you can declare, and every one you cannot: **[`validation`](modules/validation/)**.
+The property type is the declaration: `string` makes WordPress reject anything else with a 400 before `handle()` runs. `Length` narrows the value, and `Sanitize` cleans it on the way in. Both are published to the caller. Every type and rule you can declare is in **[`validation`](modules/validation/)**.
 
 > \[!NOTE]
-> **A default is what makes an argument optional**, as `public string $search = ''` does. A property with no default is required, and WordPress rejects a request that omits it — which is the right answer, since a typed property with no value throws on read. A `{token}` from the URL is required whatever its property says, because there is no optional path segment.
+> **A default is what makes an argument optional**, as `public string $search = ''` does. A property without a default is a required parameter. A `{token}` from the URL is always required.
 
 ## 6. The settings page
 
@@ -357,7 +350,7 @@ Created resources/views/admin-pages/settings.php
 Success: Created resources/admin-pages/settings.php
 ```
 
-Two files. The class decides *what* the page is — its title, who may see it, what a submission does — and the template decides what it looks like.
+Two files. The class decides *what* the page is: its title, who may see it, what a submission does. The template decides what it looks like. Fill in the class, which is the `settings.php` in `resources/admin-pages/`:
 
 ```php
 <?php
@@ -411,11 +404,12 @@ return new class extends AdminPage {
         $this->view(
             'admin-pages/settings',
             array(
-                'title'    => $this->title(),
-                'action'   => $this->get_page_url(),
-                'nonce'    => $this->get_nonce_action(),
-                'notice'   => $this->get_flash( '' ),
-                'per_page' => (int) $this->with( Options::class )->get( 'per_page', 10 ),
+                'title'      => $this->title(),
+                'action'     => $this->get_page_url(),
+                'nonce'      => $this->get_nonce_action(),
+                'nonce_name' => $this->get_nonce_field_name(),
+                'notice'     => $this->get_flash( '' ),
+                'per_page'   => (int) $this->with( Options::class )->get( 'per_page', 10 ),
             )
         );
     }
@@ -430,6 +424,7 @@ And the template it renders:
 /** @var string $title */
 /** @var string $action */
 /** @var string $nonce */
+/** @var string $nonce_name */
 /** @var string $notice */
 /** @var int $per_page */
 ?>
@@ -443,7 +438,7 @@ And the template it renders:
     <?php endif; ?>
 
     <form method="post" action="<?php echo esc_url( $action ); ?>">
-        <?php wp_nonce_field( $nonce ); ?>
+        <?php wp_nonce_field( $nonce, $nonce_name ); ?>
 
         <table class="form-table" role="presentation">
             <tr>
@@ -462,31 +457,23 @@ And the template it renders:
 </div>
 ```
 
-One field does not need a template, but markup assembled by concatenation in `render()` stops being reviewable long before it stops growing.
+A template keeps markup out of PHP strings, and it sees only the array the `render()` call passes. Inside it `$this` is the [`views`](modules/views/) module, and the `@var` block at the top gives your editor completion.
 
-The template gets exactly what that `render()` call named, and nothing of the page itself — so its inputs are readable without opening it, and it cannot reach into the page for something the call did not offer.
+`resources/admin-pages/settings.php` registers the page slug `acme-books-settings`. Returning `'edit.php?post_type=book'` from `parent()` nests it under the Books menu. Return a `ParentMenu` case such as `ParentMenu::Settings` for a core menu, or `null` for a top-level menu.
 
-Inside any template `$this` is the [`views`](modules/views/) module, so a subview is the same call everything else makes: `$this->render( 'admin-pages/-fields', array( 'per_page' => $per_page ) )`. A template is included rather than called, so the `@var` block at the top describes the whole scope and gives your editor completion.
+The module enforces `capability()` before anything on the page runs, verifies the nonce on every POST, and only then calls `handle_submit()`. The nonce travels in a field named by `get_nonce_field_name()`, which is why the template passes `$nonce_name` to `wp_nonce_field()`. There is no `add_menu_page()`, no `admin_menu` hook, and no `check_admin_referer()` to write.
 
-`resources/admin-pages/settings.php` registers the page slug `acme-books-settings`. Returning `'edit.php?post_type=book'` from `parent()` nests it under the Books menu the post type created; return a `ParentMenu` case such as `ParentMenu::Settings` to nest under a core menu instead, or `null` to place it by its folder, which for a file at the root of `resources/admin-pages/` is a top-level menu of its own.
-
-The module enforces `capability()` before anything on the page runs, verifies the nonce on every POST, and only then calls `handle_submit()`. `nonce_field()` emits the matching field. There is no `add_menu_page()`, no `admin_menu` hook, and no `check_admin_referer()` to write.
-
-**`handle_submit()` redirects rather than falling through to `render()`.** Without that, the browser's current request is still the POST: a refresh resubmits the form and saves a second time. The redirect throws away everything the method knew, so the notice travels in `set_flash()` — which reads once, so a refresh shows nothing for a save that already happened.
-
-`Options` writes nothing until `save()`, which is why `handle_submit()` calls it: the values are only worth storing once the request has got this far, and a submission that fails before here leaves the saved settings as they were.
+`handle_submit()` redirects after saving, so a refresh does not resubmit the form. The notice travels across the redirect in `set_flash()`, which reads once. `Options` writes nothing until `save()`.
 
 ### Where the dependencies came from
 
-Neither file builds anything. When a module discovers a file, it **wires** the object it returns — it assigns the plugin — and `with()` reaches every module from there:
+Neither file builds anything. `with()` is available in every file a module discovers, and it returns the shared instance of a module:
 
 ```php
 $this->with( Options::class )->get( 'per_page', 10 );
 ```
 
-The same instance every time: ask for `Options` in ten files and all ten share it. Nothing is built by asking, either — the module was built because `bootstrap.php` lists it, and asking for one that is not listed throws.
-
-This is why nothing here declares a constructor. `Module::__construct()` is `final` and takes no arguments, so configuration arrives from the callback its `bootstrap.php` entry names, and everything else through `with()`.
+Ask for `Options` in ten files and all ten share it. Asking for a module that `bootstrap.php` does not list throws.
 
 ## 7. A script for the settings page
 
@@ -494,15 +481,11 @@ The page works without JavaScript. Giving it some is two commands:
 
 ```bash
 $ wp zt add assets
-Skipped path (already present)
-`wp zt update` brings what is already present up to date, and `--force` replaces it.
 Added assets
 Declared in bootstrap.php: assets
 Created webpack.config.js
 Added to package.json: @wordpress/scripts, @wordpress/dependency-extraction-webpack-plugin, webpack-remove-empty-scripts
 Added npm scripts: build, start
-Declared the src/shared/* npm workspace in package.json
-Write shared code with `wp zt make script <name> --shared`.
 Success: Done.
 
 $ wp zt make script settings
@@ -525,7 +508,7 @@ if ( 'loading' === document.readyState ) {
 }
 ```
 
-Build it, then load it from the page — `AdminPage::enqueue_assets()` is called only when the page is being displayed:
+Build it, then load it from the page. Add this method to the class in `settings.php`. The page calls `enqueue_assets()` only while it is being displayed:
 
 ```bash
 $ npm install && npm run build
@@ -537,23 +520,21 @@ public function enqueue_assets(): void {
 }
 ```
 
-That is the whole wiring. There is no `register_script()`, no `.asset.php` to read, no version string to bump, and no separate call for the stylesheet — the build wrote `build/assets-manifest.php` naming every entry it produced, and the `assets` module registered each one on `init` before any page could ask for it.
+That is the whole wiring. There is no `register_script()` and no version string to bump. The build wrote a manifest of every entry, and the `assets` module registered each one on `init`. See **[JavaScript](javascript.md)** for shared code and ES module entries.
 
-`wp zt add assets` is what makes that possible, and the `webpack.config.js` it wrote is the load-bearing part — without it a plugin cannot have both a block and a script of its own. See **[JavaScript](javascript.md)** for the rest: why that is, shared code two screens import by name, and ES module entries.
-
-## 8. ActivationHandler
+## 8. Flush rewrite rules on activation
 
 Rewrite rules need flushing once, when the `book` post type first appears. That is activation work, and it gets its own class:
 
 ```bash
 $ wp zt make activation Activation
-Declared in bootstrap.php under `acme_books_loaded`.
+Declared in bootstrap.php under `acme-books_loaded`.
 Success: Created lib/Modules/Activation.php
 ```
 
-`make activation` writes to `lib/Modules/` — **your** tree, beside the copied `lib/Core/` rather than inside it — and appends the class to `bootstrap.php`, because nothing discovers a plain module: being listed is what builds it. That matters more here than anywhere else. WordPress fires the activation hook immediately after your plugin file loads, so the class has to exist by then for `activate()` to bind in time.
+`make activation` writes to `lib/Modules/`, your tree beside the copied `lib/Core/`, and appends the class to `bootstrap.php`.
 
-What it writes already extends `ActivationHandler` and already has both methods, commented with what belongs in each. Fill them in:
+The generated class already extends `ActivationHandler` and has both methods. Fill them in:
 
 ```php
 <?php
@@ -588,16 +569,14 @@ class Activation extends ActivationHandler {
 
 `activate()` and `deactivate()` are both abstract, so neither can be forgotten. `ActivationHandler`'s own `on_boot()` is already written — it registers both with `register_activation_hook()`/`register_deactivation_hook()` against your entry file.
 
-Flushing is enough on its own here: by the time `activate()` runs, the plugin has loaded and `PostTypes` has already registered `book`, so the new rules include it.
+Flushing is enough here. WordPress activates a plugin after `init` has fired, so `PostTypes` has already registered `book` by the time `activate()` runs.
 
 > \[!IMPORTANT]
-> **This is the one feature where `run()`'s timing matters.** WordPress fires `activate_{plugin}` immediately after the plugin file loads, and it does not re-fire a past action for a late subscriber. An entry file that defers `run()` to `plugins_loaded` has already missed the window, and `activate()` can never run. The entry file in section 2 calls `acme_books();` at load, which is what makes this work.
->
-> `deactivate()` runs when someone switches the plugin off, not when it is updated — WordPress's upgrader deactivates quietly, without firing the hook. It still must not drop data: deactivating is not uninstalling, and the user may switch the plugin straight back on. Undo what costs nothing to rebuild, and leave everything a user would miss.
+> **This is the one feature where `run()`'s timing matters.** WordPress fires `activate_{plugin}` right after the plugin file loads and does not re-fire it for a late subscriber. An entry file that defers `run()` to `plugins_loaded` misses it, so `activate()` never runs. The entry file in section 2 calls `acme_books();` at load for this reason.
 
 ## 9. Check the wiring
 
-One class of mistake in this system produces no error: a module on disk that `bootstrap.php` does not list is never built, so it discovers nothing and binds nothing, and the feature is simply absent.
+If you forget to list a module, nothing fails loudly: the feature is just absent. `wp zt doctor` finds it.
 
 ```bash
 $ wp zt doctor
@@ -607,52 +586,19 @@ bootstrap.php  13 classes declared
 Success: No problems found.
 ```
 
-Thirteen: `Path`, `Options`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` at the top level, `Log`, `AdminPages` and `Activation` under `acme_books_loaded`, and `PostTypes`, `RestApi` and `Assets` under `init` — every module `add` copied in, which is what "no problems" means. It exits non-zero when it finds something, so it gates a build on its own. See [`wp zt doctor`](commands/doctor.md) for everything it checks.
+Thirteen is every module `add` and `make` put in `bootstrap.php`, which is what "no problems" means. It exits non-zero when it finds something, so it can gate a build. See [`wp zt doctor`](commands/doctor.md) for everything it checks.
 
 ## 10. What you have
 
-```
-acme-books/
-├── acme-books.php              ← the entry file
-├── bootstrap.php               ← the modules, and how each is configured
-├── zestry.json                 ← namespace, root, text domain
-├── zestry.lock.json            ← a hash per copied file; commit it
-├── composer.json
-├── phpcs.xml
-├── resources/admin-pages/
-│   └── settings.php            ← an admin page
-├── resources/views/
-│   └── admin-pages/
-│       └── settings.php        ← its markup
-├── resources/post-types/
-│   └── book.php                ← a post type
-├── resources/routes/
-│   └── books.php               ← a REST route
-├── src/
-│   └── entries/settings/       ← index.ts + style.scss; built to build/entries/
-├── build/                      ← npm run build writes this; gitignored, ships in the zip
-├── lib/
-│   ├── Core/                   ← copied in; `wp zt update` may replace it
-│   │   ├── Kernel/             ← Plugin, Module, Bootable, ActivationHandler, the exceptions
-│   │   └── Modules/
-│   │       ├── AdminPages/
-│   │       ├── PostTypes/
-│   │       ├── RestApi/
-│   │       ├── Assets/
-│   │       ├── Request/
-│   │       ├── Validation/
-│   │       ├── Cookie.php
-│   │       ├── Log.php
-│   │       ├── Options.php
-│   │       ├── Path.php
-│   │       ├── Transients.php
-│   │       └── Views.php
-│   └── Modules/
-│       └── Activation.php     ← yours; nothing overwrites it
-└── vendor/                     ← dev only, not shipped
-```
+The finished plugin has the layout shown in [Getting started](getting-started.md#what-is-yours-and-what-came-from-the-toolkit), plus these files you wrote or generated:
 
-A directory is a feature set, a file returns an object, and `with()` reaches every module — the same three conventions everywhere. Adding the next feature is one more file. Adding the next module is `wp zt add cron` and a file in `resources/schedules/`.
+* `acme-books.php` and `bootstrap.php`;
+* `resources/post-types/book.php`, `resources/routes/books.php` and `resources/admin-pages/settings.php`;
+* `resources/views/admin-pages/settings.php`, the page's template;
+* `src/entries/settings/`, built to `build/entries/` (gitignored, but it ships in the zip);
+* `lib/Modules/Activation.php`, yours, which nothing overwrites.
+
+A directory is a feature set, a file returns an object, and `with()` reaches every module. Adding the next feature is one more file. A scheduled job, for example, is `wp zt add cron` and then `wp zt make schedule sync`.
 
 ## Next
 

@@ -7,20 +7,9 @@ Discovers `resources/commands/`  ·  Each file returns [`Command`](command.md)
 
 Discovers plugin WP-CLI commands and registers them with WP-CLI.
 
-A commands directory contains PHP files, one per command, each returning a `Command` instance. The module registers every one it finds under the plugin slug, so adding a command means dropping a file in place rather than writing another `WP_CLI::add_command()` call.
+A commands directory contains one PHP file per command, each returning a `Command` instance. The module registers every file it finds under the plugin slug. You write no `WP_CLI::add_command()` call.
 
-Command files can be organized in subdirectories. A file at `resources/commands/cache/clear.php`, for example, is registered as `plugin-slug cache clear`, where `plugin-slug` is the plugin slug.
-
-> \[!IMPORTANT]
-> **A name can be a command or a namespace, never both.** WP-CLI does not allow a command to have subcommands, so `resources/commands/cache.php` cannot sit alongside a `resources/commands/cache/` directory. Pick one: either `cache` is a command, or it is the namespace holding `cache clear`. Discovery checks this before loading anything when plugin debug mode is on (`Plugin::is_plugin_debug()`) and throws `\InvalidArgumentException` naming both files if they collide. With debug mode off, WP-CLI's own "can't have subcommands" error stops the `wp` invocation instead, without naming the files.
->
-> The same goes for a module's own commands. A file cannot claim a name a module already registered (`queue work`, `migrations run`): that throws `DiscoveryException` at boot in every mode. In plugin debug mode, a file whose name is the start of a module's command (`queue.php` beside the module's `queue work`) throws `\InvalidArgumentException` naming both.
-
-A discovered file that returns anything other than a `Command` throws `DiscoveryException`.
-
-WP-CLI enforces a command's arguments, so the module builds the synopsis from the `## OPTIONS` section of the `handle()` docblock: every line that is itself an argument (`<name>`, `[<name>...]`, `[--flag]`, `[--key=<key>]`) counts, and a `[--no-x]` flag is registered as `[--[no-]x]`, since WP-CLI would otherwise read `--no-x` as `x` set to false and refuse it. An explicit `@synopsis` tag in the docblock wins over all of that. A command that lists no arguments accepts none: a stray positional or flag is refused before it runs.
-
-[Adding it](#adding-it)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Command](#writing-a-command)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [Arguments in the docblock](#arguments-in-the-docblock)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Command](#writing-a-command)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -29,7 +18,7 @@ wp zt add cli
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `CLI` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the hook key says when.** `CLI` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -39,6 +28,50 @@ return array(
     ),
 );
 ```
+
+## Arguments in the docblock
+
+`wp zt make command greet` writes the file `resources/commands/greet.php`, which you run as `wp plugin-slug greet Alice`. Its `handle()` docblock lists the arguments WP-CLI enforces. Here `<name>` is required and `[--yes]` is allowed:
+
+```php
+## OPTIONS
+
+<name>
+: Who to greet.
+
+[--yes]
+: Skip the confirmation.
+```
+
+## Subdirectories
+
+Command files can sit in subdirectories. A file at `resources/commands/cache/clear.php` registers as `plugin-slug cache clear`, where `plugin-slug` is your plugin slug.
+
+## Arguments
+
+The module builds the command's synopsis, WP-CLI's argument list, from the `## OPTIONS` section of the `handle()` docblock:
+
+* Every line that is itself an argument counts: `<name>`, `[<name>...]`, `[--flag]` and `[--key=<key>]`.
+* A `[--no-x]` flag is registered as `[--[no-]x]`. WP-CLI would otherwise read `--no-x` as `x` set to false and refuse it.
+* An explicit `@synopsis` tag in the docblock wins over all of that.
+* A command that lists no arguments accepts none. WP-CLI refuses a stray positional argument or flag before the command runs.
+
+## Name collisions
+
+> \[!IMPORTANT]
+> **A name can be a command or a namespace, never both.** WP-CLI does not let a command have subcommands, so `resources/commands/cache.php` cannot sit beside a `resources/commands/cache/` directory. Make `cache` either a command or the namespace that holds `cache clear`.
+
+Plugin debug mode (the `{SLUG}_DEBUG` constant, see `Plugin::is_plugin_debug()`) decides how a collision shows:
+
+* **Debug on:** discovery checks before loading anything and throws `\InvalidArgumentException` naming both files.
+* **Debug off:** WP-CLI's own "can't have subcommands" error stops the `wp` invocation, without naming the files.
+
+Some toolkit modules register commands too, such as `queue work` and `migrations run`. Don't name a file the same:
+
+* A file cannot claim a name that a module already registered. That throws `DiscoveryException` at boot in every mode.
+* In plugin debug mode, a file named for the start of a module's command throws `\InvalidArgumentException` naming both. An example is `queue.php` beside `queue work`.
+
+A discovered file that returns anything other than a `Command` throws `DiscoveryException`.
 
 ## Changing the defaults
 
@@ -62,7 +95,7 @@ The plugin-relative directory of command files.
 
 ### `register_command( $name, $instance )`
 
-Wire (if applicable) and register an already-built command instance under a WP-CLI command name, namespaced under the plugin slug.
+Register a command instance under a WP-CLI name, namespaced to the plugin slug.
 
 ```php
 public function register_command( string $name, object $instance ): void
@@ -74,17 +107,15 @@ public function register_command( string $name, object $instance ): void
 | **Return** | — |
 | **Throws** | — |
 
-Use this when a module of your own builds its command instances in PHP instead of shipping a file in `resources/commands/`. The command is wired and namespaced exactly as a discovered one is, and needs no file at all. `Migrations` works this way: it registers `migrations run` and `migrations list` here, so `wp {slug} migrations run` exists the moment the module is added, with nothing to generate or maintain.
+For module authors. Registers a command a module built in PHP, with no file in `resources/commands/`. `Migrations` registers `migrations run` and `migrations list` this way.
 
-`$name` is plugin-relative, matching `walk_and_load()`'s own behavior of prefixing every discovered command with the slug — pass only the command's own name/namespace, never the slug itself.
+`$name` is relative to the plugin: pass the command's own name or namespace, never the slug. An instance of another type than `Command` registers as it is. It must expose a compatible `handle()` method that reaches no module.
 
-Only instances of `Command` are passed to `Plugin::wire()`, since the plugin it assigns is only meaningful to that base class; an instance of some other type is registered as-is, on the assumption that it exposes a compatible `handle()` method without needing to reach any module.
-
-This is a thin instance-side wrapper over `register_command_for()`, which is `static` precisely so a module can register a command without holding — and therefore without booting — a CLI instance. Prefer the static form from another module; see `Migrations`.
+This method wraps `register_command_for()`. From another module, prefer the static form, which needs no CLI instance.
 
 ### `register_command_for( $plugin, $name, $instance )`
 
-Wire and register a command instance without needing a CLI instance.
+Wire and register a command instance without a CLI instance.
 
 ```php
 public static function register_command_for( Plugin $plugin, string $name, object $instance ): void
@@ -96,19 +127,17 @@ public static function register_command_for( Plugin $plugin, string $name, objec
 | **Return** | — |
 | **Throws** | `DiscoveryException` — When a command file or another class already has the name |
 
-`static`, and taking the plugin as its first argument, so you never have to resolve the CLI module to reach it. That matters: resolving a module boots it, and booting CLI walks `resources/commands/` and registers everything under it — work a module registering one command of its own has no reason to trigger.
+For module authors. The method is `static` and takes the plugin first, so you never resolve the CLI module to reach it.
 
-If you already hold a CLI instance, `register_command()` is the same thing without the first argument.
+If you already hold a CLI instance, `register_command()` does the same without the first argument.
 
-The plugin slug is prepended here rather than by the caller, so every command name is namespaced identically whether it came from file discovery or from a module registering its own — no caller can forget the prefix, and `$name` stays plugin-relative in both paths.
-
-A name a command file in `resources/commands/` already has is refused, and so is a command file reaching a name registered here first: WP-CLI would keep whichever came last, without a word.
+The method adds the plugin slug, and `$name` stays relative to the plugin. It throws a `DiscoveryException` when a command file has the name, or later reaches it, so a clash fails loudly. WP-CLI would otherwise keep the last one without a message.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -116,7 +145,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

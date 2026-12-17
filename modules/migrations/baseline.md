@@ -3,35 +3,38 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/migrations/baseline.md
 ---
 # Baseline
 
-[Constants](#constants)  ·  [You must implement](#you-must-implement)  ·  [Methods you can use](#methods-you-can-use)
+[Constants](#constants)  ·  [You must implement](#you-must-implement)  ·  [Methods you can use](#methods-you-can-use)  ·  [Inherited from Migration](#inherited-from-migration)
 
-A migration that stands in for the migrations it lists, on a site that has never run any of them.
+A migration that creates your final schema in one step on a fresh install.
 
-A plugin two years old has forty migrations, and a fresh install runs all forty in a row — each one introspecting and diffing the same tables through `dbDelta()` to arrive at a schema the last one could have created outright. On an activation hook that is slow enough to hit a timeout, and none of the work was ever needed: there was no old schema to migrate.
+A baseline stands in for the migrations it lists on a site that has run none of them.
 
-A baseline is that last step, written down. `wp zt migrations squash` generates one from the schema your migrations have actually produced, so what it creates and what they build cannot disagree.
+A fresh install of an old plugin runs every migration in a row. Each one diffs the same tables, which can time out an activation hook. None of the work is needed, because there is no old schema to migrate.
+
+`wp zt migrations squash` generates one from the schema your migrations produced, so the baseline and the migrations cannot disagree. Run it from your plugin's directory. It rewrites `resources/migrations/baseline.php` and prints the migrations the file now stands in for.
 
 ## When it runs, and when it does not
 
-**Only on a site where no migration has ever run.** That is the whole rule, and it is what makes a baseline safe: a site with a history has some of these migrations behind it and the rest genuinely pending, and only running them one by one gets it to the same place.
+**A baseline runs only on a site where no migration has ever run.**
 
-* **Fresh install.** The baseline runs. Every migration `subsumes()`
-  names is recorded as run without being executed, and anything else runs as normal.
-* **Existing install.** The baseline is recorded as run *without* being
-  executed — the schema it describes is already here — and the migrations it would have subsumed run individually, exactly as they did before it existed.
+* **Fresh install.** The baseline runs. Every migration `subsumes()` names is recorded as run without being executed, and anything else runs as normal.
+* **Existing install.** The baseline is recorded as run without being executed, because its schema is already here. Pending migrations run one by one, as they did before it existed.
 
-Nothing changes at the call site either way: `Migrations::run_pending()` is still the one entry point, and your activation handler does not learn that baselines exist.
-
-> \[!WARNING]
-> **A baseline carries schema, and only schema.** If a migration it subsumes also seeded a default option, inserted a row or registered a term, a fresh install now never does that — the migration is recorded as run without running. `wp zt migrations squash` lists everything it is about to subsume for exactly this reason: read that list, and carry anything non-schema into the baseline's own `up()` by hand.
+> \[!IMPORTANT]
+> **A baseline carries schema and nothing else.** A fresh install never runs the seeding a subsumed migration did, such as an option, a row or a term. Carry anything that is not schema into the baseline's `up()` by hand, using the list `wp zt migrations squash` prints.
 
 ## What it stands in for
 
-`subsumes()` names them, one identifier per migration, and nothing else decides. Every other file here takes its place in the run order from its filename; a baseline is not a step in that order but a replacement for a stretch of it, so what it covers is a list. Which is why the file is simply `baseline.php`, with no timestamp to carry: one file, rewritten in place each time you squash, so a squash reads as a diff.
+* `subsumes()` lists the migrations, one identifier each. Nothing else decides.
+* The file is `baseline.php`, with no timestamp.
+* Each squash rewrites it in place, so a squash reads as a diff.
 
-The list being explicit is what makes it exact. A migration added later with a backdated filename is not in it, so it still runs; a subsumed migration that has since been deleted is simply skipped.
+The explicit list makes the replacement exact:
 
-There is at most one baseline. Squashing again rewrites it; two on disk is a `ManyBaselinesException`, since nothing could say which of them a fresh install should believe.
+* A migration added later with an earlier timestamp is not in the list, so it still runs.
+* A subsumed migration that has since been deleted is skipped.
+
+There is at most one baseline. Two on disk throw a `ManyBaselinesException`.
 
 ## Constants
 
@@ -45,7 +48,7 @@ The name `wp zt migrations squash` writes this under, without `.php`.
 
 ## You must implement
 
-These 2 methods are abstract: a subclass that does not declare all of them will not load.
+This one method is abstract: a subclass that does not declare it will not load.
 
 ### `subsumes()`
 
@@ -61,75 +64,13 @@ abstract public function subsumes(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Identifiers, exactly as `migrations list` prints them: a filename without its `.php`. Each is recorded as run, without running, on the fresh install this baseline serves.
+Identifiers as `migrations list` prints them: a filename without `.php`. Each is recorded as run, without running, on a fresh install.
 
-Abstract rather than defaulting to none, because a baseline that stands in for nothing is not a smaller baseline — it is one that runs and then lets every migration run as well, which is the slow path it was written to replace. Saying so has to be deliberate.
+An empty list is allowed, but then the baseline saves nothing: every migration runs after it.
 
-An identifier here with no file on disk is skipped rather than recorded, so deleting an old migration does not leave a phantom in the ledger.
-
-### `up()`
-
-Run this migration's schema or data change.
-
-```php
-abstract public function up(): void
-```
-
-Called at most once, ever, per site — the Migrations module records this migration's identifier as run immediately after this returns without throwing, and never calls it again. Throwing leaves the migration unrecorded, so it is retried the next time migrations run.
+An identifier with no file on disk is skipped, not recorded. Deleting an old migration therefore leaves no phantom in the ledger.
 
 ## Methods you can use
-
-### `db_delta( $queries )`
-
-Run one or more `CREATE TABLE`/`ALTER TABLE` statements through WordPress core's own `dbDelta()`.
-
-```php
-final public function db_delta( array|string $queries ): array
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$queries` — One or more `CREATE TABLE` statements |
-| **Return** | DbDelta()'s own per-statement result strings |
-| **Throws** | `RuntimeException` — When a table dbDelta() reported creating does not exist |
-
-Loads `wp-admin/includes/upgrade.php` on demand, since `dbDelta()` is not available on an ordinary front-end request. `dbDelta()` has strict, well-documented formatting requirements of its own (two spaces between `PRIMARY KEY` and the column list, each `KEY`/`UNIQUE KEY` on its own line, ...) that this method does not validate or relax — write the SQL the way WordPress's own Codex documents `dbDelta()` requiring it.
-
-Name the table with `get_table()` rather than composing it: the plugin slug is hyphenated by convention and a hyphen is illegal in an unquoted SQL identifier, which is what `dbDelta()` needs.
-
-Verifies afterwards that every table `dbDelta()` claimed to create really exists, and throws when one does not. `dbDelta()`'s return value reports the statements it decided to run rather than the ones that succeeded, so without this check a `CREATE TABLE` that MySQL rejected would report success, create nothing, and — because `up()` returned without throwing — be recorded as run and never retried.
-
-### `get_table( $name )`
-
-The full, plugin-namespaced name of a custom table.
-
-```php
-final public function get_table( string $name ): string
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$name` — The local table name, e.g. 'books' |
-| **Return** | The `{$wpdb->prefix}{plugin_slug}_{name}` table name |
-| **Throws** | `InvalidArgumentException` — When the name is empty, illegal, or too long for MySQL |
-
-Delegates to `DB::get_table()`, which is also what everything outside a migration uses: a table created here is queried from routes, blocks and commands, and all of them have to agree on its name.
-
-### `get_charset_collate()`
-
-The `DEFAULT CHARACTER SET ... COLLATE ...` clause for the current site.
-
-```php
-final public function get_charset_collate(): string
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | — |
-| **Return** | `string` |
-| **Throws** | — |
-
-`dbDelta()` expects each `CREATE TABLE` statement to end with this, so a new table matches the site's own configured charset/collation rather than silently defaulting to the server's.
 
 ### `get_plugin()`
 
@@ -162,3 +103,12 @@ final public function with( string $name ): object
 | **Parameters** | `$name` — The module class to reach |
 | **Return** | The shared instance |
 | **Throws** | `ModuleException` — If it is not declared, or has not booted yet |
+
+## Inherited from Migration
+
+Everything else works as on [`Migration`](migration.md). The methods are:
+
+* `up()`
+* `db_delta( $queries )`
+* `get_table( $name )`
+* `get_charset_collate()`

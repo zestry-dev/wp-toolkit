@@ -5,13 +5,16 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/transients/README.md
 
 Reads and writes transients, under keys namespaced to your plugin.
 
-WordPress decides where a transient actually lives: an external object cache when the site has one, the options table when it does not. You get the same API either way.
+WordPress decides where a transient is stored. An external object cache holds it when the site has one, and the options table when it does not. You get the same API either way.
 
-Keys are prefixed with your plugin slug, which matters more here than it looks — every plugin's transients share one namespace, so an unprefixed `config` is a collision waiting to happen.
+Pass keys unprefixed. Every plugin's transients share one namespace, so `Transients` stores `'rates'` as `{plugin-slug}_rates`, which cannot collide with another plugin's `rates`.
 
-Values round-trip exactly as you stored them, `false` and `null` included, so storing "we asked and there was nothing" works — `has()` is what tells that apart from never having asked.
+Values come back exactly as you stored them, `false` and `null` included. You can store "we asked and there was nothing", and `has()` tells that apart from never having asked.
 
-**Treat every value as optional.** A transient can disappear before its expiry: an object cache evicts under memory pressure, and a deploy may clear it entirely. Anything you cannot recompute belongs in `Options`, not here. Anything that only needs to survive the current request is cheaper in `Globals`.
+> \[!CAUTION]
+> **Treat every transient value as optional.** An object cache can evict a transient before its expiry, and a deploy can clear the cache. Store anything you cannot recompute in [`Options`](../options/README.md).
+
+A value that only has to survive the current request is cheaper in [`Globals`](../globals/README.md).
 
 [Adding it](#adding-it)  ·  [Storing something expensive to work out](#storing-something-expensive-to-work-out)  ·  [Reading and writing directly](#reading-and-writing-directly)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -22,7 +25,7 @@ wp zt add transients
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Transients` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Transients::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Transients` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Transients::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -32,6 +35,8 @@ return array(
 ```
 
 ## Storing something expensive to work out
+
+`remember()` returns the stored value on a hit. On a miss it runs the callback, stores the result and returns it.
 
 ```php
 public function get_summary(): array {
@@ -65,7 +70,7 @@ $this->with( Transients::class )->delete( 'rates' );
 const MAX_KEY_LENGTH = 172;
 ```
 
-The longest a key may be once prefixed.
+The longest a key may be once prefixed. Keep keys short.
 
 ## Methods
 
@@ -88,12 +93,12 @@ public function get( string $key, mixed $fallback = null ): mixed
 Store a value.
 
 ```php
-public function set( string $key, mixed $value, int $ttl = 0 ): void
+public function set( string $key, mixed $value, int $ttl ): void
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key, unprefixed`$value` — Anything serializable`$ttl` — Seconds to keep it. 0 means no expiry, which still does not make it permanent |
+| **Parameters** | `$key` — Your own key, unprefixed`$value` — Anything serializable`$ttl` — Seconds to keep it. 0 means no expiry. WordPress then autoloads it on every request, so use it only for small values with a fixed key |
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
@@ -113,7 +118,7 @@ public function has( string $key ): bool
 | **Return** | True when something is stored, whatever its value |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
-Distinct from `null !== get()`, which cannot tell a stored `null` from a missing key.
+Unlike `null !== get()`, it tells a stored `null` from a missing key.
 
 ### `delete( $key )`
 
@@ -129,27 +134,27 @@ public function delete( string $key ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
-Deleting something that was never there is not an error, and nothing is returned either way.
+Deleting a key that was never stored is not an error.
 
-There is deliberately no "delete everything" companion. Every plugin's transients share one object-cache group, and that cache offers no way to list keys — so such a method could only either miss everything on a site with an object cache, or delete other plugins' entries along with yours. Track the keys you need to clear, or give them a short enough `$ttl` that clearing is unnecessary.
+There is no "delete all": keep your own list of keys, or use a short `$ttl`.
 
 ### `remember( $key, $callback, $ttl )`
 
 Read a value, or work it out, store it and return it.
 
 ```php
-public function remember( string $key, callable $callback, int $ttl = 0 ): mixed
+public function remember( string $key, callable $callback, int $ttl ): mixed
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — Your own key, unprefixed`$callback` — Works the value out. Called with no arguments`$ttl` — Seconds to keep it. 0 means no expiry |
+| **Parameters** | `$key` — Your own key, unprefixed`$callback` — Works the value out. Called with no arguments`$ttl` — Seconds to keep it. 0 means no expiry and autoloading, as for `set()` |
 | **Return** | The stored value, or what the callback returned |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
-The callback runs only on a miss, and whatever it returns is stored, `null` and `false` included, so "there was nothing" is remembered too.
+The callback runs only on a miss. Whatever it returns is stored, `null` and `false` included, so "there was nothing" is remembered too.
 
-To skip storing on failure, throw from the callback. A returned `WP_Error` is a value like any other and is kept for the whole `$ttl`.
+To skip storing on failure, throw from the callback. The exception reaches your caller and nothing is stored. A returned `WP_Error` is a value like any other and is kept for the whole `$ttl`.
 
 ### `is_stored( $stored )`
 
@@ -179,13 +184,13 @@ protected function get_prefixed_key( string $key ): string
 | **Return** | The prefixed key WordPress will store under |
 | **Throws** | `InvalidArgumentException` — When the key is empty or too long |
 
-Loud rather than silent: an over-long transient key is truncated by the database, so two different keys can quietly become one and start returning each other's values.
+It throws for a key that is too long, because the database truncates an over-long transient key. Two different keys could then become one and return each other's values.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -193,7 +198,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

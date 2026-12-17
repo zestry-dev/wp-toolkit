@@ -5,29 +5,51 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-block.md
 
 Generate a new editor block.
 
-The Blocks module discovers it, but only after a build. What this command writes is source: a `block.json` and the scripts, styles and optional PHP it points at, under `src/blocks/{name}/`. `npm run build` compiles that into `build/blocks/`, which is the directory the module walks and registers from — so a block that has never been built registers nothing.
+The Blocks module discovers it, but only after a build. The command writes source under `src/blocks/{name}/`: a `block.json` and the scripts, styles and optional PHP it points at.
 
-Needs the `blocks` module, so run `wp zt add blocks` first if you have not already; that is also what writes the npm scripts this build runs through.
+`npm run build` compiles that source into `build/blocks/`. The module walks that directory and registers from it, so a block that has never been built registers nothing.
 
-WordPress matches both halves of a block name against `^[a-z0-9-]+$`, so a name holding anything else is written as the one it accepts and the command says what it wrote.
+Needs the `blocks` module. If the plugin has none, the command offers to add it. That also writes the npm scripts the build runs through.
+
+A static block is five files: `block.json`, `index`, `edit`, `editor.css` and `style.css`. `--view` adds a front-end script and `--dynamic` adds `block.php`.
+
+WordPress matches both halves of a block name against `^[a-z0-9-]+$`. The command writes a name outside that pattern as the one WordPress accepts and says what it wrote.
 
 ## Options
 
 * **`<name>`**\
-  The local name, e.g. 'hero'. Becomes the directory (`src/blocks/{name}/`) and the second half of the block's own name, `{plugin-slug}/{name}`. **The slug, not the text domain.** Your slug is the plugin's directory name; the text domain is what you answered at `wp zt init`. They are often equal, and `wp zt describe` reports the slug if you are unsure. It matters because the module decides a block is yours by comparing the namespace in its name against your slug, and looks for its PHP under a `supports.{plugin-slug}-php` entry. A block namespaced anything else registers, works in the editor, and renders nothing on the front end.
+  The local name, e.g. 'hero'. It becomes the directory (`src/blocks/{name}/`) and the second half of the block's name, `{plugin-slug}/{name}`. The first half is your plugin's slug, which `wp zt describe` reports.
+
+  The slug is not the text domain you gave `wp zt init`.
+
+  Keep the plugin slug as the namespace. A block with any other namespace works in the editor, but renders nothing on the front end.
 
 * **`[--dynamic]`**\
-  Render the block in PHP. Adds a `block.php` returning a Block subclass, and the `supports.{plugin-slug}-php` entry pointing at it. Without this the block is static: its markup is whatever the editor saved. Prompted for when omitted. Two questions settle it. Does the output depend on anything outside the block's own attributes — a query, an option, the current user, another post? Then it has to be dynamic. Otherwise, is the markup settled? Static markup is saved into `post_content`, so it survives the plugin being deactivated, but changing it later means owing a `deprecated` entry and a migration or every saved post shows "This block contains unexpected or invalid content". Dynamic markup is free to change forever, and renders nothing at all once the plugin is gone.
+  Render the block in PHP. Adds a `block.php` returning a Block subclass, and the `supports.{plugin-slug}-php` entry pointing at it. Without the flag the block is static, and its markup is whatever the editor saved.
+
+  Prompted for when omitted.
+
+  Two questions settle it:
+
+  * Does the output depend on anything beyond the block's own attributes? A query, an option, the current user or another post all count. Then the block has to be dynamic.
+  * Otherwise, is the markup settled? Static markup is saved into `post_content`, so it survives deactivating the plugin.
+  * Changing static markup later needs a `deprecated` entry. Without one, every saved post shows "This block contains unexpected or invalid content".
+
+  Dynamic markup is free to change and renders nothing once the plugin is gone.
 
 * **`[--view=<kind>]`**\
-  Give the block front-end JavaScript. `module` writes an Interactivity API store and registers it as a script module; `script` writes a classic script that runs against the rendered markup; `none` writes neither. Prompted for when omitted — as two questions, since the choice between `script` and `module` only arises once you have said you want JavaScript at all. The two are not interchangeable source: the Interactivity API is itself a script module, and a classic script cannot depend on one — so each mode generates the code its registration can actually load.\
-  Accepts `none`, `script`, `module`.
+  Give the block front-end JavaScript. Prompted for when omitted, as two questions: whether you want JavaScript, then "Use the Interactivity API?". Yes means `module`, no means `script`.
+
+  * `module` writes an Interactivity API store and registers it as a script module.
+  * `script` writes a classic script that runs against the rendered markup.
+  * `none` writes neither.\
+    Accepts `none`, `script`, `module`.
 
 * **`[--js]`**\
   Generate plain JavaScript instead of TypeScript.
 
 * **`[--yes]`**\
-  Overwrite an existing file without asking, and take the default for `--dynamic` and `--view` rather than asking — a static block with no front-end script. Pass those flags to choose otherwise.
+  Overwrite an existing file without asking, and take the default for `--dynamic` and `--view` rather than asking. The defaults give a static block with no front-end script. Pass those flags to choose otherwise.
 
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
@@ -37,8 +59,8 @@ WordPress matches both halves of a block name against `^[a-z0-9-]+$`, so a name 
 ## Examples
 
 ```bash
-# Neither flag given, so both are asked for. A run with no terminal --
-# CI, a script, an agent -- must pass both, or it will hang here.
+# Neither flag given, so both are asked for. A run with no terminal
+# (CI, a script, an agent) must pass both, or it will hang here.
 $ wp zt make block hero
 Render this block in PHP (dynamic)? [y/N] n
 Give this block front-end JavaScript? [y/N] n
@@ -62,7 +84,7 @@ Success: Created src/blocks/hero (5 files)
 $ wp zt make block toggle --dynamic --view=module
 Success: Created src/blocks/toggle (7 files)
 
-# Nothing registers until the block is built: the Blocks module reads
+# Nothing registers until the block is built. The Blocks module reads
 # `build/blocks`, not the `src/blocks` written here.
 $ npm run build
 ```

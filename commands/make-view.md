@@ -7,9 +7,9 @@ Generate a view template.
 
 Writes `resources/views/<name>.php`, which the `views` module renders by that name. A name may contain slashes, so `wp zt make view admin-pages/settings` writes `resources/views/admin-pages/settings.php` and creates the directory.
 
-A template receives exactly what its caller passes, plus `$this` — the `views` module — so it renders a subview with the same `render()` call everything else uses. Nothing else is in scope, which is what keeps a template's inputs readable without opening it.
+A template gets only the variables its caller passes to `render()`, and `$this`, the `views` module. A template renders a subview with the same `render()` call.
 
-Needs the `views` module: `wp zt add views`. It arrives on its own with `admin-pages`, which renders its markup this way.
+Needs the `views` module: `wp zt add views`. `wp zt add admin-pages` adds it too, because a page renders its markup this way.
 
 ## Options
 

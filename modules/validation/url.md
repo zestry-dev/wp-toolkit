@@ -10,7 +10,7 @@ An absolute `http` or `https` address.
 public string $website;
 ```
 
-It is not fetched, so an address that is well formed but does not answer still passes.
+**`example.com` passes.** WordPress cleans the address first, and cleaning adds `http://` to an address with no scheme, so you get `http://example.com`. The address is not fetched, so a well-formed address that does not answer still passes.
 
 ## Methods
 
@@ -52,11 +52,9 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
-
-A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `sanitize( $value )`
 
@@ -72,4 +70,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

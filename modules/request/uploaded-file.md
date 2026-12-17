@@ -10,20 +10,20 @@ A file the request carried, as an object rather than five array keys.
 Type an argument as one of these and the file arrives on the property:
 
 ```php
-#[Property( 'The image to attach.' )]
+#[Property]
 public UploadedFile $image;
 
-#[Property( 'Every page of the document.' ), ListOf( UploadedFile::class )]
+#[ListOf( UploadedFile::class )]
 public array $pages;
 ```
 
-**Only a route or an AJAX action can take one.** An upload arrives as `multipart/form-data`, which is not JSON and has no place in a JSON Schema — so WordPress keeps uploads out of a request's parameters entirely, and an `Ability` declaring one is refused at registration rather than left waiting for input that can never come.
+The property is filled before `handle()` runs. You never construct one, except in a test.
 
-A file is therefore not validated against a schema the way every other argument is: it is absent from the route's published `args`, and all the checking there is to do is yours.
+**Only a route or an AJAX action can take one**, because an upload is not JSON. An [Ability](../abilities/ability.md) that declares one throws at registration. Nothing validates the file for you: call `is_ok()` or `store()`, which checks it.
 
 ## Storing one
 
-`store()` does the checking, so a route that just wants the file kept has three lines and no WordPress trivia in them.
+`store()` checks the upload, so a route that keeps the file needs three lines. It refuses a file that never arrived, and it only accepts the types WordPress allows.
 
 ```php
 public function handle( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
@@ -48,6 +48,7 @@ if ( $this->image->size > 5 * MB_IN_BYTES ) {
     return new \WP_Error( 'acme_image_too_large', __( 'Images must be under 5 MB.', 'acme-plugin' ), array( 'status' => 400 ) );
 }
 
+// 'mimes' maps a file-extension pattern, here `png`, to its media type.
 $stored = $this->image->store( array( 'mimes' => array( 'png' => 'image/png' ) ) );
 ```
 
@@ -61,7 +62,7 @@ public function __construct( public readonly string $name, public readonly strin
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The name the file had on the sender's machine`$type` — The media type the sender claimed, which is not evidence of anything`$tmp_name` — Where PHP put it, valid only until this request ends`$error` — One of PHP's `UPLOAD_ERR_*` constants`$size` — Its size in bytes |
+| **Parameters** | `$name` — The name the file had on the sender's machine`$type` — The media type the sender claimed. The sender chose it, so do not trust it`$tmp_name` — Where PHP put it, valid only until this request ends`$error` — One of PHP's `UPLOAD_ERR_*` constants`$size` — Its size in bytes |
 | **Return** | — |
 | **Throws** | — |
 
@@ -76,12 +77,12 @@ public function store( array $overrides = array() )
 |  | Details |
 |---|---|
 | **Parameters** | `$overrides` — Options for `wp_handle_upload()` |
-| **Return** | — |
+| **Return** | The array `file`, `url`, `type`, or the refusal |
 | **Throws** | — |
 
-Everything WordPress needs to be told for this to work from a REST request, told for you: the upload functions live in `wp-admin`, which a REST request has not loaded, and `wp_handle_upload()` otherwise looks for a form field REST never sends and refuses the file for missing it. `is_ok()` is checked first, so a file that never arrived comes back as an error rather than a confusing one from deeper down.
+It wraps `wp_handle_upload()` so that it works in a REST request. It checks `is_ok()` first, so a file that never arrived returns a clear error.
 
-Returns WordPress's own array on success — `file` (the absolute path), `url` and `type` — or a `WP_Error` carrying the status to answer with. Both error codes are core's own, so a client written against the media endpoints handles yours the same way.
+On success it returns WordPress's own array: `file` (the absolute path), `url` and `type`. Otherwise it returns a `WP_Error` carrying the status to answer with. Its codes are core's `rest_upload_no_data` and `rest_upload_unknown_error`, so a client written against the media endpoints handles them the same way.
 
 ```php
 $stored = $this->image->store();
@@ -93,11 +94,21 @@ if ( is_wp_error( $stored ) ) {
 
 `$overrides` is passed to `wp_handle_upload()`, so `mimes` narrows what is accepted and `unique_filename_callback` names the result. `test_form` is always false, whatever you pass.
 
+**In a test** no request carries a real upload, so build one from a fixture file of your own. Under WordPress's PHPUnit bootstrap a file that exists is accepted:
+
+```php
+$fixture = __DIR__ . '/fixtures/logo.png';
+$file    = new UploadedFile( 'logo.png', 'image/png', $fixture, UPLOAD_ERR_OK, filesize( $fixture ) );
+$stored  = $file->store();
+
+$this->assertFileExists( $stored['file'] );
+```
+
 This stores the file. Adding it to the media library is a second step: `wp_insert_attachment()` with the path this returns.
 
 ### `is_ok()`
 
-Whether the file actually arrived.
+Whether the file arrived.
 
 ```php
 public function is_ok(): bool
@@ -109,7 +120,7 @@ public function is_ok(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-A request can carry a file that did not: too large for the server, cut off part way, nowhere to write it. Ask before reading it.
+A request can carry a file that did not arrive. It may be too large for the server, cut off part way, or have nowhere to be written. Ask before reading.
 
 ### `get_error_message()`
 
@@ -139,4 +150,4 @@ public function to_array(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-`wp_handle_upload()` and `media_handle_sideload()` both take this array.
+Call `is_ok()` before passing this array to `media_handle_sideload()`. The sideload functions do not check that PHP received the file in this request.

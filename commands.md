@@ -48,8 +48,11 @@ needs that plugin to have been initialized — see [Getting started](../getting-
 * [`wp zt doctor`](doctor.md) — Check this plugin's module wiring for silent misconfiguration.
 * [`wp zt update`](update.md) — Re-copy the toolkit source this plugin already has.
 
-## Everything else
+## Inspect and configure
 
 * [`wp zt debug`](debug.md) — Turn this plugin's debug mode on or off.
 * [`wp zt describe`](describe.md) — Report what this plugin has, where each module looks, and what it expects.
+
+## Migrations
+
 * [`wp zt migrations squash`](migrations-squash.md) — Write a baseline: one migration that creates the schema all the others build up to.

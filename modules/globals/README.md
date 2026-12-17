@@ -3,9 +3,9 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/globals/README.md
 ---
 # Globals
 
-Provides an in-memory registry for values shared during one request.
+An in-memory registry for values shared during one request.
 
-Unlike Options, values are never written to the database. This is useful for request-scoped coordination: one module stores something another needs later in the same request, without a global or a database round trip.
+Unlike WordPress options, this module never writes to the database. One module can store a value, and another can read it later in the same request. Use it when two classes that don't know each other need the same object for one request.
 
 [Adding it](#adding-it)  ·  [Sharing a value across one request](#sharing-a-value-across-one-request)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -16,7 +16,7 @@ wp zt add globals
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Globals` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Globals::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Globals` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Globals::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -27,10 +27,10 @@ return array(
 
 ## Sharing a value across one request
 
-`has()` is the way to tell a stored `null` from an absent key — `get()` returns `null` for both.
+`has()` tells a stored `null` from an absent key. `get()` returns `null` for both.
 
 ```php
-$globals = $plugin->get( Globals::class );
+$globals = $this->with( Globals::class );
 
 $globals->set( 'current_job', $job );
 
@@ -51,7 +51,7 @@ $mode = $globals->get( 'render_mode', 'default' );
 
 ### `set( $key, $value )`
 
-Set a global value.
+Store a value under a key.
 
 ```php
 public function set( string $key, $value ): void
@@ -63,11 +63,9 @@ public function set( string $key, $value ): void
 | **Return** | — |
 | **Throws** | — |
 
-Setters here do not chain. Only `Plugin`'s builder methods are fluent.
-
 ### `get( $key, $fallback )`
 
-Get a global value.
+Read a stored value.
 
 ```php
 public function get( string $key, $fallback = null ): mixed
@@ -75,15 +73,15 @@ public function get( string $key, $fallback = null ): mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$key` — The registry key`$fallback` — The default value if key does not exist |
-| **Return** | The stored value or default |
+| **Parameters** | `$key` — The registry key`$fallback` — Returned when the key does not exist |
+| **Return** | The stored value, or `$fallback` |
 | **Throws** | — |
 
-Existence is checked with has() rather than a null comparison, so a value that was explicitly stored as null is returned as null and is not confused with a key that was never set.
+A value stored as null is returned as null. It is not confused with a key that was never set. The method checks existence with has() and not with a null comparison.
 
 ### `has( $key )`
 
-Check if a global value exists.
+Whether a value is stored under a key.
 
 ```php
 public function has( string $key ): bool
@@ -115,7 +113,7 @@ Removing something that was never there is not an error.
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -123,7 +121,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

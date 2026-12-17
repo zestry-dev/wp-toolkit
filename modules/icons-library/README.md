@@ -7,12 +7,15 @@ Discovers `resources/svg-icons/`  ·  Dependencies [`path`](../path/)
 
 Publishes your plugin's SVG icons, for the Icon block and for your own markup.
 
-An icon is a file in `resources/svg-icons/`. `arrow-right.php` registers as `{plugin-slug}/arrow-right` — offered in the editor's icon picker under a collection named after your plugin, served on the REST API at `wp/v2/icons`, and rendered in PHP as `$icons->get( 'arrow-right' )`. Requires WordPress 7.1 or newer.
+An icon is a file in `resources/svg-icons/`. `arrow-right.php` registers as `{plugin-slug}/arrow-right`. Requires WordPress 7.1 or newer.
 
-> \[!IMPORTANT]
-> **WordPress keeps a few SVG elements and throws the rest away.** It sanitizes every icon through `wp_kses()`. WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`, which silently empties an icon drawn as outlines rather than fills. WordPress 7.2 adds `<rect>`, `<circle>` and the stroke attributes. On both, a `<g>`, a `<use>` or an `<ellipse>` is removed, as is any attribute outside a short list. Export icons as filled paths if the plugin supports 7.1.
->
-> With your plugin's own debug mode on — `wp zt debug on` — an icon that would lose anything throws a `DiscoveryException` naming the file and what it lost, rather than registering something that renders as a blank square.
+A registered icon is available in three places:
+
+* The editor's icon picker, under a collection named after your plugin.
+* The REST API, at `wp/v2/icons`.
+* PHP, through `$icons->get( 'arrow-right' )`.
+
+Keep icons simple: filled paths, no `<g>` or `<use>`. WordPress removes the rest.
 
 [Adding it](#adding-it)  ·  [An icon](#an-icon)  ·  [A plain `.svg`, when that is all you need](#a-plain-svg-when-that-is-all-you-need)  ·  [Using one](#using-one)  ·  [Naming one something other than its file](#naming-one-something-other-than-its-file)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -23,7 +26,7 @@ wp zt add icons-library
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `IconsLibrary` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the hook key says when.** `IconsLibrary` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
@@ -36,7 +39,7 @@ return array(
 
 ## An icon
 
-**Write icons as `.php`.** The template echoes the SVG and returns what the icon is called, which is the only shape that lets the label be translated: one derived from a filename cannot be, and one kept in a second file has to be kept in step with the first.
+**Write icons as `.php`**, so the label can be translated. The template echoes the SVG and returns the icon's label.
 
 ```php
 <!-- resources/svg-icons/arrow-right.php -->
@@ -49,13 +52,24 @@ return array(
 );
 ```
 
-The label is what the picker shows and what a screen reader announces, so it is worth writing. Return nothing and it is built from the filename instead — `arrow-right.php` becomes "Arrow Right", which is serviceable and untranslated.
+The label is what the picker shows and what a screen reader announces. Return nothing and the label is built from the filename: `arrow-right.php` becomes "Arrow Right", which is not translated.
 
-An array rather than the label alone, so an icon can say a second thing later without every template that names itself having to change shape.
+## What WordPress keeps
+
+WordPress cleans every icon through `wp_kses()`, which keeps a few SVG elements and removes the rest:
+
+* WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`. Convert outlines to filled shapes, or an outlined icon renders empty.
+* WordPress 7.2 adds `<rect>`, `<circle>` and the stroke attributes.
+* On both versions, `<g>`, `<use>`, `<ellipse>` and any attribute outside a short list are removed.
+
+Export icons as filled paths if the plugin supports 7.1.
+
+> \[!IMPORTANT]
+> **An icon registers even when WordPress removes parts of it.** It then renders as a fragment or as nothing. In debug mode (`wp zt debug on`), a lossy icon throws a `DiscoveryException` naming the file and the loss.
 
 ## A plain `.svg`, when that is all you need
 
-A bare `.svg` in the same directory is registered too, straight from the file a designer exported — nothing to write, and WordPress reads it only when the icon is actually rendered.
+A bare `.svg` in the same directory is registered too, straight from the file a designer exported. You write nothing.
 
 ```php
 resources/svg-icons/
@@ -63,11 +77,13 @@ resources/svg-icons/
   logo.svg           a file: label built from the filename, read on demand
 ```
 
-The label is the whole of the difference. `logo.svg` is announced as "Logo" in every language, so reach for `.svg` where nobody reads the name — and rename the file to `.php` the moment somebody does. Both spellings of one name is an error rather than a preference: `arrow.php` and `arrow.svg` are one icon.
+The label is the only difference. `logo.svg` is announced as "Logo" in every language. Use `.svg` only when the label does not matter.
+
+`arrow.php` and `arrow.svg` are one icon. Two files with one name throw a DiscoveryException.
 
 ## Using one
 
-A module is asked for where it is needed rather than declared as a property, since building one boots it.
+Call `$this->with( IconsLibrary::class )` where you need the module.
 
 ```php
 public function render(): string {
@@ -79,25 +95,27 @@ public function render(): string {
 
 ## Naming one something other than its file
 
-`name` replaces the one taken from the filename, which is how an icon keeps a name a filename could not carry:
+`name` replaces the name taken from the filename, so an icon can have a name a filename cannot carry:
 
 ```php
 <!-- resources/svg-icons/logo-2024.php -->
 <svg …>…</svg>
 <?php
 return array(
-    'name'  => 'brand_mark',
+    'name'  => 'brand-mark',
     'label' => __( 'Acme logo', 'acme-plugin' ),
 );
 ```
 
-**Do not put your plugin slug in it.** WordPress names an icon `collection/icon-name`, and the collection *is* your plugin — so the name here is the bare half after the slash, and `{plugin-slug}/brand_mark` is what gets registered. A name you prefix yourself registers as `{plugin-slug}/{plugin-slug}-brand_mark`.
+**Do not put your plugin slug in `name`.** WordPress names an icon `collection/icon-name`, and the collection is your plugin. The `name` is the half after the slash, so `{plugin-slug}/brand-mark` is what registers.
 
-The filename stays the default, and stays the thing to reach for. A declared name is a second place the answer lives, so it earns its keep only when the file cannot be called what the icon is.
+A name you prefix yourself registers as `{plugin-slug}/{plugin-slug}-brand-mark`.
+
+Declare a name only when the file cannot be called what the icon is.
 
 ## Changing the defaults
 
-Group them
+To group icons into your own collections:
 
 ```php
 // bootstrap.php
@@ -117,9 +135,9 @@ return array(
 );
 ```
 
-You have one collection already, slugged with your plugin slug and labelled `{slug} icons` until you say otherwise. The callback runs on that hook, right before the module registers anything — which is what makes the `__()` calls safe, and why this module names a hook at all.
+You have one collection already, slugged with your plugin slug and labelled `{slug} icons` until you say otherwise. Translations are safe in the callback because it runs on `init`.
 
-An icon may name a collection another plugin registers, and this module refuses one it cannot find. If yours does, list it under `'init:20'` so that plugin gets its turn first.
+An icon may name a collection another plugin registers, and this module refuses one it cannot find. If yours does, list it under `'init:20'` so that plugin gets its turn first. The number after the colon is the hook priority, and the default is 10.
 
 ## Constants
 
@@ -147,9 +165,9 @@ public function add_collections( array $collections ): void
 | **Return** | — |
 | **Throws** | `InvalidArgumentException` — When an entry is an array without a label |
 
-Every icon belongs to exactly one collection, and WordPress groups the editor's picker by them. You already have one named after your plugin, registered for you and used by default — this is for splitting a larger set into groups a designer can find things in, or for a collection shared with another plugin of yours.
+Every icon belongs to one collection, and the editor's picker groups icons by collection. Your plugin already has a collection named after it. Declare more to split a large set into groups, or to share a collection with another plugin of yours.
 
-Keyed by slug, the same shape `bootstrap.php` uses for modules. A plain string is the label, and an array carries a description alongside it:
+Pass an array keyed by slug. A plain string is the label, and an array carries a description alongside it:
 
 ```php
 // bootstrap.php
@@ -176,9 +194,10 @@ return array(
 );
 ```
 
-A slug is registered exactly as given and is not namespaced to the plugin, matching WordPress's own unprefixed `core` — so choose slugs distinctive enough not to collide. One another plugin already registered is left as it is rather than replaced, and an icon may file itself under it.
+A slug is registered as given and is not prefixed with your plugin slug, like WordPress's own `core`. Choose slugs distinctive enough not to collide. A collection that another plugin already registered is left as it is, and an icon may file itself under it.
 
-**Call it from the entry's callback, as the example does.** A label and a description are both user-visible, so they want translating, and that callback runs on the boot hook rather than at plugin load, where a `__()` reports `_load_textdomain_just_in_time` on every request.
+> \[!IMPORTANT]
+> **Call `add_collections()` from the entry's callback, as the example does.** The callback runs right before the module registers collections, on `init` for an entry under `'init'`. A call at plugin load logs `_load_textdomain_just_in_time` every request, and one after boot registers nothing.
 
 ### `set_default_collection_details( $label, $description )`
 
@@ -194,11 +213,12 @@ public function set_default_collection_details( string $label, string $descripti
 | **Return** | — |
 | **Throws** | — |
 
-Its slug is your plugin slug and stays that way — this is the label a designer reads in the picker, and the description under it. Without one the label is `{slug} icons`, which is accurate and says nothing.
+Its slug stays your plugin slug. This sets the label the picker shows and the description under it.
 
-The description is empty by default and stays out of the registration entirely when it is: an absent description is honest, where a generated sentence occupies the space a real one would go in.
+* Without a label, the label is `{slug} icons`.
+* An empty description is left out of the registration.
 
-**Call it from the entry's callback**, for the reason `add_collections()` gives — both of these are read by a person, so both want translating.
+Call this from the entry's callback, for the reason `add_collections()` gives. A call after the module boots registers nothing.
 
 ### `get_discovered_icons()`
 
@@ -228,9 +248,9 @@ public function get_icon_name( string $name, ?string $collection = null ): strin
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced to the plugin, since icons share one registry with every other plugin on the site, and joined with the `/` that registry expects. Both halves are read exactly as written, so `arrow-right` in a plugin slugged `acme-plugin` registers as `acme-plugin/arrow-right`.
+Prefixed with your plugin slug and joined with the `/` the registry expects. Neither half is rewritten, so `arrow-right` in a plugin slugged `acme-plugin` registers as `acme-plugin/arrow-right`.
 
-An icon in a collection of its own is named for that collection instead, since the collection *is* the half before the slash.
+An icon in a collection of its own is named for that collection instead. The collection is the half before the slash.
 
 ### `get_collection_slug()`
 
@@ -246,7 +266,7 @@ public function get_collection_slug(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your plugin slug, which WordPress accepts as a collection slug by construction. It is what groups your icons in the editor's picker, and it is registered only if you actually have an icon to put in it.
+Your plugin slug, which WordPress accepts as a collection slug. It is registered only when you have an icon to put in it.
 
 ### `get( $name, $args, $collection )`
 
@@ -262,17 +282,19 @@ public function get( string $name, array $args = array(), ?string $collection = 
 | **Return** | The SVG markup, or an empty string if there is no such icon |
 | **Throws** | — |
 
-Takes the local name and applies your namespace, so `get( 'arrow-right' )` renders `{plugin-slug}/arrow-right`. The markup comes back sanitized and ready to echo.
+Takes the local name and adds your namespace, so `get( 'arrow-right' )` renders `{plugin-slug}/arrow-right`. The markup comes back sanitized and ready to echo. `$args` takes these keys:
 
-`size` is width and height in pixels, 24 by default; pass `null` to leave the SVG's own dimensions alone. `class` adds class names, and `label` is the text a screen reader announces — without one the icon is marked `aria-hidden`, which is right for an icon sitting beside its own label and wrong for one standing alone.
+* `size`: width and height in pixels, 24 by default. Pass `null` to keep the SVG's own dimensions.
+* `class`: class names to add.
+* `label`: the text a screen reader announces. Without one, the icon is marked `aria-hidden`. That suits an icon beside its own label and not one standing alone.
 
-The collection is worked out for you: an icon that filed itself under one of your own is still reached by its local name. Name the collection yourself only to tell two icons of the same name apart.
+An icon filed under one of your collections is still reached by its local name. Pass a collection only to tell two icons of the same name apart.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -280,7 +302,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

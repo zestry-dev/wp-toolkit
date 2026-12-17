@@ -5,19 +5,37 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/add.md
 
 Copy one or more feature modules into an initialized plugin.
 
-Requires `wp zt init` to have already run in this plugin (it reads zestry.json for the namespace chosen there, and the `lib` source root). Resolves each requested module's dependencies before copying anything, so `rest-api`, for example, also brings in `path` without needing to be asked for by name. Every `namespace Zestry\WPToolkit\...;` declaration and `use Zestry\WPToolkit\...;` import in each copied file is rewritten to the project's own namespace.
+Requires `wp zt init` to have run in this plugin first. The command reads `zestry.json` for the namespace chosen there. The files land in `lib/Core/`.
 
-A module already present at its destination is left untouched and logged as skipped. `wp zt update` is what brings it up to date, keeping your edits. `--force` replaces it with a fresh copy instead — after one confirmation for the whole batch, naming every file you have edited since it was copied — which is how a copied module goes back to exactly what the toolkit writes.
+The command resolves each requested module's dependencies before it copies anything. `wp zt add rest-api` also copies its dependencies (`path`, `validation` and `request`), without being asked for them by name. The [module index](../modules/README.md) says what each module does.
 
-Each copied module is also declared in the plugin's `bootstrap.php`, which is what builds it — so a module works the moment it arrives. With no `bootstrap.php` to append to, the entry line is printed for you to paste wherever the plugin declares its modules instead.
+Each copied file gets your plugin's own namespace.
 
-**Two modules need a newer WordPress than the rest**: `abilities` and `icons-library` both need 7.1. Both are measured against your entry file's own `Requires at least:` header — the version your users' sites are held to — rather than against the WordPress you are developing on, since a module that works here and not on the oldest site you support is a module you would ship broken. A header promising less, or missing entirely, refuses the whole batch and copies nothing, naming the version to set.
+A module already present at its destination is left untouched and logged as skipped. `wp zt update` brings it up to date and keeps your edits.
 
-Two modules also write build tooling outside their own tree. Everything either writes is additive: anything already there is kept as it is and reported as such.
+`--force` replaces it with a fresh copy instead, so the module goes back to exactly what the toolkit writes. The command asks once for the whole batch and names every file you have edited since the copy.
 
-`add blocks` writes the toolchain — the scripts and devDependencies in your package.json, a tsconfig.json, an eslint.config.mjs, a `.prettierrc.js` if you have no Prettier config already, and `build/`, `vendor/` and `node_modules/` in your .gitignore. It writes **no** `webpack.config.js`: `wp-scripts` finds every block by globbing for a `block.json` anywhere under `src/`, so blocks alone need no config file.
+If you updated the Composer package, run `wp zt update` first. `add` refuses to copy a module from the new release next to copied files from the old one. `wp zt make` can add a module too, so it refuses the same way.
 
-`add assets` writes the `webpack.config.js`, which is what lets one build produce all three directories — blocks, entries and shared packages. The JavaScript guide covers what it does, and why a stock `wp-scripts` setup cannot. It is the one tooling file `--force` replaces too, since the module reads the manifest it builds: `add assets --force` is how one written by an older release is brought up to date.
+The command declares each copied module in the plugin's `bootstrap.php`, which is what builds it. With no `bootstrap.php` to append to, the command prints the entry line. Paste it where your plugin declares its modules.
+
+> \[!IMPORTANT]
+> **`abilities` and `icons-library` need WordPress 7.1.** The command checks the `Requires at least:` header of your entry file, not the WordPress you develop on. A lower or missing header refuses the whole batch, so no module ships broken for your oldest supported site.
+
+Two modules also write build tooling outside their own tree. Everything either writes is additive: the command keeps anything already there and reports it.
+
+`add blocks` writes this toolchain:
+
+* the scripts and devDependencies in your package.json;
+* a tsconfig.json and an eslint.config.mjs;
+* a `.prettierrc.js`, if you have no Prettier config;
+* `build/`, `vendor/` and `node_modules/` in your .gitignore.
+
+It writes no `webpack.config.js`, because `wp-scripts` finds every block by globbing for a `block.json` anywhere under `src/`.
+
+`add assets` writes the `webpack.config.js`, which lets one build produce blocks, entries and shared packages. A stock `wp-scripts` setup cannot do that. The [JavaScript guide](../javascript.md) says why.
+
+`add assets --force` replaces that `webpack.config.js` too, which brings one from an older release up to date. The module reads the manifest the build writes.
 
 ## Options
 

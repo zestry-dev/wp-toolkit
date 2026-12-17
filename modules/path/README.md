@@ -3,11 +3,20 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/path/README.md
 ---
 # Path
 
-Provides utilities for accessing plugin files, directories, and URLs.
+Resolves paths and URLs for your plugin's files and directories.
 
-It derives all locations from the entry file held by the plugin.
+Every location is built from the main plugin file, the one with the `Plugin Name:` header.
 
-Resource paths are contained within the plugin root: a leading separator is trimmed, any parent-directory (`..`) segment and any NUL byte is rejected, and for a file that exists the real (symlink-resolved) target must still sit inside the plugin — so you cannot resolve a path outside the plugin, even through a symlink. A rejected path throws rather than answering falsy; pass `$allow_escape = true` to opt out of containment for a deliberate case, on the methods that offer it.
+A path must stay inside the plugin folder. `..`, a NUL byte, and a symlink that leaves the folder throw `InvalidArgumentException`. A refused path never returns a falsy value.
+
+Where a method offers it, pass `$allow_escape = true` to skip the check.
+
+## Writing outside uploads
+
+`get_plugin_protected_dir()` and `get_plugin_content_dir()` write to wp-content, outside the uploads folder.
+
+> \[!IMPORTANT]
+> **This is a rule of the wordpress.org plugin directory, not a technical limit.** Its review accepts such writes only from caching, backup and migration plugins, and may refuse any other plugin. Any other plugin should write files to `get_plugin_uploads_dir()`.
 
 [Adding it](#adding-it)  ·  [Resolving paths and URLs](#resolving-paths-and-urls)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -18,7 +27,7 @@ wp zt add path
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Path` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Path::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Path` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Path::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -29,8 +38,10 @@ return array(
 
 ## Resolving paths and URLs
 
+Inside a module, `$this->with( Path::class )` returns the module. Elsewhere, `$plugin->get( Path::class )` does, with `$plugin` being the `Plugin` built in your main plugin file.
+
 ```php
-$path = $plugin->get( Path::class );
+$path = $this->with( Path::class );
 
 // Absolute filesystem path to a file inside the plugin:
 require $path->get_plugin_path( 'resources/views/email.php' );
@@ -40,6 +51,11 @@ wp_enqueue_script( 'app', $path->get_plugin_url( 'assets/app.js' ) );
 
 // The plugin's own directory inside wp-content/uploads:
 $dir = $path->get_plugin_uploads_dir();
+
+// A value kept as a PHP file in wp-content/<slug>/protected, which OPcache
+// holds in memory. See put_protected_file() below.
+$path->put_protected_file( 'catalog', $catalog );
+$catalog = $path->get_protected_file( 'catalog', array() );
 ```
 
 ## Changing the defaults
@@ -62,7 +78,12 @@ public function get_plugin_url( string $path = '', array $query_args = array(), 
 | **Return** | The full resource URL |
 | **Throws** | `InvalidArgumentException` — When the path escapes the plugin root and escape is not allowed |
 
-Constructs a full URL to a plugin resource with optional query arguments. Path components are automatically URL-encoded. The resource path is contained within the plugin root unless containment is explicitly waived. The returned URL must still pass through esc_url()/esc_url_raw() at output time.
+Builds the URL of a plugin resource, with optional query arguments:
+
+* Each path segment is URL-encoded.
+* The path must stay inside the plugin root unless you pass `$allow_escape`.
+
+Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
 
 ### `get_plugin_path( $path, $allow_escape )`
 
@@ -78,7 +99,7 @@ public function get_plugin_path( string $path = '', bool $allow_escape = false )
 | **Return** | The full file system path |
 | **Throws** | `InvalidArgumentException` — When the path escapes the plugin root and escape is not allowed |
 
-Constructs a full file system path to a plugin resource. The resource path is contained within the plugin root unless containment is explicitly waived.
+Builds the full file system path of a plugin resource. The path must stay inside the plugin root unless you pass `$allow_escape`.
 
 ### `plugin_file_exists( $path )`
 
@@ -94,7 +115,7 @@ public function plugin_file_exists( string $path = '' ): bool
 | **Return** | True if the resource exists, false otherwise |
 | **Throws** | `InvalidArgumentException` — When the path escapes the plugin root |
 
-A path that escapes the plugin root throws rather than answering false, and there is no `$allow_escape` opt-out here — so validate anything that came from request input before passing it in.
+A path that escapes the plugin root throws and does not return false. This method has no `$allow_escape` option. Validate anything that came from request input before you pass it in.
 
 ### `is_plugin_dir( $path )`
 
@@ -124,6 +145,8 @@ public function get_uploads_dir(): string
 | **Return** | The uploads directory path without trailing slash |
 | **Throws** | — |
 
+The plugin's own folder inside it is `get_plugin_uploads_dir()`.
+
 ### `get_plugin_uploads_dir()`
 
 Get the plugin-specific uploads directory.
@@ -138,7 +161,7 @@ public function get_plugin_uploads_dir(): string
 | **Return** | The plugin uploads directory path |
 | **Throws** | `RuntimeException` — When the directory cannot be created |
 
-Creates the directory if it does not exist.
+It is a subfolder of the uploads directory named with the plugin slug. The method creates it if it does not exist.
 
 ### `get_plugin_upload_url( $path, $query_args, $allow_escape )`
 
@@ -154,71 +177,109 @@ public function get_plugin_upload_url( string $path = '', array $query_args = ar
 | **Return** | The full upload resource URL |
 | **Throws** | `InvalidArgumentException` — When the path escapes the uploads directory and escape is not allowed |
 
-Constructs a URL to a resource in the plugin uploads directory. Path components are URL-encoded, matching get_plugin_url(). The resource path is contained within that directory unless containment is explicitly waived. The returned URL must still pass through esc_url()/esc_url_raw() at output time.
+Builds the URL of a resource in the plugin uploads directory:
 
-### `get_plugin_private_dir()`
+* Each path segment is URL-encoded, as in get_plugin_url().
+* The path must stay inside that directory unless you pass `$allow_escape`.
 
-Get the plugin's private directory, for files no browser should load.
+Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
+
+### `get_plugin_protected_dir()`
+
+Get the directory for PHP files that only your plugin loads, never a visitor's browser.
 
 ```php
-public function get_plugin_private_dir(): string
+public function get_plugin_protected_dir(): string
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | The plugin private directory path |
+| **Return** | The plugin protected directory path |
 | **Throws** | `RuntimeException` — When the directory cannot be created |
 
-`uploads/<slug>/<private folder>`, without a trailing slash: logs, exports, caches, anything a visitor must not be able to download. Creates the directory if it does not exist, and guards it four ways, since no single guard works on every server:
+The path is `wp-content/<slug>/protected`, without a trailing slash. On multisite it adds a folder per site (`protected/<blog id>`). The method creates the directory if it does not exist.
 
-* an `.htaccess` refusing every request, which Apache obeys;
-* an `index.php` holding only a comment, so a server listing directories lists nothing;
-* a folder name nobody can guess, made once per site and kept in the
-  `<slug>_private_folder` option. On nginx, which ignores `.htaccess`, this is the protection;
-* permissions for its owner only (`0700`), set when a web request creates
-  it. That stops a web server running as another user than PHP, as on cPanel, and does nothing where both are one user.
+An `.htaccess` protects it on Apache. On nginx, which ignores `.htaccess`, each file exits unless WordPress loaded it. `put_protected_file()` writes every file that way.
 
-Nothing here can stop a server that serves the folder anyway. When a file must be unreadable even then, write it with `put_private_file()`, which encrypts it.
+See "Writing outside uploads" above for the wordpress.org rule.
 
-Inside uploads, like `get_plugin_uploads_dir()`, because that is the one place wordpress.org lets a plugin write files, and the place hosts keep writable. On multisite each site has its own uploads directory, so each gets its own private folder.
+### `put_protected_file( $name, $value )`
 
-### `put_private_file( $name, $contents )`
-
-Write a file to the private directory, encrypted.
+Store a value in a protected file.
 
 ```php
-public function put_private_file( string $name, string $contents ): void
+public function put_protected_file( string $name, mixed $value ): void
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The file's path inside the private directory, e.g. `exports/2026-12.csv``$contents` — What to store |
+| **Parameters** | `$name` — Any non-empty string. It is hashed into the file name`$value` — Arrays, strings, numbers, booleans and null, nested |
 | **Return** | — |
-| **Throws** | `InvalidArgumentException` — When the name is empty or leaves the private directory`RuntimeException` — When the file cannot be written |
+| **Throws** | `InvalidArgumentException` — When the name is empty, or the value holds an object, a closure or a resource`RuntimeException` — When the directory or the file cannot be written |
 
-The one protection that holds on any server: even where the folder's guards fail and somebody downloads the file, what they get is ciphertext. `get_private_file()` reads it back. The key comes from the site's salts and this plugin's slug, so nothing is stored to protect, and another plugin cannot read your files.
+The file is PHP that returns the value. OPcache keeps it in memory, and `get_protected_file()` reads it back without unserializing.
 
-> \[!WARNING]
-> **Changing the site's secure-auth key (`SECURE_AUTH_KEY`) makes every file written before unreadable.** Good for caches, exports and anything you can make again; for a record you must keep, such as an audit log, use the database.
+* Arrays, strings, numbers, booleans and null, nested, are stored through `var_export()` and come back exactly as stored.
+* A reader never sees half of a file.
+* Where OPcache is off, each read compiles the file again. For a large value that costs more than an option would.
 
-The file is written to a temporary name and renamed into place, so a reader never sees half of it. A name with a slash nests, creating the folders it needs.
+Every new name is a new file. Do not use user input as a name, or you create unlimited files.
 
-### `get_private_file( $name )`
+Each read loads the whole value, so bound its size. Store what your plugin built, and not what a request sent as it arrived.
 
-Read a file written by `put_private_file()`.
+The values are not encrypted, so keep secrets such as API keys elsewhere.
+
+> \[!CAUTION]
+> **Treat the protected directory as code.** Anything that can write there can run PHP on the site, so never let another tool write files there.
+
+After a write from WP-CLI or another server, a web request may keep the old value until OPcache revalidates.
+
+### `get_protected_file( $name, $fallback )`
+
+Read a value written by `put_protected_file()`.
 
 ```php
-public function get_private_file( string $name ): ?string
+public function get_protected_file( string $name, mixed $fallback = null ): mixed
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The file's path inside the private directory |
-| **Return** | The stored contents, or null |
-| **Throws** | `InvalidArgumentException` — When the name is empty or leaves the private directory |
+| **Parameters** | `$name` — The name the value was stored under`$fallback` — Returned when there is no value |
+| **Return** | The stored value, or `$fallback` |
+| **Throws** | `InvalidArgumentException` — When the name is empty |
 
-Null for a file that is missing, and equally for one that does not decrypt: edited, cut short, written before the salts changed, or not written by this plugin. From here those are one event.
+Returns `$fallback` when the file is missing, does not parse, or does not hold a value written by this module.
+
+### `has_protected_file( $name )`
+
+Whether a value is stored under this name.
+
+```php
+public function has_protected_file( string $name ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The name the value was stored under |
+| **Return** | True when a readable value is stored, whatever it is |
+| **Throws** | `InvalidArgumentException` — When the name is empty |
+
+Unlike `null !== get_protected_file()`, it tells a stored `null` from a missing file.
+
+### `delete_protected_file( $name )`
+
+Delete a protected file. Deleting what was never there is not an error.
+
+```php
+public function delete_protected_file( string $name ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The name the value was stored under |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the name is empty |
 
 ### `get_plugin_content_dir( $folder )`
 
@@ -236,12 +297,17 @@ public function get_plugin_content_dir( string $folder = '' ): string
 
 Returns `WP_CONTENT_DIR[/<parent>]/<slug>` without a trailing slash, e.g. `get_plugin_content_dir( 'cache' )` is `wp-content/cache/<slug>`. Creates the directory if it does not exist.
 
-Unlike the uploads directory this is not per-site on multisite: every site gets the same folder, so a caller that needs one per site adds a blog-id folder itself.
+On multisite, unlike the uploads directory, this folder is shared by every site. If you need one per site, add a blog-id folder yourself.
 
-> \[!WARNING]
-> **wordpress.org accepts this only from a plugin that needs it,** such as a caching, backup or migration plugin. Any other plugin there writes files to `get_plugin_uploads_dir()`, or to `get_plugin_private_dir()` for files no browser should load.
+See "Writing outside uploads" above for the wordpress.org rule.
 
-`$folder` must stay inside wp-content: an absolute path (a leading separator or a drive letter), a parent-directory (`..`) segment and a NUL byte are rejected, there is no `$allow_escape` opt-out.
+With no `$folder`, it is `wp-content/<slug>`. Pass a subfolder name, such as `cache`, for your own files, so they stay clear of `protected/`.
+
+`$folder` must stay inside wp-content. The method throws for these, and there is no `$allow_escape` option:
+
+* An absolute path (a leading separator or a drive letter).
+* A parent-directory (`..`) segment.
+* A NUL byte.
 
 ### `get_plugin_content_url( $folder, $path, $query_args, $allow_escape )`
 
@@ -257,11 +323,18 @@ public function get_plugin_content_url( string $folder = '', string $path = '', 
 | **Return** | The full content resource URL |
 | **Throws** | `InvalidArgumentException` — When the parent is absolute or escapes wp-content, or the path escapes the plugin content directory and escape is not allowed |
 
-Constructs a URL to a resource in the plugin wp-content directory (see get_plugin_content_dir()), built from content_url(). Path components are URL-encoded, matching get_plugin_url(). The resource path is contained within that directory unless containment is explicitly waived; `$folder` is always contained in wp-content. Not per-site on multisite. Does not create the directory. The returned URL must still pass through esc_url()/esc_url_raw() at output time.
+Builds the URL of a resource in the plugin's wp-content directory (see get_plugin_content_dir()), from `content_url()`:
+
+* Each path segment is URL-encoded.
+* The path must stay inside that directory unless you pass `$allow_escape`.
+* `$folder` must always stay inside wp-content.
+* The method does not create the directory.
+
+Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
 
 ### `read_file_header( $file, $header )`
 
-Read one header from a file's opening comment, the way WordPress reads a plugin's or a theme's.
+Read one header from a file's opening comment.
 
 ```php
 public function read_file_header( string $file, string $header ): ?string
@@ -273,19 +346,19 @@ public function read_file_header( string $file, string $header ): ?string
 | **Return** | The header's value, trimmed; null when the file does not exist or does not declare it |
 | **Throws** | — |
 
-A header is a `Name: value` line near the top of the file: in a PHP file's opening comment (`<?php // Expires: 1763380000`), a docblock, or a stylesheet's first comment. This is `get_file_data()`, the function behind `Version:` in your entry file and `Theme Name:` in a `style.css`, so it reads only the first 8 KB and never runs the file.
+A header is a `Name: value` line near the top of the file. It can sit in a PHP file's opening comment (`<?php // Expires: 1763380000`), a docblock, or a stylesheet's first comment.
 
-The name is matched without regard to case, and the first line naming it wins.
+It reads the header comment that WordPress reads for `Version:` in a plugin file. It never runs the file. The name match ignores case, and the first line naming it wins.
 
 ```php
 $version = $path->read_file_header( $path->get_plugin_path( 'blocks/hero/style.css' ), 'Version' );
 ```
 
-The path is used as given and is not resolved against the plugin root, as for `include_file()`.
+The path is used as given and is not resolved against the plugin root, like `include_file()`.
 
 ### `include_file( $file, $data, $scope )`
 
-Include a PHP file, keeping both halves of what it produced.
+Include a PHP file, keeping both its return value and its output.
 
 ```php
 public function include_file( string $file, array $data = array(), ?object $scope = null ): array
@@ -297,23 +370,23 @@ public function include_file( string $file, array $data = array(), ?object $scop
 | **Return** | What it returned, and what it printed |
 | **Throws** | — |
 
-A PHP file that is data rather than a class produces two things and PHP throws one of them away depending on how you call it: `include` hands back what the file returned and lets its output escape to the page, while output buffering keeps the output and discards the return. This keeps both — `returned` is the value, `buffer` is the output, exactly as written and not trimmed.
+`include` gives you the return value but lets the output print. This method returns both, as `array( 'returned' => ..., 'buffer' => ... )`. `buffer` is the output, exactly as written and not trimmed.
 
-That pairing is what lets one file be a picture *and* say what it is called: a template echoes its markup and returns `array( 'label' => __( … ) )`, so the label is translated in the file it describes rather than derived from a filename, which cannot be translated at all.
+So one file can be a template and also say what it is called. It echoes its markup and returns `array( 'label' => __( … ) )`, a label that is translated in the file it describes.
 
-`returned` is exactly what PHP reports, which for a file that returns nothing is the integer `1` — so check the type you expected before reading anything out of it.
+`returned` is exactly what PHP reports. A file that returns nothing gives the integer `1`, so check the type before you read it.
 
-Inside the file, `$this` is `$scope`, or this module when none is given. `Views` passes itself, which is what makes a subview `$this->render( … )` from inside a template.
+Inside the file, `$this` is `$scope`, or this module when you pass none. `Views` passes itself, which makes `$this->render( … )` a subview call from inside a template.
 
-Each key in `$data` becomes a local variable. Only names beginning `__include_` are reserved — the scope holds two of them and nothing else — so every ordinary key arrives, `file` and `data` included.
+Each key in `$data` becomes a local variable. Do not use names that begin with `__include_`.
 
-The path is used as given and is not resolved against the plugin root: a caller that took the name from anything but its own source should resolve and contain it first, the way `Views` does before calling here.
+The path is used as given and is not resolved against the plugin root. If the name came from anything but your own source, resolve and contain it first, as the [`Views`](../views/README.md) module does.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -321,7 +394,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

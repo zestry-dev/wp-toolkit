@@ -5,11 +5,16 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-action.md
 
 Generate a new AJAX action.
 
-The Ajax module discovers it. On an AJAX request for one of your actions it requires only the matching file in `resources/actions/` and maps the `AjaxAction` it returns onto `wp_ajax_{plugin}-{action}` — plus the matching `wp_ajax_nopriv_` hook if the action opts logged-out visitors in. Writing the file is the whole registration; nothing has to be declared anywhere.
+The Ajax module discovers it. On an AJAX request for one of your actions, it requires only the matching file in `resources/actions/`. Writing the file is the whole registration.
 
-The action's `handle()` throws "handle() is not written yet" until you write it; the message names the action.
+The module maps the `AjaxAction` the file returns onto these hooks:
 
-Needs the `ajax` module, so run `wp zt add ajax` first if you have not already.
+* `wp_ajax_{plugin}-{action}`;
+* `wp_ajax_nopriv_`, if the action opts logged-out visitors in.
+
+`handle()` throws until you write it.
+
+Needs the `ajax` module. If the plugin has none, the command offers to add it.
 
 ## Options
 
@@ -20,7 +25,7 @@ Needs the `ajax` module, so run `wp zt add ajax` first if you have not already.
   Overwrite an existing file without asking, for an unattended run.
 
 * **`[--extends=<class>]`**\
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace; the generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 ## Examples
 

@@ -7,13 +7,23 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/site-health/health-check.md
 
 One check on the Site Health screen.
 
-A file in `resources/health-checks/` returns one of these. Its filename is the check's identifier, so `api-key.php` becomes `{plugin-slug}-api-key` on the screen.
+A file in `resources/health-checks/` returns one of these. Its filename is the check's identifier. For plugin `acme-plugin`, `api-key.php` becomes `acme-plugin_api-key`.
 
-Site Health is the supported way to see a site you cannot log into: a user copies the report into a support ticket. A check that says "the API key is missing" saves the round trip that starts with "what does your settings page show?".
+If you rename the file, the id changes. Code that unhooked the old id stops working.
+
+`run()` returns the result of one of three helpers:
+
+| Helper | Meaning |
+| --- | --- |
+| `good()` | Everything is as it should be. |
+| `recommended()` | Worth improving, but nothing is broken. |
+| `critical()` | Something is broken and the user should act. |
 
 ## A check
 
-`run()` returns one of `good()`, `recommended()` or `critical()`. Reach any declared module with `$this->with( … )`, so the check reads real state rather than guessing.
+Reach any module with `$this->with( … )`, so the check reads real state rather than guessing. This one reads a setting from [`Options`](../options/README.md).
+
+`$description` and `$actions` are printed as HTML on the administrator's Site Health screen. Escape with `esc_html()` anything you did not write yourself: a stored setting, a remote response or an error message. Escape a link's address with `esc_url()`, as the example does.
 
 ```php
 use Acme\Plugin\Core\Modules\SiteHealth\HealthCheck;
@@ -64,30 +74,35 @@ use Acme\Plugin\Core\Modules\SiteHealth\HealthCheck;
 
 return new class() extends HealthCheck {
 
-	// The test id is this file's name -- {plugin-slug}-example. Renaming the
-	// file registers a different test, so a filter or mu-plugin that removed
-	// the old one silently stops removing anything.
+	// The test id is this file's name: {plugin-slug}_example. If you rename the
+	// file, it registers a different test.
+	//
+	// A filter or mu-plugin that removed the old test no longer removes
+	// anything.
 
 	// The name shown for this check on the Site Health screen.
 	public function label(): string {
 		return \__( 'Example', 'acme-plugin' );
 	}
 
-	// The check itself. Return good(), recommended() or critical() -- each
-	// takes a sentence explaining what it found, and optionally some HTML
-	// linking to wherever the problem is fixed.
+	// The check itself. Return good(), recommended() or critical(). Each takes a
+	// sentence that says what the check found. It can also take some HTML that
+	// links to where the problem is fixed.
 	//
-	// This runs on the Site Health screen and on the weekly cron behind it,
-	// so keep it quick and free of side effects. Reach any declared module
-	// with `$this->with( Options::class )` and report real state rather than
-	// guessing.
+	// Both are printed as HTML on the administrator's screen. Escape anything you
+	// did not write with esc_html(), such as a stored setting, a remote response
+	// or an error message. Escape a link's address with esc_url().
+	//
+	// This runs on the Site Health screen and on the weekly cron behind it. Keep
+	// it fast and free of side effects. Reach any declared module with
+	// `$this->with( Options::class )`.
 	public function run(): array {
 		return $this->good( \__( 'Everything looks fine.', 'acme-plugin' ) );
 	}
 
-	// Which category this check is filed under, and the colour beside it.
-	// Defaults to your plugin's name, which groups your checks together.
-	// Override to use one of WordPress's own, e.g. 'Performance'.
+	// The category this check is filed under, and the color beside it. The
+	// default is your plugin's name, which groups your checks together. Return one
+	// of WordPress's own categories instead, such as 'Performance'.
 	//
 	// public function badge_label(): string {
 	//     return \__( 'Performance', 'acme-plugin' );
@@ -157,7 +172,7 @@ abstract public function run(): array
 | **Return** | The result, as WordPress expects it |
 | **Throws** | — |
 
-Runs on the Site Health screen and on the weekly cron that populates it, so keep it quick and avoid side effects. Return `good()`, `recommended()` or `critical()`.
+Keep it fast and free of side effects. Return `good()`, `recommended()` or `critical()`.
 
 ## Methods you can use
 
@@ -175,11 +190,11 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since `site_status_tests` is one array shared by every plugin: `api-key.php` gives `{plugin-slug}-api-key`. Useful for logging which check reported, since that is the name the report shows.
+Your filename with the plugin slug prefixed, as in the class description. Use it to unhook this check from the `site_status_tests` filter. The Site Health Info report shows this name.
 
 ### `badge_label()`
 
-The category this check is filed under on the screen.
+The label of the badge beside this check.
 
 ```php
 public function badge_label(): string
@@ -191,11 +206,13 @@ public function badge_label(): string
 | **Return** | A short, translated badge label |
 | **Throws** | — |
 
-Defaults to your plugin's name, which is usually what you want — it groups your checks together and tells a reader whose check failed. Override to use one of WordPress's own categories, such as `Performance` or `Security`.
+WordPress shows the badge as a colored pill on the Status tab, for a category such as `Performance`. The default is your plugin's name, which groups your checks and tells a reader whose check failed.
+
+Override it to use a WordPress category such as `Security`.
 
 ### `badge_color()`
 
-The colour of the badge beside the category.
+The color of the badge. See `badge_label()`.
 
 ```php
 public function badge_color(): BadgeColor
@@ -223,7 +240,7 @@ final protected function site_health(): SiteHealth
 
 ### `good( $description, $actions )`
 
-Nothing to do.
+Nothing to do. Returns the result array for `run()` to return.
 
 ```php
 protected function good( string $description, string $actions = '' ): array
@@ -231,7 +248,7 @@ protected function good( string $description, string $actions = '' ): array
 
 |  | Details |
 |---|---|
-| **Parameters** | `$description` — What is fine, in a sentence`$actions` — Optional HTML, usually a link |
+| **Parameters** | `$description` — What is fine, in a sentence. Printed as HTML: escape what you did not write`$actions` — Optional HTML, usually a link. Escaped by you |
 | **Return** | `array` |
 | **Throws** | — |
 
@@ -245,7 +262,7 @@ protected function recommended( string $description, string $actions = '' ): arr
 
 |  | Details |
 |---|---|
-| **Parameters** | `$description` — What could be better, in a sentence`$actions` — Optional HTML, usually a link to where to fix it |
+| **Parameters** | `$description` — What could be better, in a sentence. Printed as HTML: escape what you did not write`$actions` — Optional HTML, usually a link to where to fix it. Escaped by you |
 | **Return** | `array` |
 | **Throws** | — |
 
@@ -259,7 +276,7 @@ protected function critical( string $description, string $actions = '' ): array
 
 |  | Details |
 |---|---|
-| **Parameters** | `$description` — What is wrong and what it costs, in a sentence`$actions` — Optional HTML, usually a link to where to fix it |
+| **Parameters** | `$description` — What is wrong and what it costs, in a sentence. Printed as HTML: escape what you did not write`$actions` — Optional HTML, usually a link to where to fix it. Escaped by you |
 | **Return** | `array` |
 | **Throws** | — |
 
@@ -299,7 +316,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

@@ -5,13 +5,18 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-ability.md
 
 Generate an ability.
 
-Writes a file into the plugin's `resources/abilities/` directory, where the Abilities module discovers it. The filename becomes the ability's name, so `create-order` registers as `{plugin-slug}/create-order` — reachable over the REST API and offered to any MCP adapter on the site.
+Writes a file into the plugin's `resources/abilities/` directory, where the Abilities module discovers it. The filename becomes the ability's name. `create-order` registers as `{plugin-slug}/create-order`.
 
-WordPress matches both halves of that name against `^[a-z0-9-]+$` and refuses anything else, so a name outside it is written as the one it accepts and the command says what it wrote: `create_order` lands as `resources/abilities/create-order.php`.
+The ability is reachable over the REST API, and offered to any MCP adapter on the site. An MCP adapter is what lets an AI agent call abilities.
 
-`handle()` throws a `LogicException` ("handle() is not written yet", naming the ability) until you write it, so calling the ability before then fails loudly.
+WordPress matches both halves of that name against `^[a-z0-9-]+$` and refuses anything else. The command writes a name outside that pattern as the one WordPress accepts and says what it wrote. `create_order` lands as `resources/abilities/create-order.php`.
 
-**Two of the generated methods are placeholders, not defaults to keep.** `effect()` returns `Effect::Read` and `is_public()` returns `false`, because those are the two answers that cannot do any harm if you never revisit them — a read-only ability nothing outside your PHP can call. An ability that writes has to say so, or WordPress answers the wrong HTTP method with a 405; and one nothing can reach is one no agent will find. Both are commented in the file with what to weigh.
+`handle()` throws until you write it.
+
+> \[!IMPORTANT]
+> **`effect()` and `is_public()` in the generated file are placeholders to revisit.** They return `Effect::Read` and `false`: a read-only ability that nothing outside your PHP can call. An ability that writes must say so, or WordPress answers its POST, PUT or DELETE request with a 405.
+
+The file comments both methods with what to weigh.
 
 ## Options
 
@@ -19,10 +24,10 @@ WordPress matches both halves of that name against `^[a-z0-9-]+$` and refuses an
   The ability's local name, in kebab-case, e.g. `create-order`.
 
 * **`[--extends=<class>]`**\
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace; the generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 * **`[--yes]`**\
-  Answer both prompts without reading input: overwrite an existing file, and add the `abilities` module when this plugin has none.
+  Skip every prompt: overwrite an existing file, and add the `abilities` module when the plugin has none.
 
 ## Examples
 

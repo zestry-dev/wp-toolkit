@@ -6,13 +6,18 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/validation/not-blank.md
 A string with at least one character that is not a space.
 
 ```php
-#[Property( 'Your name.' ), NotBlank, Length( max: 80 ), Sanitize( 'trim' )]
+#[NotBlank, Length( max: 80 ), Sanitize( 'trim' )]
 public string $name;
 ```
 
-It judges the value as it was sent, like every other rule, so it is what keeps `Sanitize( 'trim' )` from turning three spaces into an empty name. Any kind of space counts as blank, the non-breaking one pasted from a document included.
+Like every rule's check, it judges the value once cleaned. With `Sanitize( 'trim' )`, three spaces reach it as an empty name and are refused. `Length( min: 1 )` cannot do that, because a schema keyword judges what was sent.
 
-It states no schema keyword, so it combines with `Length` and `Pattern` freely, and a caller learns of it from the refusal rather than the schema. `null` passes where the property's type allows it, and a value that is not a string is left to its type.
+Any kind of space counts as blank, including the non-breaking space pasted from a document.
+
+* It states no schema keyword, so it combines with `Length` and `Pattern`.
+* A caller learns of it from the refusal, not from the schema.
+* `null` passes where the property's type allows it.
+* A value that is not a string is left to its type.
 
 ## Methods
 
@@ -26,7 +31,7 @@ public function check( mixed $value ): ?string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$value` — The value, as it was sent |
+| **Parameters** | `$value` — The value, once cleaned |
 | **Return** | Null when the value is fine, or the message saying what is wrong |
 | **Throws** | — |
 
@@ -40,11 +45,9 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
-
-A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `get_schema()`
 
@@ -74,4 +77,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

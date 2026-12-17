@@ -3,9 +3,9 @@ url: https://zestry-dev.github.io/wp-toolkit/kernel/bootable.md
 ---
 # Bootable
 
-Marks a module that does something without being called.
+Runs a module's `on_boot()` when a hook fires.
 
-Most of a plugin only works when called: `Path` resolves a path when asked, `Views` renders when asked. A few act under their own steam — binding a hook, registering a post type, walking a directory — and those implement this.
+List the module under a hook key in `bootstrap.php`. When that hook fires, the plugin builds the module and calls `on_boot()`.
 
 ```php
 class Shortcode extends Module implements Bootable {
@@ -16,31 +16,29 @@ class Shortcode extends Module implements Bootable {
 }
 ```
 
-**The `implements` clause is the declaration** — so what a module does without being asked is visible before you read the body.
-
-Every module is listed in `bootstrap.php` either way. What this changes is *where*: a module implementing it goes under the hook it acts on, and the top level throws for one that does — because the top level is for modules that do nothing until something asks, and this one cannot keep that promise.
-
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
-        Shortcode::class,
-    ),
+    'init'    => array( Shortcode::class ),   // on init, at priority 10
+    'init:20' => array( Banner::class ),      // on init, at priority 20
 );
 ```
+
+Listed with no hook key, a `Bootable` module throws, because nothing would call `on_boot()`. When the hook has already fired, `Plugin::run()` builds the module at once. A module without this interface runs only when your code calls it.
 
 ## Methods
 
 ### `on_boot()`
 
-What this module does on its own.
+Runs once, when the hook the module is listed under fires.
 
 ```php
 public function on_boot(): void
 ```
 
-Runs once, when the plugin builds the module — which is what listing it in `bootstrap.php` causes.
+> \[!IMPORTANT]
+> **Under the plugin's loaded hook, `on_boot()` can run before `pluggable.php` and `init`.** The loaded hook is `{plugin-slug}_loaded`, which your entry file fires when it calls `run()`. Then there is no current user, and `current_user_can()`, `wp_mail()` and the nonce functions are undefined.
 
-**Bind hooks here; do the work in them.** An entry file that calls `run()` as it loads — which is the documented shape, and what `ActivationHandler` requires — reaches this before WordPress has required `pluggable.php`, so there is no current user yet: `current_user_can()`, `wp_mail()` and the nonce functions are not defined and calling one is a fatal. It is also before `init`, so `__()` here asks for a text domain nothing has loaded. `$wpdb` *is* up, so a query works — but it runs on every request, including the ones that never needed it.
+Add your hooks in `on_boot()` and do the work inside them.
 
-`Module::on_wp_init()` is the way out of all three, and where anything a module registers belongs.
+Before `init`, `__()` cannot load your text domain. Under `init`, it works.

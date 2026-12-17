@@ -5,9 +5,9 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-update-handler.md
 
 Generate an update handler.
 
-Writes a class extending `UpdateHandler`, which runs once after your plugin's code changes, and declares it in `bootstrap.php` so the plugin builds it. A plugin usually has one, alongside its activation handler.
+Writes a class extending `UpdateHandler` and declares it in `bootstrap.php`, so the plugin builds it. The class runs once after your plugin's code changes. A plugin usually has one, beside its activation handler.
 
-It exists because WordPress has no update hook. `activate_{plugin}` does not fire on an update — the plugin stays active throughout — and `upgrader_process_complete` runs while the previous release is still in memory, and never fires at all for a file copied in over FTP. So the handler compares your `Version:` header against the version it recorded last time, which catches every way an update can arrive.
+WordPress has no hook for "this plugin was updated". The handler compares your `Version:` header with the version it recorded last time. That works for every way an update can arrive, including a file copied in over FTP.
 
 ## Options
 
@@ -22,6 +22,6 @@ It exists because WordPress has no update hook. `activate_{plugin}` does not fir
 ```bash
 # Generate lib/Modules/Update.php and declare it.
 $ wp zt make update-handler Update
-Declared in bootstrap.php under `admin_init`.
+Declared in bootstrap.php under `admin_init|cli_init`.
 Success: Created lib/Modules/Update.php
 ```

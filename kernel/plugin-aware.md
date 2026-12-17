@@ -5,25 +5,19 @@ url: https://zestry-dev.github.io/wp-toolkit/kernel/plugin-aware.md
 
 Contract for objects the plugin can wire.
 
-An object implementing this interface can be given the shared plugin, which is what lets it reach every module through `with()`. The `WithPlugin` trait provides a conforming implementation, so a class using the trait only has to declare that it implements this.
+An object implementing this interface can be given the shared plugin. The plugin builds a module from `bootstrap.php`. It only wires an object that something else made, which means handing it the plugin.
 
-`Module` already does both. This is for everything else the plugin wires but does not build — a CLI command, an AJAX action, an admin page, anything a discovered file returns — which reaches its dependencies exactly the way a module does.
+The interface only stores the plugin. `with()`, which reaches every module, comes from the `WithPlugin` trait. A class using the trait also declares `implements PluginAware`.
+
+These base classes already do both, so you add nothing to a subclass of them:
+
+* `Module`
+* a CLI `Command`
+* an `AjaxAction`
+* an `AdminPage`
+* anything else a discovered file returns
 
 ## Methods
-
-### `set_plugin( $plugin )`
-
-Assign the shared plugin instance.
-
-```php
-public function set_plugin( Plugin $plugin ): void
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$plugin` — The plugin instance |
-| **Return** | — |
-| **Throws** | — |
 
 ### `get_plugin()`
 

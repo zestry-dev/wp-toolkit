@@ -5,19 +5,27 @@ url: https://zestry-dev.github.io/wp-toolkit/kernel/with-plugin.md
 
 Gives a class the plugin, and `with()` to reach every module through it.
 
-Satisfies the PluginAware contract. `Module` already uses it, so a module has this for free; a class the plugin did not build — a `Command`, an `AjaxAction`, an `AdminPage`, anything a discovered file returns — uses it directly and is passed through `$plugin->wire( $object )`. It must also `implements PluginAware`: `wire()` refuses an object that does not.
+Implements the PluginAware contract. `Module` already uses it, so every module has it.
+
+You rarely use the trait yourself. `Command`, `AjaxAction`, `AdminPage` and every other base class of a discovered file already do.
+
+Use it for a plain class you create yourself. Declare `implements PluginAware` as well, because `wire()` refuses an object that does not. Then pass the object to `$plugin->wire( $object )`.
 
 ```php
-class MyAction implements PluginAware {
+use Acme\Plugin\Core\Kernel\Contracts\PluginAware;
+use Acme\Plugin\Core\Kernel\Traits\WithPlugin;
+use Acme\Plugin\Core\Modules\Path;
+
+class ReportFormatter implements PluginAware {
     use WithPlugin;
 
-    public function handle(): void {
-        $absolute = $this->with( Path::class )->get_plugin_path( 'some/file.php' );
+    public function get_template_path(): string {
+        return $this->with( Path::class )->get_plugin_path( 'resources/views/report.php' );
     }
 }
 ```
 
-One way to reach a dependency, and it reads the same in a module, a command and a template helper.
+`with()` is the one way to reach a dependency. The call is the same in a module, a command and a page.
 
 ## Methods
 
@@ -35,7 +43,7 @@ final public function get_plugin(): Plugin
 | **Return** | The plugin instance |
 | **Throws** | — |
 
-For the plugin's own answers — its slug, its entry file, the headers it declares. To reach another module, `with()` is shorter and says what it is doing.
+The plugin knows its slug, its entry file and its headers, as `Plugin` describes. To reach another module, use `with()`.
 
 ### `with( $name )`
 
@@ -51,12 +59,12 @@ final public function with( string $name ): object
 | **Return** | The shared instance |
 | **Throws** | `ModuleException` — If it is not declared, or has not booted yet |
 
-The one way anything in a plugin reaches anything else. Returns the same instance every time, so two callers asking for `Options` share its state:
+Returns the shared instance of a module. Two callers that ask for `Options` receive the same instance and share its state:
 
 ```php
 $this->with( Options::class )->get( 'api_key' );
 ```
 
-**The module has to be listed in `bootstrap.php`.** Asking for one that is not throws, naming the class and the file to add it to — nothing is built because something asked for it, so that file stays the whole inventory of what the plugin is made of.
+`with()` never builds a module. List it in `bootstrap.php` first, or the call throws and names the class and the file to add it to.
 
-A module listed under a heading also throws when asked for before that hook has fired, since building it early would bind it on the wrong side of whatever it was declared to follow.
+A module listed under a hook key is not available before that hook fires. The call throws until then.

@@ -5,11 +5,13 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-route.md
 
 Generate a new REST route.
 
-The RestApi module discovers it. On `rest_api_init` it walks your `resources/routes/` directory at any depth, requires every file in it, and hands the `Route` each one returns to `register_rest_route()` under `{plugin-slug}/{version}`. Writing the file is the whole registration; nothing has to be declared anywhere, and subdirectories are organization only, not part of the URL.
+The RestApi module discovers it. On `rest_api_init` it walks your `resources/routes/` directory at any depth and requires every file in it. Writing the file is the whole registration.
 
-`handle()` throws a `LogicException` ("handle() is not written yet", with the method and pattern in front) until you write it, so a request to the new route is a visible error, not an empty answer.
+The module hands the `Route` each file returns to `register_rest_route()` under `{plugin-slug}/{version}`. Subdirectories are organization only and are not part of the URL.
 
-Needs the `rest-api` module, so run `wp zt add rest-api` first if you have not already.
+`handle()` throws until you write it, so a request to the new route is an error you can see.
+
+Needs the `rest-api` module. If the plugin has none, the command offers to add it.
 
 ## Options
 
@@ -26,7 +28,7 @@ Needs the `rest-api` module, so run `wp zt add rest-api` first if you have not a
   The URL pattern, e.g. '/widgets/{id}'. Prompted for when not given.
 
 * **`[--yes]`**\
-  Overwrite an existing file without asking, and take the default for every prompt below rather than asking, for an unattended run.
+  Overwrite an existing file without asking and take each prompt's default, for an unattended run.
 
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.

@@ -1,0 +1,17 @@
+---
+url: https://zestry-dev.github.io/wp-toolkit/v0.6/modules/meta-boxes/priority.md
+---
+# Priority
+
+Where a box sits among the others sharing its context.
+
+WordPress walks these four priorities in order. A box registered under any other priority is never reached: it registers without an error and is never drawn. For that reason the priorities are a closed set and not a string.
+
+## Cases
+
+| Case | Value | Description |
+| --- | --- | --- |
+| `Priority::High` | `'high'` | Above everything else in the context. |
+| `Priority::Core` | `'core'` | Above `Default`, below `High`. Core's own boxes use this. |
+| `Priority::Default` | `'default'` | The WordPress default. |
+| `Priority::Low` | `'low'` | Below everything else in the context. |

@@ -3,26 +3,26 @@ url: https://zestry-dev.github.io/wp-toolkit/modules.md
 ---
 # Modules
 
-A module is anything a plugin is made of, and `bootstrap.php` lists every one. Some act on their own — binding a hook, registering a post type, walking a directory — and some only work when you call them. Listing one is what builds it, and nothing outside that file is ever built.
+A module is a PHP class that does one job for your plugin, such as storing options, serving REST routes or running cron jobs. You list each one in `bootstrap.php`, and a module exists only if that file lists it. Some modules implement `Bootable`, and the plugin calls their `on_boot()` when a hook fires. The rest run only when your code calls them.
 
 ## What your files are named
 
-A discovered file's name is the thing it registers as: `resources/commands/greet.php` is `wp your-plugin greet`, `post-types/book.php` is the `book` post type, `fields/acme_rating.php` is the `acme_rating` meta key. You never repeat that name inside the file.
+A discovered file's name is the thing it registers as: `resources/commands/greet.php` is `wp {plugin-slug} greet`, `resources/post-types/book.php` is the `book` post type, `resources/fields/acme_rating.php` is the `acme_rating` meta key. You never repeat that name inside the file.
 
 Whether your plugin slug is prefixed onto that name depends on where the name lands:
 
-* **Prefixed**, when the name goes into something every plugin on the site shares — admin page slugs, cron hooks, AJAX actions, Site Health checks, REST namespaces, WP-CLI commands. Two plugins with a `sync` schedule must not collide, so yours is `your-plugin-sync`. A hyphen joins the two halves wherever the destination takes one; the few that take something else say so — an option name joins with `_`, a REST namespace with `/`, a WP-CLI command with a space.
+* **Prefixed**, when the name goes into something every plugin on the site shares — admin page slugs, cron hooks, AJAX actions, Site Health checks, REST namespaces, WP-CLI commands. Two plugins with a `sync` schedule must not collide, so yours is `your-plugin_sync`. An underscore joins the two halves; the few destinations that take something else say so — a REST namespace joins with `/`, a WP-CLI command with a space.
 * **Not prefixed**, when the name is your own public API and something else constrains it — post types and taxonomies, which WordPress caps at 20 and 32 characters; meta keys, which appear in your REST responses. Prefix these yourself in the filename when you need to.
 
-A block is its own case. The folder is only the second half of its name; the namespace is set in its `block.json`, and it must be exactly your plugin slug, not just a prefix of it. A block namespaced anything else still registers and works in the editor, but its PHP render never runs.
+A block is its own case. The folder is only the second half of its name; the namespace is set in its `block.json`, and it must be exactly your plugin slug, not just a prefix of it. See [`Blocks`](blocks/README.md).
 
-All of them extend [`Module`](module.md). One that acts on its own also implements [`Bootable`](../kernel/bootable.md), whose `on_boot()` runs when the plugin builds it; a module without it works only when you call it.
+All of them extend [`Module`](module.md).
 
-Everything here is optional. `wp zt add <name>` copies one into your plugin, along with anything it depends on.
+Everything here is optional. `wp zt add <name>` copies one into your plugin, along with anything it depends on. [Getting started](../getting-started.md) explains `wp zt`.
 
 ## Every module
 
-Add nothing up front. Reach for one when you hit what it solves:
+Add nothing up front. Reach for one when you hit what it solves. "Also copies" lists the modules that come along with `wp zt add`. "(read, not walked)" means the module loads a file by name and never scans the folder:
 
 | Module | Reach for it to… | Discovers | A file returns | Also copies |
 |---|---|---|---|---|
@@ -55,9 +55,7 @@ Add nothing up front. Reach for one when you hit what it solves:
 
 **`blocks` and `assets` also write build tooling outside their own tree.** `blocks` writes npm scripts and devDependencies, a `tsconfig.json`, an `eslint.config.mjs` and `.gitignore` entries. `assets` writes the `webpack.config.js`, which is what lets one build produce blocks, entries and shared packages together — blocks alone need no config file. Everything either writes is additive, and [`wp zt add`](../commands/add.md) lists it.
 
-One worth calling out: **`ajax` serves `admin-ajax.php`**, not the REST API. Reach for it when something already speaks that protocol — an existing script, a third-party integration — and `rest-api` otherwise.
-
-**`path` arrives on its own** with almost every other entry, so it is rarely worth naming.
+**`ajax` serves `admin-ajax.php`**, not the REST API. Reach for it when something already speaks that protocol — an existing script, a third-party integration — and `rest-api` otherwise.
 
 > \[!NOTE]
 > **A module whose directory does not exist yet discovers nothing, and says nothing.** The directory each one reads is fixed, so adding a module before writing its first file is fine.

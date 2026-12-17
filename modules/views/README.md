@@ -7,9 +7,9 @@ Reads from `resources/views/`  ·  Dependencies [`path`](../path/)
 
 Resolves and renders PHP view templates from the plugin directory.
 
-A view is an ordinary PHP file under `resources/views/`. Each key in the data array becomes a local variable inside the template. Only names beginning `__include_` are reserved — the render scope holds two of them and nothing else — so every ordinary key reaches the template, `view` and `data` included.
+A view is an ordinary PHP file under `resources/views/`. Each key in the data array becomes a local variable in the template. Don't start a key with `__include_`: those names are reserved.
 
-The `.php` extension is optional, and a name may address a subdirectory, so `'emails/receipt'` and `'emails/receipt.php'` resolve to the same file. A name that escapes the views root is rejected.
+The `.php` extension is optional, and a name may address a subdirectory. `'emails/receipt'` and `'emails/receipt.php'` resolve to the same file. A name that escapes the views root throws an `InvalidArgumentException`.
 
 [Adding it](#adding-it)  ·  [Rendering a view](#rendering-a-view)  ·  [Writing a template](#writing-a-template)  ·  [Rendering an admin page](#rendering-an-admin-page)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -20,7 +20,7 @@ wp zt add views
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Views` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Views::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Views` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Views::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -31,10 +31,10 @@ return array(
 
 ## Rendering a view
 
-`render()` echoes the template; `get()` returns it as a string.
+`render()` echoes the template, and `get()` returns it as a string.
 
 ```php
-$views = $plugin->get( Views::class );
+$views = $this->with( Views::class );
 
 // Echoes resources/views/emails/receipt.php, with $order and $total in scope:
 $views->render( 'emails/receipt', array(
@@ -48,7 +48,9 @@ $html = $views->get( 'emails/receipt', array( 'order' => $order ) );
 
 ## Writing a template
 
-The template is plain PHP, with the passed data as local variables. Inside one, `$this` is this module, so a template renders a subview with the same `render()` everything else uses — and it costs no variable name to do it.
+The template is plain PHP, with the passed data as local variables. Inside it, `$this` is this module, so `$this->render( 'other' )` includes a subview.
+
+The leading `-` in `emails/-lines` is a naming habit for partials. It has no effect on rendering.
 
 ```php
 <!-- resources/views/emails/receipt.php -->
@@ -56,7 +58,7 @@ The template is plain PHP, with the passed data as local variables. Inside one, 
 <?php $this->render( 'emails/-lines', array( 'lines' => $order->lines ) ); ?>
 ```
 
-A template is included rather than called, so nothing tells your editor what is in scope. Say so at the top and you get completion for all of it, `$this` included — which is what the generated templates do:
+A template is included and not called, so nothing tells your editor what is in scope. Declare the variables at the top and your editor completes all of them, `$this` included. The generated templates do this:
 
 ```php
 @var \Acme\Plugin\Core\Modules\Views $this
@@ -65,7 +67,9 @@ A template is included rather than called, so nothing tells your editor what is 
 
 ## Rendering an admin page
 
-This is the case most plugins reach for first, and it has a shortcut: an `AdminPage` calls `$this->view()` rather than resolving this module. `wp zt make page` writes both files, and the template gets exactly what the `render()` call names — nothing of the page itself, so its inputs are readable without opening it.
+An `AdminPage` calls `$this->view()` and does not resolve this module. `wp zt make page` writes both files. The template gets exactly what the `render()` call names and nothing of the page.
+
+You can read its inputs without opening it.
 
 ```php
 // resources/admin-pages/settings.php
@@ -118,15 +122,15 @@ public function get( string $view, array $data = array() ): string
 | **Return** | Rendered template output |
 | **Throws** | `InvalidArgumentException` — When the views root or the view is missing, or the view resolves outside the root |
 
-Each key in `$data` becomes a template variable. For example, `get( 'card', array( 'title' => 'Hello' ) )` makes `$title` available to `resources/views/card.php`. Escape the data in the template according to context.
+Each key in `$data` becomes a template variable. `get( 'card', array( 'title' => 'Hello' ) )` makes `$title` available to `resources/views/card.php`. Escape the data in the template for its context.
 
-The including is `Path::include_file()`, which is also what reserves the names: only keys beginning `__include_` are, and every ordinary name reaches the template, `view` and `data` included. Rendering a subview costs no name at all, since a template reaches this module as `$this`.
+`Path::include_file()` includes the template and reserves the names. Only keys that begin `__include_` are reserved. A subview costs no name, because a template reaches this module as `$this`.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -134,7 +138,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

@@ -3,37 +3,16 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/validation/property.md
 ---
 # Property
 
-Declares a property as part of its class's shape, and describes it.
+Declares a property as part of its class's shape.
 
-A property carrying any rule, `ListOf` or `MapOf` is already declared, so this is needed only where nothing else is — or to describe one:
+`#[Property]` is only needed for a property with no other attribute. A rule, `ListOf` or `MapOf` already declares one:
 
 ```php
-#[Property( 'The order to cancel.' )]
-public int $order_id;
-
 #[Property]
-public Status $status;
+public int $order_id;
 
 #[Email]                     // declared by the rule
 public string $email;
 ```
 
-The description is published with the schema. Whatever is calling reads it to decide what to send, and cannot ask you, so write one wherever the name alone would leave it guessing.
-
-A description cannot be translated here: an attribute takes only constant expressions, so `__()` inside one fails when the file is compiled. State a translated one in `args()` on a route or `input_schema()` on an ability.
-
-## Methods
-
-### `__construct( $description )`
-
-Declare the property.
-
-```php
-public function __construct( public readonly string $description = '' )
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$description` — What it is, in a sentence a stranger can act on |
-| **Return** | — |
-| **Throws** | — |
+It takes no description. A route publishes one through `args()` and an ability through `input_schema()`, where `__()` can translate it. See [Translating](README.md#translating).

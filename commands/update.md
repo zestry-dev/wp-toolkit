@@ -3,43 +3,50 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/update.md
 ---
 # wp zt update
 
-[What it reports](#what-it-reports)  ·  [What you change yourself](#what-you-change-yourself)  ·  [Options](#options)  ·  [Examples](#examples)
+[What it reports](#what-it-reports)  ·  [Special cases](#special-cases)  ·  [What you change yourself](#what-you-change-yourself)  ·  [Options](#options)  ·  [Examples](#examples)
 
 Re-copy the toolkit source this plugin already has.
 
-Copying is one-way: a later release of the toolkit does not reach a plugin that has already run `wp zt init`. This is how you go and get one. It looks at everything under your `Core/` directory — the kernel, and each module you have added — and replaces it with what the currently installed `zestry-dev/wp-toolkit` would write.
+A later release of the toolkit does not reach a plugin that has already run `wp zt init`. This command fetches it. It replaces everything under your `lib/Core/` directory with what the installed toolkit writes. "Upstream" below means that installed copy.
 
-Nothing outside `Core/` is touched. Your own modules live beside it, and this command cannot see them.
+`lib/Core/` holds the kernel and each module you added. The command touches nothing outside it. Your own classes live beside it, and the command cannot see them.
 
 ## What it reports
 
-Every file is one of five things, and the distinction is the point:
+Every file is in one of five states:
 
-* **unchanged** — matches what was copied, and upstream has not moved.
-  Nothing to do.
-* **upstream** — upstream changed it and you have not. This is the
-  update; taking it loses nothing.
-* **missing** — recorded as copied, and no longer on disk. Written back
-  along with the upstream changes, without needing `--force`. A file whose whole module you deleted is reported as removed instead, and named with the command that puts it back: this copies what the plugin has, so it never reintroduces a module you took out.
-* **edited** — you changed it and upstream has not. Replacing it would
-  discard your work for no gain, so it is **kept as it is**.
-* **conflict** — both. Only these need a decision.
+* **unchanged**: matches what was copied, and upstream has not moved. Nothing to do.
+* **upstream**: upstream changed it and you have not. This is the update, and taking it loses nothing.
+* **missing**: recorded as copied and no longer on disk. The command writes it back with the upstream changes, without `--force`.
+* **edited**: you changed it and upstream has not. The command **keeps it as it is**, since replacing it would discard your work for no gain.
+* **conflict**: both changed. The command **keeps it too**, and names it on every run. You decide: merge by hand, or take upstream's with `--force`.
 
-A file a later release no longer ships — removed or renamed upstream, inside a module you still have — is deleted, and dropped from `zestry.lock.json`, as long as you have not edited it. One you have edited is kept and named on every run, until you delete it or `--force` does.
+The command counts upstream, missing and edited files. It names conflicts one by one, because a fix from upstream waits behind something of yours. It names edited files only with `--force`, the run that would discard them.
 
-Only conflicted files are named individually: they are the ones where a fix from upstream is waiting behind something of yours. Upstream and missing files are counted, and so are edited ones, which have nothing to take — they are named only with `--force`, the run that would discard them.
+Telling edited from upstream needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none:
 
-Telling the two apart needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none: the command says so, and every file that differs counts as `upstream` — **so your edits are replaced, not kept**. Run `--dry-run` first, and commit or set aside what you changed.
+* The command says so.
+* Every file that differs counts as `upstream`, **so your edits are replaced, not kept**.
+* Run `--dry-run` first, and commit or set aside what you changed.
 
-A module you have copied that needs another one you have not is named too, one line each, with the `wp zt add` that fixes it: update never adds a module, so it only tells you.
+## Special cases
 
-A conflicted file is kept with its entry in `zestry.lock.json` as it was: the hash and toolkit version from when it was copied. So it is named again on every run, until `--force` replaces it with the upstream version. A file the toolkit has not changed since it was copied is never reported, however many releases ago that was, and whether or not you edited it.
+* **A module you deleted.** Its missing files are reported as removed, with the `wp zt add` command that puts the module back. The command copies what the plugin has, so it never reintroduces a module you took out.
+* **A file missing from `zestry.lock.json`.** A merge that took one side can cause this. The file is a conflict when it differs from what the command would write, and unchanged when it matches.
+* **A file a release no longer ships.** The command deletes it and drops it from the lock when you have not edited it. It keeps an edited one and names it on every run, until you delete it or `--force` does.
+* **A module that needs one you have not copied.** The command names it, with the `wp zt add` line that fixes it. `update` never adds a module.
 
 ## What you change yourself
 
-Some releases need a change no copy can make: a renamed command, a file the toolkit generated once and now writes differently, a behaviour your own code relied on. When your copied files are older than such a release, the report lists each change on one line, with a link to the Upgrading page for the details. A dry run shows them too, so you can read them before anything is written.
+Some releases need a change no copy can make:
 
-They stop showing once the update has run. A conflicted file you keep still dates from the old release, so they show again on each run until you take it.
+* a renamed command;
+* a file the toolkit generated once and now writes differently;
+* behavior your own code relied on.
+
+When your copied files predate such a release, the report lists each change on one line. Each line links to the [Upgrading](../upgrading.md) page. A dry run lists them too.
+
+The changes stop showing once the update has run. A conflicted file you keep still dates from the old release, so they show again until you take it.
 
 ## Options
 
@@ -47,10 +54,18 @@ They stop showing once the update has run. A conflicted file you keep still date
   Report and stop. Writes nothing, and exits zero whatever it finds.
 
 * **`[--force]`**\
-  Replace edited and conflicted files too, discarding those changes, and delete an edited file the toolkit no longer ships. Without this they are kept. With it, edited files are named too, since this is the run that would discard them.
+  Replace edited and conflicted files too, discarding those changes.
+
+  * The command also deletes an edited file the toolkit no longer ships.
+  * Without the flag, the command keeps all of these files.
+  * With the flag, the command names edited files too, because this run would discard them.
 
 * **`[--diff]`**\
-  Show what replacing each named file would change, as a unified diff: an upstream file's changes, and for a conflict, what `--force` would do to your version. With `--force`, edited files too.
+  Show what replacing each named file would change, as a unified diff:
+
+  * An upstream file shows the upstream change.
+  * A conflict shows what `--force` would do to your version.
+  * With `--force`, the diff includes edited files.
 
 * **`[--yes]`**\
   Answer the confirmation prompt affirmatively, for an unattended run.
@@ -75,8 +90,8 @@ $ wp zt update --dry-run --diff
 @@ -40,7 +40,7 @@
 ...
 
-# A module deleted from the plugin. This copies what you have, so it
-# says so rather than offering to put back what you took out.
+# A module deleted from the plugin. The command copies what you have, so it
+# says so and does not offer to put back what you took out.
 $ wp zt update
 Everything matches the installed toolkit.
 2 files removed with the "ajax" module. `wp zt add ajax` puts it back.
@@ -89,7 +104,7 @@ $ wp zt update
 Replace 1 file and delete 1 the toolkit no longer ships? [y/N] y
 Success: Updated 1 file, deleted 1.
 
-# Take it. Your edited files are kept.
+# Take the three. The edited file and the conflict are kept (2 files).
 $ wp zt update
 3 files to update, 1 you have edited, 1 conflicted.
   conflict  lib/Core/Kernel/Abstracts/Module.php

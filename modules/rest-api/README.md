@@ -7,20 +7,38 @@ Discovers `resources/routes/`  ·  Each file returns [`Route`](route.md)  ·�
 
 Discovers plugin REST API routes and registers them with WordPress.
 
-A routes directory contains PHP files, one per route — the same file-based convention Ajax uses for actions and AdminPages for pages. Unlike those two, the directory structure here is purely organizational.
+A routes directory contains one PHP file per route. A route's URL comes from the pattern in the file, not from its folder or file name. Folders are only organization.
 
-A route file returns a `Route` value, built with the static constructor matching its HTTP method. It declares its own namespace version and URL pattern as plain strings, so nothing about a route comes from its file's name or location.
+Two classes make a route:
 
-Each file's RestRoute instance handles exactly one HTTP method. The module wires it, assigning the plugin so `with()` reaches every module, then hands it to `Request` to turn its declared properties into WordPress's args schema. `handle()` is wrapped, so each validated and sanitized request value is bound onto its property before the method runs. The route's response schema (see `RestRoute::schema()`) is published only when the route returns one.
+* `Route` declares the HTTP method, the namespace version and the URL pattern, as in `Route::get( 'v1', '/widgets/{id}', ... )`.
+* `RestRoute` is the class you extend. It holds the `permission_check()` and `handle()` for that one method.
 
-Each `{name}` token in a pattern becomes a named regex capture group, matching any run of non-slash characters, unless the bound property's type narrows it: an `int` matches digits only and a backed enum only its cases, so anything else is a 404. A [`#[Property]`](../validation/property.md) or a [rule](../validation/rule.md) refuses further, with a 400. The module throws at registration if a token has no property to bind to.
+The file returns the `Route` and passes it a `RestRoute`.
+
+Before `handle()` runs, the module checks the request against the properties you declare on the `RestRoute`. It sets each property to the cleaned value, so read `$this->id`, not the request. Inside the class, `$this->with()` gives you any module.
+
+Each `{name}` token in a pattern is matched by the type of the property of that name:
+
+* An `int` property matches digits, so `/widgets/abc` is a 404.
+* A backed enum matches only its cases.
+* Any other type matches any run of non-slash characters.
+
+A rule that fails gives a 400 instead. The module throws at registration if a token has no property to bind to.
 
 > \[!NOTE]
-> **A property bound to a pattern token is always required**, whatever its declaration says. WordPress rejects a request whose URL does not provide it before routing even begins. Every other argument is required only when its property has no default.
+> **A property bound to a pattern token is always required**, whatever its declaration says. WordPress refuses a request whose URL does not provide the token before routing begins.
 
-**To accept `null`, give the property a default**: `?string $note = null`. WordPress counts a parameter sent as `null` as not sent, so `?string $note` with no default refuses `{"note": null}` as missing. A `null` sent for a property that can hold one is bound as `null`, even over a non-null default; for one that cannot, it is treated as not sent, and the property keeps its default.
+Every other property is required when it has no default. WordPress counts a parameter sent as `null` as not sent, so a client's `null` is handled like this:
 
-A `{id}` token is a plain string in PHP, never a filename, so it escapes WordPress.org's Plugin Check rules on special characters. Those reject any file or folder name containing `[`, `]`, `(`, `)`, `{` or `}` as `badly_named_files`.
+| Property declared as | When the client sends `null` |
+| --- | --- |
+| `?string $note = null` | bound as `null` |
+| `?string $note = 'x'` | bound as `null`, over the default |
+| `string $note = 'x'` | counts as not sent, so it keeps `'x'` |
+| `?string $note`, no default | refused as missing |
+
+**To accept `null`, give the property a default**, such as `?string $note = null`.
 
 [Adding it](#adding-it)  ·  [A minimal route file](#a-minimal-route-file)  ·  [Narrowing what a route accepts](#narrowing-what-a-route-accepts)  ·  [One route per HTTP method](#one-route-per-http-method)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Route](#writing-a-route)  ·  [Related classes](#related-classes)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -31,18 +49,18 @@ wp zt add rest-api
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `RestApi` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the hook key says when.** `RestApi` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         RestApi::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A minimal route file
 
@@ -53,14 +71,14 @@ use Acme\Plugin\Core\Modules\RestApi\RestRoute;
 use Acme\Plugin\Core\Modules\Validation\Property;
 
 return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
-    #[Property( 'The widget to return.' )]
+    #[Property]
     public int $id;
 
-    public function permission_check( WP_REST_Request $request ): bool {
+    public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
         return true;
     }
 
-    public function handle( WP_REST_Request $request ): WP_REST_Response {
+    public function handle( WP_REST_Request $request ): mixed {
         return new WP_REST_Response( array( 'id' => $this->id ) );
     }
 
@@ -72,7 +90,7 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 
 ## Narrowing what a route accepts
 
-The property's type is already a rule — `int $id` makes the token match digits only, so `/widgets/abc` reaches no route at all (a 404) — and a rule states the rest. A client can read every limit a rule publishes before calling, which is why those are worth preferring to a check:
+The property's type is already a limit: `int $id` makes `/widgets/abc` a 404. Use a [rule](../validation/rule.md) for more, such as a minimum. A client reads every limit a rule publishes, so prefer a rule to a `check`, your own code in `#[Rule( check: ... )]`:
 
 ```php
 use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -83,13 +101,13 @@ use Acme\Plugin\Core\Modules\Validation\Rules\OneOf;
 use Acme\Plugin\Core\Modules\Validation\Rules\Range;
 
 return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
-    #[Property( 'The widget to return.' ), Range( min: 1 )]
+    #[Range( min: 1 )]
     public int $id;
 
-    #[Property( 'How to render it.' ), OneOf( 'json', 'csv' )]
+    #[OneOf( 'json', 'csv' )]
     public string $format = 'json';
 
-    #[Property( 'Only widgets this account owns.' )]
+    #[Property]
     #[Rule( check: array( self::class, 'is_own_account' ) )]
     public int $account_id = 0;
 
@@ -103,23 +121,28 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 } );
 ```
 
-A `check` is for what JSON Schema cannot say — that a row exists, that a slug is free. It runs only once `permission_check()` has let the caller in, so looking something up tells nothing to a caller who may not ask. Returning a message rejects the request with a 400 before `handle()` runs, in the shape core gives any refused parameter: the top-level message is `Invalid parameter(s): account_id`, and your message is the value under that name in `data.params`. A number reaches it cast, so `is_own_account()` gets 5 for `?account_id=5`.
+A `check` runs your code. It can say what JSON Schema cannot, such as whether a row exists or a slug is free.
 
-A check spanning two fields cannot be a rule on the route itself: a route, an ability or an action carrying a class rule throws on its first call. Put those fields in a `Structure` with the rule on it and declare one property of that type, or compare them in `handle()`, where every property is bound.
+* It runs after `permission_check()`, so a caller who is not allowed never learns whether a record exists.
+* A returned message refuses the request with a 400 before `handle()` runs. The shape is core's own for a refused parameter.
+* The top-level message is `Invalid parameter(s): account_id`. Your message is the value under that name in `data.params`.
+* A number reaches the check cast, so `is_own_account()` gets 5 for `?account_id=5`.
+
+To compare two fields, check in `handle()`, where every property is bound. Or declare one property typed as a `Structure` with a class rule.
 
 ## One route per HTTP method
 
-A sibling file can declare that same `/widgets/{id}` pattern under a different method, with a stricter `permission_check()` of its own. Group them into folders however suits the plugin — the directory is organizational, and the pattern lives in the file.
+A sibling file can declare the same `/widgets/{id}` pattern under another method, with its own stricter `permission_check()`. Group the files into folders as you like.
 
 ```php
 // resources/routes/widgets/delete-one.php
 return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
-    #[Property( 'The widget to delete.' )]
+    #[Property]
     public int $id;
 
     // A widget is a post here. Ask about this one, not about widgets in
     // general: 'delete_posts' would let any author delete another's.
-    public function permission_check( WP_REST_Request $request ): bool {
+    public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
         return current_user_can( 'delete_post', $this->id );
     }
 
@@ -137,9 +160,9 @@ A file in `resources/routes/` returns a [`Route`](route.md) instance, which [`wp
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
-* [`RestRoute`](rest-route.md) — abstract class, base class for a file-based WordPress REST API route handling one HTTP method
+* [`RestRoute`](rest-route.md) — abstract class, base class for a file-based REST API route that handles one HTTP method
 
 ## Constants
 
@@ -167,11 +190,11 @@ public function get_rest_namespace( string $version ): string
 | **Return** | The full REST namespace, e.g. `'acme-plugin/v1'` |
 | **Throws** | — |
 
-The single source of truth for the `{plugin-slug}/{version}` shape that `register_routes()` registers under, matching the accessor every other namespacing module exposes (`Ajax::get_action_slug()`, `Cron::get_schedule_slug()`, `AdminPages::get_page_slug()`, `Assets::get_asset_slug()`). Ask for it rather than hardcoding the slug in a JS `fetch()` or a `rest_url()` call and reproducing the join.
+Returns the `{plugin-slug}/{version}` namespace that `register_routes()` registers under. Every module that namespaces names has a matching accessor, such as `Ajax::get_action_slug()` and `Cron::get_schedule_slug()`. Call this method instead of writing the slug in a JS `fetch()` or a `rest_url()` call.
 
 ### `get_route_url( $version, $pattern, $args )`
 
-Build the full URL for a route, the counterpart to `Ajax::get_action_url()`.
+Build the full URL of a route, like `Ajax::get_action_url()` for an action.
 
 ```php
 public function get_route_url( string $version, string $pattern, array $args = array() ): string
@@ -183,7 +206,7 @@ public function get_route_url( string $version, string $pattern, array $args = a
 | **Return** | The full REST URL |
 | **Throws** | — |
 
-`$pattern` is the route's own pattern exactly as the route file declares it. Placeholder tokens are not substituted — a caller that needs a concrete URL replaces them itself, since only the caller knows the values:
+`$pattern` is the pattern as the route file declares it. The method does not substitute placeholder tokens. Replace them yourself, with the values only you know:
 
 ```php
 $api->get_route_url( 'v1', '/widgets/42' );
@@ -193,7 +216,7 @@ $api->get_route_url( 'v1', '/widgets/42' );
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -201,7 +224,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

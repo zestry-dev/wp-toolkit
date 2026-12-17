@@ -7,22 +7,24 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/post-types/post-type.md
 
 Base class for a file-based custom post type registration.
 
-A post type file returns a subclass instance; the PostTypes module wires it (assigning the shared plugin, so `with()` reaches every module) and calls `get_args()` to build the array passed to WordPress core's own `register_post_type()`. The post type's name is not derived from this class at all — it comes from the file's own name within the post types directory (`resources/post-types/book.php` registers as `book`), as it does for every other file-based module in this toolkit.
+A post type file returns a subclass instance. The PostTypes module calls `get_args()` and passes the result to WordPress core's `register_post_type()`. Inside the class, `$this->with( Module::class )` gives you any module.
 
-Only `singular_name()`/`plural_name()` are required: WordPress core itself only derives `name`/`singular_name`/`menu_name`/`all_items`/`archives` from those two, and otherwise falls back to generic, literally-worded defaults ('Add Post', 'Search Posts', ...) meant for the built-in Post/Page types — wrong for any custom post type. `get_args()` below builds the commonly-needed label set by interpolating `singular_name()`/`plural_name()` into the label keys most "register custom post type" tutorials hand-write, so a post type gets correctly-worded labels everywhere without repeating that boilerplate. Keys outside that set — `name_admin_bar`, `parent_item_colon`, `items_list`, the `item_*` status strings — keep WordPress's own defaults unless `labels()` supplies them. Override `labels()` to replace or add specific labels beyond that.
+The post type's name comes from the file's name, not from this class. `resources/post-types/book.php` registers as `book`. `wp zt make post-type <name>` generates a starting point.
 
-A post type name is not auto-namespaced to the plugin slug, for the same reason a taxonomy, a meta key and a block name are not: WordPress caps a post type name at 20 characters (enforced by the `wp_posts.post_type` column and `register_post_type()` itself), which leaves little to no room once a realistic plugin slug prefix is added. Community convention (core itself, WooCommerce's `product`) is to pick a short, plain, globally unique name — the same responsibility you already have when naming a database table or an option key directly.
+Only `singular_name()` and `plural_name()` are required. `get_args()` builds all the labels (Add New Book, Edit Book, ...) from your two names. Without them WordPress would show 'Add Post' and 'Search Posts'.
 
-A file at `resources/post-types/book.php` registers as `book`. `wp zt make post-type <name>` generates a starting point.
+A few labels keep WordPress's defaults unless `labels()` supplies them: `name_admin_bar`, `parent_item_colon`, `items_list` and the `item_*` strings.
+
+WordPress caps a post type name at 20 characters, so a plugin slug prefix would leave little room. Use a short, plain, globally unique name, as WooCommerce's `product` does.
 
 ## Generated starting point
 
 [`wp zt make post-type <name>`](../../commands/make-post-type.md) writes this file:
 
 > \[!IMPORTANT]
-> **This name is not prefixed with your plugin slug, so choose it as though every plugin on the site can see it — because they can.** WordPress caps a post type name at 20 characters, which is why the slug is not added for you.
+> **A post type name is not prefixed with your plugin slug.** The second plugin that registers `book` replaces the first one's arguments, labels and capabilities. Put your own prefix in the filename: `resources/post-types/acme-book.php`.
 >
-> Two plugins registering `book` are the same post type, and whichever registers second loses. Put your own prefix in the filename: `resources/post-types/acme-book.php`.
+> **Renaming the file orphans your posts.** Every saved post keeps the old name, stays in the database and appears nowhere.
 
 ```php
 <?php
@@ -39,94 +41,99 @@ use Acme\Plugin\Core\Modules\PostTypes\PostType;
 
 return new class() extends PostType {
 
-	// The post type name is this file's name -- example, with no plugin prefix
-	// (WordPress caps these at 20 characters). Renaming the file orphans every
-	// post already saved under the old name: they stay in the database and stop
-	// appearing anywhere.
+	// The post type name is this file's name: example, with no plugin prefix
+	// (WordPress allows 20 characters).
+	//
+	// If you rename the file, every saved post keeps the old name. The posts
+	// stay in the database and appear nowhere.
 
-	// e.g. 'Book'. Used to build every label WordPress needs (Add New Book,
-	// Edit Book, ...) via get_default_labels().
+	// For example 'Book'. The toolkit builds every label WordPress needs from it
+	// (Add New Book, Edit Book) in get_default_labels().
 	public function singular_name(): string {
 		return \__( 'Book', 'acme-plugin' );
 	}
 
-	// e.g. 'Books'.
+	// For example 'Books'.
 	public function plural_name(): string {
 		return \__( 'Books', 'acme-plugin' );
 	}
 
-	// Empty array (default) means "just use the labels built from
-	// singular/plural above" -- it does NOT disable labels. Return specific
-	// keys here only to override or add to that default set, e.g.
-	// array( 'parent_item_colon' => __( 'Parent Book:', 'acme-plugin' ) ).
+	// An empty array (default) uses the labels built from the names above. It
+	// does not turn labels off. Return a key here to override one label or add
+	// another, such as array( 'parent_item_colon' => __( 'Parent Book:', 'acme-plugin' ) ).
 	public function labels(): array {
 		return array();
 	}
 
-	// Which core editor features this post type has: 'title', 'editor',
-	// 'thumbnail', 'excerpt', 'custom-fields', etc.
+	// The core editor features this post type has: 'title', 'editor',
+	// 'thumbnail', 'excerpt', 'custom-fields' and others.
 	public function supports(): array {
 		return array( 'title', 'editor' );
 	}
 
-	// A bundle: WordPress derives publicly_queryable, show_ui,
-	// show_in_nav_menus and exclude_from_search from it; show_in_menu follows
-	// show_ui, and show_in_admin_bar follows show_in_menu.
+	// A bundle. WordPress derives publicly_queryable, show_ui, show_in_nav_menus
+	// and exclude_from_search from it. show_in_menu follows show_ui, and
+	// show_in_admin_bar follows show_in_menu.
 	public function is_public(): bool {
 		return true;
 	}
 
-	// Each argument in that bundle also has a method of its own --
-	// is_shown_in_ui(), is_shown_in_menu(), is_shown_in_nav_menus(),
-	// is_shown_in_admin_bar(), is_publicly_queryable() and
-	// is_excluded_from_search(). They are left out here because null (their
-	// default) means "derive from is_public()", which is usually right. Add
-	// the ones you need for a mix is_public() alone can't express -- most
-	// often a post type kept off the front end but still editable in the
-	// admin: is_public() false, is_shown_in_ui() true.
+	// Each argument in that bundle has a method of its own: is_shown_in_ui(),
+	// is_shown_in_menu(), is_shown_in_nav_menus(), is_shown_in_admin_bar(),
+	// is_publicly_queryable() and is_excluded_from_search().
+	//
+	// They are left out here, and their default, null, derives the value from
+	// is_public(). Add the ones you need for a mix that is_public() cannot
+	// express.
+	//
+	// For example, is_public() false with is_shown_in_ui() true gives a post
+	// type that is off the front end and editable in the admin.
 	public function is_shown_in_ui(): ?bool {
 		return null;
 	}
 
-	// true = archive at the post type's own default slug; a string = custom
-	// archive slug; false = no archive page at all.
+	// True gives an archive at the post type's default slug. A string gives an
+	// archive at that slug. False gives no archive page.
 	public function has_archive(): bool|string {
 		return true;
 	}
 
-	// false (default) = flat, like Posts. true = parent/child relationships
-	// allowed, like Pages.
+	// False (default) is flat, like Posts. True allows parent and child posts,
+	// like Pages.
 	public function is_hierarchical(): bool {
 		return false;
 	}
 
-	// Whether this post type is exposed via the REST API and usable in the
-	// block editor.
+	// Whether the REST API exposes this post type and the block editor can use it.
 	public function is_shown_in_rest(): bool {
 		return true;
 	}
 
-	// The base WordPress derives this post type's capabilities from
-	// (edit_{type}, delete_{type}s, ...). 'post' reuses the built-in Post
-	// capability set with no extra setup. A distinct name gets its own
-	// capability set, which then needs to be granted to a role explicitly --
-	// otherwise nobody can manage it, an administrator included.
+	// The base name from which WordPress derives this post type's capabilities
+	// (edit_{type}, delete_{type}s). 'post' reuses the built-in Post capabilities
+	// with no setup.
+	//
+	// A different name gets its own capabilities. Grant them to a role, or nobody
+	// can manage the post type, administrators included.
+	//
+	// WordPress checks each post's author and status against them. Grant
+	// edit_others_{type}s only to a role that may edit other people's posts.
 	public function capability_type(): string {
 		return 'post';
 	}
 
-	// Permalink structure for this post type's URLs, or false to disable pretty
-	// permalinks for it entirely. Takes WordPress's own `rewrite` keys.
+	// The permalink structure of this post type's URLs, or false to turn off
+	// pretty permalinks for it. It takes WordPress's own `rewrite` keys.
 	public function rewrite(): array|false {
 		return array( 'slug' => $this->get_post_type() );
 	}
 
-	// Admin menu icon: a dashicon class name or a custom icon URL.
+	// The admin menu icon: a dashicon class name or an icon URL.
 	public function menu_icon(): string {
 		return 'dashicons-admin-post';
 	}
 
-	// null (default): WordPress's own default menu ordering.
+	// Null (default): WordPress orders the menu item.
 	public function menu_position(): ?int {
 		return null;
 	}
@@ -151,7 +158,7 @@ abstract public function singular_name(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Used as the default `singular_name` label and to build the labels that name one item (`Add New Book`, `Edit Book`, ...), as written. The menu is labelled with `plural_name()`.
+Used as written for the `singular_name` label and the labels that name one item (`Add New Book`, `Edit Book`, ...). Write it in sentence case and pass it through `__()`. The menu label uses `plural_name()`.
 
 ### `plural_name()`
 
@@ -183,7 +190,7 @@ public function labels(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-The base label set built from `singular_name()`/`plural_name()` covers every commonly-needed key already; override this only to replace a specific one (for example, a `parent_item_colon` on a hierarchical post type, or a domain-specific `search_items` string) or add a key this base does not set.
+The base label set covers the commonly needed keys. Override this to replace a label or add a missing key, such as `parent_item_colon` on a hierarchical post type.
 
 ### `supports()`
 
@@ -213,7 +220,16 @@ public function is_public(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-This is a bundle: WordPress derives `publicly_queryable`, `show_ui`, `show_in_nav_menus` and `exclude_from_search` from it; `show_in_menu` follows `show_ui`, and `show_in_admin_bar` follows `show_in_menu`. Each of those has its own method below to break out of the bundle one argument at a time.
+This is a bundle. WordPress derives the arguments in this table from it. Each has a method below that breaks out of the bundle:
+
+| WordPress argument | Method | Follows |
+| --- | --- | --- |
+| `publicly_queryable` | `is_publicly_queryable()` | `public` |
+| `show_ui` | `is_shown_in_ui()` | `public` |
+| `show_in_nav_menus` | `is_shown_in_nav_menus()` | `public` |
+| `exclude_from_search` | `is_excluded_from_search()` | the inverse of `public` |
+| `show_in_menu` | `is_shown_in_menu()` | `show_ui` |
+| `show_in_admin_bar` | `is_shown_in_admin_bar()` | `show_in_menu` |
 
 ### `is_shown_in_ui()`
 
@@ -229,7 +245,7 @@ public function is_shown_in_ui(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Null (the default) lets WordPress derive it from `is_public()`, as it does for the methods below. Return a bool for a combination `public` alone cannot express — the common one being a post type kept off the front end but still editable in the admin: `is_public()` false and this true.
+Null (the default) lets WordPress derive it from `is_public()`. Return a bool for a combination `public` alone cannot express. For example, `is_public()` false and this true keep a post type off the front end and editable in the admin.
 
 ### `is_shown_in_menu()`
 
@@ -242,10 +258,10 @@ public function is_shown_in_menu(): bool|string|null
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | True for a top-level menu of its own, false for none at all, or the slug of an existing top-level menu (`'tools.php'`, `'edit.php?post_type=book'`) to nest it there as a submenu |
+| **Return** | True for a top-level menu of its own, false for no menu entry, or the slug of an existing top-level menu (`'tools.php'`, `'edit.php?post_type=book'`) to nest it there as a submenu |
 | **Throws** | — |
 
-Requires `is_shown_in_ui()` to be on, and defaults to it.
+Needs `is_shown_in_ui()` to be on. Null (the default) follows it.
 
 ### `is_shown_in_nav_menus()`
 
@@ -293,7 +309,7 @@ public function is_publicly_queryable(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Null (the default) derives it from `is_public()`. Turning this off while leaving `is_shown_in_ui()` on is how a post type becomes admin-only without also losing its editing screens.
+Null (the default) derives it from `is_public()`. To make a post type admin-only, see `is_shown_in_ui()`.
 
 ### `is_excluded_from_search()`
 
@@ -309,7 +325,7 @@ public function is_excluded_from_search(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Null (the default) derives it from the *inverse* of `is_public()` — a public post type is searchable, a non-public one is not.
+Null (the default) derives it from the inverse of `is_public()`. A public post type is searchable, and a non-public one is not.
 
 ### `has_archive()`
 
@@ -355,7 +371,7 @@ public function is_shown_in_rest(): bool
 
 ### `capability_type()`
 
-The base capability name WordPress derives this post type's full capability set from (`edit_{type}`, `delete_{type}s`, ...).
+The capability name that WordPress derives this post type's capabilities from.
 
 ```php
 public function capability_type(): string
@@ -367,10 +383,39 @@ public function capability_type(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Return `'post'` to reuse the built-in Post capabilities, which leaves nothing extra to manage. Return a distinct name to give this post type a capability set of its own.
+WordPress builds names such as `edit_{type}` and `delete_{type}s` from it. Return `'post'` to reuse the built-in Post capabilities, which leaves nothing extra to manage. Return a distinct name to give this post type a capability set of its own.
 
 > \[!CAUTION]
-> **A custom capability type has to be granted before anyone can use it.** WordPress derives the capabilities but assigns them to no role, so until a role is granted them, nobody can manage the post type, an administrator included.
+> **Grant a custom capability type to a role before anyone can use it.** WordPress derives the capabilities but assigns them to no role. Until a role holds them, nobody can manage the post type, an administrator included.
+
+For a capability type `book`, grant these:
+
+* `edit_books`, `edit_others_books`, `edit_published_books` and `edit_private_books`
+* `publish_books` and `read_private_books`
+* `delete_books`, `delete_others_books`, `delete_published_books` and `delete_private_books`
+
+A role that writes only its own posts gets the ones without `others`. See `has_mapped_capabilities()` for how WordPress applies them.
+
+### `has_mapped_capabilities()`
+
+Whether WordPress checks a post's author and status before a user acts on it.
+
+```php
+public function has_mapped_capabilities(): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `bool` |
+| **Throws** | — |
+
+On by default. Editing someone else's book then needs `edit_others_books`, and editing a published one needs `edit_published_books`.
+
+This is `true` here even though WordPress defaults it to false for a capability type of its own. The value becomes WordPress's `map_meta_cap` argument.
+
+> \[!CAUTION]
+> **Turning this off lets any holder of `edit_book` edit every post of the type.** Private posts are included. Turn it off only when your own [`map_meta_cap` filter](https://developer.wordpress.org/reference/hooks/map_meta_cap/) checks the post's author and status.
 
 ### `rewrite()`
 
@@ -399,7 +444,7 @@ public function menu_icon(): string
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | `string` |
+| **Return** | A dashicon class such as `dashicons-book`, an icon URL, or a `data:image/svg+xml;base64,` URI |
 | **Throws** | — |
 
 ### `menu_position()`
@@ -416,6 +461,8 @@ public function menu_position(): ?int
 | **Return** | `?int` |
 | **Throws** | — |
 
+A lower number sits higher. Posts is at 5 and Comments at 25.
+
 ### `get_post_type()`
 
 This post type's own name, as registered.
@@ -430,7 +477,7 @@ final public function get_post_type(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Resolved from the PostTypes module's registry, which derives it from the file's own name within the post types directory. The post type itself stores no name state.
+The registered name, taken from the file name. Use it when you need the name from inside the class, for example in a query.
 
 ### `get_args()`
 
@@ -446,7 +493,7 @@ public function get_args(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Merges `get_default_labels()` with this post type's own `labels()` overrides, then every other declared option. Override this directly only when a `register_post_type()` argument has no dedicated method above.
+Merges `get_default_labels()` with this post type's `labels()` overrides, then adds every other declared option. Override this method only for a `register_post_type()` argument that has no method above.
 
 ### `post_types()`
 
@@ -498,7 +545,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

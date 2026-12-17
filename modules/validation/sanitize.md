@@ -5,7 +5,7 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/validation/sanitize.md
 
 Clean a value with a function, once it has passed its schema.
 
-On a route, an ability or an AJAX action it runs before the permission check and before any rule's `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. So give it a pure clean such as `sanitize_title`: nothing that looks a value up, or that assumes a check has passed.
+It runs before any rule's `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check. Give it a pure clean such as `sanitize_title`, with no lookup and no assumption that a check has passed.
 
 ```php
 #[Sanitize( 'sanitize_title' )]
@@ -17,7 +17,9 @@ public string $note = '';
 
 It refuses nothing. Several run in the order they are written.
 
-Every check on a property sees the value as it was sent, wherever cleaning runs (a rule on a class sees the instance after its properties were cleaned), so a sanitizer has to leave a valid value valid: with `Length( min: 1 ), Sanitize( 'trim' )`, a name of three spaces passes and then becomes empty. Say what you mean about what was sent instead: `NotBlank` refuses a value that is only spaces.
+A schema keyword such as `Length` judges the value as it was sent. A caller checks against the published schema before sending. A `check()` sees the cleaned value.
+
+With `Length( min: 1 ), Sanitize( 'trim' )`, a name of three spaces passes and then becomes empty. Add a check instead: `NotBlank` refuses the empty name that three spaces trim to.
 
 ```php
 #[NotBlank, Sanitize( 'trim' )]
@@ -68,7 +70,12 @@ public function check( mixed $value ): string|\WP_Error|null
 | **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+`$value` is what `handle()` gets:
+
+* It has passed the schema.
+* An `int`, `float` or `bool` has been cast.
+* Every rule's `sanitize()` has cleaned it.
+* For an object, a list or a map, it is what was built from it.
 
 Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
@@ -86,4 +93,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

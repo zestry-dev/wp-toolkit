@@ -7,15 +7,17 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/site-health/debug-section.m
 
 One panel on the Site Health *Info* tab.
 
-A file in `resources/debug-sections/` returns one of these, and its filename is the section's identifier: `status.php` becomes `{plugin-slug}-status`.
+A file in `resources/debug-sections/` returns one of these. Its filename is the section's identifier: for plugin `acme-plugin`, `status.php` becomes `acme-plugin_status`. This page calls a section a panel.
 
-This is the other half of Site Health, and it answers a different question from a `HealthCheck`. A check has a verdict — good, recommended, critical — and belongs to something that can be wrong. A section has no verdict: it lists what your plugin's state actually is, so the values reach you in a support ticket without a round trip. The whole tab is behind one "Copy site info to clipboard" button, which is what a user pastes.
+A `HealthCheck` has a verdict (good, recommended or critical). A panel has none. It lists your plugin's current state.
 
-Most plugins want exactly one, listing the handful of values you would ask for first.
+The tab's "Copy site info to clipboard" button copies every panel. The user pastes the result into a support ticket.
 
 ## A section
 
-`fields()` is keyed by field id; each field needs a translated `label` and a `value`. Reach any declared module with `$this->with( … )`, so the section reports real state.
+`fields()` is keyed by field id, any string you choose. Each field needs a translated `label` and a `value`. The `debug` key is what the copied text says instead of the value.
+
+Reach any module with `$this->with( … )`, so the section reports real state.
 
 ```php
 use Acme\Plugin\Core\Modules\Options;
@@ -65,9 +67,8 @@ use Acme\Plugin\Core\Modules\SiteHealth\DebugSection;
 
 return new class() extends DebugSection {
 
-	// The section id is this file's name -- {plugin-slug}-example. Nothing a
-	// user sees depends on it, but anything filtering `debug_information` by
-	// that key does.
+	// The section id is this file's name: {plugin-slug}_example. Users do not
+	// see it, but any code that filters `debug_information` by that key does.
 
 	// The heading shown above this panel on Site Health -> Info.
 	public function label(): string {
@@ -75,11 +76,10 @@ return new class() extends DebugSection {
 	}
 
 	// The values the panel lists, keyed by field id. Each needs a translated
-	// label and a value; add 'debug' for a short, untranslated version that
-	// goes into the copied text a user pastes into a support ticket.
+	// label and a value. Add 'debug' for a short, untranslated version, which
+	// goes into the text a user copies into a support ticket.
 	//
-	// Reach any declared module with `$this->with( Options::class )` and report
-	// real state rather than guessing.
+	// Reach any declared module with `$this->with( Options::class )`.
 	public function fields(): array {
 		return array(
 			'version' => array(
@@ -89,15 +89,15 @@ return new class() extends DebugSection {
 		);
 	}
 
-	// A sentence under the heading, if the labels do not speak for themselves.
+	// A sentence under the heading, for when the labels need explaining.
 	//
 	// public function description(): string {
 	//     return \__( 'What this plugin is currently doing.', 'acme-plugin' );
 	// }
 
-	// Keep a field out of the copied text with 'private' => true in the field
-	// above, or the whole panel out with this. The value is still shown on
-	// screen either way, so never put a credential in one at all.
+	// Keep one field out of the copied text with 'private' => true in the field
+	// above, or the whole panel with this method. The screen still shows the
+	// value either way, so never put a credential in a panel.
 	//
 	// public function is_private(): bool {
 	//     return true;
@@ -150,9 +150,13 @@ return array(
 );
 ```
 
-`label` and `value` are required; a `value` may be an array, which is rendered as name/value pairs. `debug` replaces the value in the copied text, and should be short and untranslated — a user pasting into a ticket writes in their language, and you read the paste in yours.
+* `label` and `value` are required. A `value` may be an array of `name => value` pairs, which is rendered as a list of pairs.
+* `debug` replaces the value in the copied text. Use a short English value, because support reads the pasted text and the user may use another language.
 
-**`private` is not redaction.** The value is still printed on screen, where the site's administrator can read it; it is only left out of the copied text. Never put a credential in a field at all.
+> \[!CAUTION]
+> **`private` does not hide a value.** The administrator still sees it on screen, and `private` only leaves it out of the copied text. Never put a credential in a field.
+
+To keep a whole panel out of the copy, see `is_private()`.
 
 ## Methods you can use
 
@@ -170,7 +174,7 @@ final public function get_id(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Your filename with the plugin slug prefixed, since `debug_information` is one array shared by every plugin: `status.php` gives `{plugin-slug}-status`.
+Your filename with the plugin slug prefixed, as in the class description. Code that filters WordPress's `debug_information` can find the panel by this key. Users do not see it.
 
 ### `description()`
 
@@ -186,11 +190,11 @@ public function description(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Rendered inside a paragraph, so inline HTML only. Empty by default — fields with clear labels rarely need one.
+Rendered inside a paragraph, so inline HTML only. Empty by default.
 
 ### `show_count()`
 
-Whether to show the number of fields beside the heading.
+Whether to show the number of fields beside the heading. Default false.
 
 ```php
 public function show_count(): bool
@@ -216,7 +220,7 @@ public function is_private(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-Same caveat as a field's `private`: the panel is still on screen. Default false, since a section nobody can paste defeats the point.
+The panel stays on screen. Default false.
 
 ### `site_health()`
 
@@ -268,7 +272,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

@@ -3,11 +3,13 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/rest-api/route.md
 ---
 # Route
 
-Declares a route's namespace version, URL pattern, and HTTP method, paired with the RestRoute instance that handles it.
+Pairs a route's version, URL pattern and HTTP method with its RestRoute.
 
-A route file returns one of these, built with the static constructor matching its HTTP method, rather than a bare RestRoute instance. That makes the file the single source of truth for its own URL — nothing about where the route lives comes from the file's path or name.
+A route file returns one of these, not a bare `RestRoute`. `Route` says where and how the route is reached. [`RestRoute`](rest-route.md) is the class you extend, and it does the work.
 
-RestApi discovers route files the way Ajax discovers actions and AdminPages discovers pages: one file per route, in a configured directory. The directory structure is purely organizational, so grouping `widgets/get-one.php` beside `widgets/delete-one.php` is for a human's benefit, not RestApi's.
+Build the `Route` with the static constructor for the HTTP method.
+
+The file declares its own URL. Its folder and file name play no part in it.
 
 ```php
 use Acme\Plugin\Core\Modules\RestApi\Route;
@@ -16,14 +18,14 @@ use Acme\Plugin\Core\Modules\Validation\Property;
 use Acme\Plugin\Core\Modules\Validation\Rules\Range;
 
 return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
-    #[Property( 'The widget to return.' ), Range( min: 1 )]
+    #[Range( min: 1 )]
     public int $id;
 
-    public function permission_check( WP_REST_Request $request ): bool {
+    public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
         return true;
     }
 
-    public function handle( WP_REST_Request $request ): WP_REST_Response {
+    public function handle( WP_REST_Request $request ): mixed {
         return new WP_REST_Response( array( 'id' => $this->id ) );
     }
 
@@ -33,9 +35,13 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 } );
 ```
 
-`{id}` in the pattern is a plain string literal here, not a filename — so, unlike a folder or file name, it is never subject to WordPress.org's Plugin Check restrictions on special characters. RestApi turns each `{name}` token in the pattern into a named regex capture group, and the property named `name` binds to it. Its type narrows the match: an `int` matches digits, a backed enum one of its cases, and anything else any run of non-slash characters. So `/widgets/{id}` and `/widgets/{slug}` can both exist, and a URL reaches the one whose type fits. Routes are registered with the fewest open tokens (those that match any run of non-slash characters) first, and equal counts in filename order, so `/widgets/special` wins over `/widgets/{slug}` whatever the files are called. A rule does not narrow the match; it refuses a value that reached the route.
+The property named like a `{token}` in the pattern binds to it, and its type decides what the token matches. See [RestApi](README.md).
 
-`$version` is combined with the plugin's own slug to form WordPress's actual REST namespace (`{plugin-slug}/{version}`) — the same `{plugin-slug}/v1` shape `Ajax` and `AdminPages` use for their own namespacing.
+`$version` is combined with the plugin's slug to form WordPress's REST namespace, `{plugin-slug}/{version}`. For plugin `acme-plugin`, the route above is `/wp-json/acme-plugin/v1/widgets/1`.
+
+RestApi registers the routes with the fewest open tokens first. An open token is one whose property is not an `int` or an enum.
+
+Routes with equal counts register in filename order. So `/widgets/special` wins over `/widgets/{slug}`.
 
 ## Generated starting point
 
@@ -54,7 +60,6 @@ declare( strict_types=1 );
 
 use Acme\Plugin\Core\Modules\RestApi\Route;
 use Acme\Plugin\Core\Modules\RestApi\RestRoute;
-// use Acme\Plugin\Core\Modules\Validation\Property;
 // use Acme\Plugin\Core\Modules\Validation\Rule;
 // use Acme\Plugin\Core\Modules\Validation\Rules\Range;
 
@@ -63,73 +68,63 @@ return Route::get(
 	'/books',
 	new class() extends RestRoute {
 
-		// A {token} in the pattern above (or a query-string/body parameter of the
-		// same name) binds onto a typed property instead of being pulled out of
-		// $request by hand. The property states the type and, by having no
-		// default, that it is required; a rule narrows it, and one that says so
-		// in the schema is a limit a client can read before calling. Uncomment
-		// to use:
-		//
-		// #[Property( 'The widget to return.' ), Range( min: 1 )]
+		// A {token} in the pattern, or a parameter of the same name, binds to a
+		// typed property. A property with no default is required.
+		// Uncomment to use:
+
+		// #[Range( min: 1 )]
 		// public int $id;
-		//
-		// A check is for what a schema cannot say -- that a row exists, that a
-		// slug is free. Return null when the value is fine, or the message:
-		//
+
+		// A rule that states its limit in the schema lets a client read the limit
+		// before it calls. A check covers what a schema cannot say, such as that a
+		// row exists.
+		// Return null when the value is fine, or the message:
+
 		// #[Rule( check: array( self::class, 'is_known' ) )]
 		// public int $id;
-		//
+
 		// public static function is_known( $value ): ?string {
 		//     return null !== acme_find_widget( $value ) ? null : \__( 'There is no such widget.', 'acme-plugin' );
 		// }
-		//
-		// Once a rule appears on a second property, `wp zt make rule` gives it
-		// a class of its own.
-		//
-		// `__()` cannot go inside an attribute -- PHP allows only constant
-		// expressions there. Say a translated description in args() instead,
-		// which is stated over the schema the declarations already give, so the
-		// property keeps its type, its rules and its required-ness. Drop the
-		// description from the attribute when you do, so it stays in one place:
-		//
-		// #[Property]
-		// public int $id;
-		//
+
+		// When a second property needs the same rule, `wp zt make rule` gives it a
+		// class.
+
+		// Describe a parameter in args(), where `__()` can translate it. This adds
+		// to the declarations: the property keeps its type, rules and required
+		// state:
+
 		// public function args(): array {
 		//     return array(
 		//         'id' => array( 'description' => \__( 'The widget to return.', 'acme-plugin' ) ),
 		//     );
 		// }
 
-		// Authorization check, run before handle(). Return false or a WP_Error
-		// to reject the request. Replace 'manage_options' with whatever
-		// capability this route actually requires -- or `return true;` to make
-		// it deliberately public, which for a REST route means callable by
-		// anyone on the internet, including logged-out visitors.
-		//
-		// A route that acts on one thing asks about that thing, not only the
-		// kind: 'edit_posts' lets any author through to every post, including
-		// another author's, by changing the id. Properties are already bound
-		// here, checked and cast, so decide on the same value handle() gets:
-		//
+		// Authorization check, run before handle(). Replace 'manage_options' with
+		// the capability the route needs. Return false or a WP_Error to refuse, and
+		// true only for a route that anyone on the internet may call.
+
+		// For a route on one item, ask about that item. 'edit_posts' lets any
+		// author act on any post by changing the id. The properties are bound
+		// already, so decide on the value handle() gets:
+
 		// return \current_user_can( 'edit_post', $this->id );
-		//
-		// If it is not a post, check that the row belongs to the current user.
+
+		// If the item is not a post, check that it belongs to the current user.
 		public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
 			return \current_user_can( 'manage_options' );
 		}
 
-		// Runs only after permission_check() passes and any declared
-		// properties above have been validated/bound (read them as $this->id,
-		// not $request->get_param( 'id' )).
-		public function handle( WP_REST_Request $request ): WP_REST_Response {
+		// Runs after permission_check() passes, with the properties bound: read
+		// $this->id, not $request->get_param( 'id' ). An array is sent as JSON with
+		// a 200; a WP_REST_Response sets the status, and a WP_Error refuses.
+		public function handle( WP_REST_Request $request ): mixed {
 			throw new \LogicException( 'GET /books: handle() is not written yet.' );
 		}
 
-		// Optional: the shape of the response handle() returns, as a JSON
-		// Schema array -- unrelated to the request-side validation of the
-		// properties above. null, or leaving this out, publishes none; an array
-		// becomes discoverable via an OPTIONS request, same as core's own routes.
+		// Optional. The JSON Schema of the response that handle() returns, not of
+		// the request. Null publishes no schema, and an array is published to an
+		// OPTIONS request.
 		public function schema(): ?array {
 			return null;
 		}
@@ -181,7 +176,7 @@ public static function put( string $version, string $pattern, RestRoute $route )
 | **Return** | `self` |
 | **Throws** | — |
 
-Registers the method as a plain string, not `WP_REST_Server::EDITABLE`. That constant means `'POST, PUT, PATCH'`, which core uses to accept any of the three through one combined handler. Here a PUT route registers PUT alone, independent of any sibling PATCH route on the same pattern.
+A PUT route accepts PUT only, independent of any PATCH route on the same pattern.
 
 ### `patch( $version, $pattern, $route )`
 

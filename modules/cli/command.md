@@ -7,15 +7,20 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/cli/command.md
 
 Base class for file-based WP-CLI commands.
 
-Provides helper methods for common output and interaction patterns (log/success/error/warning/debug messages, plus interactive confirm/ask prompts) so individual commands do not each re-wrap the underlying `\WP_CLI` static calls.
+It has helper methods for output (log, success, error, warning, debug) and prompts (confirm, ask). They call WP-CLI's own `WP_CLI::log()` and the like, after cleaning the text.
 
-A command file returns an instance of a Command subclass. When that file is discovered by `CLI`, the plugin is assigned before WP-CLI invokes `handle()` — so `$this->with( Path::class )` reaches any declared module, without the command touching global state.
+A command file returns an instance of a Command subclass. Inside `handle()`, use `$this->with( Path::class )` to reach a module listed in `bootstrap.php`.
 
-A file at `resources/commands/greet.php` registers as `wp {plugin-slug} greet <name>` (see `CLI` for how subdirectories become nested command namespaces). `wp zt make command <name>` generates a starting point.
+A file at `resources/commands/greet.php` registers as `wp {plugin-slug} greet <name>`. The file name is the command name.
 
-Give `handle()` its own docblock: WP-CLI parses the `## OPTIONS` and `## EXAMPLES` sections for `wp {plugin-slug} greet --help`, so it is not just a comment. The same `## OPTIONS` is the command's synopsis, which decides what WP-CLI accepts: a positional or a `--flag` you do not list there is refused, `--yes` included.
+See `CLI` for subdirectories. `wp zt make command <name>` generates a starting point.
 
-A flag that turns something off is listed as `[--no-cache]` or `[--[no-]cache]`. Either way WP-CLI hands `--no-cache` to `handle()` as `'cache' => false`, never as a `no-cache` key, so read it as `$assoc_args['cache'] ?? true`.
+Give `handle()` its own docblock. WP-CLI parses its `## OPTIONS` and `## EXAMPLES` sections for `wp {plugin-slug} greet --help`. The `## OPTIONS` section is also the command's synopsis, which decides what WP-CLI accepts:
+
+* WP-CLI refuses a positional argument that the section does not list.
+* WP-CLI refuses a `--flag` that the section does not list, `--yes` included.
+
+To offer `--no-cache`, declare `[--[no-]cache]`. WP-CLI passes `--no-cache` as `$assoc_args['cache'] === false`. Read it as `$assoc_args['cache'] ?? true`.
 
 ## Generated starting point
 
@@ -36,17 +41,15 @@ use Acme\Plugin\Core\Modules\CLI\Command;
 
 return new class() extends Command {
 
-	// The command is this file's name -- wp {plugin-slug} example. Renaming
-	// the file renames the command, so a deploy script or a runbook calling the
-	// old one fails.
+	// The command is this file's name: wp {plugin-slug} example. If you rename
+	// the file, a deploy script or runbook that calls the old name fails.
 
 	/**
 	 * Example.
 	 *
-	 * Keep this docblock's ## OPTIONS/## EXAMPLES sections filled in --
-	 * WP-CLI prints them for this command's own `--help`, and enforces the
-	 * arguments listed under ## OPTIONS: <name> below is required, and a
-	 * command that lists none accepts none. So this is not just a comment:
+	 * Fill in the ## OPTIONS and ## EXAMPLES sections. WP-CLI prints them for
+	 * `--help` and enforces the arguments listed under ## OPTIONS. The <name>
+	 * below is required, and a command that lists none accepts none.
 	 *
 	 * ## OPTIONS
 	 *
@@ -57,13 +60,13 @@ return new class() extends Command {
 	 *
 	 *     wp {plugin-slug} example Alice
 	 *
-	 * @param array $args       Positional arguments -- e.g. [ $name ] for the example above.
+	 * @param array $args       Positional arguments, such as [ $name ] for the example above.
 	 * @param array $assoc_args Named arguments supplied as --option=value.
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
 		// Finish with $this->success( \__( 'Done.', 'acme-plugin' ) ), or
-		// $this->error() to exit non-zero.
+		// call $this->error() to exit non-zero.
 		throw new \LogicException( 'example: handle() is not written yet.' );
 	}
 };
@@ -87,7 +90,7 @@ abstract public function handle( array $args, array $assoc_args ): void
 | **Return** | — |
 | **Throws** | — |
 
-This is the entry point WP-CLI invokes to run the command; a subclass implements it with the command's actual behavior. For a command registered as `plugin cache clear`, `$args` contains unnamed values and `$assoc_args` contains values supplied as `--option=value`.
+WP-CLI calls this method to run the command. For `plugin cache clear`, `$args` holds the unnamed values and `$assoc_args` holds the values given as `--option=value`.
 
 ## Methods you can use
 
@@ -105,7 +108,7 @@ final public function get_args(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-The same values `handle()` is given, reachable from a helper that was never passed them. `get_assoc_args()` is the named half.
+The values `handle()` receives. `get_assoc_args()` returns the named ones.
 
 ### `get_assoc_args()`
 
@@ -121,7 +124,7 @@ final public function get_assoc_args(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Reading them here rather than from `handle()`'s own parameter is what lets a helper check a flag without the arguments being passed down to it. `confirm()` and `ask()` read `--yes` this way.
+A helper can check a flag here. `confirm()` and `ask()` read `--yes` this way.
 
 ### `plain( $text )`
 
@@ -137,7 +140,12 @@ final public function plain( string $text ): string
 | **Return** | The text without control characters |
 | **Throws** | — |
 
-Drops control characters, which is what an escape sequence hidden in a stored title would use to recolour, move or clear the terminal, and the carriage return, which would let the rest of a line print over its start. Line feeds and tabs stay. log(), success(), error(), error_box() and warning() already pass every message through it, so call it yourself only for text printed another way — a row handed to `WP_CLI\Utils\format_items()`, when its values come from the database, a file or a remote source.
+Removes control characters and the carriage return. Line feeds and tabs stay.
+
+* An escape sequence hidden in a stored title uses control characters to recolour, move or clear the terminal.
+* A carriage return lets the rest of a line print over its start.
+
+log(), success(), error(), error_box(), warning(), debug(), confirm() and ask() already pass every message through this method. Call it yourself for text printed another way, such as the values of a row passed to `WP_CLI\Utils\format_items()`. It matters when they come from the database, a file or a remote source.
 
 ```php
 $rows[] = array( 'title' => $this->plain( $post->post_title ) );
@@ -199,7 +207,7 @@ final public function error_box( $message, bool|int $exit_code = true ): void
 | **Return** | — |
 | **Throws** | — |
 
-Accepts a single message or a collection of them; a plain string is split on `\n` into separate lines, and anything else is normalized to an array before being handed to WP-CLI's multi-line error display.
+Accepts one message or a collection. A string is split on `\n` into lines, and anything else becomes an array. WP-CLI's multi-line display shows it.
 
 ### `warning( $message )`
 
@@ -229,7 +237,10 @@ final public function debug( string $message, string|false $group = false ): voi
 | **Return** | — |
 | **Throws** | — |
 
-The plugin slug is always prepended to `$group` (or used alone when `$group` is omitted), so this plugin's debug output can be isolated with WP-CLI's `--debug=<group>` flag independently of other plugins' output.
+The group is `{slug}:{group}`, or the slug alone when `$group` is omitted. WP-CLI matches the group exactly:
+
+* `--debug={slug}:{group}` shows that group.
+* `--debug={slug}` shows the calls without a group.
 
 ### `confirm( $message, $default_yes )`
 
@@ -245,11 +256,15 @@ final public function confirm( string $message, bool $default_yes = false ): boo
 | **Return** | True if user confirms, false otherwise |
 | **Throws** | — |
 
-Writes the prompt to STDOUT with a `[Y/n]`/`[y/N]` hint reflecting `$default_yes`, then reads one line from STDIN. Any answer other than an explicit `y` or `n` (including empty input) falls back to `$default_yes`.
+Writes the prompt to STDOUT with a `[Y/n]` or `[y/N]` hint that follows `$default_yes`, then reads one line from STDIN. Any answer other than `y` or `n`, including empty input, returns `$default_yes`.
 
-`--yes` on the invocation answers the prompt affirmatively without reading STDIN — WP-CLI's own convention for running a confirming command unattended (`WP_CLI::confirm()`). Note the difference from core's version, which exits the process on any other answer: this returns the answer, so the caller decides what a "no" means.
+`--yes` on the invocation answers yes without reading STDIN. It is WP-CLI's convention for running a confirming command unattended (see `WP_CLI::confirm()`).
 
-WP-CLI rejects a flag the command does not declare, so `--yes` reaches here only when `handle()`'s docblock lists `[--yes]` under `## OPTIONS`. Without it an unattended run, a crontab line say, finds no terminal, reads the end of input as "no" and carries on without the confirmed work.
+Unlike WP-CLI's own `confirm()`, this method returns the answer, so you decide what a "no" means.
+
+List `[--yes]` under `## OPTIONS` in the `handle()` docblock, or WP-CLI rejects the flag.
+
+Without `--yes`, an unattended run such as a crontab line reads the end of input as "no". The command then carries on without the confirmed work.
 
 ### `ask( $message, $fallback )`
 
@@ -265,9 +280,18 @@ final public function ask( string $message, string $fallback = '' ): string
 | **Return** | The user input or default value |
 | **Throws** | — |
 
-Writes the prompt to STDOUT, appending `$fallback` to the displayed message when one is given, then reads one line from STDIN. Empty or whitespace-only input returns `$fallback` rather than an empty string.
+Writes the prompt to STDOUT and appends `$fallback` to the message when one is given. It then reads one line from STDIN. Empty or whitespace-only input returns `$fallback`, not an empty string.
 
-`--yes` on the invocation takes `$fallback` without reading STDIN, provided `handle()`'s docblock lists `[--yes]` under `## OPTIONS`, as for `confirm()`. WP-CLI has no free-text counterpart to `WP_CLI::confirm()`, so this reads `--yes` as "do not ask me anything" — the flag a caller running unattended already passes. A prompt whose fallback is an empty string has no answer to assume, so it is the caller's job to reject that rather than re-ask, which under `--yes` would never return a different value.
+With `--yes`, `ask()` returns `$fallback` immediately and reads nothing. As for `confirm()`, list `[--yes]` under `## OPTIONS`.
+
+An empty `$fallback` comes back empty, so refuse an empty answer yourself: asking again returns the same value.
+
+```php
+$email = $this->ask( 'Email?' );
+if ( '' === $email ) {
+    $this->error( 'An email is required.' );
+}
+```
 
 ### `halt( $return_code )`
 
@@ -283,23 +307,43 @@ final public function halt( int $return_code = 0 ): void
 | **Return** | — |
 | **Throws** | — |
 
-### `run_command( $command )`
+### `run_command( $command, $assoc_args )`
 
 Run another WP-CLI command.
 
 ```php
-final public function run_command( string $command ): void
+final public function run_command( string|array $command, array $assoc_args = array() ): void
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | `$command` — The command line, without the leading `wp` |
+| **Parameters** | `$command` — The command line without the leading `wp`, or its words as a list`$assoc_args` — With a list, the flags, by name without the `--` |
 | **Return** | — |
 | **Throws** | — |
 
-For reaching a command WP-CLI already ships rather than reimplementing what it does — `wp config set` knows where `wp-config.php` is, where in it a constant belongs, and how to quote one, none of which is worth writing twice.
+Calls a command that WP-CLI already ships. `wp config set` knows where `wp-config.php` is and how to quote a value, so you do not reimplement it. The command runs in this process with no second bootstrap, and its output joins this run's output.
 
-Runs in this process rather than launching a second WordPress, so it costs no bootstrap and its output lands in this run's.
+Pass a list when any part comes from data, such as a title or a path. Each item is then one argument. A string is split on spaces and quotes, so a value with a space in it becomes two arguments.
+
+```php
+$this->run_command( array( 'post', 'update', (string) $id ), array( 'post_title' => $title ) );
+```
+
+### `write_prompt( $text )`
+
+Write a prompt to standard output.
+
+```php
+protected function write_prompt( string $text ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$text` — The prompt |
+| **Return** | — |
+| **Throws** | — |
+
+Tests override this method to read prompts.
 
 ### `read_line()`
 
@@ -315,9 +359,9 @@ protected function read_line()
 | **Return** | The raw input line, or false on EOF |
 | **Throws** | — |
 
-Isolated so interactive prompts can be exercised in tests by overriding this seam; production reads from STDIN.
+Tests override this method to exercise prompts. Production reads from STDIN.
 
-Callers must not pass the result straight to `trim()`: this method returns `false` at end of input (matching `fgets()`'s own contract), and under `declare( strict_types=1 )` `trim()` rejects a non-string argument rather than coercing it. Every caller is expected to guard for `false` first, for example `$input === false ? '' : $input`, before trimming.
+The method returns `false` at end of input, as `fgets()` does. Check for `false` before calling `trim()` on the result.
 
 ### `get_plugin()`
 
@@ -355,7 +399,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

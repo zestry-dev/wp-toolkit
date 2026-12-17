@@ -5,9 +5,9 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-activation.md
 
 Generate an activation handler.
 
-Writes a class extending `ActivationHandler`, which runs when your plugin is activated and deactivated, and declares it in `bootstrap.php` so the plugin builds it. A plugin usually has one.
+Writes a class extending `ActivationHandler` and declares it in `bootstrap.php`, so the plugin builds it. The class runs when your plugin is activated and deactivated. A plugin usually has one.
 
-Being declared matters more here than for other modules: WordPress fires the activation hook immediately after your plugin file loads, so the class has to be built at load for `activate()` to bind in time. Listing it in `bootstrap.php` and calling `run()` from your entry file does that.
+The command lists it in `bootstrap.php`, so the plugin builds it as the entry file calls `run()`. WordPress fires the activation hook right after that file loads, so a handler built later would miss it.
 
 ## Options
 
@@ -22,6 +22,6 @@ Being declared matters more here than for other modules: WordPress fires the act
 ```bash
 # Generate lib/Modules/Activation.php and declare it.
 $ wp zt make activation Activation
-Declared in bootstrap.php under `acme_plugin_loaded`.
+Declared in bootstrap.php under `acme-plugin_loaded`.
 Success: Created lib/Modules/Activation.php
 ```

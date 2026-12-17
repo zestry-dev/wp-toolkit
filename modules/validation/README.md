@@ -5,16 +5,27 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/validation/README.md
 
 Describe data with a class, then check it, clean it and build it.
 
-A class whose properties are typed and declared is the whole description: the schema a caller reads, the checks a value must pass, and the object you get back. Nothing to extend and nothing to register:
+A class with typed, declared properties is the whole description. It gives the schema a caller reads, the checks a value passes and the object you get back.
+
+Nothing to register. A value with properties extends `Structure`:
 
 ```php
-final class Booking extends Structure {
+// Inside a module, `$validation` comes from `with()`.
+$validation = $this->with( Validation::class );
 
-    #[Property( 'The workshop to book.' )]
-    public int $workshop_id;
+final class Guest extends Structure {
+
+    #[Property]
+    public string $name;
 
     #[Email]
     public string $email;
+}
+
+final class Booking extends Structure {
+
+    #[Property]
+    public int $workshop_id;
 
     #[ListOf( Guest::class ), Count( max: 8 )]
     public array $guests = array();
@@ -32,15 +43,15 @@ if ( is_wp_error( $booking ) ) {
 $booking->guests[0]->name;
 ```
 
-A route, an ability and an AJAX action use the same declarations on their own properties, and check what arrives before your code runs — so most of the time you declare and never call this.
+A route, an ability and an AJAX action use the same declarations on their own properties. They check what arrives before your code runs, so most of the time you declare and never call this. An ability is a WordPress Abilities API operation, see [Abilities](../abilities/README.md).
 
 ## Declaring a property
 
-A property is part of the shape when it carries `Property`, any `Rule`, `ListOf` or `MapOf`. Its PHP type says what it holds:
+A property joins the shape through `Property`, `ListOf`, `MapOf` or a rule such as `Email`. Its PHP type says what it holds:
 
 | Type | Accepts | You get |
 | --- | --- | --- |
-| `string`, `int`, `float`, `bool` | that type, or a string that reads as it | the type |
+| `string`, `int`, `float`, `bool` | that type, or a string that reads as it, such as `"5"` for an `int` | the type |
 | an enum | a case's backing value, or a pure enum's case name | the case |
 | `\DateTimeImmutable`, `\DateTimeInterface` | a date-time string | the date |
 | a `Structure` | an object matching its declarations | an instance |
@@ -49,23 +60,41 @@ A property is part of the shape when it carries `Property`, any `Rule`, `ListOf`
 | `object`, `\stdClass` | any object | a `\stdClass` |
 | `UploadedFile` | an upload, on a REST route or an AJAX action | the file |
 
-**No default makes it required.** A default makes it optional, and is what a caller is told leaving it out gets them; `?Type $x = null` is the way to say "optional, with no value".
+**No default makes a property required.** A default makes it optional, and the published schema shows the default. Write `?Type $x = null` for "optional, with no value".
 
-**Types shape, rules narrow.** A rule never changes what kind of value a property holds; it only limits which values of that kind pass. Something with properties of its own — an address, a guest — is a `Structure`, not a rule.
-
-**Something with properties of its own extends `Structure`.** Its constructor is private, so the only way to get one is to have it built and checked: by a request, or by `parse()`.
+**A Structure's constructor is private.** A request or `parse()` builds one, and every property has been checked. A test builds one with `parse()` too.
 
 ## In what order
 
-For each value: its type and the schema of its rules are checked, then it is cast, then each rule's own `check()` runs, then each rule's `sanitize()`, in the order written, and last an enum, a date or an object is built from it. A rule on a whole class is the exception: each rule checks, then cleans, before the next rule is looked at. A rule checks text as it was sent, and a number or a boolean already cast, so a `check()` typed `int` gets 5 where a query string sent `"5"`. A class, a list or a map is checked from the inside out — every property, item and entry first, then the rules on the whole — and a level whose contents failed is not checked as a whole.
+A `Rule` is an attribute with up to three parts. They are a JSON Schema, a `check()` that refuses a value and a `sanitize()` that cleans it. Each value goes through these steps:
 
-Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error` whose data holds them under `errors`, keyed by path, with the names of the top-level properties involved under `params`. Its code is that of the surface: `rest_invalid_param` from a route and from an AJAX action, `ability_invalid_input` from an ability, and `validation_failed` from `parse()`.
+1. Its type and the schema of its rules are checked against what was sent.
+2. It is cast.
+3. Each rule's `sanitize()` runs.
+4. Each rule's `check()` runs, in the order written.
+5. An enum, a date or an object is built from it.
 
-On a route, an ability or an AJAX action, the permission check comes in between: the schema, the cast and each rule's `sanitize()` run before it, so it can decide on the values `handle()` gets, and each rule's `check()` runs once the caller is allowed in, just before `handle()`. `parse()` and `validate()` authorize nobody, so there `check()` runs before `sanitize()`. That is why a `sanitize()` has to be a pure clean — see `Rule`.
+A `check()` therefore sees the value `handle()` gets. A `check()` typed `int` gets 5 where a query string sent `"5"`.
+
+A class, a list or a map is checked from the inside out. Every property, item and entry is checked first, then the rules on the whole. If an item fails, the rules on its list, such as `Count`, are skipped.
+
+On a route, an ability or an AJAX action, the request runs in this order:
+
+1. The schema is checked. A wrong shape is a 400, before `permission_check()`.
+2. Each `sanitize()` runs and the values are bound.
+3. `permission_check()` runs.
+4. Each `check()` runs, so a caller who is not allowed never learns what exists.
+5. `handle()` runs.
+
+Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error`:
+
+* Its data holds the problems under `errors`, keyed by path.
+* Its data holds the names of the top-level properties involved under `params`.
+* Its code is `rest_invalid_param` from a route or an AJAX action, `ability_invalid_input` from an ability, `validation_failed` from `parse()`.
 
 ## Translating
 
-An attribute takes only constant expressions, so `__()` cannot go in one. State what needs working out at runtime as a partial schema over the derived one — `$overrides` here, `args()` on a route, `input_schema()` on an ability:
+A description lives in the schema, never on an attribute, so `__()` can translate it. Pass a partial schema: `$overrides` here, `args()` on a route and `input_schema()` on an ability:
 
 ```php
 array(
@@ -75,7 +104,7 @@ array(
 )
 ```
 
-A keyed map is merged into, so naming one description leaves the type, the rules and the required-ness alone. A list — `required`, an `enum` — is replaced whole. See [`Arr::replace_recursive()`](../../kernel/arr.md). An empty schema — `properties` naming nothing, a property or `items` given as `array()` — changes nothing.
+Naming one description leaves the type, the rules and the required-ness alone. A list, such as `required` or an `enum`, is replaced whole.
 
 [Adding it](#adding-it)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Related classes](#related-classes)  ·  [Methods](#methods)
 
@@ -86,7 +115,7 @@ wp zt add validation
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it.** `Validation` does nothing until something asks, so it goes at the top level — which `wp zt add` writes for you. Left out, the first `with( Validation::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
+> **A module is built because `bootstrap.php` lists it.** `Validation` is not `Bootable`, so it runs only when your code calls it and goes at the top level. `wp zt add` writes that for you. Left out, the first `with( Validation::class )` throws rather than building it, which [`wp zt doctor`](../../commands/doctor.md) catches before a request does.
 
 ```php
 // bootstrap.php
@@ -101,9 +130,9 @@ return array(
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
-* [`Count`](count.md) — attribute, how many items a list, or entries a map, may have
+* [`Count`](count.md) — attribute, how many items a list, or entries a map, may have. `Guest` is your own `Structure`
 * [`Distinct`](distinct.md) — attribute, no item of a list may appear twice
 * [`Each`](each.md) — attribute, rules for every item of a `ListOf`, or every value of a `MapOf`
 * [`Email`](email.md) — attribute, an email address, cleaned with `sanitize_email()`
@@ -112,15 +141,15 @@ Shipped with this module, and written against directly:
 * [`Keys`](keys.md) — attribute, rules for every key of a `MapOf`
 * [`Length`](length.md) — attribute, how many characters a string may have
 * [`ListOf`](list-of.md) — attribute, says an `array` property is a list, and what each item is
-* [`MapOf`](map-of.md) — attribute, says an `array` property is a map with keys of the caller's choosing, and what each value is
+* [`MapOf`](map-of.md) — attribute, marks an `array` property as a map with the caller's keys and typed values
 * [`NotBlank`](not-blank.md) — attribute, a string with at least one character that is not a space
 * [`OneOf`](one-of.md) — attribute, the only values allowed
 * [`Pattern`](pattern.md) — attribute, a regular expression a string must match
-* [`Property`](property.md) — attribute, declares a property as part of its class's shape, and describes it
+* [`Property`](property.md) — attribute, declares a property as part of its class's shape
 * [`Range`](range.md) — attribute, the values a number may take
 * [`Rule`](rule.md) — attribute, a limit on a value, written once and used on any property
 * [`Sanitize`](sanitize.md) — attribute, clean a value with a function, once it has passed its schema
-* [`Structure`](structure.md) — abstract class, a value with properties of its own — a booking, an address, a guest — built from an array by `Validation`
+* [`Structure`](structure.md) — abstract class, a value with properties of its own, built from an array by `Validation`. A booking, an address or a guest is an example
 * [`Url`](url.md) — attribute, an absolute `http` or `https` address
 * [`Uuid`](uuid.md) — attribute, a UUID, in its usual hyphenated form
 
@@ -156,9 +185,11 @@ public function get_schema( object|string $target, array $overrides = array() ):
 | **Return** | A schema, or an empty array when nothing is declared |
 | **Throws** | `InvalidArgumentException` — When a declaration cannot be described |
 
-`$overrides` is a partial schema stated over the derived one, for what an attribute cannot carry: a translated description, an `enum` worked out at runtime. Anything you state wins; everything you leave out keeps what the declarations gave it.
+`$overrides` is a partial schema stated over the derived one. It carries what an attribute cannot, such as a translated description or an `enum` worked out at runtime.
 
-A file is left out: no schema can describe one.
+* Anything you state wins.
+* Everything you leave out keeps what the declarations gave it.
+* A file is left out, because no schema can describe one.
 
 ### `validate( $class_name, $data, $overrides )`
 
@@ -196,7 +227,7 @@ if ( is_wp_error( $booking ) ) {
 }
 ```
 
-The refusal's message reads every problem as one sentence each, its code is `validation_failed`, and its data carries the problems under `errors`, keyed by path, and the top-level names involved under `params`.
+The refusal's message reads every problem as one sentence. Its code is `validation_failed`. Its data carries the problems under `errors`, keyed by path, and the top-level names involved under `params`.
 
 ### `to_array( $value )`
 
@@ -212,13 +243,17 @@ public function to_array( mixed $value ): mixed
 | **Return** | `mixed` |
 | **Throws** | `InvalidArgumentException` — When a declaration cannot be described |
 
-An enum becomes its value, a date an RFC 3339 string, and an object of a declared class an array of its declared properties: what a caller would send, and what JSON can carry.
+* An enum becomes its value.
+* A date becomes an RFC 3339 string.
+* An object of a declared class becomes an array of its declared properties.
+
+The result is what a caller would send, and what JSON can carry.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -226,7 +261,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

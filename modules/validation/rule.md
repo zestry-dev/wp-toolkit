@@ -5,22 +5,20 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/validation/rule.md
 
 A limit on a value, written once and used on any property.
 
-A rule narrows a value that already has a shape: how long a string may be, which values a number may take, whether a post exists. The shape itself comes from the property's type, never from a rule.
+A rule adds limits to a typed property. The type says what the value is, and a rule says what is allowed. Put it on a property as an attribute:
+
+```php
+#[Slug]
+public string $slug;
+```
 
 A rule has three parts, and each is optional:
 
-* **`get_schema()`** — what JSON Schema can say: `pattern`, `maxLength`,
-  `enum`. It is published, so a caller reads the limit before sending anything, and WordPress checks it.
-* **`check()`** — what a schema cannot say: that a post exists, that an
-  email is not yet registered. Return `null` when the value is fine, or the message saying what is wrong.
-* **`sanitize()`** — clean the value. It never refuses anything:
-  refusing is the job of `check()`. Nothing checks the cleaned value again, so leave a valid value valid.
+* **`get_schema()`** returns what JSON Schema can say, such as `pattern`, `maxLength` and `enum`. It is published, so a caller reads the limit before sending anything, and WordPress checks it.
+* **`check()`** covers what a schema cannot say, such as a post that exists. Return `null` when the value is fine, or the message saying what is wrong.
+* **`sanitize()`** cleans the value, for example by lowercasing it. It never refuses a value, because refusing is the job of `check()`.
 
-**`sanitize()` runs before the permission check, and `check()` after it.** On a route, an ability or an AJAX action, the values are cleaned and bound before the caller is authorized, so the permission check can decide on them; each `check()` waits until the caller is allowed in. When nobody is being authorized — `Validation::parse()` and `validate()` — `check()` runs first and `sanitize()` after it. So a `sanitize()` must be a pure clean of any value its schema accepts: no lookup, no request, nothing that assumes its `check()` passed, and no throwing. A lookup belongs in `check()`. While the plugin is in debug mode, one that queries the database or makes a request throws, naming the query or the address — which may come from a filter another plugin hooks into a WordPress sanitizer you call.
-
-A `check()` or `sanitize()` typed for less than its schema accepts refuses the values it cannot take, as any bad value is refused, and reports itself in debug mode: the caller chose the value, so it must not end the request. A callback that cannot be called, or needs more than the value, is refused as the declaration is first read, whatever anyone sends.
-
-Write your own by extending this class and overriding the parts you need. `wp zt make rule Slug` writes one into `lib/Rules/`:
+Write your own by extending this class and overriding the parts you need. `wp zt make rule Slug` writes the file into `lib/Rules/`:
 
 ```php
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
@@ -36,7 +34,9 @@ final class Slug extends Rule {
 }
 ```
 
-Or state one inline, for a limit only one property has:
+A rule class needs no constructor. Every part defaults to doing nothing.
+
+Or state one inline, for a limit only one property has. A static method works as the callback, since an attribute cannot hold a closure:
 
 ```php
 #[Rule( check: array( self::class, 'is_open_workshop' ), sanitize: 'sanitize_title' )]
@@ -49,17 +49,48 @@ public static function is_open_workshop( string $value ): ?string {
 
 Once an inline rule appears on a second property, move it into a class.
 
-**On a `Structure`, a rule checks the finished object.** Declare it with `\Attribute::TARGET_CLASS` and `check()` receives the object, built and with every property already passed — the place for a limit that spans several properties, such as an end date after a start date. A route, an ability or an AJAX action cannot carry one — it answers calls rather than being built from one, and throws on its first call. Give it a property of the Structure instead.
+## When each part runs
+
+`sanitize()` runs first, and `check()` sees the cleaned value. That is the value `handle()` gets.
+
+On a route, an ability or an AJAX action, `check()` runs after `permission_check()` allows the caller. So it may query the database. `sanitize()` runs before that, so keep it a pure clean:
+
+* no lookup and no request;
+* nothing that assumes a `check()` passed;
+* no throwing, and no `wp_die()`. Report a problem from `check()` instead.
+
+The whole order is on the [Validation](README.md#in-what-order) page.
+
+In debug mode, a `sanitize()` that queries the database or makes a request throws, naming the query or the address.
+
+A `check()` or `sanitize()` can be typed for less than its schema accepts. Validation then refuses a value the callback cannot take.
+
+A callback that is not callable, or takes more than one argument, is refused when the rule is first loaded.
+
+**On a `Structure`, a rule checks the finished object.** Declare it with `\Attribute::TARGET_CLASS`, and `check()` receives the object, built and with every property already passed. That suits a limit that spans several properties, such as an end date after a start date.
+
+A class-level rule works on a Structure only. On a route, an ability or an AJAX action it throws on the first call. Give the rule to a property of the Structure instead.
 
 ## What `get_schema()` may say
 
-Only what WordPress enforces, so nothing is published that is never checked: `format`, `enum`, `pattern`, `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `anyOf`, `oneOf`, plus `title` and `description`. Anything else is refused with a message naming the rule.
+Only keywords WordPress itself enforces:
 
-`format` is checked for `email`, `date-time`, `uuid`, `ip`, `hex-color`, `text-field` and `textarea-field`. WordPress only cleans `uri`, so a rule stating it must also have a `check()` — `Url` is that rule.
+* `format`, `enum`, `pattern`, `minLength`, `maxLength`;
+* `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`;
+* `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`;
+* `anyOf`, `oneOf`, `title`, `description`.
 
-Shape keywords — `type`, `items`, `properties`, `required`, `additionalProperties` — are refused: those come from the property's type, `ListOf` and `MapOf`.
+Anything else is refused with a message naming the rule.
 
-Every rule on a property must pass. Two of them may not state the same keyword, though, since a schema holds one of each: `#[Slug, Length( max: 100 )]` is refused when `Slug` already states a `maxLength`. Keep one, or write the combined limit as one rule. For "either this or that", state `anyOf` in a single rule.
+`format` is checked for `email`, `date-time`, `uuid`, `ip`, `hex-color`, `text-field` and `textarea-field`. WordPress does not validate `uri`, so add a `check()` when you state it, as `Url` does.
+
+Shape keywords are refused: `type`, `items`, `properties`, `required` and `additionalProperties`. They come from the property's type, `ListOf` and `MapOf`.
+
+Every rule on a property must pass. Two rules on one property cannot both state `maxLength`, because a schema holds one of each:
+
+* `#[Slug, Length( max: 100 )]` is refused when `Slug` already states a `maxLength`.
+* Keep one, or write the combined limit as one rule.
+* For "either this or that", state `anyOf` in a single rule.
 
 ## Generated starting point
 
@@ -69,7 +100,7 @@ Every rule on a property must pass. Two of them may not state the same keyword, 
 <?php
 
 /**
- * Slug rule.
+ * Username rule.
  */
 
 declare( strict_types=1 );
@@ -82,42 +113,49 @@ namespace Acme\Plugin\Rules;
 use Acme\Plugin\Core\Modules\Validation\Rule;
 
 /**
- * Narrows a property it is put on:
+ * Narrows the property it is put on:
  *
  * ```php
- * #[Slug]
+ * #[Username]
  * public string $value;
  * ```
  */
 #[\Attribute( \Attribute::TARGET_PROPERTY )]
-final class Slug extends Rule {
+final class Username extends Rule {
 
-	// Whether the value is fine: what a schema cannot say, such as that a name
-	// is free or a post exists. Return null when it is, or the message the
-	// caller reads -- or a WP_Error a WordPress function gave you. It runs only
-	// once the caller is allowed in, so it may query the database. It gets the
-	// text as it was sent, before sanitize():
+	// Checks the value, for what a schema cannot say, such as that a name is free
+	// or a post exists.
 	//
-	// if ( \username_exists( \trim( $value ) ) ) {
+	// - Return null when the value is fine.
+	// - Otherwise return the message the caller reads, or a WP_Error that a
+	//   WordPress function gave you.
+	// - It runs after the caller is allowed in, so it may query the database.
+	// - It receives the value that sanitize() returned, which handle() also gets.
+	//
+	// For example:
+	//
+	// if ( \username_exists( $value ) ) {
 	//     return \__( 'That name is taken.', 'acme-plugin' );
 	// }
 	//
 	// return null;
 	public function check( mixed $value ): string|\WP_Error|null {
-		throw new \LogicException( 'Slug::check() is not written yet.' );
+		throw new \LogicException( 'Username::check() is not written yet.' );
 	}
 
-	// Optional. What JSON Schema can say, published so a caller can read the
-	// limit before sending anything: `maxLength`, `pattern`, `enum`, `minimum`.
-	// WordPress enforces it.
+	// Optional. The limit as JSON Schema, such as `maxLength`, `pattern`, `enum`
+	// or `minimum`. It is published, so a caller can read the limit before
+	// sending, and WordPress enforces it.
 	//
 	// public function get_schema(): array {
 	//     return array( 'maxLength' => 60 );
 	// }
 
-	// Tidy the value your code receives -- trim it, lowercase it -- or return it
-	// as it is. A pure clean, never a refusal: no lookups, and nothing that
-	// assumes check() passed, since it can run first.
+	// Cleans the value your code receives, for example by trimming or lowercasing
+	// it. Return the value unchanged when there is nothing to clean.
+	//
+	// This method never refuses a value and never does a lookup. It runs before
+	// check(), so do not assume check() passed.
 	public function sanitize( mixed $value ): mixed {
 		return $value;
 	}
@@ -136,11 +174,9 @@ public function __construct( array $schema = array(), mixed $check = null, mixed
 
 |  | Details |
 |---|---|
-| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema: before the permission check on a route, an ability or an AJAX action, and after `check()` in `parse()` and `validate()`. Returns the cleaned value |
+| **Parameters** | `$schema` — Schema keywords the value must meet`$check` — Called with the value. Returns `null` when it is fine, or the message. A function name or `array( self::class, 'method' )``$sanitize` — Called with the value once it passed its schema, before `check()` and, on a route, an ability or an AJAX action, before the permission check. Returns the cleaned value |
 | **Return** | — |
 | **Throws** | — |
-
-A rule class of your own does not need to call this: every part defaults to doing nothing.
 
 ### `get_schema()`
 
@@ -170,7 +206,12 @@ public function check( mixed $value ): string|\WP_Error|null
 | **Return** | Null when the value is fine, or what is wrong |
 | **Throws** | — |
 
-For a value on a property, `$value` is the text as it was sent, once it has passed the schema; an `int`, `float` or `bool` has already been cast. For an object, a list or a map, it is what was built from it.
+`$value` is what `handle()` gets:
+
+* It has passed the schema.
+* An `int`, `float` or `bool` has been cast.
+* Every rule's `sanitize()` has cleaned it.
+* For an object, a list or a map, it is what was built from it.
 
 Return the message, or a `WP_Error` a WordPress function already gave you: its message is what the caller reads.
 
@@ -188,4 +229,6 @@ public function sanitize( mixed $value ): mixed
 | **Return** | The cleaned value |
 | **Throws** | — |
 
-On a route, an ability or an AJAX action it runs before the permission check and before `check()`; for `Validation::parse()` and `validate()` it runs after `check()`. Either way, keep it a pure clean that takes any value the schema accepts: no lookup, and nothing that assumes the check passed.
+It runs before `check()`, which sees what it returns. On a route, an ability or an AJAX action, it also runs before the permission check.
+
+Keep it a pure clean of any value the schema accepts: no lookup, and no assumption that a check passed.

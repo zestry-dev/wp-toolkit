@@ -7,11 +7,14 @@ Discovers `resources/health-checks/`, `resources/debug-sections/`  ·  Each fi
 
 Puts your plugin on WordPress's Site Health screen.
 
-Two directories, one per tab. A file in `resources/health-checks/` returns a `HealthCheck` and appears on **Status** with a verdict; a file in `resources/debug-sections/` returns a `DebugSection` and appears on **Info** as a panel of values, with no verdict. In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}-api-key`.
+Two directories feed the two tabs:
 
-This is the supported way to see a site you cannot log into. A user copies the report into a support ticket, so a check that reports "the API key is missing" — or a panel listing which of your settings are set — answers the first question you were going to ask anyway.
+* A file in `resources/health-checks/` returns a `HealthCheck`. It appears on **Status** with a verdict.
+* A file in `resources/debug-sections/` returns a `DebugSection`. It appears on **Info** as a panel of values, with no verdict.
 
-Checks run on the Site Health screen and on the weekly cron behind it, so keep them quick and free of side effects.
+In both, the filename is the identifier, joined to the plugin slug with `_`: for plugin `acme-plugin`, `api-key.php` becomes `acme-plugin_api-key`.
+
+Checks run on the Site Health screen, and WordPress also runs them weekly in the background. Keep them fast and free of side effects.
 
 [Adding it](#adding-it)  ·  [A health check](#a-health-check)  ·  [A debug section](#a-debug-section)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a HealthCheck](#writing-a-healthcheck)  ·  [Writing a DebugSection](#writing-a-debugsection)  ·  [Related classes](#related-classes)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
@@ -22,18 +25,18 @@ wp zt add site-health
 ```
 
 > \[!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `SiteHealth` acts the moment it is built, so it goes under the hook it acts on — which `wp zt add` writes for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the hook key says when.** `SiteHealth` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         SiteHealth::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A health check
 
@@ -66,7 +69,7 @@ return new class extends DebugSection {
             'mode' => array(
                 'label' => __( 'Mode', 'acme-plugin' ),
                 'value' => __( 'Live', 'acme-plugin' ),
-                'debug' => 'live',
+                'debug' => 'live', // the value in the copied report
             ),
         );
     }
@@ -87,9 +90,9 @@ A file in `resources/debug-sections/` returns a [`DebugSection`](debug-section.m
 
 ## Related classes
 
-Shipped with this module, and written against directly:
+Related classes:
 
-* [`BadgeColor`](badge-color.md) — enum, the colour of the category badge beside a check's label
+* [`BadgeColor`](badge-color.md) — enum, the color of the badge beside a check's label on the Status tab
 
 ## Constants
 
@@ -163,11 +166,11 @@ public function get_check_id( string $name ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The check's local name — its filename without `.php` |
+| **Parameters** | `$name` — The check's local name: its filename without `.php` |
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced to the plugin, since `site_status_tests` is one array shared by every plugin on the site. Your slug and the filename are joined with a hyphen, both as written, so `api-key.php` gives `{plugin-slug}-api-key`.
+Namespaced to the plugin, since `site_status_tests` is one array shared by every plugin on the site. Your slug and the filename are joined with an underscore, both as written, so `api-key.php` gives `{plugin-slug}_api-key`.
 
 ### `get_section_id( $name )`
 
@@ -179,17 +182,17 @@ public function get_section_id( string $name ): string
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The section's local name — its filename without `.php` |
+| **Parameters** | `$name` — The section's local name: its filename without `.php` |
 | **Return** | `string` |
 | **Throws** | — |
 
-Namespaced the same way, and for the same reason: `debug_information` is one array shared by every plugin. `status.php` gives `{plugin-slug}-status`.
+Namespaced like `get_check_id()`: `status.php` gives `{plugin-slug}_status`.
 
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
 
-Run a callback on `init`, or immediately if `init` has already fired.
+Runs a callback on `init`, or immediately if `init` has already fired.
 
 ```php
 final public function on_wp_init( callable $callback, int $priority = 10 ): void
@@ -197,7 +200,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run`$priority` — WordPress hook priority, applies only if `init` has not run yet |
 | **Return** | — |
 | **Throws** | — |
 

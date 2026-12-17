@@ -3,15 +3,20 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/rest-api/rest-route.md
 ---
 # RestRoute
 
-Base class for a file-based WordPress REST API route handling one HTTP method.
+Base class for a file-based REST API route that handles one HTTP method.
 
-A route file returns a `Route` — built with the static constructor for its HTTP method, wrapping a RestRoute instance, and declaring the namespace version and URL pattern as plain strings (see `RestApi` for the full convention).
+A route file returns a `Route`, which wraps a `RestRoute` instance. `Route` declares the method, version and URL pattern. This class does the work (see `RestApi`).
 
-The module wires the instance, binds its declared properties (see `Property`) from the request, and registers it with `register_rest_route()`. A response `schema()` is published only if you override it.
+Inside it, `$this->with()` gives you any module. Before `handle()` runs, the module sets each declared property to the checked value from the request. See [`Property`](../validation/property.md).
 
-So a route file describes itself — permission, bound parameters — and implements one `handle()`, for the one method its `Route` declares.
+A response `schema()` is published only if you override it.
 
-One file handles one HTTP method: `get.php` and `post.php` for the same resource are two route files, each with its own `permission_check()` and properties. Logic both need — loading the same resource — goes in a module of your own, reached from each with `with()`; a limit both need goes in a rule class (`wp zt make rule`).
+A route file describes its permission and its bound parameters, and implements one `handle()` for the method its `Route` declares.
+
+One file handles one HTTP method. `get.php` and `post.php` for the same resource are two route files, each with its own `permission_check()` and properties. Shared code goes in two places:
+
+* Logic, such as loading the resource: a module of your own, reached with `with()`.
+* A limit: a rule class (`wp zt make rule`).
 
 ## You must implement
 
@@ -19,7 +24,7 @@ These 2 methods are abstract: a subclass that does not declare all of them will 
 
 ### `permission_check( $request )`
 
-Decide whether the current request is authorized to reach this route.
+Decide whether the current request may reach this route.
 
 ```php
 abstract public function permission_check( WP_REST_Request $request ): bool|\WP_Error
@@ -28,25 +33,29 @@ abstract public function permission_check( WP_REST_Request $request ): bool|\WP_
 |  | Details |
 |---|---|
 | **Parameters** | `$request` — The current REST request |
-| **Return** | True to allow the request, false or a WP_Error to reject it |
+| **Return** | True to allow the request, false or a WP_Error to refuse it |
 | **Throws** | — |
 
-Return false (or a WP_Error, which WordPress also accepts here) to reject the request with a 401/403. A route open to the public should `return true;` explicitly, so that every route makes a conscious decision rather than an omission.
+Return false to refuse the request with a 401 or 403. Return `true` explicitly from a route open to the public.
 
-## Authentication is already done — this is authorization
+To refuse with a message, use `deny()`. If you return your own `WP_Error`, add `'status' => 403`, or it goes out as a 500.
 
-WordPress has identified the caller before this runs, so you can rely on two things and write less:
+## Authentication is already done: this method is authorization
 
-* **`current_user_can()` is accurate whichever way the caller signed in.**
-  `determine_current_user` has already run, so a login cookie and an application password both arrive here as an identified user. Application passwords need nothing from you.
-* **A cookie-authenticated request without a valid `wp_rest` nonce never
-  gets here.** `rest_cookie_check_errors()` has already rejected it with a 403, so there is no `X-WP-Nonce` left for you to check.
+WordPress has identified the caller before this method runs:
 
-What remains is the question this method exists to answer: what is this user allowed to do? `current_user_can()` is usually the whole answer, and returning its `false` gets you the right status without further work. `deny()` is for when you want to say why, and `is_application_password()` for a route that needs to turn a long-lived credential away.
+| How the caller signed in | What `current_user_can()` sees |
+| --- | --- |
+| A login cookie with a valid `wp_rest` nonce | that user |
+| An application password (for scripts) | that user |
+| A login cookie with a wrong nonce | the request never reaches this method: a 403 |
+| A login cookie with no nonce | a logged-out visitor (user 0) |
+
+`current_user_can()` is usually the whole answer, and its `false` gives the right status. `deny()` adds a message. `is_application_password()` tells you when to refuse a long-lived credential.
 
 ## Your arguments are already bound
 
-Every declared property holds what the caller sent, checked against its schema, cast, and cleaned by each rule's `sanitize()`: decide on `$this->id`, the same value `handle()` will act on.
+Every declared property holds what the caller sent. It is checked against its schema, cast, and cleaned by each rule's `sanitize()` (see [Rule](../validation/rule.md)). Decide on `$this->id`, the value `handle()` acts on.
 
 ```php
 public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
@@ -54,33 +63,39 @@ public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
 }
 ```
 
-Don't decide on `$request['id']`. It is the value as sent, not as cast: a list sent as `?ids=1,2` is still the string `"1,2"` there, while `$this->ids` is `array( 1, 2 )`.
-
-A rule's `check()` has not run yet. It runs after this method allows the request, so a caller turned away here never learns what it would have said. An optional property the caller left out holds its default.
-
-WordPress also asks this method for the `Allow` header of a request to another method on the same path, which rarely carries this route's fields. A required property is unset then, and reading it only leaves this method out of the header.
+* Do not decide on `$request['id']`. It holds the value as sent: `?ids=1,2` is the string `"1,2"` there, and `array( 1, 2 )` in `$this->ids`.
+* A rule's `check()` has not run yet. It runs after this method allows the request, so a refused caller never learns what it would have said.
+* An optional property that the caller left out holds its default.
 
 ## A public route is public to the internet
 
-`return true;` means anyone can call this, signed in or not. WordPress mints a nonce for a logged-out visitor under user id 0, so it is shared by every logged-out visitor and proves nothing: a nonce is not what makes an anonymous endpoint safe.
+`return true;` means anyone can call the route, signed in or not. Every logged-out visitor shares one nonce (user id 0), so a nonce does not make an anonymous route safe. Treat everything that reaches it as hostile:
 
-What does: validate and sanitize every input rather than trusting the shape, rate-limit by IP or by some other key you control, and carry your own per-request token if you need to know a submission came from a page you rendered. Treat everything reaching such a route as hostile.
+* Check and clean every input.
+* Rate-limit by IP or by another key you control.
+* Add a token of your own that your page sends with the submission.
 
 ### `handle( $request )`
 
 Handle the request.
 
 ```php
-abstract public function handle( WP_REST_Request $request ): WP_REST_Response|\WP_Error
+abstract public function handle( WP_REST_Request $request ): mixed
 ```
 
 |  | Details |
 |---|---|
 | **Parameters** | `$request` — The current REST request |
-| **Return** | The response to send |
+| **Return** | The data to send, a WP_REST_Response or a WP_Error |
 | **Throws** | — |
 
-Runs only after permission_check() has allowed the request and, if this route declares any properties (see `Property`), after every rule on them has passed and their values are bound onto those properties — so this method can read `$this->id` for a bound parameter instead of reaching into `$request` for it. Implementations return a WP_REST_Response (or a WP_Error, which WordPress converts to an error response using its `status` data).
+Runs only after permission_check() has allowed the request. By then every rule on the declared properties (see `Property`) has passed, and the values are bound. Read `$this->id`, not `$request`.
+
+Return what the caller gets. WordPress passes it through `rest_ensure_response()`:
+
+* An array or a scalar is sent as JSON with a 200.
+* A `WP_REST_Response` sets its own status and headers.
+* A `WP_Error` becomes an error response with the `status` in its data.
 
 ## Methods you can use
 
@@ -98,7 +113,9 @@ public function schema(): ?array
 | **Return** | A JSON Schema description of the response, or null to publish none |
 | **Throws** | — |
 
-Optional, like an ability's `output_schema()`: left out, the route publishes none. This documents the RESPONSE (what handle() returns), unrelated to a declared property's own validation (what a REQUEST accepts). WordPress exposes a non-null return through REST discovery: a client can retrieve it with an OPTIONS request or `?context=help`, the same mechanism `WP_REST_Controller::get_item_schema()` provides for core routes.
+Optional. Left out, the route publishes no schema.
+
+The schema documents the response that handle() returns, not what a request accepts. A client retrieves it with an OPTIONS request or `?context=help`.
 
 ### `args()`
 
@@ -114,13 +131,10 @@ public function args(): array
 | **Return** | Partial schemas, keyed by argument name |
 | **Throws** | — |
 
-Your declared properties (see `Property`) already become the `args` WordPress validates this route against, and their values are bound before `handle()` runs. What you return here is stated *over* that rather than instead of it, keyed by argument name — so an argument you say nothing about keeps everything it had: its type, its required-ness, its rules, and its binding.
-
-The case that needs this is translation. PHP allows only constant expressions in an attribute argument, so `__()` cannot go inside one — and a route's descriptions are published, where a client reads them back with an `OPTIONS` request. Leave the description off the attribute and name the argument here instead, so it is still written exactly once:
+The usual use is a description, which goes here so `__()` can translate it:
 
 ```php
-// Still the declaration: the type, the default and the binding are all
-// still coming from here. Only the description moved.
+// The type, the default and the binding still come from here.
 #[Property]
 public string $order_by = 'date';
 
@@ -131,15 +145,27 @@ public function args(): array {
 }
 ```
 
-The other case is anything worked out while the request runs, which an attribute cannot hold either: `'enum' => get_post_types()`.
+What you return is merged into the args your declared properties already produce (see [`Property`](../validation/property.md)), keyed by argument name. An argument you name nothing for keeps everything it had.
 
-**This is `register_rest_route()`'s `args`, not an ability's `input_schema()`**, and the shapes differ where WordPress differs: entries are flat rather than under `properties`, `required` is a boolean on the entry rather than a list of names beside it, and an entry may carry `validate_callback` and `sanitize_callback`, which JSON Schema has no word for. A nested schema written here registers parameters called `type` and `properties`, and validates nothing.
+Values computed at runtime, like the list of post types, go here too: `'enum' => get_post_types()`.
 
-A keyed map is merged into and a list — an `enum`, a nullable `type` — is replaced whole. Everything you write wins, `validate_callback` and `sanitize_callback` included, and both run before `permission_check()`. A `validate_callback` replaces the schema check of that argument, but not its rules: their `check()` still runs after `permission_check()`. Since the property is built from what yours lets through, refuse anything its type cannot hold. A `sanitize_callback` changes what `$request` holds, and what the property is built from. An argument with no declaration behind it is published and validated like any other, but nothing binds it — read that one off `$request`.
+**Write the entries flat, as `register_rest_route()` does, not under `properties`:**
+
+```php
+// Right.
+return array( 'order_by' => array( 'description' => '...' ) );
+
+// Wrong: registers two parameters called "type" and "properties".
+return array( 'type' => 'object', 'properties' => array( ... ) );
+```
+
+An entry is a map, and a map is merged into the derived entry. A list, such as an `enum`, is replaced whole. `required` is a boolean on the entry.
+
+An argument with no property behind it is published and nothing binds it. Read its value from `$request`.
 
 ### `deny( $message, $code )`
 
-Refuse the request, at the status that tells a client what to do next.
+Refuse the request with the status that tells a client what to do next.
 
 ```php
 protected function deny( string $message, string $code = 'rest_forbidden' ): \WP_Error
@@ -151,20 +177,18 @@ protected function deny( string $message, string $code = 'rest_forbidden' ): \WP
 | **Return** | An error carrying that message and code at the right status |
 | **Throws** | — |
 
-The status comes from `rest_authorization_required_code()`: **401 when nobody is logged in, 403 when someone is.** That difference is not cosmetic — 401 tells a client to authenticate and retry, 403 tells it not to bother.
+The status comes from `rest_authorization_required_code()`: **401 when nobody is logged in, 403 when someone is.** A 401 tells a client to authenticate and retry. A 403 tells it that retrying will not help.
 
-Returning bare `false` gives the same status with WordPress's generic message; use this when naming the reason is more helpful.
+Returning `false` gives the same status with WordPress's generic message. This method adds a message that names the reason.
 
-Give a `$code` when a client has to tell your refusals apart. **Messages are translated, so a client cannot branch on them** — the code is the only stable thing in the response:
+Give a `$code` when a client has to tell your refusals apart. **Messages are translated, so a client cannot branch on them.** The code is the only stable part of the response:
 
 ```php
 return $this->deny( __( 'Your trial has ended.', 'acme-plugin' ), 'trial_expired' );
 // {"code":"trial_expired","message":"Your trial has ended.", ...}
 ```
 
-Codes are **not** prefixed with your plugin slug, unlike the hooks and options this toolkit registers. Those share one global namespace and genuinely collide; an error code appears only in your own route's response, and that route already sits under your slug. The default is core's own `rest_forbidden` for the same reason — a client written to handle it generically should keep working against your API.
-
-Pick something specific to your API for a custom one, so it does not shadow a core code that means something else.
+A code does not start with your plugin slug. The default is core's `rest_forbidden`, so a client that handles it generically keeps working. Pick a code unlikely to clash with core's, such as `trial_expired`.
 
 ### `is_application_password()`
 
@@ -180,7 +204,9 @@ protected function is_application_password(): bool
 | **Return** | True when the request authenticated with an application password |
 | **Throws** | — |
 
-Use it to *refuse* one — supporting them needs nothing from you. An application password is long-lived and often sits in a script, so a route that changes credentials or billing may want a present human:
+An application password is a long-lived WordPress credential, often kept in a script. Accepting one needs nothing from you.
+
+A route that changes credentials or billing can refuse it, to require a person:
 
 ```php
 if ( $this->is_application_password() ) {
@@ -202,7 +228,7 @@ protected function get_application_password_uuid(): ?string
 | **Return** | The password's UUID, or null |
 | **Throws** | — |
 
-Identifies *which* credential was used, so you can log or revoke it. Null when the request did not use one.
+Identifies which credential was used, so you can log or revoke it. Returns null when the request did not use one.
 
 ### `get_plugin()`
 
@@ -240,7 +266,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

@@ -7,25 +7,22 @@ url: https://zestry-dev.github.io/wp-toolkit/modules/post-types/taxonomy.md
 
 Base class for a file-based custom taxonomy registration.
 
-A taxonomy file returns a subclass instance. The PostTypes module wires it and calls `get_args()` to build the array it passes to WordPress core's `register_taxonomy()`.
+A taxonomy file returns a subclass instance. The PostTypes module wires it, calls `get_args()` and passes the result to WordPress core's `register_taxonomy()`.
 
-Only `singular_name()`, `plural_name()` and `object_types()` are required — unlike a `PostType`, a taxonomy also has to say what it attaches to. `get_args()` builds a full label set from the first two, rather than leaving core's own defaults to fall back on generic 'Tags'/'Categories' wording meant for the built-in taxonomies.
+A taxonomy works like a [`PostType`](post-type.md) and needs three methods: `singular_name()`, `plural_name()` and `object_types()`, the post types it attaches to. The labels and the null defaults work as they do there.
 
-> \[!NOTE]
-> **The taxonomy's name comes from its filename, not from this class.** `resources/taxonomies/genre.php` registers as `genre`. Like post type names, it is *not* namespaced to the plugin slug: WordPress caps a taxonomy name at 32 characters, and the convention is a short, plain, globally unique name.
+`get_args()` builds all the labels from the two names. Without them your taxonomy would show 'Tags' or 'Categories' labels.
 
-Taxonomies are registered after every post type has been (see `PostTypes`), so `object_types()` can safely name any post type this same plugin discovers, in either directory, regardless of file ordering.
+The taxonomy's name comes from its filename, not from this class: `resources/taxonomies/genre.php` registers as `genre`. WordPress caps it at 32 characters. Taxonomies are registered after every post type, so `object_types()` can name any post type from this plugin.
 
-A file at `resources/taxonomies/genre.php` attaches to a `book` post type discovered from `resources/post-types/book.php`. `wp zt make taxonomy <name>` generates a starting point.
+If `object_types()` returns `array( 'book' )`, the taxonomy attaches to the post type in `resources/post-types/book.php`. `wp zt make taxonomy <name>` generates a starting point.
 
 ## Generated starting point
 
 [`wp zt make taxonomy <name>`](../../commands/make-taxonomy.md) writes this file:
 
 > \[!IMPORTANT]
-> **This name is not prefixed with your plugin slug, so choose it as though every plugin on the site can see it — because they can.** WordPress caps a taxonomy name at 32 characters, which is why the slug is not added for you.
->
-> Two plugins registering `genre` are the same taxonomy, and whichever registers second loses. Put your own prefix in the filename: `resources/taxonomies/acme-genre.php`.
+> **A taxonomy name is not prefixed with your plugin slug.** The second plugin that registers `genre` replaces the first one's arguments and labels. Put your own prefix in the filename: `resources/taxonomies/acme-genre.php`.
 
 ```php
 <?php
@@ -42,70 +39,73 @@ use Acme\Plugin\Core\Modules\PostTypes\Taxonomy;
 
 return new class() extends Taxonomy {
 
-	// The taxonomy name is this file's name -- example, with no plugin prefix
-	// (WordPress caps these at 32 characters). Renaming the file orphans every
-	// term already assigned under the old name.
+	// The taxonomy name is this file's name: example, with no plugin prefix
+	// (WordPress allows 32 characters).
+	//
+	// If you rename the file, every term already assigned keeps the old name.
+	// The terms stay in the database and appear nowhere.
 
-	// e.g. 'Genre'. Used to build every label WordPress needs.
+	// For example 'Genre'. The toolkit builds every label WordPress needs from it.
 	public function singular_name(): string {
 		return \__( 'Genre', 'acme-plugin' );
 	}
 
-	// e.g. 'Genres'.
+	// For example 'Genres'.
 	public function plural_name(): string {
 		return \__( 'Genres', 'acme-plugin' );
 	}
 
-	// Post type name(s) this taxonomy attaches to -- a name discovered from
-	// this same plugin's resources/post-types/ directory, or any other already
-	// registered post type (including WordPress's own built-in 'post').
+	// The post type names this taxonomy attaches to: a post type from this
+	// plugin's resources/post-types/ directory, or any registered post type,
+	// including WordPress's built-in 'post'.
 	public function object_types(): array {
 		return array( 'book' );
 	}
 
-	// Empty array (default) means "just use the labels built from
-	// singular/plural above" -- it does NOT disable labels. If
-	// is_hierarchical() is true, add 'parent_item'/'parent_item_colon' here,
-	// since those are deliberately left out of the generated defaults
-	// (matching WordPress core's own behavior for a non-hierarchical taxonomy).
+	// An empty array (default) uses the labels built from the names above. It
+	// does not turn labels off.
+	//
+	// For a hierarchical taxonomy, add 'parent_item' and 'parent_item_colon'
+	// here. The defaults leave them out, as WordPress core does for a flat
+	// taxonomy.
 	public function labels(): array {
 		return array();
 	}
 
-	// false (default) = flat, comma-separated tag input, like Tags. true =
-	// parent/child terms with a checkbox-tree UI, like Categories.
+	// False (default) is flat, with comma-separated tag input, like Tags. True
+	// gives parent and child terms with a checkbox tree, like Categories.
 	public function is_hierarchical(): bool {
 		return false;
 	}
 
-	// Whether this taxonomy is exposed via the REST API and usable in the
-	// block editor.
+	// Whether the REST API exposes this taxonomy and the block editor can use it.
 	public function is_shown_in_rest(): bool {
 		return true;
 	}
 
-	// A bundle: WordPress derives publicly_queryable, show_ui and
-	// show_in_nav_menus from it, and show_in_menu, show_tagcloud and
-	// show_in_quick_edit from show_ui.
+	// A bundle. WordPress derives publicly_queryable, show_ui and
+	// show_in_nav_menus from it. show_in_menu, show_tagcloud and
+	// show_in_quick_edit follow show_ui.
 	public function is_public(): bool {
 		return true;
 	}
 
-	// Each argument in that bundle also has a method of its own --
-	// is_shown_in_ui(), is_shown_in_menu(), is_shown_in_nav_menus(),
-	// is_publicly_queryable(), is_shown_in_tagcloud() and
-	// is_shown_in_quick_edit(). They are left out here because null (their
-	// default) means "derive it", which is usually right. Add
-	// the ones you need for a mix is_public() alone can't express -- most
-	// often a taxonomy kept off the front end but still editable in the
-	// admin: is_public() false, is_shown_in_ui() true.
+	// Each argument in that bundle has a method of its own: is_shown_in_ui(),
+	// is_shown_in_menu(), is_shown_in_nav_menus(), is_publicly_queryable(),
+	// is_shown_in_tagcloud() and is_shown_in_quick_edit().
+	//
+	// They are left out here, and their default, null, derives the value. Add
+	// the ones you need for a mix that is_public() cannot express.
+	//
+	// For example, is_public() false with is_shown_in_ui() true gives a taxonomy
+	// that is off the front end and editable in the admin.
 	public function is_shown_in_ui(): ?bool {
 		return null;
 	}
 
-	// Permalink structure for this taxonomy's term archive URLs (e.g.
-	// /genre/sci-fi/), or false to disable pretty permalinks for it entirely.
-	// Takes WordPress's own `rewrite` keys.
+	// The permalink structure of this taxonomy's term archive URLs, such as
+	// /genre/sci-fi/. Return false to turn off pretty permalinks for it. It
+	// takes WordPress's own `rewrite` keys.
 	public function rewrite(): array|false {
 		return array( 'slug' => $this->get_taxonomy() );
 	}
@@ -146,7 +146,7 @@ abstract public function plural_name(): string
 
 ### `object_types()`
 
-The post type name(s) this taxonomy attaches to.
+The post type name(s) this taxonomy attaches to, as a list such as `array( 'book' )`.
 
 ```php
 abstract public function object_types(): array
@@ -158,7 +158,7 @@ abstract public function object_types(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Each entry may be a post type discovered from this same plugin's `resources/post-types/` directory (see `PostType`) or the name of any other already-registered post type, including WordPress's own built-in `post`.
+An entry may be a post type from your plugin's `resources/post-types/` directory (see `PostType`). It may also be any other registered post type, including WordPress's built-in `post`.
 
 ## Methods you can use
 
@@ -176,7 +176,7 @@ public function labels(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-See `PostType::labels()` for the same reasoning: the base label set already covers every commonly-needed key, so override this only to replace a specific one (for example, `parent_item`/`parent_item_colon` on a hierarchical taxonomy) or add a key this base does not set.
+The base label set covers the commonly needed keys. Override this to replace a label or add a missing key, such as `parent_item` or `parent_item_colon` on a hierarchical taxonomy.
 
 ### `is_hierarchical()`
 
@@ -192,7 +192,7 @@ public function is_hierarchical(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-A hierarchical taxonomy supports parent/child terms and is edited with a checkbox tree in the admin, matching WordPress's own Category taxonomy. A non-hierarchical taxonomy is flat and edited with a comma-separated tag input, matching WordPress's own Tag taxonomy.
+True allows parent and child terms, edited with a checkbox tree. False is flat, edited with a comma-separated tag input.
 
 ### `is_shown_in_rest()`
 
@@ -222,7 +222,7 @@ public function is_public(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-This is a bundle: WordPress derives `publicly_queryable`, `show_ui` and `show_in_nav_menus` from it, and `show_in_menu`, `show_tagcloud` and `show_in_quick_edit` from `show_ui`. Each of those has its own method below to break out of the bundle one argument at a time.
+This is a bundle: WordPress derives `publicly_queryable`, `show_ui` and `show_in_nav_menus` from it, and `show_in_menu`, `show_tagcloud` and `show_in_quick_edit` from `show_ui`. Each has its own method below to break out of the bundle. See `PostType::is_public()` for the table.
 
 ### `is_shown_in_ui()`
 
@@ -238,11 +238,11 @@ public function is_shown_in_ui(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Null (the default) lets WordPress derive it from `is_public()`; each method below says what its own null derives from. Return a bool for a combination `public` alone cannot express — the common one being a taxonomy kept off the front end but still editable in the admin: `is_public()` false and this true.
+Null (the default) lets WordPress derive it from `is_public()`. Return a bool for a combination `public` alone cannot express. For example, `is_public()` false and this true keep a taxonomy off the front end and editable in the admin.
 
 ### `is_shown_in_menu()`
 
-Whether the taxonomy gets a submenu entry under its post type's menu.
+Whether the taxonomy gets a submenu entry under its post type's menu. With several post types in `object_types()`, it appears under each.
 
 ```php
 public function is_shown_in_menu(): ?bool
@@ -254,7 +254,7 @@ public function is_shown_in_menu(): ?bool
 | **Return** | `?bool` |
 | **Throws** | — |
 
-Requires `is_shown_in_ui()` to be on, and defaults to it.
+Needs `is_shown_in_ui()` to be on. Null (the default) follows it.
 
 ### `is_shown_in_nav_menus()`
 
@@ -306,7 +306,7 @@ Null (the default) derives it from `is_shown_in_ui()`.
 
 ### `is_shown_in_quick_edit()`
 
-Whether the taxonomy is editable from the post list's Quick Edit.
+Whether the taxonomy is editable from the post list's `Quick Edit`.
 
 ```php
 public function is_shown_in_quick_edit(): ?bool
@@ -322,7 +322,7 @@ Null (the default) derives it from `is_shown_in_ui()`.
 
 ### `rewrite()`
 
-The permalink structure, or false to disable pretty permalinks for this taxonomy entirely.
+The permalink structure, or false to disable pretty permalinks for this taxonomy.
 
 ```php
 public function rewrite(): array|false
@@ -350,7 +350,7 @@ final public function get_taxonomy(): string
 | **Return** | `string` |
 | **Throws** | — |
 
-Resolved from the PostTypes module's registry, which derives it from the file's own name within the taxonomies directory. The taxonomy itself stores no name state.
+Read from the PostTypes module's registry, which derives it from the file's name in the taxonomies directory. The taxonomy object stores no name.
 
 ### `get_args()`
 
@@ -366,7 +366,7 @@ public function get_args(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-Merges `get_default_labels()` with this taxonomy's own `labels()` overrides, then every other declared option. Override this directly only when a `register_taxonomy()` argument has no dedicated method above.
+Merges `get_default_labels()` with this taxonomy's own `labels()` overrides, then adds every other declared option. Override this method only for a `register_taxonomy()` argument that has no method above.
 
 ### `post_types()`
 
@@ -418,7 +418,7 @@ final public function with( string $name ): object
 
 *Inherited from [`WithEnablement`](../../kernel/with-enablement.md).*
 
-Whether this should be registered at all.
+Returns whether this file registers.
 
 ```php
 public function is_enabled(): bool

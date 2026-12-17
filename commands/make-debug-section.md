@@ -5,7 +5,9 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/make-debug-section.md
 
 Generate a Site Health debug section.
 
-Writes a file into the plugin's `resources/debug-sections/` directory, where the SiteHealth module discovers it. The filename becomes the section's identifier, so `status` registers as `{plugin-slug}-status`.
+Writes a file into the plugin's `resources/debug-sections/` directory, where the SiteHealth module discovers it. The filename becomes the section's identifier, so `status` registers as `{plugin-slug}_status`.
+
+A debug section is a block of facts on the Info tab of Site Health, under Tools. Unlike a health check it has no verdict. The file's `label()` names the section and `fields()` returns its rows.
 
 ## Options
 
@@ -13,10 +15,10 @@ Writes a file into the plugin's `resources/debug-sections/` directory, where the
   The section's local name, in kebab-case, e.g. `status`.
 
 * **`[--extends=<class>]`**\
-  Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace; the generated file stubs the methods that class leaves abstract, and nothing it has already settled.
+  Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
 * **`[--yes]`**\
-  Answer both prompts without reading input: overwrite an existing file, and add the `site-health` module when this plugin has none.
+  Skip every prompt: overwrite an existing file, and add the `site-health` module when the plugin has none.
 
 ## Examples
 
