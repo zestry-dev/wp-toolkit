@@ -342,6 +342,35 @@ final class RestApiTest extends TestCase {
 	}
 
 	/**
+	 * `5` and `05` differ as sent and are one number once cast. Distinct is
+	 * about what handle() gets.
+	 */
+	public function test_distinct_refuses_items_that_are_the_same_once_cast(): void {
+		$this->write_route(
+			'get',
+			'ids',
+			'v1',
+			'/ids',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\ListOf( 'int' ), \\Zestry\\WPToolkit\\Modules\\Validation\\Rules\\Distinct]\npublic array \$ids = array();\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): mixed { return array( 'ids' => \$this->ids ); }\n"
+		);
+		$this->boot_and_discover();
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/ids' );
+		$request->set_query_params( array( 'ids' => '5,05' ) );
+		$response = $GLOBALS['wp_rest_server']->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertStringContainsString( 'ids has the same item twice once cleaned.', (string) wp_json_encode( $response->get_data() ) );
+
+		$distinct = new WP_REST_Request( 'GET', '/zestry-test/v1/ids' );
+		$distinct->set_query_params( array( 'ids' => '5,6' ) );
+
+		$this->assertSame( array( 'ids' => array( 5, 6 ) ), $GLOBALS['wp_rest_server']->dispatch( $distinct )->get_data() );
+	}
+
+	/**
 	 * WordPress validates arguments before it asks permission_check(), and a
 	 * rule's check() is the plugin's own code: run there, it would answer a
 	 * caller who may not ask -- "that account is not yours" says it exists.
@@ -1170,6 +1199,74 @@ final class RestApiTest extends TestCase {
 			$GLOBALS['wp_rest_server']->dispatch( $request )->get_status(),
 			'WordPress enforces it like any other arg.'
 		);
+	}
+
+	/**
+	 * WordPress skips its own schema check once an arg has a sanitize_callback.
+	 * An undeclared arg is still checked against what it states.
+	 */
+	public function test_an_undeclared_parameter_is_checked_beside_its_own_sanitize_callback(): void {
+		$this->write_route(
+			'get',
+			'gadgets',
+			'v1',
+			'/gadgets',
+			"public function args(): array {\n"
+				. "    return array(\n"
+				. "        'page' => array( 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint' ),\n"
+				. "        'note' => array( 'description' => 'Anything.', 'sanitize_callback' => 'sanitize_text_field' ),\n"
+				. "    );\n"
+				. "}\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): mixed { return array( 'page' => \$request->get_param( 'page' ), 'note' => \$request->get_param( 'note' ) ); }\n"
+		);
+		$this->boot_and_discover();
+
+		$args = $GLOBALS['wp_rest_server']->get_routes()['/zestry-test/v1/gadgets'][0]['args'];
+
+		$this->assertArrayNotHasKey( 'validate_callback', $args['note'], 'With no type there is nothing to check against.' );
+
+		$refused = new WP_REST_Request( 'GET', '/zestry-test/v1/gadgets' );
+		$refused->set_query_params( array( 'page' => '0' ) );
+
+		$this->assertSame( 400, $GLOBALS['wp_rest_server']->dispatch( $refused )->get_status() );
+
+		$accepted = new WP_REST_Request( 'GET', '/zestry-test/v1/gadgets' );
+		$accepted->set_query_params(
+			array(
+				'page' => '3',
+				'note' => ' hi ',
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'page' => 3,
+				'note' => 'hi',
+			),
+			$GLOBALS['wp_rest_server']->dispatch( $accepted )->get_data()
+		);
+	}
+
+	/**
+	 * A validate_callback of the route's own replaces the schema check.
+	 */
+	public function test_an_undeclared_parameter_keeps_its_own_validate_callback(): void {
+		$this->write_route(
+			'get',
+			'doohickeys',
+			'v1',
+			'/doohickeys',
+			"public function args(): array { return array( 'page' => array( 'type' => 'integer', 'minimum' => 1, 'validate_callback' => '__return_true', 'sanitize_callback' => 'absint' ) ); }\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): mixed { return array( 'page' => \$request->get_param( 'page' ) ); }\n"
+		);
+		$this->boot_and_discover();
+
+		$request = new WP_REST_Request( 'GET', '/zestry-test/v1/doohickeys' );
+		$request->set_query_params( array( 'page' => '0' ) );
+
+		$this->assertSame( array( 'page' => 0 ), $GLOBALS['wp_rest_server']->dispatch( $request )->get_data() );
 	}
 
 	public function test_a_string_builtin_callable_is_passed_directly_without_argument_count_error(): void {

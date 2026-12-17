@@ -79,11 +79,11 @@ use Zestry\WPToolkit\Modules\Request\Request;
  *     #[Property( 'The widget to return.' )]
  *     public int $id;
  *
- *     public function permission_check( WP_REST_Request $request ): bool {
+ *     public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
  *         return true;
  *     }
  *
- *     public function handle( WP_REST_Request $request ): WP_REST_Response {
+ *     public function handle( WP_REST_Request $request ): mixed {
  *         return new WP_REST_Response( array( 'id' => $this->id ) );
  *     }
  *
@@ -164,7 +164,7 @@ use Zestry\WPToolkit\Modules\Request\Request;
  *
  *     // A widget is a post here. Ask about this one, not about widgets in
  *     // general: 'delete_posts' would let any author delete another's.
- *     public function permission_check( WP_REST_Request $request ): bool {
+ *     public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
  *         return current_user_can( 'delete_post', $this->id );
  *     }
  *

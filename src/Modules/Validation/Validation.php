@@ -815,6 +815,17 @@ class Validation extends Module {
 			$class_rules[] = $this->get_checked_rule( $attribute->newInstance(), $class_name );
 		}
 
+		// A class's rules are held to what a property's are held to.
+		$this->assert_one_rule_per_keyword( $class_rules, $class_name );
+		$this->assert_rules_fit(
+			array(
+				'kind' => 'class',
+				'type' => $class_name,
+			),
+			$class_rules,
+			$class_name
+		);
+
 		$this->class_rules[ $class_name ] = $class_rules;
 		$this->slots[ $class_name ]       = $slots;
 
@@ -1674,6 +1685,13 @@ class Validation extends Module {
 
 		if ( ! $cleaned ) {
 			return array( false, null );
+		}
+
+		// Casting and cleaning can make two items one, as `5` and `05` do. The
+		// check runs in every mode, since a route's build checks nothing else.
+		if ( 'list' === $node['kind'] && ! empty( $schema['uniqueItems'] ) && ! \rest_validate_array_contains_unique_items( $this->to_array( $built ) ) ) {
+			/* translators: %s: where the value is, such as ids. */
+			return $this->fail( $errors, $path, \sprintf( \__( '%s has the same item twice once cleaned.', 'zestry-toolkit' ), $label ) );
 		}
 
 		$message = $this->get_rules_verdict( $node['rules'], $built, $path, $check );

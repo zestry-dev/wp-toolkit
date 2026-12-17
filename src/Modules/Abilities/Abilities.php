@@ -502,9 +502,13 @@ class Abilities extends Module implements Bootable {
 				'permission_callback' => function ( $input = null ) use ( $ability, $name ) {
 					[ $built ] = $this->get_prepared( $this->get_ability_name( $name ), $ability, $input );
 
-					// Input that cannot be cast binds nothing. The execute callback
-					// returns the refusal.
-					$this->with( Validation::class )->bind( $ability, \is_wp_error( $built ) ? array() : $built );
+					// Input that cannot be built is refused here. permission_check()
+					// would read properties that nothing set.
+					if ( \is_wp_error( $built ) ) {
+						return false;
+					}
+
+					$this->with( Validation::class )->bind( $ability, $built );
 
 					return $ability->permission_check( $input );
 				},
@@ -709,7 +713,15 @@ class Abilities extends Module implements Bootable {
 			);
 		}
 
-		return $validation->get_schema( $ability, $ability->input_schema() );
+		$schema = $validation->get_schema( $ability, $ability->input_schema() );
+
+		// WordPress fills a missing input only from the schema's default. Without
+		// one, a call with no input is refused, even when nothing is required.
+		if ( array() !== $schema && ! \array_key_exists( 'default', $schema ) ) {
+			$schema['default'] = array();
+		}
+
+		return $schema;
 	}
 
 	/**

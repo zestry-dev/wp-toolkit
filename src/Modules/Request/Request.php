@@ -50,8 +50,8 @@ class Request extends Module {
 	 * `$overrides` is keyed by parameter name. A name no property declares is
 	 * added, not dropped, and is read off the request.
 	 *
-	 * WordPress checks such a name like any `register_rest_route()` argument.
-	 * It does so only when the name states a `type` and no `sanitize_callback`.
+	 * WordPress checks such a name against its schema when it states a `type`.
+	 * A `validate_callback` of its own replaces that check.
 	 *
 	 * @param object                              $target    The wired route.
 	 * @param string[]                            $required  Names required regardless of their default -- a route's URL tokens.
@@ -79,9 +79,13 @@ class Request extends Module {
 
 		foreach ( $schema['properties'] ?? array() as $name => $property ) {
 			if ( ! isset( $declared[ $name ] ) ) {
-				// Nothing declares it, so WordPress checks it as stated. It does
-				// that only with a `type` and no `sanitize_callback` (core's
-				// fallback to rest_parse_request_arg() in sanitize_params()).
+				// Nothing declares it, so WordPress checks it as stated. Its own
+				// check is skipped once a `sanitize_callback` is set, so it is
+				// named here. Without a `type`, WordPress cannot check it at all.
+				if ( isset( $property['type'] ) && ! isset( $property['validate_callback'] ) ) {
+					$property['validate_callback'] = 'rest_validate_request_arg';
+				}
+
 				$args[ $name ] = $property;
 
 				continue;

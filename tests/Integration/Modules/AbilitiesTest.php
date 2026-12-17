@@ -620,13 +620,10 @@ final class AbilitiesTest extends TestCase {
 
 	/**
 	 * A run with no input after one with arguments sees none of the earlier
-	 * call's values, whichever way WordPress treats the missing input.
+	 * call's values.
 	 *
-	 * WordPress 7.2 refuses it before either callback runs. Since 7.3 an
-	 * ability whose properties are all optional runs with an empty array
-	 * (core changeset 65987), so the callbacks do run -- and binding has to
-	 * clear the last call's values rather than leave them standing, which
-	 * the empty-array test above covers on every version.
+	 * WordPress fills a missing input only from the schema's default. The
+	 * published schema states an empty one, so every supported version runs it.
 	 *
 	 * @return void
 	 */
@@ -642,14 +639,29 @@ final class AbilitiesTest extends TestCase {
 
 		$abilities->run( 'read-entity', array( 'slug' => 'our-team' ) );
 
-		$result = $abilities->run( 'read-entity' );
+		$this->assertSame( array(), wp_get_ability( 'zestry-test/read-entity' )->get_input_schema()['default'] );
+		$this->assertSame( array( 'slug' => null ), $abilities->run( 'read-entity' ) );
+	}
 
-		if ( $result instanceof \WP_Error ) {
-			$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
-			return;
-		}
+	/**
+	 * A stated default is the ability's own, and an ability that declares
+	 * nothing still publishes no schema.
+	 */
+	public function test_a_stated_input_default_is_kept(): void {
+		$this->write_ability(
+			'stated-default',
+			'return array( \'slug\' => $this->slug );',
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+				. "public ?string \$slug = null;\n"
+				. "public function input_schema(): array { return array( 'default' => array( 'slug' => 'home' ) ); }"
+		);
+		$this->write_ability( 'no-input', "return array( 'ok' => true );", 'public function input_schema(): array { return array(); }' );
 
-		$this->assertSame( array( 'slug' => null ), $result );
+		$abilities = $this->register();
+
+		$this->assertSame( array( 'slug' => 'home' ), wp_get_ability( 'zestry-test/stated-default' )->get_input_schema()['default'] );
+		$this->assertSame( array( 'slug' => 'home' ), $abilities->run( 'stated-default' ) );
+		$this->assertSame( array(), wp_get_ability( 'zestry-test/no-input' )->get_input_schema() );
 	}
 
 	/**
@@ -669,6 +681,25 @@ final class AbilitiesTest extends TestCase {
 
 		$this->assertSame( array( 'ok' => true ), $abilities->run( 'guarded-by-arg', array( 'id' => 1 ) ) );
 		$this->assertInstanceOf( \WP_Error::class, $abilities->run( 'guarded-by-arg', array( 'id' => 2 ) ) );
+	}
+
+	/**
+	 * Input that cannot be built is refused without asking permission_check(),
+	 * which would read a property nothing set. PHP's message never reaches the
+	 * caller.
+	 */
+	public function test_input_that_cannot_be_built_is_refused_before_the_permission_check(): void {
+		$this->write_ability(
+			'guarded-by-id',
+			"return array( 'ok' => true );",
+			"#[\\Zestry\\WPToolkit\\Modules\\Validation\\Property( 'Which one.' )]\n"
+				. "public int \$id;\n"
+				. 'public function permission_check( mixed $input ): bool { return 1 === $this->id; }'
+		);
+
+		$this->register();
+
+		$this->assertFalse( wp_get_ability( 'zestry-test/guarded-by-id' )->check_permissions( array( 'id' => 'not-a-number' ) ) );
 	}
 
 	/**

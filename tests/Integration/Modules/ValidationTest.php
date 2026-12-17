@@ -201,6 +201,15 @@ final class ValidationTestOwnRule extends Structure {
 	}
 }
 
+final class ValidationTestDistinct extends Structure {
+
+	#[ListOf( 'int' ), Distinct]
+	public array $ids = array();
+
+	#[ListOf( 'string' ), Distinct, Each( new Uuid() )]
+	public array $tokens = array();
+}
+
 final class ValidationTestNested extends Structure {
 
 	#[Property]
@@ -689,6 +698,27 @@ final class ValidationTest extends TestCase {
 		$this->assertSame( 'v', $nested->extra->k );
 	}
 
+	/**
+	 * Distinct holds for what the object gets: `5` and `"05"` are one number
+	 * once cast, and a UUID in two cases is one UUID once cleaned.
+	 */
+	public function test_distinct_refuses_items_that_are_the_same_once_cast_or_cleaned(): void {
+		$cast = $this->validation()->parse( ValidationTestDistinct::class, array( 'ids' => array( 5, '05' ) ) );
+
+		$this->assertWPError( $cast );
+		$this->assertSame( array( 'ids' => 'ids has the same item twice once cleaned.' ), $cast->get_error_data()['errors'] );
+
+		$uuid    = '0b4f5a2e-7c1d-4e8a-9f3b-2d6c8e1a5b7f';
+		$cleaned = $this->validation()->parse( ValidationTestDistinct::class, array( 'tokens' => array( $uuid, strtoupper( $uuid ) ) ) );
+
+		$this->assertWPError( $cleaned );
+		$this->assertSame( array( 'tokens' => 'tokens has the same item twice once cleaned.' ), $cleaned->get_error_data()['errors'] );
+
+		$built = $this->validation()->parse( ValidationTestDistinct::class, array( 'ids' => array( 5, '6' ) ) );
+
+		$this->assertSame( array( 5, 6 ), $built->ids );
+	}
+
 	public function test_parse_refuses_with_every_error_in_the_data(): void {
 		$refusal = $this->validation()->parse( ValidationTestBooking::class, array( 'workshop_id' => 1 ) );
 
@@ -824,6 +854,22 @@ final class ValidationTest extends TestCase {
 					public string $handle = '';
 				},
 				'both state "maxLength"',
+			),
+			// WordPress checks maxLength on strings only, so on an object it was published and skipped.
+			'a string rule on a class'      => array(
+				new #[Rule( schema: array( 'maxLength' => 10 ) )] class() {
+					#[Property]
+					public string $name = '';
+				},
+				'"maxLength", which WordPress checks only on string values, so on an object',
+			),
+			// Merged, the later one replaced the earlier: 1 was lost to 5.
+			'two class rules, one keyword'  => array(
+				new #[Rule( schema: array( 'minProperties' => 1 ) ), Rule( schema: array( 'minProperties' => 5 ) )] class() {
+					#[Property]
+					public string $name = '';
+				},
+				'both state "minProperties"',
 			),
 			'the same, on each item'        => array(
 				new class() {
