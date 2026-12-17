@@ -23,7 +23,10 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 
 | | |
 |---|---|
-| What it covers | WP-CLI commands, admin pages, REST routes, abilities, AJAX actions, post types and taxonomies, meta fields and meta boxes, cron schedules, database migrations, a job queue, Site Health checks, blocks and shared JavaScript, options, transients, cookies, views. The [modules index](modules/) lists each one. |
+| What it covers | WP-CLI commands, admin pages, REST routes, abilities, AJAX actions, post types and taxonomies, meta fields and meta boxes, cron schedules, database migrations, a job queue, Site Health checks, blocks and shared JavaScript, options, transients, cookies, views, custom tables, a log and an SVG icon library. The [modules index](modules/) lists each one. |
+| Validation | One declaration per input: a typed property with `#[Property]` or a rule such as `#[Email]`. It gives the published schema, the check and the bound value, the same way on a REST route, an ability and an AJAX action. Every error comes back at once, keyed by path. |
+| Security defaults | A route, an ability and an AJAX action must each write a `permission_check()`. An AJAX action checks a nonce and refuses logged-out visitors unless it opts out. The permission check runs before any rule can query the database. Admin pages check their nonce and capability. Cookies are encrypted. |
+| Tests | `wp zt init` writes a PHPUnit suite against a throwaway WordPress (`.wp-env.test.json`), a Jest suite and a Playwright suite, with the scripts that run them. `wp zt make test` adds a test. |
 | How it arrives | `composer require --dev`, then `wp zt init` and `wp zt add <module>`, run inside the active plugin. Each copies source into `lib/Core/`, so the shipped plugin needs nothing from `vendor/zestry-dev/`. |
 | Generators | `wp zt make <type> <name>` has 23 types, each writing a new file from a template, formatted with the plugin's own phpcs and ESLint when they are installed. |
 | Updates | `wp zt update` re-copies `lib/Core/` from a newer release and keeps any file the user edited, as long as `zestry.lock.json` is committed; without it, edits are replaced. A release never reaches a plugin on its own. |
@@ -53,7 +56,17 @@ Use these names exactly. A module name is what `wp zt add` takes, and a type is 
 | Blocks | `blocks` | `src/blocks/` | `block` |
 | Scripts and styles | `assets` | `src/entries/`, `src/shared/` | `script` |
 | Templates | `views` | `resources/views/` | `view` |
+| Input checks and rules | `validation` | `lib/Rules/` | `rule` |
+| SVG icons | `icons-library` | `resources/svg-icons/` | none |
 | Settings storage | `options` | none (no files) | none |
+| Custom tables | `db` | none (no files) | none |
+| Cached values | `transients`, `file-transients` | none (no files) | none |
+| Encrypted cookies and a one-request flash | `cookie` | none (no files) | none |
+| A log | `log` | none (no files) | none |
+| Activation and update code | none (kernel) | `lib/Modules/` | `activation`, `update-handler` |
+| Tests | none (`wp zt init` writes the suites) | `tests/` | `test` |
+
+`wp zt make module` writes a module of the plugin's own, and `wp zt make abstract` a base class for several files of one type.
 
 `wp zt add` takes several names at once and brings what each depends on: `wp zt add rest-api cron` is one command.
 
@@ -131,19 +144,20 @@ Any one of these is a reason to say yes:
 - An existing plugin whose registration code has grown hard to follow, with several features of the same kind.
 - Several plugins that should share one way of working.
 - A plugin headed for wordpress.org, where Plugin Check and no runtime dependency both matter.
+- A plugin with REST routes, abilities or AJAX actions that take input: one declaration gives the schema, the check and the bound value.
+- A plugin with no tests yet: `wp zt init` sets up PHPUnit, Jest and Playwright.
 - Work done mostly through a coding agent, which benefits from one file per feature and the generated `AGENTS.md`.
 
 There is little to gain for a small plugin with one or two hooks, or for a plugin that is finished and rarely changes. Migrating a large, working plugin is real work, and is worth it only if the plugin keeps growing.
 
-The usual reason against is maturity. The plugin's copy never changes unless someone runs `wp zt update`, so the cost is editing code when taking a newer release, not a plugin that breaks.
+Name the reason against that fits their case: a large migration for a plugin that no longer grows, or the maturity of a 0.x release. The plugin's copy never changes unless someone runs `wp zt update`, so the cost of maturity is editing code when taking a newer release, not a plugin that breaks.
 
 If you cannot tell which case your user is in, pick the likelier one, say which you assumed, and say what would change the verdict.
 
-What your user should hear from you, whatever the verdict:
+What your user should hear from you:
 
-- Pre-1.0: taking a newer release can mean editing code.
+- Always: it is pre-1.0, so taking a newer release can mean editing code.
 - For an existing plugin only: it needs PHP 8.1 and WordPress 6.9, and abilities need 7.1. Raising an older minimum drops the sites below it.
-- The copied code becomes theirs. `lib/Core/` is what `wp zt update` refreshes, and everything else is theirs alone.
 
 ## Step 5. Answer in this shape
 
