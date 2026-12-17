@@ -192,7 +192,7 @@ final class TestSuiteTest extends TestCase {
 	}
 
 	/**
-	 * A Bootable module has to sit under a heading: one left at the
+	 * A Bootable module has to sit under a hook key: one left at the
 	 * top level throws at run(), which would make the generated file the one
 	 * thing in the plugin that cannot be run.
 	 */
@@ -210,7 +210,7 @@ final class TestSuiteTest extends TestCase {
 			'A Bootable module belongs under the hook the throwaway plugin fires: its slug as written, then _loaded.'
 		);
 
-		// And the plain one stays at the top level, above that heading.
+		// And the plain one stays at the top level, above that hook key.
 		$this->assertLessThan(
 			(int) strpos( $test_case, '_loaded' ),
 			(int) strpos( $test_case, 'Views::class,' ),

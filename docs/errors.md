@@ -75,7 +75,7 @@ The `bootstrap.php` entry for Acme\Plugin\Core\Modules\Cron\Cron is array. A cla
 entry's value is the callback that configures it:
 `Acme\Plugin\Core\Modules\Cron\Cron::class => static function ( $module ) { ... }`. A
 module needing no configuration is written bare, and when it boots is a group
-heading above it: `'init' => array( Acme\Plugin\Core\Modules\Cron\Cron::class )`.
+hook key above it: `'init' => array( Acme\Plugin\Core\Modules\Cron\Cron::class )`.
 ```
 
 **What causes it.** A `bootstrap.php` with no `return`, or one returning something other than an array. A class entry whose value is an array rather than the callback that configures it.
@@ -104,7 +104,7 @@ return array(
 );
 ```
 
-Add `:priority` to order a heading against everything else on that hook — `'init:20'` runs behind the default 10.
+Add `:priority` to order a hook key against everything else on that hook — `'init:20'` runs behind the default 10.
 
 ### A `Bootable` module left at the top level
 
@@ -114,9 +114,9 @@ Use `'acme-plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` to 
 or `'init' => array( Acme\Plugin\Modules\Shortcodes::class )` to wait for WordPress.
 ```
 
-**What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. The top level names no hook. The two headings the message names cover almost every module.
+**What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. The top level names no hook. The two hook keys the message names cover almost every module.
 
-**What to do.** Move it under a heading. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is where anything WordPress will not accept earlier belongs.
+**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is where anything WordPress will not accept earlier belongs.
 
 ### A module nothing declared
 
@@ -134,13 +134,13 @@ and nothing outside it is ever built.
 
 ```
 Acme\Plugin\Core\Modules\Blocks\Blocks boots on `init`, which has not fired yet. Ask
-for it from `init` or later, or list it under a heading this plugin can live
+for it from `init` or later, or list it under a hook key this plugin can live
 with.
 ```
 
-**What causes it.** The module is listed under a heading, and something asked for it before that hook fired. Building it now would boot it on the wrong side of whatever it was declared to follow.
+**What causes it.** The module is listed under a hook key, and something asked for it before that hook fired. Building it now would boot it on the wrong side of whatever it was declared to follow.
 
-**What to do.** Move the `get()` call to that hook or later, or reconsider the heading. A hook that has *already* fired is not an error — the module is built immediately, so the declaration reads as "not before" rather than "exactly at".
+**What to do.** Move the `get()` call to that hook or later, or reconsider the hook key. A hook that has *already* fired is not an error — the module is built immediately, so the declaration reads as "not before" rather than "exactly at".
 
 ---
 

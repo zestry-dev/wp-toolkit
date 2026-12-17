@@ -40,9 +40,9 @@ class ModuleException extends \RuntimeException {
 	/**
 	 * Returns the exception for a class entry whose value is not a configurator.
 	 *
-	 * A class name keys one thing: the callback that configures it. Timing is a
-	 * group heading over the modules that share it, not a key inside the entry.
-	 * An entry's value can therefore only be a configurator.
+	 * A class name keys one thing: the callback that configures it. Timing is
+	 * set by the hook key the entry sits under, never inside the entry. An
+	 * entry's value can therefore only be a configurator.
 	 *
 	 * @param string $module The module class the entry names.
 	 * @param string $given  What the entry's value is instead, as a type name.
@@ -55,7 +55,7 @@ class ModuleException extends \RuntimeException {
 			\sprintf(
 				'The `bootstrap.php` entry for %1$s is %2$s, but a class entry\'s value must be the callback that'
 					. ' configures it: `%1$s::class => static function ( $module ) { ... }`. To set when a module'
-					. ' boots, list its entry under a hook heading, with or without a configurator: `\'init\' => array( %1$s::class )`.',
+					. ' boots, list its entry under a hook key, with or without a configurator: `\'init\' => array( %1$s::class )`.',
 				$module,
 				$given
 			)
@@ -89,7 +89,7 @@ class ModuleException extends \RuntimeException {
 	/**
 	 * Returns the exception for a module asked for before its hook fires.
 	 *
-	 * A module listed under a heading cannot do its work before that hook.
+	 * A module listed under a hook key cannot do its work before that hook.
 	 * Building it early would bind it before what it waits for. Two examples:
 	 *
 	 * - It registers into a WordPress registry that does not exist yet.
@@ -109,7 +109,7 @@ class ModuleException extends \RuntimeException {
 		return new self(
 			\sprintf(
 				'%1$s boots on `%2$s`, which has not reached that point yet. Ask for it from `%2$s` or later, or list'
-					. ' it under an earlier hook heading.',
+					. ' it under an earlier hook key.',
 				$module,
 				$hook
 			)
@@ -119,7 +119,7 @@ class ModuleException extends \RuntimeException {
 	/**
 	 * Returns the exception for a Bootable module whose entry gives no boot hook.
 	 *
-	 * The message names the two headings that cover almost every module. The
+	 * The message names the two hook keys that cover almost every module. The
 	 * plugin's own loaded action suits a module that needs only the rest of the
 	 * plugin. `init` suits a module that WordPress does not accept earlier.
 	 *

@@ -432,7 +432,7 @@ final class TestSuite extends Command {
 	 * plugin's own namespace.
 	 *
 	 * It does not read the plugin's `bootstrap.php`. Its configurators point at
-	 * the real directories and its headings name the real slug. The throwaway
+	 * the real directories and its hook keys name the real slug. The throwaway
 	 * plugin is a temporary directory under its own slug.
 	 *
 	 * The list is written into the file and not read at run time. The file is yours
@@ -474,7 +474,7 @@ final class TestSuite extends Command {
 			$imports[] = 'use ' . $class_name . ';';
 			$short     = \substr( (string) \strrchr( $class_name, '\\' ), 1 );
 
-			// A Bootable module has to sit under a heading: one left
+			// A Bootable module has to sit under a hook key: one left
 			// at the top level throws at run().
 			if ( \is_a( $entry['source'], Bootable::class, true ) ) {
 				$acting[] = "\t\t\t\t" . $short . '::class,';

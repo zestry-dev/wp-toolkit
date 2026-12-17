@@ -75,7 +75,7 @@ return array(
 );
 ```
 
-Both act on their own, so both go under a heading — and the heading is what decides when. `wp zt add <name>` writes the entry for you, and so does `wp zt make module`. A module added by hand, or one whose declaration was lost in a merge, is the case to check.
+Both act on their own, so both go under a hook key — and the hook key is what decides when. `wp zt add <name>` writes the entry for you, and so does `wp zt make module`. A module added by hand, or one whose declaration was lost in a merge, is the case to check.
 
 `wp zt doctor` finds it:
 
@@ -123,7 +123,7 @@ define( 'DISABLE_WP_CRON', true );
 */5 * * * * cd /path/to/wp && wp cron event run --due-now
 ```
 
-**It is not listed.** The module was never built — see [above](#a-module-does-nothing-and-nothing-errors). `cron` implements `Bootable`, so it goes under a heading in `bootstrap.php`, and `init` is the one `wp zt add` writes.
+**It is not listed.** The module was never built — see [above](#a-module-does-nothing-and-nothing-errors). `cron` implements `Bootable`, so it goes under a hook key in `bootstrap.php`, and `init` is the one `wp zt add` writes.
 
 **Something is listed under a name you do not recognize.** The hook is the filename, so renaming `resources/schedules/sync.php` schedules a new event and abandons the old one — WordPress keeps firing it, on time, forever, with nothing listening. `get_orphaned_events()` reports those and `unschedule_orphaned()` clears them; see [`cron`](modules/cron/).
 
@@ -176,7 +176,7 @@ return array(
 );
 ```
 
-The other shape is a module you *did* declare, listed under a heading:
+The other shape is a module you *did* declare, listed under a hook key:
 
 ```
 Acme\Plugin\Core\Modules\Blocks\Blocks boots on `init`, which has not fired yet.

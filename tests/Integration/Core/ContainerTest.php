@@ -123,7 +123,7 @@ final class ContainerTest extends TestCase {
 
 
 	/**
-	 * The whole point of a heading: the entry's configurator runs on it too,
+	 * The whole point of a hook key: the entry's configurator runs on it too,
 	 * immediately before the module boots -- so a `__()` in there is safe, where
 	 * an initializer running at plugin load is not.
 	 */
@@ -172,7 +172,7 @@ final class ContainerTest extends TestCase {
 	}
 
 	/**
-	 * Write a bootstrap file declaring the deferred module under a heading.
+	 * Write a bootstrap file declaring the deferred module under a hook key.
 	 *
 	 * @return string Absolute path to the file.
 	 */

@@ -162,7 +162,7 @@ class Shortcode extends Module implements Bootable {
 }
 ```
 
-`Path` resolves a path when you ask it and has no `on_boot()`; `Ajax` implements `Bootable`, so the plugin calls its `on_boot()` when its hook fires. That is why `Ajax` sits under a heading and `Path` does not. A `Bootable` module has to name the hook, and the top level throws for one that does not.
+`Path` resolves a path when you ask it and has no `on_boot()`; `Ajax` implements `Bootable`, so the plugin calls its `on_boot()` when its hook fires. That is why `Ajax` sits under a hook key and `Path` does not. A `Bootable` module has to name the hook, and the top level throws for one that does not.
 
 **`with()` is how anything reaches anything** — in a module, and in every file a module discovers:
 

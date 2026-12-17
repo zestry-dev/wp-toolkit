@@ -51,7 +51,7 @@ return new class() extends MakeCommand {
 	 *
 	 * To run work on `init`, either of these does it:
 	 *
-	 * - List the module under the `init` heading in `bootstrap.php`. Then
+	 * - List the module under the `init` hook key in `bootstrap.php`. Then
 	 *   `on_boot()` itself runs on `init`.
 	 * - Call {@see \Zestry\WPToolkit\Kernel\Abstracts\Module::on_wp_init()}
 	 *   from `on_boot()`. It works on either side of `init`.

@@ -95,7 +95,7 @@ trait WithPlugin {
 	 * The message names the class and the file to add it to. `bootstrap.php` is
 	 * therefore the whole list of what the plugin is made of.
 	 *
-	 * A module listed under a hook heading also throws when asked for before that
+	 * A module listed under a hook key also throws when asked for before that
 	 * hook has fired. Building it early would bind it before the hook it is
 	 * declared to follow.
 	 *

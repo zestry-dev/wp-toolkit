@@ -25,7 +25,7 @@
  * configuration is written bare.
  *
  * **A `Bootable` module is listed under a hook.** When that hook fires, the
- * plugin builds the module and calls its `on_boot()`. The hook is a heading over
+ * plugin builds the module and calls its `on_boot()`. The hook key groups
  * every module that shares it:
  *
  * ```
@@ -50,13 +50,13 @@
  * List a module under `init` when WordPress refuses its work before then.
  * Registering a post type, a block or a meta key is an example.
  *
- * A heading takes the same two entry shapes. A module that needs a hook and a
+ * A hook key takes the same two entry shapes. A module that needs a hook and a
  * configuration is `'init' => array( Assets::class => $callback )`. Add
- * `:priority` to order a heading among the other callbacks on that hook:
+ * `:priority` to order a hook key among the other callbacks on that hook:
  * `'init:20'` runs after the default 10.
  *
  * A `Bootable` module listed at the top level makes the plugin throw an
- * exception that names the headings.
+ * exception that names the hook keys.
  */
 
 declare( strict_types=1 );

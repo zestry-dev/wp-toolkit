@@ -426,7 +426,7 @@ final class MakeCommandTest extends TestCase {
 		$this->assertStringContainsString(
 			"'admin_init|cli_init' => array(",
 			$bootstrap,
-			'The heading is the timing: admin_init in wp-admin, cli_init under WP-CLI, which never fires admin_init.'
+			'The hook key is the timing: admin_init in wp-admin, cli_init under WP-CLI, which never fires admin_init.'
 		);
 	}
 

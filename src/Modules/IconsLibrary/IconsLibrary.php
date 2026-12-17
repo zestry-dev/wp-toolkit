@@ -471,7 +471,7 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Register the icons once WordPress is ready to take them.
 	 *
-	 * Runs under the `init` heading in `bootstrap.php`, after WordPress has built its
+	 * Runs under the `init` hook key in `bootstrap.php`, after WordPress built its
 	 * collections (priority 0) and its own icons (10).
 	 *
 	 * @return void

@@ -25,7 +25,7 @@ final class Editor extends Module implements Bootable {
 
 To run work on `init`, either of these does it:
 
-- List the module under the `init` heading in `bootstrap.php`. Then `on_boot()` itself runs on `init`.
+- List the module under the `init` hook key in `bootstrap.php`. Then `on_boot()` itself runs on `init`.
 - Call `Module::on_wp_init()` from `on_boot()`. It works on either side of `init`.
 
 Requires `wp zt init` to have run in this plugin. A plain module is not discovered by anything, so it has no conventional directory.

@@ -126,7 +126,7 @@ acme_plugin();
 
 That is the whole file, and it stays this size however many modules you add. The slug defaults to the entry file's directory name — `acme-plugin` — and every hook, option and handle the modules register is namespaced with it. `bootstrap()` reads `bootstrap.php`; `run()` builds and boots what it found, synchronously, so you control the timing.
 
-`wp zt add` already appended to `bootstrap.php` in step 4 — every module it copied, dependencies included, under the heading each one needs — so it now reads:
+`wp zt add` already appended to `bootstrap.php` in step 4 — every module it copied, dependencies included, under the hook key each one needs — so it now reads:
 
 ```php
 <?php
@@ -164,9 +164,9 @@ Six entries for the two modules you asked for: `admin-pages` needs `views` to re
 **Everything the plugin is made of is here, and listing one is what builds it.** The key says when.
 
 - **The top level** is for modules without `Bootable`, such as `Path`, `Views` and `DB`. They are built as `run()` reaches them and run only when your code calls them.
-- **A heading** is a hook, and every module under it is built when that hook fires. `acme-plugin_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is WordPress's, and is where anything WordPress will not accept earlier belongs — a post type, a block, a meta key.
+- **A hook key** names a hook, and every module listed under it is built when that hook fires. `acme-plugin_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is WordPress's, and is where anything WordPress will not accept earlier belongs — a post type, a block, a meta key.
 
-A `Bootable` module has to be under a heading. Left at the top level it throws, naming the two above.
+A `Bootable` module has to be under a hook key. Left at the top level it throws, naming the two above.
 
 A class entry's value is the callback that configures it, run when the module is built and before it boots:
 
@@ -186,7 +186,7 @@ return array(
 );
 ```
 
-A heading takes the same two shapes, so a module needing a hook *and* configuration is one entry rather than a third shape. Add `:priority` to order a heading against everything else on that hook — `'init:20'` runs behind the default 10.
+A hook key takes the same two shapes, so a module needing a hook *and* configuration is one entry rather than a third shape. Add `:priority` to order a hook key against everything else on that hook — `'init:20'` runs behind the default 10.
 
 The one mistake left is leaving a module out: nothing builds it, so a `Bootable` one never runs its `on_boot()` and any other throws the moment something reaches for it. [`wp zt doctor`](commands/doctor.md) catches the first, which is the silent one.
 

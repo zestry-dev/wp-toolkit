@@ -162,14 +162,14 @@ class RuntimePlugin extends Module {
 	/**
 	 * The action a plugin fires at the end of its own `run()`.
 	 *
-	 * Almost every generated or copied module is declared under this heading.
+	 * Almost every generated or copied module is declared under this hook key.
 	 * The commands that write `bootstrap.php` need it before the plugin they
 	 * write for is necessarily running. The method asks the running plugin when
 	 * there is one.
 	 *
 	 * Otherwise it composes the name the way {@see
 	 * \Zestry\WPToolkit\Kernel\Plugin::get_loaded_hook()} does. One rule
-	 * applies, so a command cannot write a heading the plugin will not fire.
+	 * applies, so a command cannot write a hook key the plugin will not fire.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @return string The action name.

@@ -270,7 +270,7 @@ class PostTypes extends Module implements Bootable {
 	/**
 	 * Register every post type and taxonomy.
 	 *
-	 * Runs under the `init` heading in `bootstrap.php`, at the default priority
+	 * Runs under the `init` hook key in `bootstrap.php`, at the default priority
 	 * (10). WordPress core recommends `init` for `register_post_type()` and
 	 * `register_taxonomy()`. Keep the module there, so a post type or taxonomy
 	 * exists before anything else on `init` queries it.

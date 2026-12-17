@@ -103,7 +103,7 @@ $this->plugin = ( new Plugin( $this->entry_file, 'acme-plugin-test' ) )->declare
 );
 ```
 
-Add to that list as you add modules, or call `declare()` in the test itself. The headings are nominal for a test that calls `get()` directly — `get()` builds and boots on the spot, and only `run()` waits on the hook — but a `Bootable` module still has to be under one, since [leaving it at the top level throws](kernel/bootable.md).
+Add to that list as you add modules, or call `declare()` in the test itself. The hook keys are nominal for a test that calls `get()` directly — `get()` builds and boots on the spot, and only `run()` waits on the hook — but a `Bootable` module still has to be under one, since [leaving it at the top level throws](kernel/bootable.md).
 
 To exercise the files you actually ship instead, point a second `Plugin` at your real entry file:
 

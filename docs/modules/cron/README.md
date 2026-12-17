@@ -35,7 +35,7 @@ wp zt add cron
 ```
 
 > [!IMPORTANT]
-> **A module is built because `bootstrap.php` lists it, and the heading says when.** `Cron` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
+> **A module is built because `bootstrap.php` lists it, and the hook key says when.** `Cron` is `Bootable`, so it goes under the hook that runs its `on_boot()`. `wp zt add` writes that for you. Left at the top level it throws; left out entirely, nothing is discovered and nothing reports why, which is what [`wp zt doctor`](../../commands/doctor.md) catches.
 
 ```php
 // bootstrap.php

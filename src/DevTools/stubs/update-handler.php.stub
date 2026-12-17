@@ -29,7 +29,7 @@ class {{class_name}} extends UpdateHandler {
 	 * code arrived.
 	 *
 	 * It runs when the plugin builds this module. That happens on the first hook
-	 * of the `admin_init|cli_init` heading in bootstrap.php to fire.
+	 * of the `admin_init|cli_init` hook key in bootstrap.php to fire.
 	 *
 	 * - It runs only for a user who can `manage_options`, or under WP-CLI. No
 	 *   visitor or subscriber carries the work.

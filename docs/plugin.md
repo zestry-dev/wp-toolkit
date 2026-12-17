@@ -241,7 +241,7 @@ public function declare_multiple( array $entries = array(), ?string $hook = null
 
 `bootstrap()` calls it with the entries it read. Your entry file can call it directly to keep declarations in one file.
 
-**List a `Bootable` module under the hook that should run its `on_boot()`.** The hook is a heading over the modules that share it:
+**List a `Bootable` module under the hook that should run its `on_boot()`.** The hook key groups the modules that share it:
 
 ```php
 return array(
@@ -271,7 +271,7 @@ return array(
 );
 ```
 
-An entry has one of three shapes, and its key says which:
+An entry has one of three shapes, and its key says which. A hook key names one hook or several joined with `|`, and `:20` after a hook sets its priority:
 
 | Written | Means |
 |---|---|
@@ -280,7 +280,7 @@ An entry has one of three shapes, and its key says which:
 | `'init' => array( … )` | Everything in the list is built on `init`. |
 | `'admin_init\|cli_init' => array( … )` | Built on whichever of the hooks fires first. |
 
-A heading takes the same two class shapes: `'init' => array( Assets::class => $callable )` builds `Assets` on `init` with a configurator. Reading the list does not load a class, and each class compiles when `run()` builds it.
+A hook key takes the same two class shapes: `'init' => array( Assets::class => $callable )` builds `Assets` on `init` with a configurator. Reading the list does not load a class, and each class compiles when `run()` builds it.
 
 <br>
 
@@ -720,7 +720,7 @@ add_action( 'acme-plugin_loaded', function ( $plugin ) {
 } );
 ```
 
-**A module can be listed under this hook as a heading.** The plugin builds it when the hook fires and not in declaration order. That is how a module says "after everything else this plugin has":
+**A module can be listed under this hook, as a hook key.** The plugin builds it when the hook fires and not in declaration order. That is how a module says "after everything else this plugin has":
 
 ```php
 // bootstrap.php

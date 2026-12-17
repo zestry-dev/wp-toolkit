@@ -421,7 +421,7 @@ final class AddCommandTest extends TestCase {
 		$this->assertStringContainsString(
 			sprintf( "'%s_loaded' => array(", basename( $this->target_plugin_dir ) ),
 			$bootstrap,
-			'The heading says when it boots.'
+			'The hook key says when it boots.'
 		);
 		$this->assertStringContainsString( "\t\tRestApi::class,", $bootstrap, 'And the module sits under it.' );
 
@@ -430,7 +430,7 @@ final class AddCommandTest extends TestCase {
 
 		// Nothing is written above either: with the directories fixed, a module
 		// has no configuration to suggest, and an empty commented block would be
-		// a heading over nothing.
+		// a hook key over nothing.
 		$this->assertStringNotContainsString( '//', $bootstrap );
 	}
 
@@ -486,7 +486,7 @@ final class AddCommandTest extends TestCase {
 
 		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/bootstrap.php' );
 
-		// Printed under the heading it would have been written under, since a
+		// Printed under the hook key it would have been written under, since a
 		// line pasted without it declares something different from what `add`
 		// intended -- a module that acts, listed as one that does not.
 		$this->assertStringContainsString(
@@ -531,7 +531,7 @@ final class AddCommandTest extends TestCase {
 		$declared = require $this->target_plugin_dir . '/bootstrap.php';
 
 		$this->assertIsArray( $declared );
-		// cron names a boot hook, so it lands under that heading rather than at
+		// cron names a boot hook, so it lands under that hook key rather than at
 		// the top level.
 		$this->assertArrayHasKey( 'init', $declared );
 		$this->assertContains( 'Acme\\Plugin\\Core\\Modules\\Cron\\Cron', $declared['init'] );

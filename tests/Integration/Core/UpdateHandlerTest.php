@@ -357,7 +357,7 @@ final class UpdateHandlerTest extends TestCase {
 
 		$plugin->get( SpyUpdate::class );
 
-		// No hook of its own: whatever heading bootstrap.php lists it under is
+		// No hook of its own: whatever hook key bootstrap.php lists it under is
 		// when this happens, which is the same rule every other module follows.
 		$this->assertSame( array( array( null, '1.0.0' ) ), SpyUpdate::$calls );
 	}
@@ -423,7 +423,7 @@ final class UpdateHandlerTest extends TestCase {
 	}
 
 	/**
-	 * Listed under a heading that fires while the plugin file loads, the check
+	 * Listed under a hook key that fires while the plugin file loads, the check
 	 * would call current_user_can() before pluggable.php exists, a fatal error on
 	 * every request. Under cli_init, which fires during init, it would run before
 	 * the init callbacks. It waits for wp_loaded instead.
@@ -532,7 +532,7 @@ final class UpdateHandlerTest extends TestCase {
 		$this->plugin_instance = ( new $class( $this->entry_file, 'zestry-update' ) )
 			->declare_multiple( array( SpyUpdate::class ) );
 
-		// Building it is the check: the module's bootstrap heading is its timing,
+		// Building it is the check: the module's bootstrap hook key is its timing,
 		// so on_boot() runs maybe_update() rather than binding it anywhere.
 		$this->plugin_instance->get( SpyUpdate::class );
 	}

@@ -892,7 +892,7 @@ return new class() extends Command {
 		$stub = $this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/bootstrap.php.stub' );
 
 		/*
-		 * Rendered rather than copied: the file explains headings using this
+		 * Rendered rather than copied: the file explains hook keys using this
 		 * plugin's own loaded action, and a placeholder there would be the one
 		 * hook name in the file that is not real.
 		 */

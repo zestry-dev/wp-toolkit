@@ -70,8 +70,8 @@ abstract class TestCase extends WPTestCase {
 
 		/*
 		 * Only declared modules can be built, so add each module you install.
-		 * A module implementing Bootable goes under a hook heading, or run() throws.
-		 * A test that calls get() builds the module at once and ignores the heading.
+		 * A module implementing Bootable goes under a hook key, or run() throws.
+		 * A test that calls get() builds the module at once and ignores the hook key.
 		 */
 		$this->plugin = ( new Plugin( $this->entry_file, '{{test_slug}}' ) )->declare_multiple(
 			array(

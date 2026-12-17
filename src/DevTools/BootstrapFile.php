@@ -36,8 +36,8 @@ class BootstrapFile extends Module {
 	 * @param string      $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string      $class_name  Fully qualified module class name, without a leading separator.
 	 * @param string|null $config      A commented lead-in written above the entry, or null for none.
-	 * @param string|null $hook        The hook heading it goes under, or null for the top level.
-	 * @param int         $priority    The priority that heading binds at.
+	 * @param string|null $hook        The hook key it goes under, or null for the top level.
+	 * @param int         $priority    The priority that hook key binds at.
 	 * @return DeclarationResult What was written, or why nothing was.
 	 */
 	public function declare_module( string $plugin_root, string $class_name, ?string $config = null, ?string $hook = null, int $priority = 10 ): DeclarationResult {
@@ -56,7 +56,7 @@ class BootstrapFile extends Module {
 	/**
 	 * Declare several modules in one pass.
 	 *
-	 * The method groups entries by the heading they go under and writes one
+	 * The method groups entries by the hook key they go under and writes one
 	 * group at a time. Each insertion moves every offset after it. The method
 	 * re-reads the file between groups and does not adjust offsets.
 	 *
@@ -83,12 +83,12 @@ class BootstrapFile extends Module {
 
 			$reference = $this->resolve_reference( $class_name, $imports, $new_uses );
 			$hook      = $entry['hook'] ?? null;
-			$heading   = null === $hook ? '' : $this->get_heading( $hook, $entry['priority'] ?? 10 );
-			$indent    = '' === $heading ? "\t" : "\t\t";
+			$hook_key  = null === $hook ? '' : $this->get_hook_key( $hook, $entry['priority'] ?? 10 );
+			$indent    = '' === $hook_key ? "\t" : "\t\t";
 			$config    = $entry['config'] ?? null;
 
-			$groups[ $heading ] ??= '';
-			$groups[ $heading ]  .= ( null === $config || '' === $config ? '' : $config )
+			$groups[ $hook_key ] ??= '';
+			$groups[ $hook_key ]  .= ( null === $config || '' === $config ? '' : $config )
 				. $indent . $reference . "::class,\n";
 		}
 
@@ -96,10 +96,10 @@ class BootstrapFile extends Module {
 			return DeclarationResult::AlreadyDeclared;
 		}
 
-		foreach ( $groups as $heading => $body ) {
-			$updated = '' === $heading
+		foreach ( $groups as $hook_key => $body ) {
+			$updated = '' === $hook_key
 				? $this->insert_at( $contents, $this->find_array_end( $contents ), $body )
-				: $this->insert_into_group( $contents, $heading, $body );
+				: $this->insert_into_group( $contents, $hook_key, $body );
 
 			if ( null === $updated ) {
 				return DeclarationResult::Unrecognized;
@@ -145,7 +145,7 @@ class BootstrapFile extends Module {
 	 * time without autoloading, so none of your classes needs to be loadable.
 	 *
 	 * The method reports what is *written* and nothing more. It flattens a
-	 * heading, because a class under a heading is declared as surely as one
+	 * hook key, because a class under a hook key is declared as surely as one
 	 * above it.
 	 *
 	 * The caller asks the class, not the file, whether it is a {@see
@@ -191,7 +191,7 @@ class BootstrapFile extends Module {
 	 * The lines a module would be declared with.
 	 *
 	 * The command prints the lines for you to paste when there is no file to append to.
-	 * A module under a heading is printed with the heading around it. The heading says
+	 * A module under a hook key is printed with the hook key around it. The hook key says
 	 * when the module boots, and a bare line would declare something else.
 	 *
 	 * The names are fully qualified and not imported, unlike what the method
@@ -200,8 +200,8 @@ class BootstrapFile extends Module {
 	 *
 	 * @param string      $class_name Fully qualified module class name.
 	 * @param string|null $config     A commented lead-in written above the entry, or null for none.
-	 * @param string|null $hook       The hook heading it goes under, or null for the top level.
-	 * @param int         $priority   The priority that heading binds at.
+	 * @param string|null $hook       The hook key it goes under, or null for the top level.
+	 * @param int         $priority   The priority that hook key binds at.
 	 * @return string
 	 */
 	public function get_entry_line( string $class_name, ?string $config = null, ?string $hook = null, int $priority = 10 ): string {
@@ -214,7 +214,7 @@ class BootstrapFile extends Module {
 		return $lead . \implode(
 			"\n",
 			array(
-				"\t'" . $this->get_heading( $hook, $priority ) . "' => array(",
+				"\t'" . $this->get_hook_key( $hook, $priority ) . "' => array(",
 				"\t\t\\" . $class_name . '::class,',
 				"\t),",
 			)
@@ -239,16 +239,16 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * Every class one entry list declares, reading through its headings.
+	 * Every class one entry list declares, reading through its hook keys.
 	 *
 	 * The shapes are the ones `declare_modules()` takes:
 	 *
 	 * - A bare class name.
 	 * - A class name keyed to its configurator.
-	 * - A heading keyed to a list of either.
+	 * - A hook key keyed to a list of either.
 	 *
-	 * The method flattens a heading. Callers ask what the plugin declares, and a
-	 * class under a heading is declared as surely as one above it.
+	 * The method flattens a hook key. Callers ask what the plugin declares, and a
+	 * class under a hook key counts as surely as one above it.
 	 *
 	 * @param array<array-key, mixed> $entries The entries as the file returned them.
 	 * @return array<string, array{initialize: bool}> Keyed by class name, without a leading separator.
@@ -257,7 +257,7 @@ class BootstrapFile extends Module {
 		$declarations = array();
 
 		foreach ( $entries as $key => $value ) {
-			// A heading is told from a class as `declare_modules()` does it: a hook
+			// A hook key is told from a class as `declare_modules()` does it: a hook
 			// name never contains a backslash and `Foo::class` always does.
 			if ( \is_string( $key ) && \is_array( $value ) && ! \str_contains( $key, '\\' ) ) {
 				$declarations += $this->read_entries( $value );
@@ -280,16 +280,16 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * The heading a hook and priority are written as.
+	 * The hook key a hook and priority are written as.
 	 *
-	 * The heading is `init` at WordPress's default priority and `init:20` at any other.
+	 * The hook key is `init` at WordPress's default priority and `init:20` at any other.
 	 * Writing out 10 would repeat what leaving it out already says.
 	 *
 	 * @param string $hook     The hook the group boots on.
 	 * @param int    $priority The priority it binds at.
 	 * @return string
 	 */
-	private function get_heading( string $hook, int $priority ): string {
+	private function get_hook_key( string $hook, int $priority ): string {
 		return 10 === $priority ? $hook : $hook . ':' . $priority;
 	}
 
@@ -361,39 +361,39 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * Put entries inside a heading, creating the heading when the file has none.
+	 * Put entries inside a hook key, creating the hook key when the file has none.
 	 *
 	 * @param string $contents The file's contents.
-	 * @param string $heading  The heading to write under, `hook` or `hook:priority`.
+	 * @param string $hook_key  The hook key to write under, `hook` or `hook:priority`.
 	 * @param string $body     The entry lines to insert.
 	 * @return string|null The updated contents, or null when the file has no returned array.
 	 */
-	private function insert_into_group( string $contents, string $heading, string $body ): ?string {
-		$offset = $this->find_group_end( $contents, $heading );
+	private function insert_into_group( string $contents, string $hook_key, string $body ): ?string {
+		$offset = $this->find_group_end( $contents, $hook_key );
 
 		if ( null !== $offset ) {
 			return $this->insert_at( $contents, $offset, $body );
 		}
 
-		// No such heading yet, so the method writes one. A blank line goes above it,
-		// because a heading is a section and not another entry.
-		$group = "\n\t'" . $heading . "' => array(\n" . $body . "\t),\n";
+		// No such hook key yet, so the method writes one. A blank line goes above it,
+		// because a hook key is a section and not another entry.
+		$group = "\n\t'" . $hook_key . "' => array(\n" . $body . "\t),\n";
 
 		return $this->insert_at( $contents, $this->find_array_end( $contents ), $group );
 	}
 
 	/**
-	 * The byte offset of the closing bracket of one heading's array.
+	 * The byte offset of the closing bracket of one hook key's array.
 	 *
 	 * The method tokenizes the file for the reason {@see find_array_end()} does.
-	 * A heading's name may appear in a comment or a string. Its closing bracket
+	 * A hook key's name may appear in a comment or a string. Its closing bracket
 	 * can only be found by counting from where it opened.
 	 *
 	 * @param string $contents The file's contents.
-	 * @param string $heading  The heading to find, `hook` or `hook:priority`.
-	 * @return int|null Null when the file does not already hold that heading.
+	 * @param string $hook_key  The hook key to find, `hook` or `hook:priority`.
+	 * @return int|null Null when the file does not already hold that hook key.
 	 */
-	private function find_group_end( string $contents, string $heading ): ?int {
+	private function find_group_end( string $contents, string $hook_key ): ?int {
 		$tokens = \token_get_all( $contents );
 		$count  = \count( $tokens );
 		$offset = 0;
@@ -410,8 +410,8 @@ class BootstrapFile extends Module {
 				continue;
 			}
 
-			// The token carries its quotes; the heading does not.
-			if ( \trim( $token[1], "'\"" ) !== $heading ) {
+			// The token carries its quotes; the hook key does not.
+			if ( \trim( $token[1], "'\"" ) !== $hook_key ) {
 				continue;
 			}
 
@@ -442,10 +442,10 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * The index of the bracket opening the array a heading points at.
+	 * The index of the bracket opening the array a hook key points at.
 	 *
 	 * The method returns null when what follows the string is not `=> array(` or
-	 * `=> [`. A string that only looks like a heading gives null. Examples are a
+	 * `=> [`. A string that only looks like a hook key gives null. Examples are a
 	 * string inside a comparison and a string used as a value, not as a key.
 	 *
 	 * @param array<int, array{0: int, 1: string}|string> $tokens The tokenized file.

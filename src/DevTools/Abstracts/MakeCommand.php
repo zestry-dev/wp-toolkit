@@ -286,7 +286,7 @@ abstract class MakeCommand extends Command {
 	 *
 	 * @param string      $name        The name given on the command line.
 	 * @param string      $plugin_root Absolute path to the consuming plugin's root.
-	 * @param string|null $hook        The hook heading to declare the class under, or null for a bare entry.
+	 * @param string|null $hook        The hook key to declare the class under, or null for a bare entry.
 	 * @return void
 	 */
 	protected function declare_generated_module( string $name, string $plugin_root, ?string $hook = null ): void {
@@ -315,9 +315,9 @@ abstract class MakeCommand extends Command {
 		}
 
 		/*
-		 * A module with no heading is written bare, with the heading shape commented
-		 * above it, because nothing else shows that a heading is where timing goes.
-		 * A module that names a hook is written under its heading, which is the only
+		 * A module with no hook key is written bare, with the hook key shape commented
+		 * above it, because nothing else shows that a hook key is where timing goes.
+		 * A module that names a hook is written under its hook key, which is the only
 		 * place the timing lives.
 		 */
 		$hint = null === $hook

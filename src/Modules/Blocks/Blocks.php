@@ -409,7 +409,7 @@ class Blocks extends Module implements Bootable {
 	/**
 	 * Register every block, and add this plugin's categories to the editor.
 	 *
-	 * Runs under the `init` heading in `bootstrap.php`, where WordPress expects
+	 * Runs under the `init` hook key in `bootstrap.php`, where WordPress expects
 	 * block types. Keep it there:
 	 *
 	 * - Earlier, the registry is not ready.

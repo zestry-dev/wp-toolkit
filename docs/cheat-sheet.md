@@ -38,7 +38,7 @@ return array(
 );
 ```
 
-Leaving a `Bootable` module at the top level throws, naming the headings. Asking for a module before its heading fires throws, naming the hook; a hook that has already fired builds it immediately, so a heading reads as "not before".
+Leaving a `Bootable` module at the top level throws, naming the hook keys. Asking for a module before its hook key fires throws, naming the hook; a hook that has already fired builds it immediately, so a hook key reads as "not before".
 
 ## Namespaces
 
@@ -200,7 +200,7 @@ An [`ActivationHandler`](modules/activation-handler.md) subclass only works if `
 
 `$this->with( X::class )` — from a module, or from any file a module discovers. The same instance every time.
 
-A module the plugin never declared throws rather than being built on the spot, and one listed under a heading throws until that hook fires. A class the plugin did not build gets `with()` by `implements PluginAware` with `use WithPlugin;`, and a `$plugin->wire( $object )` call — the way discovered commands, actions and pages are wired. `use WithPlugin;` alone is a `TypeError` at `wire()`.
+A module the plugin never declared throws rather than being built on the spot, and one listed under a hook key throws until that hook fires. A class the plugin did not build gets `with()` by `implements PluginAware` with `use WithPlugin;`, and a `$plugin->wire( $object )` call — the way discovered commands, actions and pages are wired. `use WithPlugin;` alone is a `TypeError` at `wire()`.
 
 See [`WithPlugin`](kernel/with-plugin.md), [`Bootable`](kernel/bootable.md), [`PluginAware`](kernel/plugin-aware.md).
 

@@ -39,7 +39,7 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  * ## When the check runs
  *
- * The check runs when `bootstrap.php` builds the class, so the heading the class
+ * The check runs when `bootstrap.php` builds the class, so the hook key the class
  * is listed under is its timing.
  *
  * - `wp zt make update-handler` writes `admin_init|cli_init`: the plugin builds
@@ -58,13 +58,13 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * 'admin_init|cli_init' => array( Update::class ),
  * ```
  *
- * An earlier heading, such as `'plugins_loaded'`, runs the check on any request
+ * An earlier hook key, such as `'plugins_loaded'`, runs the check on any request
  * by an administrator, front end included.
  *
  * The check waits in two cases:
  *
- * - Under a heading that fires before `wp_loaded`, the check waits for
- *   `wp_loaded`. Such headings are `cli_init`, which WP-CLI fires during `init`,
+ * - Under a hook key that fires before `wp_loaded`, the check waits for
+ *   `wp_loaded`. Such hook keys are `cli_init`, which WP-CLI fires during `init`,
  *   and the plugin's loaded hook. By `wp_loaded`, WordPress knows the user and
  *   every `init` callback has run.
  * - While WordPress includes the plugin to activate it, the check waits for the
@@ -85,7 +85,7 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  * A site that nobody administers waits until somebody opens it. {@see update_site()}
  * updates one site from a command or an action of your own. Under WP-CLI, the
- * `cli_init` heading has built the class before your command runs:
+ * `cli_init` hook key has built the class before your command runs:
  *
  * ```
  * foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
@@ -363,7 +363,7 @@ abstract class UpdateHandler extends Module implements Bootable {
 	/**
 	 * Runs the check when the plugin builds this class.
 	 *
-	 * The class has no hook of its own. The heading it is listed under in
+	 * The class has no hook of its own. The hook key it is listed under in
 	 * `bootstrap.php` is when it is built, and building it is the check.
 	 *
 	 * @return void

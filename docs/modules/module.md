@@ -93,12 +93,12 @@ return array(
 
 ## Doing something on `init`
 
-WordPress registers a post type, a block or a taxonomy on `init`. The build time of a module depends on its heading:
+WordPress registers a post type, a block or a taxonomy on `init`. The build time of a module depends on its hook key:
 
 - Under the plugin's loaded hook, it is built as the plugin file loads, before `init`. This holds if your entry file calls `run()` there.
 - Under `init`, the plugin builds it on `init`.
 
-`on_wp_init()` works under either heading. It runs the callback on `init`, or at once when `init` has fired. A plain `add_action( 'init', ... )` never runs once `init` has passed.
+`on_wp_init()` works under either hook key. It runs the callback on `init`, or at once when `init` has fired. A plain `add_action( 'init', ... )` never runs once `init` has passed.
 
 It also avoids `_load_textdomain_just_in_time`: a `__()` before `init` asks WordPress for translations before it can give them.
 

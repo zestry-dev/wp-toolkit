@@ -164,7 +164,7 @@ class ModulesRepository {
 	/**
 	 * Sets the hook that a declared module boots on.
 	 *
-	 * {@see declare_module()} calls it for an entry listed under a heading. The
+	 * {@see declare_module()} calls it for an entry listed under a hook key. The
 	 * hook takes the same forms as there: `init`, `init:20` or `admin_init|cli_init`.
 	 *
 	 * @param class-string $name     Module class name.
@@ -264,7 +264,7 @@ class ModulesRepository {
 	 *
 	 * `Plugin::run()` calls it synchronously. Your entry file decides when that
 	 * happens, and the method does not wait for a hook of its own. A module listed
-	 * under a heading waits for that hook instead.
+	 * under a hook key waits for that hook instead.
 	 *
 	 * @return void
 	 */
@@ -307,7 +307,7 @@ class ModulesRepository {
 	 * under fires. The top level names no hook. A plugin that registers post
 	 * types before `init` looks correct until another plugin needs to filter them.
 	 *
-	 * The heading gives the build time:
+	 * The hook key gives the build time:
 	 *
 	 * ```
 	 * 'acme-plugin_loaded' => array( Shortcodes::class ),
@@ -319,10 +319,10 @@ class ModulesRepository {
 	 *
 	 * @param class-string $name The declared class name.
 	 * @return void
-	 * @throws ModuleException When a Bootable module is not listed under a heading.
+	 * @throws ModuleException When a Bootable module is not listed under a hook key.
 	 */
 	private function assert_boot_timing_declared( string $name ): void {
-		// The entry states a heading, even a null one, so there is nothing to enforce.
+		// The entry states a hook key, even a null one, so there is nothing to enforce.
 		if ( \array_key_exists( $name, $this->boot_hooks ) ) {
 			return;
 		}
@@ -458,7 +458,7 @@ class ModulesRepository {
 	 *
 	 * `init:20` is the `init` hook ordered behind everything at priority 10. A hook
 	 * name cannot contain a colon, so the colon can carry the priority. A
-	 * `bootstrap.php` heading and a {@see \Zestry\WPToolkit\Kernel\Plugin::declare()}
+	 * `bootstrap.php` hook key and a {@see \Zestry\WPToolkit\Kernel\Plugin::declare()}
 	 * call then write the timing the same way.
 	 *
 	 * @param string $hook     The hook, `hook` or `hook:priority`.

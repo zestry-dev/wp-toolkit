@@ -118,7 +118,7 @@ Three details:
 
 ## 3. `bootstrap.php`
 
-`wp zt add` appended an entry per module, under the heading each one needs. With `Assets` and `Activation` added in sections 7 and 8, it reads:
+`wp zt add` appended an entry per module, under the hook key each one needs. With `Assets` and `Activation` added in sections 7 and 8, it reads:
 
 ```php
 <?php
@@ -175,9 +175,9 @@ return array(
 - **`acme-books_loaded`** is this plugin's own action, fired at the end of `run()` once every module exists. `Log` goes here so its hook is bound before anything can log through it, and `Activation` because WordPress fires the activation hook right after the plugin file loads — this is the last moment that is still early enough.
 - **`init`** is WordPress's, and is where anything WordPress will not accept earlier belongs: the `book` post type, the REST routes, the script handles.
 
-A `Bootable` module has to be under a heading. Left at the top level it throws, naming these two.
+A `Bootable` module has to be under a hook key. Left at the top level it throws, naming these two.
 
-A class entry's value is the callback that configures it, and a heading takes the same shape, so a module needing a hook *and* configuration is one entry:
+A class entry's value is the callback that configures it, and a hook key takes the same shape, so a module needing a hook *and* configuration is one entry:
 
 ```php
 'init' => array(

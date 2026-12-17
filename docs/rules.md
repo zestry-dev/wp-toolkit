@@ -10,7 +10,7 @@ Read once, then use this to check yourself. The pages behind the links explain *
 2. **A module that implements `Bootable` has its `on_boot()` run by the plugin.** It runs once, when the hook the module is listed under fires. A module without it runs only when your code calls it. — [`Bootable`](kernel/bootable.md)
 3. **`bootstrap.php` is the whole inventory.** Every module is listed there, and nothing outside it is ever built. — [Getting started](getting-started.md)
 4. **Asking for an undeclared module throws.** That is what keeps the inventory true. — [Errors](errors.md)
-5. **An entry is a class name, or a class name keyed to its configurator.** When a module boots is a heading above it — `'init' => array( … )`, optionally `'init:20'`. — [`Plugin`](plugin.md)
+5. **An entry is a class name, or a class name keyed to its configurator.** When a module boots is a hook key above it — `'init' => array( … )`, optionally `'init:20'`. — [`Plugin`](plugin.md)
 
 ## Building and wiring
 
@@ -18,8 +18,8 @@ Read once, then use this to check yourself. The pages behind the links explain *
 7. **Your slug is a lowercase letter, then lowercase letters and digits, single dashes between them.** It defaults to the directory name; pass a second argument when that name is spelled otherwise. It is at most 32 characters long. Anything else throws, because every registered name is built from it. — [`Plugin`](plugin.md)
 8. **A module may not declare a constructor.** `Module::__construct()` is `final` and takes nothing. A class you construct yourself inside a discovered file may have one. — [`Module`](modules/module.md)
 9. **`$this->with( X::class )` is how anything reaches anything.** The same instance every time, in a module and in every discovered file. — [`WithPlugin`](kernel/with-plugin.md)
-10. **A module listed under a heading cannot be reached before that hook fires.** Asking early throws, naming the hook. — [Errors](errors.md)
-11. **A `Bootable` module must be under a heading.** Left at the top level it throws, since no hook would run it. — [`Bootable`](kernel/bootable.md)
+10. **A module listed under a hook key cannot be reached before that hook fires.** Asking early throws, naming the hook. — [Errors](errors.md)
+11. **A `Bootable` module must be under a hook key.** Left at the top level it throws, since no hook would run it. — [`Bootable`](kernel/bootable.md)
 
 ## Files that are features
 

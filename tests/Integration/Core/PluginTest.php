@@ -420,7 +420,7 @@ final class PluginTest extends TestCase {
 	}
 
 	/**
-	 * A heading holds every module under it back until its hook, and the rest of
+	 * A hook key holds every module under it back until its hook, and the rest of
 	 * the file keeps working alongside it.
 	 */
 	public function test_bootstrap_defers_a_module_listed_under_a_heading(): void {

@@ -509,7 +509,7 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Register everything the build produced, on every request.
 	 *
-	 * Runs under the `init` heading in `bootstrap.php`. `init` is the first point at
+	 * Runs under the `init` hook key in `bootstrap.php`. `init` is the first point at
 	 * which WordPress accepts a registration, and it is before every hook that
 	 * enqueues one. Those hooks cover the front end, the admin and the block
 	 * editor, so one registration serves all three.

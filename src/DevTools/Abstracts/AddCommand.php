@@ -349,9 +349,9 @@ abstract class AddCommand extends Command {
 	 * A module that is not {@see Bootable} gets no hook. It has no `on_boot()` to run, so there
 	 * is nothing to time, and a bare entry says so.
 	 *
-	 * The method writes the heading into `bootstrap.php` and does not default it at runtime.
+	 * The method writes the hook key into `bootstrap.php` and does not default it at runtime.
 	 * The kernel refuses a `Bootable` module whose entry says nothing about timing, so the
-	 * written heading completes the entry.
+	 * written hook key completes the entry.
 	 *
 	 * @param string $source_path Absolute path to the module's own source.
 	 * @param string $class_name  The module class, for whether it is Bootable.

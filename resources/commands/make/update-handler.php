@@ -54,7 +54,7 @@ return new class() extends MakeCommand {
 	/**
 	 * Declare the handler under `admin_init|cli_init`.
 	 *
-	 * The heading is the timing. `UpdateHandler` has no hook setting of its own.
+	 * The hook key is the timing. `UpdateHandler` has no hook setting of its own.
 	 * The plugin builds it when the first of the two hooks fires, and building it
 	 * runs the version check.
 	 *
