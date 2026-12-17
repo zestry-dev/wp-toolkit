@@ -194,7 +194,7 @@ abstract public function handle(): mixed
 
 Return what the caller should get. The module sends it as `{"success":true,"data":…}`.
 
-Return a `WP_Error` for a failure the caller should see. The module sends `{"success":false,"data":[{"code":…,"message":…}]}` with the `status` in its data, or 500. As in a route and an ability, you do not send a response or end the request yourself.
+Return a `WP_Error` for a failure the caller should see. The module sends `{"success":false,"data":{"code":…,"message":…}}`, plus the error's data, at the `status` in that data, or 500. You do not send a response or end the request yourself.
 
 ## Methods you can use
 

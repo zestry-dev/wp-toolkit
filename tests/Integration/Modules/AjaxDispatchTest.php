@@ -489,7 +489,7 @@ final class AjaxDispatchTest extends TestCase {
 
 		$response = $this->dispatch( $slug );
 
-		$this->assertSame( array( 'success' => false, 'data' => array( array( 'code' => 'taken', 'message' => 'That name is taken.' ) ) ), $response );
+		$this->assertSame( array( 'success' => false, 'data' => array( 'code' => 'taken', 'message' => 'That name is taken.' ) ), $response );
 	}
 
 	/**
@@ -536,7 +536,34 @@ final class AjaxDispatchTest extends TestCase {
 		$response = $this->dispatch( $slug );
 
 		$this->assertFalse( $response['success'] );
-		$this->assertSame( 'Out of quota.', $response['data'][0]['message'] );
+		$this->assertSame( 'no_quota', $response['data']['code'] );
+		$this->assertSame( 'Out of quota.', $response['data']['message'] );
+	}
+
+	/**
+	 * Every error has one shape, an object, as a refused argument has. Core's
+	 * own wp_send_json_error( $wp_error ) sent a list and dropped the data.
+	 */
+	public function test_an_error_from_handle_keeps_its_data_in_one_object(): void {
+		$slug = $this->register_action(
+			'taken',
+			"public function permission_check(): bool { return true; }
+			 public function is_nonce_required(): bool { return false; }
+			 public function handle(): mixed { return new WP_Error( 'slug_taken', 'That slug is taken.', array( 'status' => 409, 'field' => 'slug' ) ); }"
+		);
+
+		$response = $this->dispatch( $slug );
+
+		$this->assertFalse( $response['success'] );
+		$this->assertSame(
+			array(
+				'code'    => 'slug_taken',
+				'message' => 'That slug is taken.',
+				'field'   => 'slug',
+			),
+			$response['data'],
+			'The status is the response\'s own, so it is not repeated in the body.'
+		);
 	}
 
 	public function test_denied_capability_returns_403_before_handle_runs(): void {
@@ -591,7 +618,7 @@ final class AjaxDispatchTest extends TestCase {
 		$response = $this->dispatch( $slug, 'wp_ajax_nopriv_' );
 
 		$this->assertFalse( $response['success'] );
-		$this->assertSame( 'forbidden', $response['data'][0]['code'] );
+		$this->assertSame( 'forbidden', $response['data']['code'] );
 	}
 
 	public function test_nopriv_request_is_allowed_when_the_action_opts_in(): void {

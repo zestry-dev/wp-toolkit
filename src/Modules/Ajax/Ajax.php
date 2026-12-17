@@ -470,26 +470,46 @@ class Ajax extends Module implements Bootable {
 	 * @return void
 	 */
 	private function send_invalid_json_error( \WP_Error $error ): void {
-		\wp_send_json_error(
-			array(
-				'code'    => $error->get_error_code(),
-				'message' => $error->get_error_message(),
-				'params'  => $error->get_error_data()['params'] ?? array(),
-				'errors'  => $error->get_error_data()['errors'] ?? array(),
+		$data = $error->get_error_data();
+
+		$this->send_error(
+			new \WP_Error(
+				$error->get_error_code(),
+				$error->get_error_message(),
+				array(
+					'params' => \is_array( $data ) ? ( $data['params'] ?? array() ) : array(),
+					'errors' => \is_array( $data ) ? ( $data['errors'] ?? array() ) : array(),
+				)
 			),
 			400
 		);
 	}
 
 	/**
-	 * Send an action's own error, with the status its data names.
+	 * Send an error as `{"success":false,"data":{"code":…,"message":…}}`.
+	 *
+	 * Every refusal and failure has this one shape. The error's data joins the
+	 * object, without its `status`, which is the response's own status.
 	 *
 	 * @param \WP_Error $error    The error.
 	 * @param int       $fallback The status when its data names none.
 	 * @return void
 	 */
 	private function send_error( \WP_Error $error, int $fallback ): void {
-		\wp_send_json_error( $error, self::get_error_status( $error, $fallback ) );
+		$data = $error->get_error_data();
+		$body = array(
+			'code'    => $error->get_error_code(),
+			'message' => $error->get_error_message(),
+		);
+
+		if ( \is_array( $data ) ) {
+			unset( $data['status'] );
+			$body += $data;
+		} elseif ( null !== $data && '' !== $data ) {
+			$body['data'] = $data;
+		}
+
+		\wp_send_json_error( $body, self::get_error_status( $error, $fallback ) );
 	}
 
 	/**
@@ -499,7 +519,7 @@ class Ajax extends Module implements Bootable {
 	 * @return void
 	 */
 	private function send_forbidden_json_error( string $message ): void {
-		\wp_send_json_error( new \WP_Error( self::FORBIDDEN_ERROR_CODE, $message ), 403 );
+		$this->send_error( new \WP_Error( self::FORBIDDEN_ERROR_CODE, $message ), 403 );
 	}
 
 	/**

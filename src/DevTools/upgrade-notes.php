@@ -403,6 +403,16 @@ return array(
 				. '- **A parameter stated only in `RestRoute::args()` is checked against its schema** when it has a `type`, even with its own `sanitize_callback`. Give it a `validate_callback` to check it yourself.',
 			'modules' => array( 'validation' ),
 		),
+		array(
+			'title'   => 'An AJAX error is one object',
+			'summary' => 'An AJAX action\'s error now arrives as `data: { code, message, … }`, not as a list. JavaScript that reads `data[0]` needs `data.code` and `data.message`.',
+			'body'    => 'A `WP_Error` from `handle()` or `permission_check()`, and the module\'s own 403, came as a list of `{ code, message }`, and the error\'s data was dropped. A refused argument already came as one object. Now every error has that shape:' . "\n\n"
+				. '```json' . "\n"
+				. '{"success":false,"data":{"code":"slug_taken","message":"That slug is taken.","field":"slug"}}' . "\n"
+				. '```' . "\n\n"
+				. 'The error\'s data joins the object, except its `status`, which is the response\'s own status. Read `response.data.code` and `response.data.message` in your JavaScript.',
+			'modules' => array( 'ajax' ),
+		),
 	),
 	'0.5.0' => array(
 		array(

@@ -480,6 +480,18 @@ What may now refuse a value or a declaration:
 - **A `#[Rule]` on a `Structure` class throws for a keyword WordPress does not check on objects,** such as `maxLength`. It also throws when two class rules state one keyword. Move the limit to a property, or merge the rules.
 - **A parameter stated only in `RestRoute::args()` is checked against its schema** when it has a `type`, even with its own `sanitize_callback`. Give it a `validate_callback` to check it yourself.
 
+### An AJAX error is one object
+
+An AJAX action's error now arrives as `data: { code, message, … }`, not as a list. JavaScript that reads `data[0]` needs `data.code` and `data.message`.
+
+A `WP_Error` from `handle()` or `permission_check()`, and the module's own 403, came as a list of `{ code, message }`, and the error's data was dropped. A refused argument already came as one object. Now every error has that shape:
+
+```json
+{"success":false,"data":{"code":"slug_taken","message":"That slug is taken.","field":"slug"}}
+```
+
+The error's data joins the object, except its `status`, which is the response's own status. Read `response.data.code` and `response.data.message` in your JavaScript.
+
 ## 0.5.0
 
 ### Rules run after the permission check
