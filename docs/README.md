@@ -205,7 +205,7 @@ Every name below is what you pass to `wp zt add`, for example `wp zt add meta-bo
 - **WordPress 6.9 or later** — the version this toolkit is developed and tested against.
 - **Composer**, and a working WordPress install with **WP-CLI**. `wp zt` runs against your plugin once it is active, so the environment comes first and the toolkit goes into it.
 
-The toolkit is pre-1.0. Names and behavior still change between releases, so taking a newer one with `wp zt update` can mean editing code. Your plugin's copy never changes on its own.
+Your plugin's copy never changes on its own. You take a newer release when you choose, and `wp zt update` lists anything it asks you to change by hand.
 
 ## Updates
 

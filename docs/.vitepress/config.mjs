@@ -9,8 +9,9 @@
  * `composer docs` adds appears without an edit here.
  */
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { markdownCopy } from './theme/markdown-copy.js';
 import { defineConfig } from 'vitepress';
 import llmstxt from 'vitepress-plugin-llms';
 
@@ -56,6 +57,10 @@ function title( file ) {
 	const heading = readFileSync( file, 'utf8' ).match( /^# (.+)$/m );
 
 	return heading ? heading[ 1 ].replace( /`/g, '' ) : file;
+}
+
+function escape( text ) {
+	return text.replace( /[.*+?^${}()|[\]\\/]/g, '\\$&' );
 }
 
 function link( file ) {
@@ -113,6 +118,8 @@ export default defineConfig( {
 
 	head: [
 		[ 'link', { rel: 'icon', type: 'image/svg+xml', href: BASE + 'favicon.svg' } ],
+		// For an agent that fetches a page: the index of every page in Markdown.
+		[ 'link', { rel: 'alternate', type: 'text/plain', title: 'llms.txt', href: BASE + 'llms.txt' } ],
 		...( VERSIONED ? [ [ 'meta', { name: 'robots', content: 'noindex, follow' } ] ] : [] ),
 		// Proves ownership of the site to Google Search Console. Public by
 		// design: it grants nothing, it only has to be present.
@@ -146,6 +153,34 @@ export default defineConfig( {
 		theme: { light: 'github-light', dark: 'github-dark' },
 	},
 
+	// vitepress-plugin-llms 1.15.0 drops the base from every link in a group
+	// nested inside another group (resolveNestedSections() passes the parent's
+	// empty `sectionBase` as the base), so `/modules/queue/job.md` loses
+	// `/wp-toolkit/`. Put it back once the plugin has written its files.
+	// For an agent that fetches a page: the same page in Markdown, which reads
+	// in a fraction of the tokens its HTML takes.
+	transformHead( { pageData } ) {
+		const copy = markdownCopy( pageData.filePath );
+
+		return copy ? [ [ 'link', { rel: 'alternate', type: 'text/markdown', href: BASE + copy } ] ] : [];
+	},
+
+	buildEnd( siteConfig ) {
+		const file = join( siteConfig.outDir, 'llms.txt' );
+
+		if ( ! existsSync( file ) ) {
+			return;
+		}
+
+		// A link to this site whose path does not start with the base.
+		const missing = new RegExp(
+			'\\]\\(' + escape( SITE + '/' ) + '(?!' + escape( BASE.slice( 1 ) ) + ')',
+			'g'
+		);
+
+		writeFileSync( file, readFileSync( file, 'utf8' ).replace( missing, '](' + SITE + BASE ) );
+	},
+
 	// llms.txt, llms-full.txt and a Markdown copy of every page, for an agent
 	// reading the site rather than a person. for-agents.md is one of those
 	// copies, and the "Ask your agent" menu points at it.
@@ -156,7 +191,7 @@ export default defineConfig( {
 				description:
 					'Build WordPress plugins where a file is a feature, with modules copied into your plugin under your own namespace.',
 				details:
-					'Deciding whether the toolkit fits a plugin? Start with [For agents](https://zestry-dev.github.io/wp-toolkit/for-agents.md).',
+					'Helping someone build or maintain a WordPress plugin? Start with [For agents](https://zestry-dev.github.io/wp-toolkit/for-agents.md).',
 			} ),
 		],
 	},
