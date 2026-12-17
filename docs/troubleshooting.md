@@ -65,7 +65,7 @@ use Acme\Plugin\Core\Modules\Cron\Cron;
 use Acme\Plugin\Modules\Shortcode;
 
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Shortcode::class,
     ),
 

@@ -390,6 +390,96 @@ What to change:
 - **A failure recorded earlier stays** on screen until an attempt returns `true`. `null` does not clear it.
 - **Widen the return type to `bool|\WP_Error|null`** on an override only if it returns `null`. An override typed `bool|\WP_Error` still compiles.
 
+### The loaded hook and two filters keep the slug as written
+
+A plugin whose slug has a dash renames its `{slug}_loaded` heading, and its listeners on `{slug}_cron_check_schedules` and `{slug}_file_transients_enabled`.
+
+These three names are now built like every other name: the slug as written, `_`, then the name. A plugin slugged `acme-plugin` fires `acme-plugin_loaded`, not `acme_plugin_loaded`. A slug without a dash changes nothing.
+
+What to change, with a dash in the slug:
+
+- **In `bootstrap.php`, rename the heading.** `'acme_plugin_loaded'` becomes `'acme-plugin_loaded'`. A module left under the old heading is never built, and `get()` throws.
+- **Rename your own listeners.** This covers each `add_action()` on the loaded hook, and each `add_filter()` on the two filters.
+- **In `tests/php/Support/TestCase.php`, rename the test heading too.** It becomes `'acme-plugin-test_loaded'`. This undoes the 0.5.0 note [The generated test case names a hook nothing fires](#the-generated-test-case-names-a-hook-nothing-fires).
+
+### An update handler also runs under WP-CLI
+
+Change your update handler's `bootstrap.php` heading from `'admin_init'` to `'admin_init|cli_init'`.
+
+WP-CLI never fires `admin_init`. A handler listed there never ran its check under WP-CLI, and `get( Update::class )` threw from a command.
+
+A heading can now name several hooks joined by `|`. The plugin builds the module on whichever fires first. `wp zt make update-handler` writes `'admin_init|cli_init' => array( Update::class ),`.
+
+Two more changes need no action:
+
+- **The check waits for `wp_loaded`** when its heading fires earlier. Listed under the loaded hook, it used to stop every request with a fatal error.
+- **The check skips the request that activates the plugin.** So `update()` never runs before `activate()`.
+
+### Declaring after run() and configuring a built module now throw
+
+Move any `declare()`, `declare_multiple()` or `configure()` call that comes after `run()` to before it.
+
+`Plugin::declare()` and `declare_multiple()` throw a `LogicException` once `run()` has run. A module declared that late was never built on its hook, and `get()` built it early.
+
+`configure()` throws for a module that is already built, because its callback would never run. Configuring a module before it is built still works.
+
+Declare and configure every module in `bootstrap.php`, or in the entry file before `run()`.
+
+### Set the migration threshold without subclassing
+
+Call `Migrations::set_stale_run_threshold()` in `bootstrap.php` instead of overriding `get_stale_run_threshold()` in a subclass.
+
+The threshold is how long one migration may run before another run takes over. A subclass of `Migrations` broke `get( Migrations::class )`, the migrations commands and `wp zt migrations squash`.
+
+Delete the subclass, and set the threshold in the module's configurator:
+
+```php
+Migrations::class => static fn ( Migrations $m ) => $m->set_stale_run_threshold( 20 * MINUTE_IN_SECONDS ),
+```
+
+Without a subclass there is nothing to change. The default stays five minutes.
+
+### A resumed migration run checks for renames
+
+`maybe_resume_interrupted_run()` now refuses a pending migration that looks like a rename of one that already ran.
+
+The resume used to force the run, which skipped the rename check. A migration renamed in the next release then ran a second time.
+
+The resume now throws `RenamedMigrationException`, like any other run. Fix the file name, or run `wp {slug} migrations run --force` by hand.
+
+### Cookie names are checked
+
+`Cookie` throws `InvalidArgumentException` for a name with anything other than letters, digits, `_` and `-`.
+
+PHP reads a `.` in a cookie name back as `_`, so such a cookie never read back. A space, `;` or `=` made `setcookie()` throw.
+
+What to check:
+
+- **Rename a cookie with another character.** A cookie already stored under such a name is no longer read.
+- **Keep a flash under 64 KB.** A larger flash is refused with a notice and stored nothing. Store the data elsewhere and flash its identifier.
+
+### Fields keep backslashes, and return their default
+
+`Fields::set()` now stores backslashes as given, and `Fields::get()` returns the field's default when nothing is stored.
+
+`Fields::set()` used to drop backslashes, so `C:\temp` was stored as `C:temp`. A value you slashed by hand to work around it now keeps the extra slashes.
+
+What else changed:
+
+- **`get()` returns `default_value()`** when nothing is stored and you pass no fallback.
+- **An array field shown in REST must state `items`** in its schema. Discovery now throws without it, since WordPress refused to register the field.
+- **A field WordPress refuses to register is protected.** No user can edit it through the meta screens, and `Fields` refuses to write it. A debug notice names the field.
+
+### Duplicates, class rules and `args()` parameters are checked
+
+A `Distinct` list refuses items that match once cleaned, a class rule is held to the property limits, and a typed `args()` parameter is validated.
+
+What may now refuse a value or a declaration:
+
+- **A list with `Distinct` refuses items that become equal once cast or cleaned.** `?ids=5,05` used to reach `handle()` as `[5, 5]`.
+- **A `#[Rule]` on a `Structure` class throws for a keyword WordPress does not check on objects,** such as `maxLength`. It also throws when two class rules state one keyword. Move the limit to a property, or merge the rules.
+- **A parameter stated only in `RestRoute::args()` is checked against its schema** when it has a `type`, even with its own `sanitize_callback`. Give it a `validate_callback` to check it yourself.
+
 ## 0.5.0
 
 ### Rules run after the permission check

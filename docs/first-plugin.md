@@ -155,7 +155,7 @@ return array(
     Cookie::class,
     Transients::class,
 
-    'acme_books_loaded' => array(
+    'acme-books_loaded' => array(
         Log::class,
         AdminPages::class,
         Activation::class,
@@ -172,7 +172,7 @@ return array(
 **Everything the plugin is made of is here, and the key says when each part starts.**
 
 - **The top level** is for modules without `Bootable`, which run only when your code calls them. `Options` is one: it reads its row when you call `get()`, and never before. So are `Path`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` — the six `add` brought along in section 1, each reached by one of the modules below it.
-- **`acme_books_loaded`** is this plugin's own action, fired at the end of `run()` once every module exists. `Log` goes here so its hook is bound before anything can log through it, and `Activation` because WordPress fires the activation hook right after the plugin file loads — this is the last moment that is still early enough.
+- **`acme-books_loaded`** is this plugin's own action, fired at the end of `run()` once every module exists. `Log` goes here so its hook is bound before anything can log through it, and `Activation` because WordPress fires the activation hook right after the plugin file loads — this is the last moment that is still early enough.
 - **`init`** is WordPress's, and is where anything WordPress will not accept earlier belongs: the `book` post type, the REST routes, the script handles.
 
 A `Bootable` module has to be under a heading. Left at the top level it throws, naming these two.
@@ -412,11 +412,12 @@ return new class extends AdminPage {
         $this->view(
             'admin-pages/settings',
             array(
-                'title'    => $this->title(),
-                'action'   => $this->get_page_url(),
-                'nonce'    => $this->get_nonce_action(),
-                'notice'   => $this->get_flash( '' ),
-                'per_page' => (int) $this->with( Options::class )->get( 'per_page', 10 ),
+                'title'      => $this->title(),
+                'action'     => $this->get_page_url(),
+                'nonce'      => $this->get_nonce_action(),
+                'nonce_name' => $this->get_nonce_field_name(),
+                'notice'     => $this->get_flash( '' ),
+                'per_page'   => (int) $this->with( Options::class )->get( 'per_page', 10 ),
             )
         );
     }
@@ -431,6 +432,7 @@ And the template it renders:
 /** @var string $title */
 /** @var string $action */
 /** @var string $nonce */
+/** @var string $nonce_name */
 /** @var string $notice */
 /** @var int $per_page */
 ?>
@@ -444,7 +446,7 @@ And the template it renders:
     <?php endif; ?>
 
     <form method="post" action="<?php echo esc_url( $action ); ?>">
-        <?php wp_nonce_field( $nonce ); ?>
+        <?php wp_nonce_field( $nonce, $nonce_name ); ?>
 
         <table class="form-table" role="presentation">
             <tr>
@@ -471,7 +473,7 @@ Inside any template `$this` is the [`views`](modules/views/) module, so a subvie
 
 `resources/admin-pages/settings.php` registers the page slug `acme-books-settings`. Returning `'edit.php?post_type=book'` from `parent()` nests it under the Books menu the post type created; return a `ParentMenu` case such as `ParentMenu::Settings` to nest under a core menu instead, or `null` to place it by its folder, which for a file at the root of `resources/admin-pages/` is a top-level menu of its own.
 
-The module enforces `capability()` before anything on the page runs, verifies the nonce on every POST, and only then calls `handle_submit()`. `nonce_field()` emits the matching field. There is no `add_menu_page()`, no `admin_menu` hook, and no `check_admin_referer()` to write.
+The module enforces `capability()` before anything on the page runs, verifies the nonce on every POST, and only then calls `handle_submit()`. The nonce travels in a field of its own name, `get_nonce_field_name()`, which is why the template passes `$nonce_name` to `wp_nonce_field()`. Inside the page class, `nonce_field()` emits the same field. There is no `add_menu_page()`, no `admin_menu` hook, and no `check_admin_referer()` to write.
 
 **`handle_submit()` redirects rather than falling through to `render()`.** Without that, the browser's current request is still the POST: a refresh resubmits the form and saves a second time. The redirect throws away everything the method knew, so the notice travels in `set_flash()` — which reads once, so a refresh shows nothing for a save that already happened.
 
@@ -548,7 +550,7 @@ Rewrite rules need flushing once, when the `book` post type first appears. That 
 
 ```bash
 $ wp zt make activation Activation
-Declared in bootstrap.php under `acme_books_loaded`.
+Declared in bootstrap.php under `acme-books_loaded`.
 Success: Created lib/Modules/Activation.php
 ```
 
@@ -608,7 +610,7 @@ bootstrap.php  13 classes declared
 Success: No problems found.
 ```
 
-Thirteen: `Path`, `Options`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` at the top level, `Log`, `AdminPages` and `Activation` under `acme_books_loaded`, and `PostTypes`, `RestApi` and `Assets` under `init` — every module `add` copied in, which is what "no problems" means. It exits non-zero when it finds something, so it gates a build on its own. See [`wp zt doctor`](commands/doctor.md) for everything it checks.
+Thirteen: `Path`, `Options`, `Views`, `Validation`, `Request`, `Cookie` and `Transients` at the top level, `Log`, `AdminPages` and `Activation` under `acme-books_loaded`, and `PostTypes`, `RestApi` and `Assets` under `init` — every module `add` copied in, which is what "no problems" means. It exits non-zero when it finds something, so it gates a build on its own. See [`wp zt doctor`](commands/doctor.md) for everything it checks.
 
 ## 10. What you have
 

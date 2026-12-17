@@ -32,6 +32,16 @@ The lock is a row in the options table. One statement writes it, and the databas
 
 On multisite the lock is per site.
 
+## Constants
+
+### `MAX_OPTION_NAME_LENGTH`
+
+```php
+const MAX_OPTION_NAME_LENGTH = 191;
+```
+
+The longest option name the options table holds, in characters.
+
 ## Methods
 
 ### `renew()`

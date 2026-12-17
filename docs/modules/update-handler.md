@@ -24,19 +24,29 @@ This class compares versions instead, as WordPress does with `db_version`. It ch
 
 The check runs when `bootstrap.php` builds the class, so the heading the class is listed under is its timing.
 
-- `wp zt make update-handler` writes `admin_init`. It is late enough that
-anything registered on `init` is available to `update()`.
+- `wp zt make update-handler` writes `admin_init|cli_init`: the plugin builds
+the class on whichever of the two fires first.
+- The check runs once `init` has finished, so anything registered on `init` is
+available to `update()`.
 - An update through the WordPress updater ends in wp-admin, so the check runs
 on the next request.
+- WP-CLI never fires `admin_init`, so `cli_init` builds the class there.
 - The check runs only for a user who can `manage_options`, or under WP-CLI.
 `admin_init` also fires for a visitor's or a subscriber's request to `admin-ajax.php` and `admin-post.php`.
 
 ```php
 // bootstrap.php
-'admin_init' => array( Update::class ),
+'admin_init|cli_init' => array( Update::class ),
 ```
 
 An earlier heading, such as `'plugins_loaded'`, runs the check on any request by an administrator, front end included.
+
+The check waits in two cases:
+
+- Under a heading that fires before `wp_loaded`, the check waits for
+`wp_loaded`. Such headings are `cli_init`, which WP-CLI fires during `init`, and the plugin's loaded hook. By `wp_loaded`, WordPress knows the user and every `init` callback has run.
+- While WordPress includes the plugin to activate it, the check waits for the
+next request. `update()` therefore never runs before `activate()`.
 
 The check runs under a lock, so two requests never run the work together. A request that arrives during the update leaves without running it. The lock does not make the work faster.
 
@@ -48,7 +58,7 @@ The check runs under a lock, so two requests never run the work together. A requ
 - A loop over every site here would risk the timeout that
 `wp_is_large_network()` exists to avoid.
 
-A site that nobody administers waits until somebody opens it. `update_site()` updates one site from a command or an action of your own:
+A site that nobody administers waits until somebody opens it. `update_site()` updates one site from a command or an action of your own. Under WP-CLI, the `cli_init` heading has built the class before your command runs:
 
 ```php
 foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
@@ -90,9 +100,9 @@ class Update extends UpdateHandler {
     }
 }
 
-// bootstrap.php -- `wp zt make update-handler` writes this line for you.
+// bootstrap.php: `wp zt make update-handler` writes this line for you.
 return array(
-    'admin_init' => array( Update::class ),
+    'admin_init|cli_init' => array( Update::class ),
 );
 ```
 
@@ -157,6 +167,24 @@ The check catches anything this method throws, because an update that threw on e
 
 ## Methods you can use
 
+### `maybe_update()`
+
+Runs `update()` for the current site when the running code is newer.
+
+```php
+public function maybe_update(): void
+```
+
+`on_boot()` calls it. A command or a deploy step of your own can call it too. It does not check the user, because the caller decides who may run it.
+
+It does nothing in these cases:
+
+- The entry file has no `Version:` header. There is nothing to compare.
+- An earlier attempt failed or returned null within `get_lock_duration()`.
+- Another request holds the update lock.
+
+<br>
+
 ### `get_last_error()`
 
 Returns what went wrong the last time an update was attempted.
@@ -207,7 +235,7 @@ public function update_site( int $site_id ): void
 | **Return** | — |
 | **Throws** | — |
 
-It is the counterpart of `ActivationHandler::activate_site()`. It switches into the site, runs the check and switches back. A WP-CLI command or a network-admin action can call it, so a site updates without somebody opening its dashboard.
+It is the counterpart of `ActivationHandler::activate_site()`. It switches into the site, runs `maybe_update()` and switches back. A WP-CLI command or a network-admin action can call it, so a site updates without somebody opening its dashboard.
 
 <br>
 

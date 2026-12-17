@@ -95,13 +95,13 @@ wp zt add queue
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Queue::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
 
 ## Changing the defaults
 
@@ -110,7 +110,7 @@ Every budget `process()` runs under. All four are optional; the defaults suit a 
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Queue::class => static function ( Queue $queue ): void {
             $queue->set_batch_size( 50 );
             $queue->set_time_limit( 20 );

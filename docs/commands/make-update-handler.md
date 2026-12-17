@@ -30,6 +30,6 @@ The handler compares your `Version:` header with the version it recorded last ti
 ```bash
 # Generate lib/Modules/Update.php and declare it.
 $ wp zt make update-handler Update
-Declared in bootstrap.php under `admin_init`.
+Declared in bootstrap.php under `admin_init|cli_init`.
 Success: Created lib/Modules/Update.php
 ```

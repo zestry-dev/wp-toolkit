@@ -84,7 +84,7 @@ class Shortcode extends Module implements Bootable {
 
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Shortcode::class,
     ),
 );

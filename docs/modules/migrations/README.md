@@ -61,13 +61,13 @@ wp zt add migrations
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Migrations::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
 
 ## Triggering a run
 
@@ -291,8 +291,8 @@ anything runs. Running a renamed migration a second time is the damage itself. P
 The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
 - Two runs never overlap. A call made while another request is running
 migrations runs nothing and returns false.
-- A run whose request was killed holds its place for
-`get_stale_run_threshold()` after its last migration finished. The next call after that takes over.
+- A run whose request was killed holds its place after its last migration
+finished. It holds it for five minutes, or what `set_stale_run_threshold()` set. The next call after that takes over.
 
 <br>
 
@@ -314,12 +314,32 @@ public function maybe_resume_interrupted_run(): void
 
 The module never calls this method, as it never calls `run_pending()`. For automatic recovery, call it from a periodic hook of your own, such as `admin_init` or a cron schedule. Without that, an interrupted run stays incomplete until your own trigger calls `run_pending()` again.
 
-A `running_since` younger than `get_stale_run_threshold()` (five minutes by default) is left alone:
+A `running_since` younger than `set_stale_run_threshold()` (five minutes by default) is left alone:
 
 - A failing migration is retried every few minutes, not on every request.
 - A run still going on another request is never resumed beside it.
 
-The resume forces the run, skipping the probable-rename refusal. That batch's pending set was checked when it started. Blocking the resume on a heuristic would strand a half-migrated site.
+<br>
+
+### `set_stale_run_threshold( $seconds )`
+
+Set the seconds one migration may take before its run is treated as abandoned.
+
+```php
+public function set_stale_run_threshold( int $seconds ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$seconds` — Seconds; five minutes unless you change it. Never below one |
+| **Return** | — |
+| **Throws** | — |
+
+Call it from the module's configurator in `bootstrap.php`. Raise it above your longest migration: one still running when another run takes over runs twice at once.
+
+```php
+Migrations::class => static fn ( Migrations $m ) => $m->set_stale_run_threshold( 20 * MINUTE_IN_SECONDS ),
+```
 
 <br>
 
@@ -334,10 +354,10 @@ protected function get_stale_run_threshold(): int
 |  | Details |
 |---|---|
 | **Parameters** | — |
-| **Return** | Seconds; five minutes unless a subclass overrides it |
+| **Return** | Seconds; five minutes unless `set_stale_run_threshold()` changed it |
 | **Throws** | — |
 
-The run's lock is renewed after each migration, so this bounds a single migration and not the batch. Past it, another `run_pending()` call takes over, and `maybe_resume_interrupted_run()` resumes a run that left its `running_since` behind. Raise it above your longest migration: a migration still running when another run takes over runs twice at once.
+The run's lock is renewed after each migration, so this bounds a single migration and not the batch. Past it, another `run_pending()` call takes over, and `maybe_resume_interrupted_run()` resumes a run that left its `running_since` behind.
 
 <br>
 

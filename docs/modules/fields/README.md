@@ -166,8 +166,8 @@ public function get( int $object_id, string $key, mixed $fallback = null, MetaTy
 
 |  | Details |
 |---|---|
-| **Parameters** | `$object_id` — The object to read from<br>`$key` — A meta key one of your fields declares<br>`$fallback` — Returned when the object has no value stored<br>`$type` — Which meta table the key lives in. Post meta by default |
-| **Return** | The stored value, or `$fallback` |
+| **Parameters** | `$object_id` — The object to read from<br>`$key` — A meta key one of your fields declares<br>`$fallback` — Returned when the object has no value stored. Null, the default, returns the field's own `default_value()`<br>`$type` — Which meta table the key lives in. Post meta by default |
+| **Return** | The stored value, or `$fallback`, or the field's default |
 | **Throws** | `InvalidArgumentException` — When no field declares that key for this object's subtype |
 
 Unlike `get_post_meta()`, this always reads a single value, because a field holds one. The bare function returns an array when you forget `$single`. This method also throws for a key that no field declares, where the bare function returns `''` for a typo.
@@ -294,7 +294,7 @@ public function get_field( string $key, MetaType $type = MetaType::Post, string 
 |---|---|
 | **Parameters** | `$key` — The meta key<br>`$type` — The object type it belongs to. Post meta by default<br>`$subtype` — The subtype it is attached to |
 | **Return** | `Field` |
-| **Throws** | `InvalidArgumentException` — When no field of that subtype declares that key, or the field that does is switched off |
+| **Throws** | `InvalidArgumentException` — When no field of that subtype declares that key, the field that does is switched off, or WordPress refused to register it |
 
 **A meta key is owned per subtype, not per plugin.** `rating` on `book` and `rating` on `movie` can be two fields, so a key alone is ambiguous.
 

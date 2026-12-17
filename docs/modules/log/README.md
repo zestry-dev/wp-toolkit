@@ -27,13 +27,13 @@ wp zt add log
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Log::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
 
 ## Recording something
 
@@ -77,7 +77,7 @@ Add a callback only to change what gets through. Everything at `info` and above 
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Log::class => static function ( Log $log ): void {
             $log->set_min_level( Log::LEVEL_WARNING );
         },

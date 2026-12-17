@@ -183,7 +183,9 @@ rules. The rules' `check()` still runs after `permission_check()`. The property 
 - A `sanitize_callback` changes what `$request` holds and what the
 property is built from.
 
-An argument with no declaration behind it is published, and nothing binds it. Read its value from `$request`. WordPress checks it as it checks any `register_rest_route()` argument: only when it states a `type` and no `sanitize_callback`.
+An argument with no declaration behind it is published, and nothing binds it. Read its value from `$request`.
+
+WordPress checks it against its schema when it states a `type`, even beside a `sanitize_callback`. A `validate_callback` of your own replaces that check.
 
 <br>
 

@@ -110,7 +110,7 @@ Add `:priority` to order a heading against everything else on that hook — `'in
 
 ```
 Acme\Plugin\Modules\Shortcodes is Bootable, so list it under the hook that should run its on_boot(), not at the top level of /…/acme-plugin/bootstrap.php.
-Use `'acme_plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` to boot it once the whole plugin is up,
+Use `'acme-plugin_loaded' => array( Acme\Plugin\Modules\Shortcodes::class )` to boot it once the whole plugin is up,
 or `'init' => array( Acme\Plugin\Modules\Shortcodes::class )` to wait for WordPress.
 ```
 

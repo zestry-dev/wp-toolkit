@@ -96,7 +96,7 @@ $this->plugin = ( new Plugin( $this->entry_file, 'acme-plugin-test' ) )->declare
         Path::class,
         Views::class,
 
-        'acme_plugin_test_loaded' => array(
+        'acme-plugin-test_loaded' => array(
             PostTypes::class,
         ),
     )

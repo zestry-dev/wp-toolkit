@@ -252,6 +252,8 @@ The method calls `WP_Block::render()` with `dynamic` set to false, as core's `co
 - Every `render_block*` filter is applied.
 - Each child's own scripts and styles are enqueued.
 
+The children receive the context core gives them. That is everything the ancestors made available, plus what the block's `providesContext` names.
+
 `dynamic => false` stops the call from re-entering this block's own render.
 
 The block is rebuilt with no name. Nothing renders this block's own wrapper attributes or block supports a second time, because `render()` already produced them.

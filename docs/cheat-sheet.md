@@ -23,7 +23,7 @@ return array(
         $options->add_autoloaded_groups( array( 'reports' ) );
     },
 
-    'acme_plugin_loaded' => array(   // this plugin's own action, fired at the end of run()
+    'acme-plugin_loaded' => array(   // this plugin's own action, fired at the end of run()
         Log::class,
     ),
 
@@ -180,7 +180,7 @@ __construct( string $entry, ?string $slug = null )     // pass __FILE__; slug de
 configure( string $name, callable $configurator ): self // callback run when that module is built
 bootstrap( ?string $file = null ): self                // read bootstrap.php; a missing file is not an error
 declare( string $name, ?string $hook = null, int $priority = 10 ): self  // one module, and when
-declare_multiple( array $entries = array() ): self     // everything a bootstrap.php returns
+declare_multiple( array $entries = array(), ?string $hook = null ): self  // everything a bootstrap.php returns
 run(): self                                            // build every declared module, synchronously
 
 get( string $name ): object                            // resolve once, cached forever
@@ -192,7 +192,7 @@ get_version(): ?string                                 // shorthand for get_head
 get_slug(): string                                     // what every registered name is namespaced with
 ```
 
-Also on it: `get_loaded_hook()`, `get_namespaced_name( $name, $glue = '-' )`, `get_entry_file()`, `get_bootstrap_file()`, `set_languages_path( $path )`, `get_text_domain()`, `is_wp_debug()`, `is_wp_cli()`, `is_plugin_debug()`. Full page: [`Plugin`](plugin.md).
+Also on it: `get_loaded_hook()`, `get_namespaced_name( $name, $glue = '_' )`, `get_entry_file()`, `get_bootstrap_file()`, `set_languages_path( $path )`, `get_text_domain()`, `is_wp_debug()`, `is_wp_cli()`, `is_plugin_debug()`. Full page: [`Plugin`](plugin.md).
 
 An [`ActivationHandler`](modules/activation-handler.md) subclass only works if `run()` is called as the entry file loads — WordPress fires `activate_{plugin}` right after that, and a `run()` deferred to `plugins_loaded` has already missed it.
 
@@ -252,7 +252,7 @@ Each type writes one file into the directory its module discovers, so the genera
 `module`, `activation`, `rule` and `abstract` land beside the copied `lib/Core/` tree, never inside it — that tree is what [`wp zt update`](commands/update.md) may replace. Every type writes to one directory, fixed by the module that reads it; a name with a slash nests inside it, so `make command reports/daily` writes `resources/commands/reports/daily.php`.
 
 <!-- zestry:include generator="prompting-generators" -->
-**6 of the 23 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`post-type`](commands/make-post-type.md), [`route`](commands/make-route.md), [`script`](commands/make-script.md), [`taxonomy`](commands/make-taxonomy.md). Give every option and none of them stops. The other 17 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
+**4 of the 23 generators ask for what you leave out** — [`block`](commands/make-block.md), [`field`](commands/make-field.md), [`route`](commands/make-route.md), [`script`](commands/make-script.md). Give every option and none of them stops. The other 19 take no options they could ask about — but *any* generator stops to ask before overwriting a file, or to offer the module the generated file needs. `--yes` answers all of it without reading input, which is what an unattended run wants.
 <!-- /zestry:include -->
 
 `make module`, `make activation` and `make update-handler` are the only generators that also write to `bootstrap.php`, since being listed is the only thing that makes a module exist.

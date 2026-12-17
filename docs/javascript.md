@@ -180,9 +180,9 @@ This is why a freshly generated entry costs nothing until you write something. `
 
 Your build only knows the packages under your own `src/shared/`, so a package another plugin built is bundled into your script unless you say otherwise, and nothing else does it for you. Three things are by hand:
 
-- **Map it in `webpack.config.js`.** In the `DependencyExtractionWebpackPlugin` options, make `requestToExternal` return the package's global and `requestToHandle` its handle for that import, the way they do for yours. The owner's handle is `{their-slug}-shared-{name}` and its global is whatever its `package.json` and slug derive (`window.theirSlug.name`).
+- **Map it in `webpack.config.js`.** In the `DependencyExtractionWebpackPlugin` options, make `requestToExternal` return the package's global and `requestToHandle` its handle for that import, the way they do for yours. The owner's handle is `{their-slug}_shared-{name}` and its global is whatever its `package.json` and slug derive (`window.theirSlug.name`).
 - **The owner has to register it.** Your script lists the handle as a dependency, but only the other plugin registers it, so it must be active and have registered the package before yours is enqueued.
-- **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest, so a stylesheet that belongs to the other plugin's package is left alone: `wp_enqueue_style( 'their-slug-shared-name' )`.
+- **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest, so a stylesheet that belongs to the other plugin's package is left alone: `wp_enqueue_style( 'their-slug_shared-name' )`.
 
 ## Tips
 

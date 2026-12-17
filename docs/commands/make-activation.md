@@ -24,6 +24,6 @@ WordPress fires the activation hook right after your plugin file loads. The plug
 ```bash
 # Generate lib/Modules/Activation.php and declare it.
 $ wp zt make activation Activation
-Declared in bootstrap.php under `acme_plugin_loaded`.
+Declared in bootstrap.php under `acme-plugin_loaded`.
 Success: Created lib/Modules/Activation.php
 ```

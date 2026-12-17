@@ -11,12 +11,11 @@ Base class for plugin activation and deactivation callbacks.
 
 Extend it for installation and cleanup work: creating tables, seeding options, flushing rewrite rules, and the teardown on deactivation. It is a `Module`, so you declare it in `bootstrap.php`. `on_boot()` is already written: it registers your `activate()` and `deactivate()` with WordPress.
 
-**Call `run()` as the entry file loads.** WordPress fires `activate_{plugin}` right after the plugin file loads. It does not fire a past action again for a late subscriber.
+**Call `run()` as the entry file loads.** To activate a plugin, WordPress includes its file and fires `activate_{plugin}` right after. That request has already passed `plugins_loaded` and `init`.
 
-- If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()`
-never runs for that request.
-- `on_boot()` detects the late boot and emits `_doing_it_wrong()`.
-- Deactivation is still registered, because that hook fires on a later request.
+- If your entry file defers `run()` to `plugins_loaded` or `init`, `run()` never
+happens in that request. `activate()` never runs, and nothing warns you.
+- Deactivation still works, because that hook fires on a later request.
 
 **On a network, activation sets up the site it runs on. Every other site sets itself up on its first request afterwards.** No loop runs over the sites, so a network of any size activates without a timeout.
 
@@ -40,18 +39,32 @@ class Activation extends ActivationHandler {
 
     public function activate( bool $network_wide ): void {
         $this->with( Migrations::class )->run_pending();
-        flush_rewrite_rules();
+        $this->reset_rewrite_rules();
     }
 
     public function deactivate( bool $network_wide ): void {
         wp_clear_scheduled_hook( 'acme-plugin-daily' );
-        flush_rewrite_rules();
+        $this->reset_rewrite_rules();
+    }
+
+    private function reset_rewrite_rules(): void {
+        if ( ms_is_switched() ) {
+            delete_option( 'rewrite_rules' );   // rebuilt on that site's next request
+        } else {
+            flush_rewrite_rules();
+        }
     }
 }
+```
 
+On a network, `activate()` and `deactivate()` can run inside `switch_to_blog()`. There `flush_rewrite_rules()` writes the current site's rules into the other site. Delete the `rewrite_rules` option instead, as `reset_rewrite_rules()` does.
+
+`wp zt make activation` writes the declaration under the plugin's loaded hook:
+
+```php
 // bootstrap.php
 return array(
-    Activation::class,
+    'acme-plugin_loaded' => array( Activation::class ),
 );
 ```
 
@@ -75,9 +88,9 @@ function acme_plugin(): Plugin {
 
 acme_plugin();   // <- runs now, ahead of activate_{plugin}
 
-// Deferring that call is what breaks it. By `plugins_loaded` the
-// activate_{plugin} action has already fired, so activate() never runs and
-// on_boot() reports it with _doing_it_wrong():
+// Deferring that call is what breaks it. WordPress includes the file to
+// activate it after plugins_loaded has fired, so acme_plugin() never runs in
+// that request. activate() never runs, and nothing reports it:
 //
 //     add_action( 'plugins_loaded', 'acme_plugin' );
 ```
@@ -124,7 +137,7 @@ One site is always active when it is called, so it never has to think about netw
 
 It can run on a front-end request, so do not redirect and do not assume that wp-admin is loaded.
 
-If it throws on a site's first request, the page still loads. The failure is reported as a PHP warning under `WP_DEBUG`, and the site is tried again about ten minutes later.
+If it throws on a site's first request, the page still loads. The failure is reported as a PHP warning under `WP_DEBUG`, and the site is tried again about ten minutes later. If it throws for a new site, the site is still created and its first request tries again.
 
 `$network_wide` says that the plugin was activated for the whole network. Use it to seed something once and not per site. The per-site work is the same either way.
 

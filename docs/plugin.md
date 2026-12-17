@@ -39,7 +39,7 @@ return array(
     Validation::class,
     Request::class,
 
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         AdminPages::class,
     ),
 
@@ -186,7 +186,7 @@ public function configure( string $name, callable $configurator ): self
 |---|---|
 | **Parameters** | `$name` — The class name to configure<br>`$configurator` — Callback receiving the module and plugin |
 | **Return** | Fluent interface for method chaining |
-| **Throws** | — |
+| **Throws** | `LogicException` — When the module is already built |
 
 The callback runs after the module has the plugin and before `on_boot()`. It is the same callback as a `bootstrap.php` class entry's value.
 
@@ -197,6 +197,8 @@ $plugin->configure( Cron::class, function ( Cron $cron ) {
 ```
 
 **This does not declare the module.** List the module in `bootstrap.php` or pass it to `declare_multiple()`, or nothing builds it.
+
+Configuring a module that is already built throws, because the callback would never run.
 
 <br>
 
@@ -210,19 +212,22 @@ public function declare( string $name, ?string $hook = null, int $priority = 10 
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The module class to declare<br>`$hook` — The hook to build it on, optionally `hook:priority`<br>`$priority` — The priority, when the hook does not carry one |
+| **Parameters** | `$name` — The module class to declare<br>`$hook` — The hook to build it on, optionally `hook:priority`, or several joined by `\|`<br>`$priority` — The priority, when a hook does not carry one |
 | **Return** | `self` |
-| **Throws** | — |
+| **Throws** | `LogicException` — When the plugin has already run |
 
 ```php
 $plugin->declare( Path::class );                  // built as run() reaches it
 $plugin->declare( PostTypes::class, 'init' );     // built on init
 $plugin->declare( Dashboard::class, 'init:20' );  // ordered behind the default 10
+$plugin->declare( Update::class, 'admin_init|cli_init' );  // whichever fires first
 ```
 
 A `Bootable` module must name a hook, or it throws. Its `on_boot()` runs when that hook fires.
 
 `get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires while the plugin file loads when your entry file calls `run()` there. List a module under `'init'` when WordPress does not accept its work that early.
+
+Declare every module before `run()`. A declaration after it throws, because `run()` has already scheduled every module it knows.
 
 <br>
 
@@ -238,7 +243,7 @@ public function declare_multiple( array $entries = array(), ?string $hook = null
 |---|---|
 | **Parameters** | `$entries` — The entries `bootstrap.php` would hold<br>`$hook` — The hook this list is listed under, when it is a group |
 | **Return** | `self` |
-| **Throws** | `ModuleException` — When an entry names no class, or has a shape this method does not accept |
+| **Throws** | `ModuleException` — When an entry names no class, or has a shape this method does not accept<br>`LogicException` — When the plugin has already run |
 
 `bootstrap()` calls it with the entries it read. Your entry file can call it directly to keep declarations in one file.
 
@@ -254,7 +259,7 @@ return array(
     },
 
     // These act. The key is when.
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         Log::class,          // binds its hook before anything can log through it
         AdminPages::class,
     ),
@@ -279,6 +284,7 @@ An entry has one of three shapes, and its key says which:
 | `Path::class,` | Declared, built as `run()` reaches it. |
 | `Options::class => $callable` | The same, with a configurator run before it boots. |
 | `'init' => array( … )` | Everything in the list is built on `init`. |
+| `'admin_init\|cli_init' => array( … )` | Built on whichever of the hooks fires first. |
 
 A heading takes the same two class shapes: `'init' => array( Assets::class => $callable )` builds `Assets` on `init` with a configurator. Reading the list does not load a class, and each class compiles when `run()` builds it.
 
@@ -464,7 +470,7 @@ public function with_lock( string $name, callable $callback, int $ttl = 5 * MINU
 |---|---|
 | **Parameters** | `$name` — A name for the work, unique within this plugin<br>`$callback` — Called with the `Lock`<br>`$ttl` — Seconds the lock is trusted without being renewed |
 | **Return** | Whether the callback ran |
-| **Throws** | — |
+| **Throws** | `InvalidArgumentException` — When the lock's option name is longer than 191 characters |
 
 When two requests arrive together, one runs the callback. The other gets `false` at once and runs nothing.
 
@@ -485,6 +491,8 @@ The method releases the lock when the callback returns or throws, and the except
 A lock does not record that the work was done. A callback that must run once ever checks inside whether it is still needed.
 
 Check against the database, not against a value read before the lock was taken. `Options::reload()` reads an option group again.
+
+The lock is the option `{slug}_lock_{name}`, and an option name holds at most 191 characters. A longer name throws.
 
 <br>
 
@@ -713,10 +721,10 @@ public function get_loaded_hook(): string
 | **Return** | The action name |
 | **Throws** | — |
 
-The action is `{slug}_loaded`, such as `acme_plugin_loaded` for a plugin slugged `acme-plugin`. It passes this plugin and fires once every declared module is built, so a listener can reach any of them:
+The action is `{slug}_loaded`, such as `acme-plugin_loaded` for a plugin slugged `acme-plugin`. It passes this plugin and fires once every declared module is built, so a listener can reach any of them:
 
 ```php
-add_action( 'acme_plugin_loaded', function ( $plugin ) {
+add_action( 'acme-plugin_loaded', function ( $plugin ) {
     $plugin->get( Options::class )->get( 'api_key' );
 } );
 ```
@@ -725,14 +733,14 @@ add_action( 'acme_plugin_loaded', function ( $plugin ) {
 
 ```php
 // bootstrap.php
-'acme_plugin_loaded' => array(
+'acme-plugin_loaded' => array(
     Reports::class,
 ),
 ```
 
 The hook fires wherever `run()` is called, so it can fire before `init`. List a module whose work WordPress does not accept that early under `'init'`.
 
-The name uses underscores because that is how WordPress spells an action. The method does not use `get_namespaced_name()`, which passes both halves through as written.
+`get_namespaced_name()` builds the name, like every other hook the plugin fires. The slug keeps its dashes.
 
 <br>
 

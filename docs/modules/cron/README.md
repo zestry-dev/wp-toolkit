@@ -19,8 +19,8 @@ The module also checks that each event is scheduled:
 run on a front-end page view.
 - The module calls `wp_schedule_event()` only when the event is not
 scheduled, so it never stacks duplicates.
-- The `{slug}_cron_check_schedules` filter changes which requests check. Write
-the slug with its dashes as underscores.
+- The `{slug}_cron_check_schedules` filter changes which requests check. The
+slug keeps its dashes, as in `acme-plugin_cron_check_schedules`.
 
 > [!IMPORTANT]
 > **WP-Cron has no background process, so an event can fire late or never.** An event fires only when a page load notices it is due. For time-sensitive work, set `define( 'DISABLE_WP_CRON', true );` and run `wp cron event run --due-now` from a real crontab.

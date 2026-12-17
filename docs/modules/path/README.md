@@ -259,6 +259,8 @@ The values are not encrypted, so keep secrets such as API keys elsewhere.
 > [!CAUTION]
 > **Treat the protected directory as code.** Anything that can write there can run PHP on the site, so never let another tool write files there.
 
+**A write from another process may not be seen at once.** It may come from WP-CLI, another server, or a host whose `opcache.restrict_api` blocks invalidation. PHP-FPM then keeps its cached copy until OPcache revalidates (`opcache.validate_timestamps`, `opcache.revalidate_freq`) or restarts.
+
 <br>
 
 ### `get_protected_file( $name, $fallback )`
@@ -333,6 +335,8 @@ On multisite, unlike the uploads directory, this folder is shared by every site.
 
 > [!IMPORTANT]
 > **wordpress.org accepts writes to wp-content outside uploads only from plugins that need them.** Caching, backup and migration plugins qualify. Any other plugin should write files to `get_plugin_uploads_dir()`.
+
+**Without a `$folder`, this is the directory that holds `protected/`.** It is `wp-content/<slug>`. Pass a subfolder name, such as `cache`, for your own files, so they stay clear of `protected/`.
 
 `$folder` must stay inside wp-content. The method throws for these, and there is no `$allow_escape` option:
 

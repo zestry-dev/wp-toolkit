@@ -51,13 +51,13 @@ wp zt add rest-api
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         RestApi::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
 
 ## A minimal route file
 
@@ -71,11 +71,11 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
     #[Property( 'The widget to return.' )]
     public int $id;
 
-    public function permission_check( WP_REST_Request $request ): bool {
+    public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
         return true;
     }
 
-    public function handle( WP_REST_Request $request ): WP_REST_Response {
+    public function handle( WP_REST_Request $request ): mixed {
         return new WP_REST_Response( array( 'id' => $this->id ) );
     }
 
@@ -149,7 +149,7 @@ return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
 
     // A widget is a post here. Ask about this one, not about widgets in
     // general: 'delete_posts' would let any author delete another's.
-    public function permission_check( WP_REST_Request $request ): bool {
+    public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
         return current_user_can( 'delete_post', $this->id );
     }
 

@@ -149,7 +149,7 @@ return array(
     Cookie::class,
     Views::class,
 
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         AdminPages::class,
     ),
 
@@ -164,7 +164,7 @@ Six entries for the two modules you asked for: `admin-pages` needs `views` to re
 **Everything the plugin is made of is here, and listing one is what builds it.** The key says when.
 
 - **The top level** is for modules without `Bootable`, such as `Path`, `Views` and `DB`. They are built as `run()` reaches them and run only when your code calls them.
-- **A heading** is a hook, and every module under it is built when that hook fires. `acme_plugin_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is WordPress's, and is where anything WordPress will not accept earlier belongs — a post type, a block, a meta key.
+- **A heading** is a hook, and every module under it is built when that hook fires. `acme-plugin_loaded` is your own plugin's action, fired at the end of `run()` once every module exists; `init` is WordPress's, and is where anything WordPress will not accept earlier belongs — a post type, a block, a meta key.
 
 A `Bootable` module has to be under a heading. Left at the top level it throws, naming the two above.
 

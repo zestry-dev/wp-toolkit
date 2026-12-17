@@ -133,6 +133,14 @@ const MAX_COOKIE_BYTES = 3072;
 
 The largest cookie value this module asks a browser to keep, in bytes.
 
+### `MAX_STORED_FLASH_BYTES`
+
+```php
+const MAX_STORED_FLASH_BYTES = 65536;
+```
+
+The most payload bytes `set_flash()` keeps in a transient.
+
 ## Methods
 
 ### `get( $name, $fallback )`
@@ -220,7 +228,7 @@ public function set_flash( mixed $value, string $name = self::FLASH_COOKIE ): bo
 |  | Details |
 |---|---|
 | **Parameters** | `$value` — Anything `maybe_serialize()` can represent<br>`$name` — The cookie to travel in, when one flash is not enough |
-| **Return** | Whether the header was sent |
+| **Return** | Whether the header was sent. False for a payload over `MAX_STORED_FLASH_BYTES` |
 | **Throws** | — |
 
 The value is encrypted like `set()`, and nothing of it reaches the URL. Its expiry is encrypted with it. A copied cookie sent back after `FLASH_TTL` returns nothing, even from a browser that ignores the cookie's own expiry.
@@ -264,11 +272,13 @@ public function get_cookie_name( string $name ): string
 |---|---|
 | **Parameters** | `$name` — The local name |
 | **Return** | The full cookie name |
-| **Throws** | — |
+| **Throws** | `InvalidArgumentException` — When the name holds any other character, or is empty |
 
 The name is your slug, an underscore, then the local name. WordPress uses the underscore in its own cookie names too. The slug keeps its dashes: `acme-plugin` and `seen_tour` give `acme-plugin_seen_tour`.
 
 Use it wherever the name is needed outside PHP, such as a caching plugin's exclusion list.
+
+The local name holds letters, digits, `_` and `-`. PHP reads a `.` back as `_`, so such a cookie would never read. A space, `;` or `=` is not valid in a header.
 
 <br>
 

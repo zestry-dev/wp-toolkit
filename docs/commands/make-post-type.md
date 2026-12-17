@@ -31,11 +31,6 @@ Needs the `post-types` module, so run `wp zt add post-types` first if you have n
 - **`[--extends=<class>]`**  
   Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.
 
-> [!NOTE]
-> **This generator asks for anything you leave out.** Give every option above and it never stops.
->
-> `--yes` answers every prompt with the documented default, without reading input — which is what an unattended run wants. Without it, and with nothing on standard input, the command waits.
-
 ## Examples
 
 ```bash

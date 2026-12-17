@@ -28,7 +28,7 @@ Rebuild the value, as for any cache miss.
 
 `is_available()` says which case you are in. `get_unavailable_reason()` says why, in a sentence you can show an administrator.
 
-The `{slug}_file_transients_enabled` filter (with the slug's dashes as underscores) receives that answer and can change it:
+The `{slug}_file_transients_enabled` filter receives that answer and can change it. The slug keeps its dashes, as in `acme-plugin_file_transients_enabled`:
 
 - `false` turns the files off.
 - `true` uses them even without OPcache, which is slower than a transient.
@@ -51,6 +51,8 @@ This module never calls that API. None of those hooks fire, and no object cache 
 
 > [!CAUTION]
 > **Keep secrets out of the FileTransients cache folder.** The values are not encrypted, so anyone who can read the server's files can read them. Anything that can write to the folder can run code through it, so never let another tool write there.
+
+**A write from another process may not be seen at once.** It may come from WP-CLI, another server, or a host whose `opcache.restrict_api` blocks invalidation. PHP-FPM then keeps its cached copy until OPcache revalidates (`opcache.validate_timestamps`, `opcache.revalidate_freq`) or restarts.
 
 > [!IMPORTANT]
 > **wordpress.org accepts writes to wp-content outside uploads only from plugins that need them.** Caching, backup and migration plugins qualify, and its review may refuse any other plugin that uses this module.
@@ -75,13 +77,13 @@ wp zt add file-transients
 ```php
 // bootstrap.php
 return array(
-    'acme_plugin_loaded' => array(
+    'acme-plugin_loaded' => array(
         FileTransients::class,
     ),
 );
 ```
 
-`acme_plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme_crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest heading that still has the whole plugin behind it.
 
 ## Caching a large index
 
