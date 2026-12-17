@@ -336,14 +336,14 @@ abstract class Command extends \WP_CLI_Command implements PluginAware {
 		}
 
 		// Show the fallback in the prompt, so interactive use documents itself.
-		$message = $fallback ? \sprintf( '%s (default: %s)', $message, $fallback ) : $message;
+		$message = '' !== $fallback ? \sprintf( '%s (default: %s)', $message, $fallback ) : $message;
 
 		$this->write_prompt( $this->plain( \sprintf( '%s ', $message ) ) );
 
 		// See read_line() for why the false-at-EOF result is guarded here.
 		$input  = $this->read_line();
 		$answer = \trim( $input === false ? '' : $input );
-		if ( empty( $answer ) ) {
+		if ( '' === $answer ) {
 			return $fallback;
 		}
 

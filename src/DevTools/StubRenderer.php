@@ -47,7 +47,7 @@ class StubRenderer extends Module {
 		$contents = (string) \file_get_contents( $stub_path );
 
 		foreach ( $values as $key => $value ) {
-			$contents = \str_replace( '{{' . $key . '}}', $value, $contents );
+			$contents = $this->replace_placeholder( $contents, (string) $key, (string) $value );
 		}
 
 		return $contents;
@@ -97,5 +97,69 @@ class StubRenderer extends Module {
 	 */
 	public function to_camel( string $name ): string {
 		return Str::camel( $name );
+	}
+
+	/**
+	 * Replace one placeholder everywhere, escaping the value for the slot it lands in.
+	 *
+	 * The slot is read from the text before the placeholder on its line:
+	 *
+	 * - Inside a single-quoted string, quotes and backslashes are escaped.
+	 * - Inside a comment, line breaks go and `*` + `/` cannot close it.
+	 * - Anywhere else the value is code and is written as given.
+	 *
+	 * @param string $contents The stub text.
+	 * @param string $key      The placeholder name.
+	 * @param string $value    The value to write.
+	 * @return string
+	 */
+	private function replace_placeholder( string $contents, string $key, string $value ): string {
+		$token  = '{{' . $key . '}}';
+		$result = '';
+		$offset = 0;
+
+		$found = \strpos( $contents, $token, $offset );
+
+		while ( false !== $found ) {
+			$line_start = \strrpos( \substr( $contents, 0, $found ), "\n" );
+			$prefix     = \substr( $contents, false === $line_start ? 0 : $line_start + 1, $found - ( false === $line_start ? 0 : $line_start + 1 ) );
+			$insert     = $value;
+
+			if ( 1 === \preg_match( '~^\s*(?://|\*|/\*|#)~', $prefix ) || \str_contains( $prefix, '/*' ) ) {
+				$insert = \str_replace( array( '*/', "\r", "\n" ), array( '* /', ' ', ' ' ), $insert );
+			}
+
+			if ( $this->is_in_single_quotes( $prefix ) ) {
+				$insert = \str_replace( array( "\r", "\n" ), ' ', $insert );
+				$insert = (string) \preg_replace( '~\\\\(?=[\\\\\']|$)~', '\\\\\\\\', $insert );
+				$insert = \str_replace( "'", "\\'", $insert );
+			}
+
+			$result .= \substr( $contents, $offset, $found - $offset ) . $insert;
+			$offset  = $found + \strlen( $token );
+			$found   = \strpos( $contents, $token, $offset );
+		}
+
+		return $result . \substr( $contents, $offset );
+	}
+
+	/**
+	 * Whether the end of a line's text sits inside a single-quoted string.
+	 *
+	 * @param string $prefix The text of the line before the placeholder.
+	 * @return bool
+	 */
+	private function is_in_single_quotes( string $prefix ): bool {
+		$open = false;
+
+		for ( $index = 0, $length = \strlen( $prefix ); $index < $length; $index++ ) {
+			if ( $open && '\\' === $prefix[ $index ] ) {
+				++$index;
+			} elseif ( "'" === $prefix[ $index ] ) {
+				$open = ! $open;
+			}
+		}
+
+		return $open;
 	}
 }

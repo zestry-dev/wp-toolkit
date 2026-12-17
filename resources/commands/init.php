@@ -37,6 +37,11 @@ use Zestry\WPToolkit\Modules\Path;
 return new class() extends Command {
 
 	/**
+	 * How often a prompt asks again before it gives up.
+	 */
+	private const MAX_PROMPT_ATTEMPTS = 3;
+
+	/**
 	 * Set up a plugin to receive wp-toolkit source.
 	 *
 	 * One-time, interactive setup for a plugin that required `wp-toolkit` as a
@@ -324,9 +329,10 @@ return new class() extends Command {
 	 * plugins have one project-wide namespace they want it under.
 	 *
 	 * @param array<string, mixed>|null $composer Decoded composer.json data, or null.
+	 * @param int                       $attempt  Which try this is. The prompt gives up after three.
 	 * @return string
 	 */
-	private function ask_for_namespace( ?array $composer ): string {
+	private function ask_for_namespace( ?array $composer, int $attempt = 1 ): string {
 		$existing  = $this->get_existing_namespace( $composer );
 		$prompt    = 'Namespace (e.g. Vendor\\MyPlugin):';
 		$namespace = $this->ask( $prompt, $existing ?? '' );
@@ -339,8 +345,13 @@ return new class() extends Command {
 				return '';
 			}
 
+			if ( $attempt >= self::MAX_PROMPT_ATTEMPTS ) {
+				$this->error( 'No usable namespace after three tries, or there is no input to read. Type one such as Vendor\\MyPlugin, or add a PSR-4 entry to composer.json and use --yes.' );
+				return '';
+			}
+
 			$this->warning( 'Invalid namespace format.' );
-			return $this->ask_for_namespace( $composer );
+			return $this->ask_for_namespace( $composer, $attempt + 1 );
 		}
 
 		return $namespace;
@@ -354,9 +365,10 @@ return new class() extends Command {
 	 * the declaration wins.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param int    $attempt     Which try this is. The prompt gives up after three.
 	 * @return string
 	 */
-	private function ask_for_text_domain( string $plugin_root ): string {
+	private function ask_for_text_domain( string $plugin_root, int $attempt = 1 ): string {
 		$default     = $this->get_default_text_domain( $plugin_root );
 		$text_domain = $this->ask( 'Text domain:', $default );
 
@@ -366,8 +378,13 @@ return new class() extends Command {
 				return '';
 			}
 
+			if ( $attempt >= self::MAX_PROMPT_ATTEMPTS ) {
+				$this->error( 'No usable text domain after three tries, or there is no input to read. Type one, or use --yes to take the plugin\'s own.' );
+				return '';
+			}
+
 			$this->warning( 'Invalid text domain format. Use lowercase letters, digits and hyphens only.' );
-			return $this->ask_for_text_domain( $plugin_root );
+			return $this->ask_for_text_domain( $plugin_root, $attempt + 1 );
 		}
 
 		return $text_domain;

@@ -34,13 +34,36 @@ final class JsonFile {
 	 * @return string|false The JSON, pretty-printed, or false when encoding fails.
 	 */
 	public static function encode( array $data, string $original ): string|false {
-		$decoded = '' === $original ? null : \json_decode( $original );
+		$original = self::strip_bom( $original );
+		$decoded  = '' === $original ? null : \json_decode( $original );
 
 		foreach ( self::get_empty_object_paths( $decoded ) as $path ) {
 			$data = self::restore_object( $data, $path );
 		}
 
 		return \json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+	}
+
+	/**
+	 * Decode a JSON object file's text, past a byte order mark.
+	 *
+	 * @param string $text The file's text.
+	 * @return array<string, mixed>|null Null when it is not a JSON object or array.
+	 */
+	public static function decode( string $text ): ?array {
+		$data = \json_decode( self::strip_bom( $text ), true );
+
+		return \is_array( $data ) ? $data : null;
+	}
+
+	/**
+	 * The text without a leading UTF-8 byte order mark.
+	 *
+	 * @param string $text The file's text.
+	 * @return string
+	 */
+	private static function strip_bom( string $text ): string {
+		return \str_starts_with( $text, "\xEF\xBB\xBF" ) ? \substr( $text, 3 ) : $text;
 	}
 
 	/**

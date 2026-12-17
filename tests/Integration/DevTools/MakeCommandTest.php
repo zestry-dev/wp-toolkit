@@ -320,14 +320,62 @@ final class MakeCommandTest extends TestCase {
 	 * end a string in the generated file is refused before anything is written.
 	 */
 	public function test_a_value_that_would_end_the_generated_code_is_refused(): void {
-		$this->run_make( array( 'book' ), array( 'plural' => "Books', 'x' ); system( 'id' ); //" ), 'post-type.php.stub' );
+		$this->run_make( array( 'book' ), array( 'plural' => 'Books */ system( $x ); /*' ), 'post-type.php.stub' );
 
-		$this->assertStringContainsString( '--plural holds a quote', $this->last_error() );
+		$this->assertStringContainsString( '--plural holds a double quote', $this->last_error() );
 
 		$this->run_make( array( '../../evil' ), array( 'plural' => 'Books' ), 'post-type.php.stub' );
 
 		$this->assertStringContainsString( 'is not a name this command writes', $this->last_error() );
 		$this->assertFileDoesNotExist( dirname( $this->target_plugin_dir ) . '/evil.php' );
+	}
+
+	/**
+	 * Honest text with an apostrophe is escaped for the string it lands in, and
+	 * an injection attempt is only ever text: the file parses and runs nothing.
+	 */
+	public function test_an_apostrophe_is_escaped_for_the_string_it_lands_in(): void {
+		$this->run_make(
+			array( 'notes' ),
+			array(
+				'singular' => "Teacher's Note",
+				'plural'   => "Books', 'x' ); system( 'id' ); //",
+			),
+			'post-type.php.stub'
+		);
+
+		$contents = (string) \file_get_contents( $this->target_plugin_dir . '/resources/post-types/notes.php' );
+		$this->assertStringContainsString( "return \\__( 'Teacher\\'s Note', ", $contents );
+		$this->assertStringContainsString( "'Books\\', \\'x\\' ); system( \\'id\\' ); //'", $contents );
+		\token_get_all( $contents, TOKEN_PARSE );
+		$this->assertStringNotContainsString( "\nsystem(", $contents );
+	}
+
+	public function test_a_route_pattern_and_version_with_an_apostrophe_are_escaped(): void {
+		$this->run_make(
+			array( 'widget' ),
+			array(
+				'method'  => 'get',
+				'version' => "v1'",
+				'pattern' => "/it's/(?P<id>x)",
+			),
+			'route.php.stub'
+		);
+		$this->assertStringContainsString( 'holds a double quote', $this->last_error() );
+
+		$this->run_make(
+			array( 'gadget' ),
+			array(
+				'method'  => 'get',
+				'version' => "v1'",
+				'pattern' => "/it's",
+			),
+			'route.php.stub'
+		);
+		$contents = (string) \file_get_contents( $this->target_plugin_dir . '/resources/routes/gadget.php' );
+		$this->assertStringContainsString( "'v1\\'',", $contents );
+		$this->assertStringContainsString( "'/it\\'s',", $contents );
+		\token_get_all( $contents, TOKEN_PARSE );
 	}
 
 	public function test_post_type_type_defaults_singular_to_the_title_cased_name(): void {
@@ -1841,6 +1889,7 @@ final class MakeCommandTest extends TestCase {
 			'command.php.stub'        => 'command.php',
 			'post-type.php.stub'      => 'post-type.php',
 			'taxonomy.php.stub'       => 'taxonomy.php',
+			'route.php.stub'          => 'route.php',
 			'module.php.stub'         => 'module.php',
 			'block'                   => 'block.php',
 			'page'                    => 'page.php',

@@ -308,6 +308,30 @@ final class UpdateCommandTest extends TestCase {
 	}
 
 	/**
+	 * A case-only rename upstream retires the old spelling. On a case-insensitive
+	 * file system that is the file just written, so it must not be deleted.
+	 * A symlink stands in for the second spelling, which Linux cannot otherwise make.
+	 */
+	public function test_a_retired_path_that_is_the_file_just_written_is_kept(): void {
+		$this->run_command( 'add.php', array( 'ajax' ), array() );
+
+		$dir = $this->target_plugin_dir . '/lib/Core/Modules/Ajax';
+		// On a case-insensitive file system the second spelling is already the same file.
+		if ( ! file_exists( $dir . '/ajax.php' ) ) {
+			symlink( $dir . '/Ajax.php', $dir . '/ajax.php' );
+		}
+
+		$manifest = $this->read_manifest();
+		$manifest['files']['lib/Core/Modules/Ajax/ajax.php'] = $manifest['files']['lib/Core/Modules/Ajax/Ajax.php'];
+		\file_put_contents( $this->target_plugin_dir . '/zestry.lock.json', (string) \json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+
+		$this->run_command( 'update.php', array(), array( 'yes' => true ) );
+
+		$this->assertFileExists( $dir . '/Ajax.php' );
+		$this->assertStringContainsString( 'class Ajax', (string) \file_get_contents( $dir . '/Ajax.php' ) );
+	}
+
+	/**
 	 * Edited, it is yours: kept and named on every run until you delete it,
 	 * or --force does.
 	 */

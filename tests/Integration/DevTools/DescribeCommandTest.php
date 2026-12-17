@@ -105,6 +105,12 @@ final class DescribeCommandTest extends TestCase {
 		$this->assertFalse( $rows['ajax']['installed'] );
 	}
 
+	public function test_a_single_file_module_is_reported_installed(): void {
+		$this->install( 'lib/Core/Modules/Path.php' );
+
+		$this->assertTrue( $this->describe_rows()['path']['installed'] );
+	}
+
 	/**
 	 * The one silent failure the Service/Module split leaves: on disk, and
 	 * never built because nothing lists it.

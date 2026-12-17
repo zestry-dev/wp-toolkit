@@ -622,7 +622,8 @@ class Tooling extends Module {
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
 	 * @param string $name        The manifest's file name.
-	 * @return array<string, mixed>|null Null when absent or not a JSON object.
+	 * @return array<string, mixed>|null Null when the file is absent.
+	 * @throws \RuntimeException When the file exists and is not valid JSON.
 	 */
 	private function read_json( string $plugin_root, string $name ): ?array {
 		$path = Str::join_path( $plugin_root, $name );
@@ -632,9 +633,13 @@ class Tooling extends Module {
 		}
 
 		$contents = \file_get_contents( $path );
-		$data     = false === $contents ? null : \json_decode( $contents, true );
+		$data     = false === $contents ? null : JsonFile::decode( $contents );
 
-		return \is_array( $data ) ? $data : null;
+		if ( null === $data ) {
+			throw new \RuntimeException( \esc_html( $name . ' exists but is not valid JSON, so nothing was changed. Fix or remove it and run the command again.' ) );
+		}
+
+		return $data;
 	}
 
 	/**

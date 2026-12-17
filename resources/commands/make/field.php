@@ -225,7 +225,8 @@ return new class() extends MakeCommand {
 			return array();
 		}
 
-		$answer = $given ?? $this->ask(
+		$answer = $given ?? $this->ask_value(
+			'subtypes',
 			\sprintf( '%s this field attaches to, comma-separated:', $this->get_subtype_noun() ),
 			MetaType::Post === $this->object_type ? 'post' : ''
 		);

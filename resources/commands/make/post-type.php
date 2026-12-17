@@ -88,7 +88,7 @@ return new class() extends MakeCommand {
 
 		$singular = $this->get_flag( $assoc_args, 'singular', null ) ?? $default_singular;
 		$plural   = $this->get_flag( $assoc_args, 'plural', null )
-			?? $this->ask( 'Plural name:', $default_singular . 's' );
+			?? $this->ask_value( 'plural', 'Plural name:', $default_singular . 's' );
 
 		return array(
 			'singular' => $singular,

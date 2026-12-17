@@ -435,6 +435,19 @@ final class AddCommandTest extends TestCase {
 	}
 
 	/**
+	 * A commented setter hint shows an empty value of the type the setter takes.
+	 */
+	public function test_a_setter_hint_matches_the_parameter_type(): void {
+		\file_put_contents( $this->target_plugin_dir . '/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+
+		$this->run_add( array( 'queue' ) );
+
+		$bootstrap = (string) \file_get_contents( $this->target_plugin_dir . '/bootstrap.php' );
+		$this->assertStringContainsString( '->set_batch_size( 0 );', $bootstrap );
+		$this->assertStringContainsString( '->set_memory_limit_fraction( 0.0 );', $bootstrap );
+	}
+
+	/**
 	 * A module already declared keeps whatever configuration is there: adding
 	 * it again must not duplicate the entry or overwrite an initializer.
 	 */

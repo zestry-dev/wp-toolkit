@@ -203,6 +203,16 @@ final class CommandTest extends TestCase {
 		$this->assertSame( 'anon', $this->command( "\n" )->ask( 'Name?', 'anon' ) );
 	}
 
+	public function test_ask_returns_a_typed_zero_and_shows_a_zero_fallback(): void {
+		$this->assertSame( '0', $this->command( "0\n" )->ask( 'How many?', '5' ) );
+
+		$command = $this->command( "\n" );
+		$answer  = $command->ask( 'How many?', '0' );
+
+		$this->assertSame( '0', $answer );
+		$this->assertStringContainsString( '(default: 0)', $command->written );
+	}
+
 	/**
 	 * --yes stands in for the answer, not for the prompt: nothing is read, so a
 	 * scripted "n" that would otherwise decline is never consulted.

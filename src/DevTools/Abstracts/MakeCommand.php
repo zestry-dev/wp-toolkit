@@ -550,7 +550,7 @@ abstract class MakeCommand extends Command {
 		if ( ! self::is_plain_value( $value ) ) {
 			$this->error(
 				\sprintf(
-					'--%s holds a quote, backslash, $, <, >, `, */ or control character, which would end the generated code. Give it without them, then edit the generated file.',
+					'--%s holds a double quote, $, <, >, `, */ or control character, which would end the generated code. Give it without them, then edit the generated file.',
 					$flag
 				)
 			);
@@ -559,6 +559,28 @@ abstract class MakeCommand extends Command {
 		}
 
 		return $value;
+	}
+
+	/**
+	 * Prompt for a value that lands in the generated code, checked like a flag.
+	 *
+	 * An answer is typed like a flag and reaches the same stubs, so it gets the same check.
+	 *
+	 * @param string $label    The name the answer is reported under, as a flag would be.
+	 * @param string $message  The prompt.
+	 * @param string $fallback The value used when nothing is typed.
+	 * @return string
+	 */
+	protected function ask_value( string $label, string $message, string $fallback ): string {
+		$answer = $this->ask( $message, $fallback );
+
+		if ( self::is_plain_value( $answer ) ) {
+			return $answer;
+		}
+
+		$this->error( \sprintf( 'The answer for %s holds a double quote, $, <, >, `, */ or control character, which would end the generated code. Give it without them, then edit the generated file.', $label ) );
+
+		return $fallback;
 	}
 
 	/**
@@ -908,6 +930,6 @@ abstract class MakeCommand extends Command {
 	 * @return bool
 	 */
 	private static function is_plain_value( string $value ): bool {
-		return 1 !== \preg_match( '#[\'"\\\\$<>`\x00-\x1f\x7f]|\*/#', $value );
+		return 1 !== \preg_match( '#["$<>`\x00-\x1f\x7f]|\*/#', $value );
 	}
 }

@@ -90,6 +90,30 @@ final class ToolingTest extends TestCase {
 		$this->assertSame( '*', $require_dev['yoast/phpunit-polyfills'] );
 	}
 
+	public function test_a_package_json_with_a_bom_is_read_not_replaced(): void {
+		\file_put_contents( $this->plugin_dir . '/package.json', "\xEF\xBB\xBF{\"name\":\"mine\",\"version\":\"1.0.0\"}" );
+
+		$this->tooling->add_npm_dev_dependencies( $this->plugin_dir, array( 'prettier' ) );
+
+		$written = (string) \file_get_contents( $this->plugin_dir . '/package.json' );
+		$this->assertStringContainsString( '"name": "mine"', $written );
+		$this->assertStringContainsString( '"prettier": "*"', $written );
+	}
+
+	public function test_an_unparseable_package_json_is_left_untouched(): void {
+		$broken = "{\n<<<<<<< HEAD\n\"name\":\"mine\"\n=======\n}\n";
+		\file_put_contents( $this->plugin_dir . '/package.json', $broken );
+
+		try {
+			$this->tooling->add_npm_dev_dependencies( $this->plugin_dir, array( 'prettier' ) );
+			$this->fail( 'A broken package.json must raise an error.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertStringContainsString( 'package.json', $e->getMessage() );
+		}
+
+		$this->assertSame( $broken, (string) \file_get_contents( $this->plugin_dir . '/package.json' ) );
+	}
+
 	public function test_does_not_touch_a_package_already_required(): void {
 		$this->write_json(
 			'composer.json',

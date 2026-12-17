@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 
 use Zestry\WPToolkit\DevTools\BootstrapFile;
+use Zestry\WPToolkit\DevTools\DeclarationResult;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Tests\Support\TestCase;
@@ -116,6 +117,44 @@ final class BootstrapFileTest extends TestCase {
 		$this->assertSame( $original, (string) file_get_contents( $this->plugin_dir . '/bootstrap.php' ) );
 	}
 
+	public function test_a_last_entry_without_a_comma_gets_one(): void {
+		\file_put_contents(
+			$this->plugin_dir . '/bootstrap.php',
+			"<?php\nuse Acme\\Plugin\\Core\\Modules\\Path;\nreturn array(\n\tPath::class\n);\n"
+		);
+
+		$result = $this->bootstrap_file->declare_module( $this->plugin_dir, 'Acme\Plugin\Core\Modules\Cron\Cron' );
+
+		$contents = (string) \file_get_contents( $this->plugin_dir . '/bootstrap.php' );
+		$this->assertSame( DeclarationResult::Declared, $result );
+		$this->assertStringContainsString( 'Path::class,', $contents );
+		$this->assertSame( true, $this->parses( $contents ) );
+	}
+
+	public function test_a_closure_use_is_not_the_end_of_the_imports(): void {
+		\file_put_contents(
+			$this->plugin_dir . '/bootstrap.php',
+			"<?php\n\$x = 1;\n\$f = static function () use ( \$x ) {\n\treturn \$x;\n};\nreturn array();\n"
+		);
+
+		$this->bootstrap_file->declare_module( $this->plugin_dir, 'Acme\Plugin\Core\Modules\Cron\Cron' );
+
+		$contents = (string) \file_get_contents( $this->plugin_dir . '/bootstrap.php' );
+		$this->assertTrue( $this->parses( $contents ) );
+		$this->assertLessThan( strpos( $contents, 'return array' ), strpos( $contents, 'use Acme\\Plugin\\Core\\Modules\\Cron\\Cron;' ) );
+		$this->assertGreaterThan( strpos( $contents, '};' ), strpos( $contents, 'use Acme\\Plugin\\Core\\Modules\\Cron\\Cron;' ) );
+	}
+
+	public function test_a_result_that_does_not_parse_is_not_written(): void {
+		$original = "<?php\nreturn array(\n\tfoo( 1 ) 'x' => array(\n\t),\n);\n";
+		\file_put_contents( $this->plugin_dir . '/bootstrap.php', $original );
+
+		$result = $this->bootstrap_file->declare_module( $this->plugin_dir, 'Acme\Plugin\Core\Modules\Cron\Cron' );
+
+		$this->assertSame( DeclarationResult::Unrecognized, $result );
+		$this->assertSame( $original, (string) \file_get_contents( $this->plugin_dir . '/bootstrap.php' ) );
+	}
+
 	/**
 	 * The default, and the right answer for a plugin that is not running or that
 	 * declares its modules in the entry file instead.
@@ -146,6 +185,15 @@ final class BootstrapFileTest extends TestCase {
 		$this->publish( '/srv/shared/modules.php' );
 
 		$this->assertSame( '/srv/shared/modules.php', $this->bootstrap_file->get_display_path( $this->plugin_dir ) );
+	}
+
+	private function parses( string $contents ): bool {
+		try {
+			\token_get_all( $contents, TOKEN_PARSE );
+			return true;
+		} catch ( \ParseError ) {
+			return false;
+		}
 	}
 
 	/**

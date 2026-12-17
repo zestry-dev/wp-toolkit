@@ -811,9 +811,13 @@ abstract class AddCommand extends Command {
 		$existed  = \is_file( $file );
 		$original = $existed ? (string) \file_get_contents( $file ) : '';
 
-		$package = $existed
-			? (array) \json_decode( $original, true )
-			: array( 'private' => true );
+		$package = $existed ? JsonFile::decode( $original ) : array( 'private' => true );
+
+		if ( null === $package ) {
+			$this->error( \basename( $file ) . ' exists but is not valid JSON, so nothing was changed. Fix or remove it and run the command again.' );
+
+			return;
+		}
 
 		$skipped = array();
 
@@ -909,8 +913,8 @@ abstract class AddCommand extends Command {
 			"\t// " . $class . '::class => static function ( ' . $class . ' $' . $variable . ' ): void {',
 		);
 
-		foreach ( $setters as $setter ) {
-			$lines[] = "\t//     $" . $variable . '->' . $setter . "( '' );";
+		foreach ( $setters as $setter => $sample ) {
+			$lines[] = "\t//     $" . $variable . '->' . $setter . '( ' . $sample . ' );';
 		}
 
 		$lines[] = "\t// },";
@@ -952,7 +956,7 @@ abstract class AddCommand extends Command {
 	 * gains or loses an option then cannot leave the registry describing it wrongly.
 	 *
 	 * @param string $source_path Absolute path to the module's copied source.
-	 * @return string[] Setter names, in declaration order.
+	 * @return array<string, string> A sample argument of the first parameter's type, keyed by setter name, in declaration order.
 	 */
 	private function get_module_setters( string $source_path ): array {
 		// A module with a directory of its own keeps the class in a file of the same name inside it.
@@ -965,12 +969,37 @@ abstract class AddCommand extends Command {
 		}
 
 		\preg_match_all(
-			'/public function (set_\w+)\(/',
+			'/public function (set_\w+)\(\s*([^$,)]*)/',
 			(string) \file_get_contents( $file ),
-			$matches
+			$matches,
+			PREG_SET_ORDER
 		);
 
-		return $matches[1];
+		$setters = array();
+
+		foreach ( $matches as $match ) {
+			$setters[ $match[1] ] = $this->get_sample_argument( \trim( $match[2] ) );
+		}
+
+		return $setters;
+	}
+
+	/**
+	 * An empty value of a parameter type, written as PHP.
+	 *
+	 * @param string $type The declared type, such as `int`, `?string` or `array`.
+	 * @return string
+	 */
+	private function get_sample_argument( string $type ): string {
+		$first = \strtolower( (string) \strtok( \ltrim( $type, '?' ), '|' ) );
+
+		return match ( $first ) {
+			'int'   => '0',
+			'float' => '0.0',
+			'bool'  => 'false',
+			'array' => 'array()',
+			default => "''",
+		};
 	}
 
 	/**

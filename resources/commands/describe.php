@@ -158,8 +158,9 @@ return new class() extends Command {
 
 		foreach ( $registry as $name => $entry ) {
 			$relative = trim( $config['root'], '/\\' ) . '/' . Copier::COPIED_SEGMENT . '/' . Copier::get_relative_source( $entry['source'] );
-			$is_dir   = is_dir( $this->with( Path::class )->get_plugin_path( 'src/' . Copier::get_relative_source( $entry['source'] ) ) );
-			$on_disk  = $is_dir ? $relative . '/' . basename( $relative ) . '.php' : $relative . '.php';
+			$is_dir   = ! str_ends_with( $relative, '.php' );
+			// A single-file module's relative path already ends in `.php`.
+			$on_disk = $is_dir ? $relative . '/' . basename( $relative ) . '.php' : $relative;
 
 			$class = $namespace . '\\' . Copier::get_relative_class( $entry['source'] );
 			$roots = $this->get_default_roots( $entry['source'] );

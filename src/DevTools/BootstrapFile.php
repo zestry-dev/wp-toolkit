@@ -110,6 +110,10 @@ class BootstrapFile extends Module {
 
 		$updated = $this->add_imports( $contents, $new_uses );
 
+		if ( ! $this->parses( $updated ) ) {
+			return DeclarationResult::Unrecognized;
+		}
+
 		if ( false === \file_put_contents( $path, $updated ) ) {
 			return DeclarationResult::NotWritable;
 		}
@@ -302,7 +306,7 @@ class BootstrapFile extends Module {
 			return null;
 		}
 
-		$before = \substr( $contents, 0, $offset );
+		$before = $this->close_last_entry( \substr( $contents, 0, $offset ) );
 
 		// An empty `array()` closes on the line it opened on, so the first entry
 		// needs its own line. A list with entries already ends its last entry with a newline.
@@ -311,6 +315,49 @@ class BootstrapFile extends Module {
 		}
 
 		return $before . $body . \substr( $contents, $offset );
+	}
+
+	/**
+	 * Add the comma a last entry written without one needs before another follows.
+	 *
+	 * @param string $before The file's contents up to the insertion point.
+	 * @return string
+	 */
+	private function close_last_entry( string $before ): string {
+		$offset = 0;
+		$last   = null;
+
+		foreach ( \token_get_all( $before ) as $token ) {
+			$text = \is_array( $token ) ? $token[1] : $token;
+
+			if ( ! \is_array( $token ) || ! \in_array( $token[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				$last = array( $offset + \strlen( $text ), $text );
+			}
+
+			$offset += \strlen( $text );
+		}
+
+		if ( null === $last || \in_array( $last[1], array( '(', '[', ',' ), true ) ) {
+			return $before;
+		}
+
+		return \substr( $before, 0, $last[0] ) . ',' . \substr( $before, $last[0] );
+	}
+
+	/**
+	 * Whether a PHP source parses.
+	 *
+	 * @param string $contents The source to parse.
+	 * @return bool
+	 */
+	private function parses( string $contents ): bool {
+		try {
+			\token_get_all( $contents, TOKEN_PARSE );
+		} catch ( \ParseError ) {
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
@@ -711,14 +758,14 @@ class BootstrapFile extends Module {
 		$end    = null;
 		$in_use = false;
 
-		foreach ( $tokens as $token ) {
+		foreach ( $tokens as $index => $token ) {
 			$text = \is_array( $token ) ? $token[1] : $token;
 
 			if ( '{' === $text || '${' === $text ) {
 				++$braces;
 			} elseif ( '}' === $text ) {
 				--$braces;
-			} elseif ( 0 === $braces && \is_array( $token ) && T_USE === $token[0] ) {
+			} elseif ( 0 === $braces && \is_array( $token ) && T_USE === $token[0] && '(' !== $this->get_next_significant( $tokens, $index ) ) {
 				$in_use = true;
 			} elseif ( $in_use && ';' === $text ) {
 				$in_use = false;
@@ -729,6 +776,27 @@ class BootstrapFile extends Module {
 		}
 
 		return $end;
+	}
+
+	/**
+	 * The text of the first token after an index, skipping whitespace and comments.
+	 *
+	 * @param array<int, array{0: int, 1: string}|string> $tokens The tokenized file.
+	 * @param int                                         $index  Where to start after.
+	 * @return string
+	 */
+	private function get_next_significant( array $tokens, int $index ): string {
+		for ( $position = $index + 1, $count = \count( $tokens ); $position < $count; $position++ ) {
+			$token = $tokens[ $position ];
+
+			if ( \is_array( $token ) && \in_array( $token[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				continue;
+			}
+
+			return \is_array( $token ) ? $token[1] : $token;
+		}
+
+		return '';
 	}
 
 	/**

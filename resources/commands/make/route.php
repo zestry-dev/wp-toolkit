@@ -88,10 +88,10 @@ return new class() extends MakeCommand {
 		}
 
 		$version = $this->get_flag( $assoc_args, 'version', null )
-			?? $this->ask( 'Namespace version:', 'v1' );
+			?? $this->ask_value( 'version', 'Namespace version:', 'v1' );
 
 		$pattern = $this->get_flag( $assoc_args, 'pattern', null )
-			?? $this->ask( 'URL pattern:', '/' . $name );
+			?? $this->ask_value( 'pattern', 'URL pattern:', '/' . $name );
 
 		return array(
 			'method'       => $method,

@@ -312,7 +312,7 @@ return new class() extends Command {
 			}
 
 			$this->with( Manifest::class )->forget( $plugin_root, $gone );
-			$this->delete_retired( $plugin_root, $delete );
+			$this->delete_retired( $plugin_root, $delete, $rendered );
 			$this->with( Manifest::class )->stamp( $plugin_root, $current, $rendered );
 			$this->success( sprintf( 'Deleted %d file%s.', count( $delete ), 1 === count( $delete ) ? '' : 's' ) );
 			return;
@@ -366,7 +366,7 @@ return new class() extends Command {
 		$this->with( Manifest::class )->forget( $plugin_root, $gone );
 		$this->with( Manifest::class )->record( $plugin_root, $written );
 		$this->with( Manifest::class )->stamp( $plugin_root, $current, $rendered );
-		$this->delete_retired( $plugin_root, $delete );
+		$this->delete_retired( $plugin_root, $delete, $rendered );
 
 		$this->success(
 			sprintf(
@@ -876,18 +876,55 @@ return new class() extends Command {
 	 *
 	 * @param string   $plugin_root Absolute path to the plugin root.
 	 * @param string[] $relatives   Plugin-relative paths.
+	 * @param array<string, string> $rendered Plugin-relative path => hash of what the toolkit writes now.
 	 * @return void
 	 */
-	private function delete_retired( string $plugin_root, array $relatives ): void {
+	private function delete_retired( string $plugin_root, array $relatives, array $rendered ): void {
 		$root = rtrim( $plugin_root, '/\\' ) . '/';
 
 		foreach ( $relatives as $relative ) {
-			if ( is_file( $root . $relative ) ) {
+			if ( is_file( $root . $relative ) && ! $this->is_rewritten_by_case( $root, $relative, $rendered ) ) {
 				wp_delete_file( $root . $relative );
 			}
 		}
 
 		$this->with( Manifest::class )->forget( $plugin_root, $relatives );
+	}
+
+	/**
+	 * Whether a retired path is a file this update wrote under a new letter case.
+	 *
+	 * A case-insensitive file system maps both spellings to one file. Deleting
+	 * the old spelling would delete the new file.
+	 *
+	 * @param string                $root     The plugin root, with a trailing slash.
+	 * @param string                $relative A retired plugin-relative path.
+	 * @param array<string, string> $rendered Plugin-relative path => hash of what the toolkit writes now.
+	 * @return bool
+	 */
+	private function is_rewritten_by_case( string $root, string $relative, array $rendered ): bool {
+		foreach ( array_keys( $rendered ) as $written ) {
+			if ( strtolower( (string) $written ) === strtolower( $relative ) && $this->is_same_file( $root . $written, $root . $relative ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether two paths reach one file on disk.
+	 *
+	 * @param string $first  An absolute path.
+	 * @param string $second Another absolute path.
+	 * @return bool
+	 */
+	private function is_same_file( string $first, string $second ): bool {
+		if ( ! is_file( $first ) || ! is_file( $second ) ) {
+			return false;
+		}
+
+		return realpath( $first ) === realpath( $second ) || ( fileinode( $first ) === fileinode( $second ) && filesize( $first ) === filesize( $second ) && fileinode( $first ) > 0 );
 	}
 
 	/**

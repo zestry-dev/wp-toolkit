@@ -176,6 +176,19 @@ final class InitCommandTest extends TestCase {
 	}
 
 	/**
+	 * Without --yes and with nothing to read, the prompt gives up instead of asking forever.
+	 */
+	public function test_the_prompt_gives_up_at_end_of_input(): void {
+		file_put_contents( $this->target_plugin_dir . '/composer.json', '{}' );
+		$this->write_entry_file( 'Acme Demo', 'acme-demo' );
+
+		$this->run_init( array( 'yes' => false ) );
+
+		$this->assertStringContainsString( 'no input to read', (string) ( \WP_CLI::last( 'error' )[0] ?? '' ) );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/zestry.json' );
+	}
+
+	/**
 	 * `npm run format` is `prettier --write .`, so without an ignore list it
 	 * reformats the consumer's `composer.json`, their `.wp-env.json` and any
 	 * Markdown at the root -- wider than a command by that name reads.
