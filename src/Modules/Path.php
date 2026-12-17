@@ -320,6 +320,11 @@ class Path extends Module {
 	 * > **Treat the protected directory as code.** Anything that can write there
 	 * > can run PHP on the site, so never let another tool write files there.
 	 *
+	 * **A write from another process may not be seen at once.** It may come from
+	 * WP-CLI, another server, or a host whose `opcache.restrict_api` blocks
+	 * invalidation. PHP-FPM then keeps its cached copy until OPcache revalidates
+	 * (`opcache.validate_timestamps`, `opcache.revalidate_freq`) or restarts.
+	 *
 	 * @param string $name  Your own name for the value. Anything goes; it is hashed.
 	 * @param mixed  $value Arrays, strings, numbers, booleans and null, nested.
 	 * @return void
@@ -341,7 +346,7 @@ class Path extends Module {
 		$written = false !== \file_put_contents( $temp, $source );
 
 		if ( $written ) {
-			// Readable by the web server's PHP even when WP-CLI wrote it as another user.
+			// File permissions only: the web server's PHP can open it. This says nothing of OPcache.
 			\chmod( $temp, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 		}
 
@@ -422,6 +427,10 @@ class Path extends Module {
 	 * > **wordpress.org accepts writes to wp-content outside uploads only from
 	 * > plugins that need them.** Caching, backup and migration plugins qualify.
 	 * > Any other plugin should write files to {@see get_plugin_uploads_dir()}.
+	 *
+	 * **Without a `$folder`, this is the directory that holds `protected/`.** It is
+	 * `wp-content/<slug>`. Pass a subfolder name, such as `cache`, for your own
+	 * files, so they stay clear of `protected/`.
 	 *
 	 * `$folder` must stay inside wp-content. The method throws for these, and
 	 * there is no `$allow_escape` option:

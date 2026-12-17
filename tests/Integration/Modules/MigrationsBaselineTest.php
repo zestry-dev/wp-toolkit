@@ -164,6 +164,26 @@ final class MigrationsBaselineTest extends TestCase {
 		$this->assertSame( array(), $migrations->get_orphaned_migrations() );
 	}
 
+	public function test_a_run_stops_when_its_lock_was_taken_over_during_the_baseline(): void {
+		$this->write_migration( '20260104000000-later', $this->record( 'later' ) );
+		$this->write_baseline(
+			'baseline',
+			"update_option( 'zestry-baseline_lock_migrations', '1|someone-else|1' );",
+			array()
+		);
+
+		try {
+			$this->plugin->get( Migrations::class )->run_pending();
+			$this->fail( 'A run whose lock was taken over during the baseline must stop.' );
+		} catch ( \RuntimeException $exception ) {
+			$this->assertStringContainsString( 'Baseline baseline ran longer than', $exception->getMessage() );
+		} finally {
+			delete_option( 'zestry-baseline_lock_migrations' );
+		}
+
+		$this->assertSame( array(), $GLOBALS['zestry_migration_log'], 'The migrations after it are the new run\'s.' );
+	}
+
 	public function test_two_baselines_stop_the_run_before_anything_happens(): void {
 		$this->write_baseline( 'baseline', $this->record( 'one' ) );
 		$this->write_baseline( 'baseline-copy', $this->record( 'two' ) );

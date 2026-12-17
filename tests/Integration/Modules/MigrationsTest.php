@@ -760,12 +760,10 @@ final class MigrationsTest extends TestCase {
 	}
 
 	/**
-	 * A resume finishes a batch a timeout cut in half, and that batch's pending
-	 * set was vetted when it started. Blocking it on a heuristic would strand a
-	 * half-migrated site, which is worse than either outcome being guarded
-	 * against.
+	 * A resume is a run like any other, so it refuses a probable rename. The
+	 * operator fixes the file, or runs with `--force`.
 	 */
-	public function test_maybe_resume_interrupted_run_proceeds_despite_a_probable_rename(): void {
+	public function test_maybe_resume_interrupted_run_refuses_a_probable_rename(): void {
 		$this->write_migration( '20260101000000-first', '' );
 
 		$migrations = $this->plugin->get( Migrations::class );
@@ -774,9 +772,41 @@ final class MigrationsTest extends TestCase {
 		$this->rename_migration( '20260101000000-first', '20260101000000-first-table' );
 		$this->set_migrations_option( $migrations, 'running_since', time() - ( 10 * MINUTE_IN_SECONDS ) );
 
+		try {
+			$migrations->maybe_resume_interrupted_run();
+			$this->fail( 'Expected the resume to refuse a probable rename.' );
+		} catch ( RenamedMigrationException $exception ) {
+			$this->assertStringContainsString( '20260101000000-first-table', $exception->getMessage() );
+		}
+
+		$this->assertNotContains( '20260101000000-first-table', $migrations->get_ran_migrations() );
+	}
+
+	public function test_set_stale_run_threshold_changes_when_a_run_is_resumed(): void {
+		$this->write_migration( '20260101000000-first', '' );
+
+		$migrations = $this->plugin->get( Migrations::class );
+		$this->set_migrations_option( $migrations, 'running_since', time() - 60 );
+
+		$migrations->maybe_resume_interrupted_run();
+		$this->assertSame( array(), $migrations->get_ran_migrations(), 'Sixty seconds is inside the default five minutes.' );
+
+		$migrations->set_stale_run_threshold( 10 );
 		$migrations->maybe_resume_interrupted_run();
 
-		$this->assertContains( '20260101000000-first-table', $migrations->get_ran_migrations() );
+		$this->assertSame( array( '20260101000000-first' ), $migrations->get_ran_migrations() );
+	}
+
+	public function test_a_stale_run_threshold_below_one_second_is_held_at_one(): void {
+		$this->write_migration( '20260101000000-first', '' );
+
+		$migrations = $this->plugin->get( Migrations::class );
+		$migrations->set_stale_run_threshold( -5 );
+		$this->set_migrations_option( $migrations, 'running_since', time() - 5 );
+
+		$migrations->maybe_resume_interrupted_run();
+
+		$this->assertSame( array( '20260101000000-first' ), $migrations->get_ran_migrations() );
 	}
 
 	public function test_run_migrations_command_reports_a_probable_rename_as_an_error(): void {

@@ -284,6 +284,57 @@ final class CookieTest extends TestCase {
 	}
 
 	/**
+	 * A stored flash nobody reads stays until it expires, so its size is capped.
+	 *
+	 * @return void
+	 */
+	public function test_a_stored_flash_over_the_cap_is_refused_and_stores_nothing(): void {
+		$this->setExpectedIncorrectUsage( 'Zestry\WPToolkit\Modules\Cookie::set_flash' );
+
+		$cookies = $this->cookies();
+
+		$this->assertFalse( $cookies->set_flash( str_repeat( 'x', Cookie::MAX_STORED_FLASH_BYTES + 1 ) ) );
+		$this->assertSame( '', $this->raw( Cookie::FLASH_COOKIE ), 'No cookie was written.' );
+		$this->assertNull( $cookies->get_flash() );
+
+		global $wpdb;
+		$this->assertSame(
+			'0',
+			(string) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_t%'" ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			'And no transient.'
+		);
+	}
+
+	/**
+	 * @return string[][]
+	 */
+	public static function refused_cookie_names(): array {
+		return array(
+			'a dot, which PHP reads back as an underscore' => array( 'a.b' ),
+			'a space'                                      => array( 'a b' ),
+			'a semicolon'                                  => array( 'a;b' ),
+			'an equals sign'                               => array( 'a=b' ),
+			'empty'                                        => array( '' ),
+		);
+	}
+
+	/**
+	 * @dataProvider refused_cookie_names
+	 *
+	 * @param string $name A local name.
+	 * @return void
+	 */
+	public function test_a_cookie_name_outside_the_safe_set_is_refused( string $name ): void {
+		$this->expectException( \InvalidArgumentException::class );
+
+		$this->cookies()->get_cookie_name( $name );
+	}
+
+	public function test_letters_digits_underscore_and_dash_are_kept_verbatim_in_a_cookie_name(): void {
+		$this->assertSame( 'zestry-test_Seen-tour_2', $this->cookies()->get_cookie_name( 'Seen-tour_2' ) );
+	}
+
+	/**
 	 * The small case is the one that must not touch the database, so the cookie has
 	 * to be carrying the payload itself.
 	 *

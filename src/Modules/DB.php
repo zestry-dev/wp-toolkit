@@ -247,9 +247,9 @@ class DB extends Module {
 		$table = $this->get_table( $name );
 
 		// `%s`, not `%i`: SHOW TABLES LIKE takes a pattern string, and
-		// backtick-quoting it is a syntax error.
+		// backtick-quoting it is a syntax error. `esc_like()` keeps `_` literal.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
+		return (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table;
 	}
 
 	/**

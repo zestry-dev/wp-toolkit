@@ -91,8 +91,12 @@ abstract class Job implements PluginAware {
 	 *
 	 * - `queue list` shows its message;
 	 * - {@see failed()} can branch on its code;
-	 * - many WordPress functions, such as `wp_remote_post()` and `wp_insert_post()`,
-	 *   already return one, so you can return it unchanged.
+	 * - a function such as `wp_remote_post()` returns one on failure, so you can
+	 *   return it unchanged.
+	 *
+	 * Return `true` on success. `wp_insert_post()` succeeds with an id, and `handle()`
+	 * returns `bool|WP_Error`, so an id is a `TypeError` and the job runs again.
+	 * Check with `is_wp_error()` and return `true`, as the generated job does.
 	 *
 	 * **Throwing means the same thing.** The exception is caught and becomes a
 	 * `WP_Error` coded {@see Queue::ERROR_EXCEPTION}, with the original

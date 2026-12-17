@@ -120,6 +120,47 @@ final class DBTest extends TestCase {
 	}
 
 	/**
+	 * `_` in `SHOW TABLES LIKE` matches any one character, so a table whose name
+	 * differs at an underscore and sorts first used to hide the real one.
+	 */
+	public function test_table_exists_treats_an_underscore_literally(): void {
+		global $wpdb;
+
+		$other = $this->db()->get_table( 'a1b' );
+		$real  = $this->db()->get_table( 'a_b' );
+
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "CREATE TABLE {$other} ( id int )" );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "CREATE TABLE {$real} ( id int )" );
+
+			$seen = array();
+			$spy  = static function ( $query ) use ( &$seen ) {
+				if ( str_starts_with( (string) $query, 'SHOW TABLES' ) ) {
+					$seen[] = $query;
+				}
+
+				return $query;
+			};
+
+			add_filter( 'query', $spy );
+
+			$this->assertTrue( $this->db()->table_exists( 'a_b' ) );
+			$this->assertTrue( $this->db()->table_exists( 'a1b' ) );
+
+			remove_filter( 'query', $spy );
+
+			// Which of the two the server lists first depends on its collation, so
+			// the pattern itself is what proves the underscore is escaped.
+			$this->assertStringContainsString( '\\_', $seen[0], 'The underscore is escaped, so it matches itself only.' );
+		} finally {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DROP TABLE IF EXISTS {$other}, {$real}" );
+		}
+	}
+
+	/**
 	 * The accessor exists so a caller needs no `global` line, and so a query still
 	 * runs through a variable named `$wpdb` -- which is the only thing
 	 * `WordPress.DB.PreparedSQL` recognises.

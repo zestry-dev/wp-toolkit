@@ -110,10 +110,12 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  *
  * @rationale
  * A flash travels in the cookie, not in a record per user. A visitor who is not
- * logged in gets one too, and no table grows from requests that never come back.
+ * logged in gets one too, and a small flash writes nothing to the database.
  *
  * A flash over MAX_COOKIE_BYTES goes to a transient instead, and one leading
- * character tells the two forms apart.
+ * character tells the two forms apart. A request that never comes back leaves
+ * that row until FLASH_TTL passes, so a stored payload is capped at
+ * MAX_STORED_FLASH_BYTES.
  *
  * `sodium_crypto_secretbox()` both hides and authenticates a value. Signing
  * alone would leave it readable. WordPress loads `sodium_compat` when the
@@ -168,6 +170,17 @@ class Cookie extends Module {
 	 * @var int
 	 */
 	public const MAX_COOKIE_BYTES = 3072;
+
+	/**
+	 * The most payload bytes {@see set_flash()} keeps in a transient.
+	 *
+	 * A flash stored there is deleted when read. One that is never read stays until
+	 * {@see FLASH_TTL} passes, so the size is capped. A larger flash is refused with a
+	 * `_doing_it_wrong()` notice.
+	 *
+	 * @var int
+	 */
+	public const MAX_STORED_FLASH_BYTES = 65536;
 
 	/**
 	 * Marks a flash cookie carrying its own payload.
@@ -291,7 +304,7 @@ class Cookie extends Module {
 	 *
 	 * @param mixed  $value Anything `maybe_serialize()` can represent.
 	 * @param string $name  The cookie to travel in, when one flash is not enough.
-	 * @return bool Whether the header was sent.
+	 * @return bool Whether the header was sent. False for a payload over {@see MAX_STORED_FLASH_BYTES}.
 	 */
 	public function set_flash( mixed $value, string $name = self::FLASH_COOKIE ): bool {
 		$plain   = (string) \maybe_serialize( $value );
@@ -302,6 +315,24 @@ class Cookie extends Module {
 		// notice, a count, a handful of names. No database, no cleanup.
 		if ( \strlen( $sealed ) + 1 <= self::MAX_COOKIE_BYTES ) {
 			return $this->put( $name, self::INLINE_PREFIX . $sealed, self::FLASH_TTL );
+		}
+
+		if ( \strlen( $plain ) > self::MAX_STORED_FLASH_BYTES ) {
+			\_doing_it_wrong(
+				__METHOD__,
+				\esc_html(
+					\sprintf(
+						/* translators: 1: cookie name, 2: payload size in bytes, 3: the maximum in bytes. */
+						\__( 'The flash %1$s is %2$d bytes, over the limit of %3$d bytes. Keep the data elsewhere and flash its identifier.', 'zestry-toolkit' ),
+						$this->get_cookie_name( $name ),
+						\strlen( $plain ),
+						self::MAX_STORED_FLASH_BYTES
+					)
+				),
+				'1.0.0'
+			);
+
+			return false;
 		}
 
 		/*
@@ -389,10 +420,26 @@ class Cookie extends Module {
 	 * Use it wherever the name is needed outside PHP, such as a caching plugin's
 	 * exclusion list.
 	 *
+	 * The local name holds letters, digits, `_` and `-`. PHP reads a `.` back as
+	 * `_`, so such a cookie would never read. A space, `;` or `=` is not valid in
+	 * a header.
+	 *
 	 * @param string $name The local name.
 	 * @return string The full cookie name.
+	 * @throws \InvalidArgumentException When the name holds any other character, or is empty.
 	 */
 	public function get_cookie_name( string $name ): string {
+		if ( 1 !== \preg_match( '/^[A-Za-z0-9_-]+$/', $name ) ) {
+			throw new \InvalidArgumentException(
+				\esc_html(
+					\sprintf(
+						'The cookie name "%s" is not allowed. Use letters, digits, "_" and "-" only.',
+						$name
+					)
+				)
+			);
+		}
+
 		return $this->get_plugin()->get_namespaced_name( $name, '_' );
 	}
 

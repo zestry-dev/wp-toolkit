@@ -117,7 +117,7 @@ abstract class Migration implements PluginAware {
 			// `%s`, not `%i`: SHOW TABLES LIKE takes a pattern string, and
 			// backtick-quoting it is a syntax error.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$exists = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
+			$exists = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table;
 
 			if ( ! $exists ) {
 				throw new \RuntimeException(

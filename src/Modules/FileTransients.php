@@ -80,6 +80,11 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * > Anything that can write to the folder can run code through it, so never let
  * > another tool write there.
  *
+ * **A write from another process may not be seen at once.** It may come from
+ * WP-CLI, another server, or a host whose `opcache.restrict_api` blocks
+ * invalidation. PHP-FPM then keeps its cached copy until OPcache revalidates
+ * (`opcache.validate_timestamps`, `opcache.revalidate_freq`) or restarts.
+ *
  * > [!IMPORTANT]
  * > **wordpress.org accepts writes to wp-content outside uploads only from
  * > plugins that need them.** Caching, backup and migration plugins qualify, and

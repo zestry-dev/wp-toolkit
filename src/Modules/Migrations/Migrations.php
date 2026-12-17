@@ -135,6 +135,13 @@ class Migrations extends Module implements Bootable {
 	private const RUNNING_SINCE_KEY = 'running_since';
 
 	/**
+	 * Seconds one migration may take before its run is treated as abandoned.
+	 *
+	 * @var int
+	 */
+	private int $stale_run_threshold = 300;
+
+	/**
 	 * Return the identifiers recorded as run, in the order they ran.
 	 *
 	 * An identifier is the filename without `.php`, such as
@@ -337,9 +344,9 @@ class Migrations extends Module implements Bootable {
 	 *   one.
 	 * - Two runs never overlap. A call made while another request is running
 	 *   migrations runs nothing and returns false.
-	 * - A run whose request was killed holds its place for
-	 *   {@see get_stale_run_threshold()} after its last migration finished. The next
-	 *   call after that takes over.
+	 * - A run whose request was killed holds its place after its last migration
+	 *   finished. It holds it for five minutes, or what
+	 *   {@see set_stale_run_threshold()} set. The next call after that takes over.
 	 *
 	 * @param bool $force Run even when a pending migration looks like a rename of one that already ran.
 	 * @return bool False when another run was in progress, so nothing ran here.
@@ -371,15 +378,11 @@ class Migrations extends Module implements Bootable {
 	 * `admin_init` or a cron schedule. Without that, an interrupted run stays
 	 * incomplete until your own trigger calls `run_pending()` again.
 	 *
-	 * A `running_since` younger than {@see get_stale_run_threshold()} (five
+	 * A `running_since` younger than {@see set_stale_run_threshold()} (five
 	 * minutes by default) is left alone:
 	 *
 	 * - A failing migration is retried every few minutes, not on every request.
 	 * - A run still going on another request is never resumed beside it.
-	 *
-	 * The resume forces the run, skipping the probable-rename refusal. That
-	 * batch's pending set was checked when it started. Blocking the resume on a
-	 * heuristic would strand a half-migrated site.
 	 *
 	 * @return void
 	 * @throws DiscoveryException When a file returns the wrong value.
@@ -395,7 +398,25 @@ class Migrations extends Module implements Bootable {
 			return;
 		}
 
-		$this->run_pending( true );
+		$this->run_pending();
+	}
+
+	/**
+	 * Set the seconds one migration may take before its run is treated as abandoned.
+	 *
+	 * Call it from the module's configurator in `bootstrap.php`. Raise it above
+	 * your longest migration: one still running when another run takes over
+	 * runs twice at once.
+	 *
+	 * ```
+	 * Migrations::class => static fn ( Migrations $m ) => $m->set_stale_run_threshold( 20 * MINUTE_IN_SECONDS ),
+	 * ```
+	 *
+	 * @param int $seconds Seconds; five minutes unless you change it. Never below one.
+	 * @return void
+	 */
+	public function set_stale_run_threshold( int $seconds ): void {
+		$this->stale_run_threshold = \max( 1, $seconds );
 	}
 
 	/**
@@ -427,13 +448,12 @@ class Migrations extends Module implements Bootable {
 	 * The run's lock is renewed after each migration, so this bounds a single
 	 * migration and not the batch. Past it, another `run_pending()` call takes
 	 * over, and `maybe_resume_interrupted_run()` resumes a run that left its
-	 * `running_since` behind. Raise it above your longest migration: a
-	 * migration still running when another run takes over runs twice at once.
+	 * `running_since` behind.
 	 *
-	 * @return int Seconds; five minutes unless a subclass overrides it.
+	 * @return int Seconds; five minutes unless {@see set_stale_run_threshold()} changed it.
 	 */
 	protected function get_stale_run_threshold(): int {
-		return 5 * MINUTE_IN_SECONDS;
+		return $this->stale_run_threshold;
 	}
 
 	/**
@@ -486,6 +506,20 @@ class Migrations extends Module implements Bootable {
 
 		$ran = $this->apply_baseline( $pending, $identifiers, $ran, $options );
 
+		$baseline = $this->find_baseline( $pending );
+
+		if ( null !== $baseline && ! $lock->renew() ) {
+			throw new \RuntimeException(
+				\esc_html(
+					\sprintf(
+						'Baseline %s ran longer than %d seconds, and another run has taken over. Raise it with set_stale_run_threshold() in a bootstrap.php configurator.',
+						$baseline,
+						$this->get_stale_run_threshold()
+					)
+				)
+			);
+		}
+
 		foreach ( $pending as $identifier => $instance ) {
 			if ( \in_array( $identifier, $ran, true ) ) {
 				continue;
@@ -501,7 +535,7 @@ class Migrations extends Module implements Bootable {
 				throw new \RuntimeException(
 					\esc_html(
 						\sprintf(
-							'Migration %s ran longer than %d seconds, and another run has taken over. Raise get_stale_run_threshold() above the longest migration.',
+							'Migration %s ran longer than %d seconds, and another run has taken over. Raise it with set_stale_run_threshold() in a bootstrap.php configurator.',
 							$identifier,
 							$this->get_stale_run_threshold()
 						)
