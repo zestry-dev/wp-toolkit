@@ -85,6 +85,74 @@ final class UpgradeNotesTest extends TestCase {
 		$this->assertSame( UpgradeNotes::DOCS_URL . 'upgrading', $notes->get_page_url( null ) );
 	}
 
+	public function test_a_note_before_the_split_links_to_the_older_page(): void {
+		$notes = new UpgradeNotes();
+		$older = UpgradeNotes::DOCS_URL . 'v0.6/' . UpgradeNotes::OLDER_PAGE;
+
+		$this->assertSame( $older, $notes->get_page_url( 'v0.6.0', '0.4.0' ) );
+		$this->assertSame( UpgradeNotes::DOCS_URL . UpgradeNotes::OLDER_PAGE, $notes->get_page_url( 'dev-main', '0.3.0' ) );
+		$this->assertSame( UpgradeNotes::DOCS_URL . 'v0.6/upgrading', $notes->get_page_url( 'v0.6.0', '0.5.0' ) );
+		$this->assertSame( UpgradeNotes::DOCS_URL . 'v0.6/upgrading', $notes->get_page_url( 'v0.6.0' ) );
+	}
+
+	public function test_docs_from_before_the_split_have_every_note_on_one_page(): void {
+		$this->assertSame(
+			UpgradeNotes::DOCS_URL . 'v0.4/upgrading',
+			( new UpgradeNotes() )->get_page_url( 'v0.4.1', '0.3.0' )
+		);
+	}
+
+	public function test_the_two_pages_hold_every_release_once(): void {
+		$root = dirname( __DIR__, 3 );
+
+		require_once $root . '/bin/docs/extractor.php';
+		require_once $root . '/bin/docs/generators/upgrade-notes-older.php';
+
+		$newer = zestry_generate_upgrade_notes( $root );
+		$older = zestry_generate_upgrade_notes_older( $root );
+
+		foreach ( array_keys( ( new UpgradeNotes() )->get_all() ) as $release ) {
+			$on_older = version_compare( (string) $release, UpgradeNotes::OLDER_THAN, '<' );
+
+			$this->assertStringContainsString( "## {$release}\n", $on_older ? $older : $newer, $release );
+			$this->assertStringNotContainsString( "## {$release}\n", $on_older ? $newer : $older, $release );
+		}
+	}
+
+	public function test_a_release_starts_with_a_table_that_links_each_note(): void {
+		$root = dirname( __DIR__, 3 );
+
+		require_once $root . '/bin/docs/extractor.php';
+		require_once $root . '/bin/docs/generators/upgrade-notes.php';
+
+		$page = zestry_generate_upgrade_notes( $root );
+
+		$this->assertStringContainsString( "| Change | Affects you if | Do |\n| --- | --- | --- |\n| [", $page );
+
+		foreach ( ( new UpgradeNotes() )->get_all() as $release => $list ) {
+			if ( version_compare( (string) $release, UpgradeNotes::OLDER_THAN, '<' ) ) {
+				continue;
+			}
+
+			foreach ( $list as $note ) {
+				$anchor = zestry_anchor( str_replace( '`', '', $note['title'] ) );
+
+				$this->assertStringContainsString( '| [' . $note['title'] . '](#' . $anchor . ') |', $page );
+				$this->assertStringContainsString( '### ' . $note['title'] . "\n", $page );
+			}
+		}
+	}
+
+	public function test_a_note_without_affects_says_which_modules_it_needs(): void {
+		$root = dirname( __DIR__, 3 );
+
+		require_once $root . '/bin/docs/generators/upgrade-notes.php';
+
+		$this->assertSame( 'always', zestry_upgrade_note_affects( array() ) );
+		$this->assertSame( 'you have the `cookie` module', zestry_upgrade_note_affects( array( 'cookie' ) ) );
+		$this->assertSame( 'you have the `fields` or `meta-boxes` modules', zestry_upgrade_note_affects( array( 'fields', 'meta-boxes' ) ) );
+	}
+
 	/**
 	 * `update` prints a summary and nothing else, so each must stand alone on
 	 * one line; and a module named must be one `wp zt add` knows, or the note
@@ -105,6 +173,7 @@ final class UpgradeNotesTest extends TestCase {
 			foreach ( $list as $note ) {
 				$this->assertNotSame( '', $note['title'] );
 				$this->assertNotSame( '', $note['body'] );
+				$this->assertMatchesRegularExpression( '/^[A-Za-z0-9-]+(?: [A-Za-z0-9-]+)*$/', str_replace( '`', '', $note['title'] ), 'A title GitHub and the docs site slug alike: ' . $note['title'] );
 				$this->assertMatchesRegularExpression( '/^[^\n]+$/', $note['summary'], $release . ': ' . $note['title'] );
 				$this->assertSame( array(), array_diff( $note['modules'], $registry ), $release . ': ' . $note['title'] );
 			}

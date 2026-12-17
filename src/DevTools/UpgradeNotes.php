@@ -39,6 +39,20 @@ class UpgradeNotes extends Module {
 	public const DOCS_URL = 'https://zestry-dev.github.io/wp-toolkit/';
 
 	/**
+	 * The first release whose notes are on the Upgrading page. Older ones are on {@see OLDER_PAGE}.
+	 *
+	 * @var string
+	 */
+	public const OLDER_THAN = '0.5.0';
+
+	/**
+	 * The page holding the notes of every release before {@see OLDER_THAN}.
+	 *
+	 * @var string
+	 */
+	public const OLDER_PAGE = 'upgrading-0.4-and-older';
+
+	/**
 	 * Every note, keyed by the release that introduced it, newest first.
 	 *
 	 * @return array<string, array<int, array{title: string, summary: string, body: string, modules: string[]}>>
@@ -101,17 +115,26 @@ class UpgradeNotes extends Module {
 	 * A release links to its own version of the docs, which stays put. Anything
 	 * else links to the latest.
 	 *
+	 * A note from before 0.5.0 is on its own page. Docs from before that split
+	 * have every note on `upgrading`, so those link there.
+	 *
 	 * @param string|null $installed The toolkit installed now.
+	 * @param string|null $note_release The release of the note to link to, or null for the page of the newest.
 	 * @return string
 	 */
-	public function get_page_url( ?string $installed ): string {
+	public function get_page_url( ?string $installed, ?string $note_release = null ): string {
 		$release = null === $installed ? null : $this->get_release( $installed );
+		$page    = 'upgrading';
 
-		if ( null === $release ) {
-			return self::DOCS_URL . 'upgrading';
+		if ( null !== $note_release && \version_compare( $note_release, self::OLDER_THAN, '<' ) && ( null === $release || \version_compare( $release, self::OLDER_THAN, '>=' ) ) ) {
+			$page = self::OLDER_PAGE;
 		}
 
-		return self::DOCS_URL . 'v' . \implode( '.', \array_slice( \explode( '.', $release ), 0, 2 ) ) . '/upgrading';
+		if ( null === $release ) {
+			return self::DOCS_URL . $page;
+		}
+
+		return self::DOCS_URL . 'v' . \implode( '.', \array_slice( \explode( '.', $release ), 0, 2 ) ) . '/' . $page;
 	}
 
 	/**

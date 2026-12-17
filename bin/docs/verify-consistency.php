@@ -15,12 +15,12 @@ declare( strict_types=1 );
 const ZESTRY_SCAFFOLDED_TOOLS = 'prettier|eslint|phpcs|phpunit|phpstan|stylelint|tsconfig|webpack|babel';
 
 /**
- * The page that names commands and types a release removed.
+ * The pages that name commands and types a release removed.
  *
- * Every check that a documented command exists skips it, since a removed name
- * is exactly what it is there to list.
+ * Every check that a documented command exists skips them, since a removed name
+ * is exactly what they are there to list.
  */
-const ZESTRY_UPGRADING_PAGE = 'docs/upgrading.md';
+const ZESTRY_UPGRADING_PAGES = array( 'docs/upgrading.md', 'docs/upgrading-0.4-and-older.md' );
 
 /**
  * Report a page stating something the source contradicts.
@@ -634,8 +634,8 @@ function zestry_check_make_types( string $root, array $pages ): array {
 	$indexes  = array( 'docs/cheat-sheet.md', 'docs/commands/README.md' );
 
 	foreach ( $pages as $relative => $path ) {
-		// The upgrade guide names the types a release removed, which is its job.
-		if ( ZESTRY_UPGRADING_PAGE === $relative ) {
+		// The upgrade guides name the types a release removed, which is their job.
+		if ( in_array( $relative, ZESTRY_UPGRADING_PAGES, true ) ) {
 			continue;
 		}
 
