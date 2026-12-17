@@ -30,8 +30,9 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * Level names follow the PSR-3 standard: `debug` up to `emergency`.
  *
  * @setup
- * Add a callback only to change what gets through. By default `info` and
- * higher are logged, and `debug` too when `WP_DEBUG` is on.
+ * Add a callback to change what gets through, or to send records somewhere
+ * else too. By default `info` and higher are logged, and `debug` too when
+ * `WP_DEBUG` is on.
  *
  * ```
  * // bootstrap.php
@@ -58,21 +59,54 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  *
  * @example Sending records somewhere else
- * The toolkit copies this module into your plugin, so you can edit it. Add your
- * code to the private `write()` method, and every record goes wherever it says.
- * Add to the method and do not replace it, or the records you did not name are
- * no longer written.
+ * Add a writer in the module's entry in `bootstrap.php`. Every record that
+ * passes the level check reaches each writer, after it is written to
+ * `error_log()`.
  *
  * ```
- * private function write( string $level, string $message, array $context = array() ): void {
- *     if ( self::LEVEL_ERROR === $level ) {
- *         Sentry::captureMessage( $message, $context );
- *     }
- *
- *     // Leave the rest of the method as it is, so every record still
- *     // reaches error_log() as well.
- * }
+ * // bootstrap.php
+ * Log::class => static function ( Log $log ): void {
+ *     $log->add_writer(
+ *         static function ( string $level, string $message, array $context ): void {
+ *             if ( Log::LEVEL_ERROR === $level ) {
+ *                 Sentry::captureMessage( $message, $context );
+ *             }
+ *         }
+ *     );
+ * },
  * ```
+ *
+ * @example Writing records to a file
+ * A writer also receives the `Log` module, so it can reach other modules with
+ * `with()`. This one adds each record to a file per day in the protected
+ * directory, creating the folder when missing.
+ *
+ * When the file cannot be written, `append_file()` throws, and `Log` writes the
+ * exception's message to `error_log()`.
+ *
+ * ```
+ * // bootstrap.php
+ * Log::class => static function ( Log $log ): void {
+ *     $log->add_writer(
+ *         static function ( string $level, string $message, array $context, Log $log ): void {
+ *             $path = $log->with( Path::class );
+ *
+ *             $path->append_file(
+ *                 Str::join_path(
+ *                     $path->get_plugin_protected_dir( 'logs' ),
+ *                     gmdate( 'd-m-Y' ) . '-' . substr( wp_hash( 'log' ), 0, 16 ) . '.log'
+ *                 ),
+ *                 '[' . gmdate( 'H:i:s' ) . '] ' . $log->format_line( $level, $message, $context ) . "\n"
+ *             );
+ *         }
+ *     );
+ * },
+ * ```
+ *
+ * > [!CAUTION]
+ * > **Keep the hash in the log file's name.** Without it, anyone who guesses the
+ * > URL can read the log on nginx, which ignores `.htaccess`. The hash comes
+ * > from the site's salts, and a salt change starts a new file.
  *
  * Other modules, such as `Cron`, report failures through the `{plugin-slug}_log`
  * action. They work for a plugin that never added this module. When nothing
@@ -163,6 +197,20 @@ class Log extends Module implements Bootable {
 	private ?string $min_level = null;
 
 	/**
+	 * The callbacks every accepted record is sent to, after `error_log()`.
+	 *
+	 * @var array<int, callable(string, string, array<string, mixed>, Log): void>
+	 */
+	private array $writers = array();
+
+	/**
+	 * Whether the writers are running, so a record made inside one skips them.
+	 *
+	 * @var bool
+	 */
+	private bool $writing = false;
+
+	/**
 	 * Set the least severe level that gets written.
 	 *
 	 * Call this from the module's entry in `bootstrap.php`, as its callback.
@@ -185,6 +233,29 @@ class Log extends Module implements Bootable {
 		}
 
 		$this->min_level = $level;
+	}
+
+	/**
+	 * Send every accepted record to a callback as well.
+	 *
+	 * Call this from the module's entry in `bootstrap.php`, as its callback. The
+	 * writer receives the level, the message, the context and this module:
+	 * `function ( string $level, string $message, array $context, Log $log )`.
+	 * It may declare only the first parameters it needs.
+	 *
+	 * - Each record is written to `error_log()` first, then sent to each writer
+	 *   in the order they were added.
+	 * - A record below the minimum level reaches no writer.
+	 * - A record made inside a writer goes to `error_log()` only. A writer that
+	 *   logs cannot call itself again.
+	 * - A writer that throws does not stop the request or the other writers. The
+	 *   exception's message is written to `error_log()`.
+	 *
+	 * @param callable(string, string, array<string, mixed>, Log): void $writer The callback.
+	 * @return void
+	 */
+	public function add_writer( callable $writer ): void {
+		$this->writers[] = $writer;
 	}
 
 	/**
@@ -330,6 +401,43 @@ class Log extends Module implements Bootable {
 	}
 
 	/**
+	 * Build the line this module writes for a record, without a timestamp.
+	 *
+	 * The line is the plugin slug, the level, the message and the context as
+	 * JSON: `acme-plugin.ERROR: Payment failed {"order":42}`. Control characters
+	 * in the message are escaped, so a line break a visitor sent cannot start a
+	 * second record.
+	 *
+	 * Call it from a writer that stores lines of its own. Its file then reads like
+	 * the rest of the log.
+	 *
+	 * @param string              $level    The record's level.
+	 * @param string              $message  What happened.
+	 * @param array<string, mixed> $context Values that make the message worth reading.
+	 * @return string The line, without a line break at the end.
+	 */
+	public function format_line( string $level, string $message, array $context = array() ): string {
+		$line = \sprintf(
+			'%s.%s: %s',
+			$this->get_plugin()->get_slug(),
+			\strtoupper( $level ),
+			\addcslashes( $message, "\0..\37\177" )
+		);
+
+		if ( array() !== $context ) {
+			// Failed encoding must not lose the message, so the line is
+			// returned without the context.
+			$encoded = \json_encode( $context );
+
+			if ( false !== $encoded ) {
+				$line .= ' ' . $encoded;
+			}
+		}
+
+		return $line;
+	}
+
+	/**
 	 * Listen for what sibling modules report.
 	 *
 	 * This is the only hook this module binds. `Cron` announces a failed event on
@@ -367,13 +475,7 @@ class Log extends Module implements Bootable {
 	}
 
 	/**
-	 * Write a record to wherever WordPress sends errors.
-	 *
-	 * **Edit this method to send records elsewhere.** The file belongs to your
-	 * plugin.
-	 *
-	 * Sending records to Sentry, a database table or a file of your own is an
-	 * edit here. There is no hook to attach to.
+	 * Write a record to `error_log()`, then send it to each writer.
 	 *
 	 * It runs for every record this module accepts, and for every record a
 	 * sibling module announces on the log action.
@@ -384,16 +486,40 @@ class Log extends Module implements Bootable {
 	 * @return void
 	 */
 	private function write( string $level, string $message, array $context = array() ): void {
-		// Control characters escaped: a line break in a message, which can
-		// carry what a visitor sent, would otherwise write a line that reads
-		// as a record of its own.
-		$line = \sprintf(
-			'%s.%s: %s',
-			$this->get_plugin()->get_slug(),
-			\strtoupper( $level ),
-			\addcslashes( $message, "\0..\37\177" )
-		);
+		$this->write_to_error_log( $this->format_line( $level, $message, $context ) );
 
+		if ( $this->writing ) {
+			return;
+		}
+
+		$this->writing = true;
+
+		try {
+			foreach ( $this->writers as $writer ) {
+				try {
+					$writer( $level, $message, $context, $this );
+				} catch ( \Throwable $error ) {
+					$this->write_to_error_log(
+						$this->format_line(
+							self::LEVEL_ERROR,
+							\sprintf( 'A log writer threw %1$s: %2$s', \get_class( $error ), $error->getMessage() ),
+							array( 'at' => $error->getFile() . ':' . $error->getLine() )
+						)
+					);
+				}
+			}
+		} finally {
+			$this->writing = false;
+		}
+	}
+
+	/**
+	 * Send a line to `error_log()`, with a timestamp when `error_log()` adds none.
+	 *
+	 * @param string $line The line from {@see format_line()}.
+	 * @return void
+	 */
+	private function write_to_error_log( string $line ): void {
 		/*
 		 * error_log() timestamps a line it writes to a file, but not one it sends
 		 * to stderr, which is where it goes under WP-CLI. Add a timestamp only in
@@ -402,18 +528,6 @@ class Log extends Module implements Bootable {
 		 */
 		if ( '' === (string) \ini_get( 'error_log' ) ) {
 			$line = '[' . \gmdate( 'd-M-Y H:i:s' ) . ' UTC] ' . $line;
-		}
-
-		if ( array() !== $context ) {
-			// Encoded onto the line rather than passed only to a handler: a
-			// context a reader cannot see in the default sink is close to
-			// useless. Failed encoding must not lose the message, so the line
-			// is written either way.
-			$encoded = \json_encode( $context );
-
-			if ( false !== $encoded ) {
-				$line .= ' ' . $encoded;
-			}
 		}
 
 		\error_log( $line ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log

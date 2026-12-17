@@ -48,6 +48,16 @@ defined( 'ABSPATH' ) || exit;
  * @return array<string, array<int, array{title: string, summary: string, body: string, modules?: string[], affects?: string, do?: string}>>
  */
 return array(
+	'0.7.0' => array(
+		array(
+			'title'   => 'Log sends records elsewhere through writers',
+			'summary' => 'If you edited `Log::write()` to send records elsewhere, move that code into `$log->add_writer()` in `bootstrap.php`, then run `wp zt update --force` for `Log.php`.',
+			'affects' => 'you edited `write()` in your copy of `Log.php`',
+			'do'      => 'Move your code from `write()` into `add_writer()`, then replace `Log.php` with `wp zt update --force`.',
+			'body'    => 'An edited `Log.php` is kept by `wp zt update`, so it does not get `add_writer()` or later fixes. A writer receives the level, the message, the context and the `Log` module. `format_line()` returns the line `error_log()` gets. See the Log page for a writer that adds each record to a file.',
+			'modules' => array( 'log' ),
+		),
+	),
 	'0.6.0' => array(
 		array(
 			'title'   => 'Names your plugin builds join its slug with an underscore',

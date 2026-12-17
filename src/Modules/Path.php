@@ -58,6 +58,9 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * // The plugin's own directory inside wp-content/uploads:
  * $dir = $path->get_plugin_uploads_dir();
  *
+ * // Write a file there, creating its folder when missing. Throws when it cannot:
+ * $path->write_file( Str::join_path( $dir, 'exports/orders.csv' ), $csv );
+ *
  * // A value kept as a PHP file in wp-content/<slug>/protected, which OPcache
  * // holds in memory. See put_protected_file() below.
  * $path->put_protected_file( 'catalog', $catalog );
@@ -272,13 +275,24 @@ class Path extends Module {
 	 * each file exits unless WordPress loaded it. {@see put_protected_file()}
 	 * writes every file that way.
 	 *
+	 * Pass `$folder`, such as `logs`, to get a folder inside it. The method
+	 * creates that folder too, with an `index.php` in each level so none can be
+	 * listed.
+	 *
+	 * `$folder` must stay inside the protected directory. The method throws for
+	 * an absolute path, a `..` segment and a NUL byte.
+	 *
 	 * See "Writing outside uploads" above for the wordpress.org rule.
 	 *
-	 * @return string The plugin protected directory path.
+	 * @param string $folder Optional folder inside the protected directory, such as `logs`.
+	 * @return string The plugin protected directory path, or the folder's path inside it.
+	 * @throws \InvalidArgumentException When the folder is absolute or escapes the protected directory.
 	 * @throws \RuntimeException When the directory cannot be created.
 	 */
-	public function get_plugin_protected_dir(): string {
-		$dir = $this->get_protected_dir_path();
+	public function get_plugin_protected_dir( string $folder = '' ): string {
+		$folder = $this->normalize_subfolder( $folder, 'the protected directory' );
+		$base   = $this->get_protected_dir_path();
+		$dir    = Str::join_path( $base, $folder );
 
 		if ( ! \wp_mkdir_p( $dir ) ) {
 			// Do not return a path that callers cannot safely write to.
@@ -290,8 +304,15 @@ class Path extends Module {
 		$this->write_guards( \dirname( $protected ), false );
 		$this->write_guards( $protected, true );
 
-		if ( $dir !== $protected ) {
-			$this->write_guards( $dir, false );
+		if ( $base !== $protected ) {
+			$this->write_guards( $base, false );
+		}
+
+		$level = $base;
+
+		foreach ( \array_filter( \explode( '/', $folder ), 'strlen' ) as $segment ) {
+			$level = Str::join_path( $level, $segment );
+			$this->write_guards( $level, false );
 		}
 
 		return $dir;
@@ -440,7 +461,7 @@ class Path extends Module {
 	 * @throws \RuntimeException When the directory cannot be created.
 	 */
 	public function get_plugin_content_dir( string $folder = '' ): string {
-		$dir = Str::join_path( WP_CONTENT_DIR, $this->normalize_content_parent( $folder ), $this->get_plugin()->get_slug() );
+		$dir = Str::join_path( WP_CONTENT_DIR, $this->normalize_subfolder( $folder ), $this->get_plugin()->get_slug() );
 
 		if ( ! \wp_mkdir_p( $dir ) ) {
 			// Do not return a path that callers cannot safely write to.
@@ -473,7 +494,7 @@ class Path extends Module {
 	 * @throws \InvalidArgumentException When the parent is absolute or escapes wp-content, or the path escapes the plugin content directory and escape is not allowed.
 	 */
 	public function get_plugin_content_url( string $folder = '', string $path = '', array $query_args = array(), bool $allow_escape = false ): string {
-		$folder = $this->normalize_content_parent( $folder );
+		$folder = $this->normalize_subfolder( $folder );
 		$path   = \ltrim( $path, '/\\' );
 
 		if ( ! $allow_escape && $this->is_escaping_root( $path ) ) {
@@ -493,6 +514,73 @@ class Path extends Module {
 		}
 
 		return \add_query_arg( $query_args, $base_url );
+	}
+
+	/**
+	 * Create a directory and any missing parent directories.
+	 *
+	 * A directory that already exists counts as created.
+	 *
+	 * @param string $dir Absolute path to the directory.
+	 * @return void
+	 * @throws \InvalidArgumentException When the path is not absolute, or holds a `..` segment or a NUL byte.
+	 * @throws \RuntimeException When the directory cannot be created.
+	 */
+	public function make_dir( string $dir ): void {
+		$this->check_absolute_path( $dir );
+
+		if ( ! \wp_mkdir_p( $dir ) ) {
+			throw new \RuntimeException( 'Could not create directory: ' . \esc_html( $dir ) );
+		}
+	}
+
+	/**
+	 * Replace a file's contents, creating the file and its directory when missing.
+	 *
+	 * @param string $file     Absolute path to the file.
+	 * @param string $contents The new contents.
+	 * @return void
+	 * @throws \InvalidArgumentException When the path is not absolute, or holds a `..` segment or a NUL byte.
+	 * @throws \RuntimeException When the directory or the file cannot be written.
+	 */
+	public function write_file( string $file, string $contents ): void {
+		$this->put_file( $file, $contents, 0 );
+	}
+
+	/**
+	 * Add contents to the end of a file, creating it and its directory when missing.
+	 *
+	 * The file is locked while it is written. Two requests that append at the
+	 * same time take turns, so their contents never mix.
+	 *
+	 * @param string $file     Absolute path to the file.
+	 * @param string $contents The contents to add.
+	 * @return void
+	 * @throws \InvalidArgumentException When the path is not absolute, or holds a `..` segment or a NUL byte.
+	 * @throws \RuntimeException When the directory or the file cannot be written.
+	 */
+	public function append_file( string $file, string $contents ): void {
+		$this->put_file( $file, $contents, FILE_APPEND );
+	}
+
+	/**
+	 * Read a whole file.
+	 *
+	 * @param string $file Absolute path to the file.
+	 * @return string The file's contents.
+	 * @throws \InvalidArgumentException When the path is not absolute, or holds a `..` segment or a NUL byte.
+	 * @throws \RuntimeException When the file is missing or cannot be read.
+	 */
+	public function read_file( string $file ): string {
+		$this->check_absolute_path( $file );
+
+		$contents = \is_file( $file ) && \is_readable( $file ) ? \file_get_contents( $file ) : false;
+
+		if ( false === $contents ) {
+			throw new \RuntimeException( 'Could not read file: ' . \esc_html( $file ) );
+		}
+
+		return $contents;
 	}
 
 	/**
@@ -599,23 +687,24 @@ class Path extends Module {
 	}
 
 	/**
-	 * Validate and normalize a wp-content parent folder.
+	 * Validate and normalize a folder given relative to wp-content or the protected directory.
 	 *
 	 * Separators become `/` and surrounding ones are trimmed. An absolute path (a
 	 * leading separator or a drive letter) throws. Trimming it would turn `/tmp`
 	 * into `wp-content/tmp` and hide a mistake.
 	 *
-	 * @param string $folder The parent folder, relative to wp-content.
-	 * @return string The normalized parent, empty for none.
-	 * @throws \InvalidArgumentException When the parent is absolute or escapes wp-content.
+	 * @param string $folder The folder, relative to the directory `$inside` names.
+	 * @param string $inside The directory the folder must stay in, for the message.
+	 * @return string The normalized folder, empty for none.
+	 * @throws \InvalidArgumentException When the folder is absolute or escapes that directory.
 	 */
-	private function normalize_content_parent( string $folder ): string {
+	private function normalize_subfolder( string $folder, string $inside = 'wp-content' ): string {
 		if ( $folder === '' ) {
 			return '';
 		}
 
 		if ( \preg_match( '#^([/\\\\]|[A-Za-z]:)#', $folder ) === 1 || $this->is_escaping_root( $folder ) ) {
-			throw new \InvalidArgumentException( 'Parent folder must stay within wp-content.' );
+			throw new \InvalidArgumentException( \esc_html( \sprintf( 'The folder must stay within %s.', $inside ) ) );
 		}
 
 		return \trim( \str_replace( '\\', '/', $folder ), '/' );
@@ -732,6 +821,46 @@ class Path extends Module {
 		}
 
 		return $this->url;
+	}
+
+	/**
+	 * Write a file under an exclusive lock, creating its directory first.
+	 *
+	 * @param string $file     Absolute path to the file.
+	 * @param string $contents The contents to write.
+	 * @param int    $flags    `0` to replace the contents, `FILE_APPEND` to add to them.
+	 * @return void
+	 * @throws \InvalidArgumentException When the path is not absolute, or holds a `..` segment or a NUL byte.
+	 * @throws \RuntimeException When the directory or the file cannot be written.
+	 */
+	private function put_file( string $file, string $contents, int $flags ): void {
+		$this->check_absolute_path( $file );
+		$this->make_dir( \dirname( $file ) );
+
+		if ( false === \file_put_contents( $file, $contents, $flags | LOCK_EX ) ) {
+			throw new \RuntimeException( 'Could not write file: ' . \esc_html( $file ) );
+		}
+	}
+
+	/**
+	 * Refuse a path the file methods must not act on.
+	 *
+	 * A relative path would resolve against the current directory, which differs
+	 * between a web request and WP-CLI.
+	 *
+	 * @param string $path The path to check.
+	 * @return void
+	 * @throws \InvalidArgumentException When the path is not absolute, or holds a `..` segment or a NUL byte.
+	 */
+	private function check_absolute_path( string $path ): void {
+		if ( '' === $path || $this->is_escaping_root( $path ) || ! \path_is_absolute( $path ) ) {
+			throw new \InvalidArgumentException(
+				\sprintf(
+					'The path "%s" must be absolute, with no ".." segment and no NUL byte.',
+					\esc_html( $path )
+				)
+			);
+		}
 	}
 
 	/**

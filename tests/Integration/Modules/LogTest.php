@@ -254,6 +254,191 @@ final class LogTest extends TestCase {
 		$this->assertSame( array( 'zestry-test.ERROR: from a sibling {"k":"v"}' ), $lines );
 	}
 
+	public function test_a_writer_receives_each_record_and_the_module_after_error_log(): void {
+		$log      = $this->booted_log();
+		$received = array();
+
+		$log->add_writer(
+			static function ( string $level, string $message, array $context, Log $from ) use ( &$received ): void {
+				$received[] = array( $level, $message, $context, $from );
+			}
+		);
+
+		$lines = $this->written_lines(
+			static function ( Log $log ): void {
+				$log->error( 'boom', array( 'k' => 'v' ) );
+			},
+			$log
+		);
+
+		$this->assertSame( array( 'zestry-test.ERROR: boom {"k":"v"}' ), $lines, 'error_log() still gets the record.' );
+		$this->assertSame( array( array( Log::LEVEL_ERROR, 'boom', array( 'k' => 'v' ), $log ) ), $received );
+	}
+
+	public function test_a_writer_may_declare_fewer_parameters(): void {
+		$log      = $this->booted_log();
+		$received = array();
+
+		$log->add_writer(
+			static function ( string $level ) use ( &$received ): void {
+				$received[] = $level;
+			}
+		);
+
+		$this->written_lines(
+			static function ( Log $log ): void {
+				$log->warning( 'w' );
+			},
+			$log
+		);
+
+		$this->assertSame( array( Log::LEVEL_WARNING ), $received );
+	}
+
+	public function test_writers_run_in_the_order_they_were_added(): void {
+		$log   = $this->booted_log();
+		$order = array();
+
+		$log->add_writer(
+			static function () use ( &$order ): void {
+				$order[] = 'first';
+			}
+		);
+		$log->add_writer(
+			static function () use ( &$order ): void {
+				$order[] = 'second';
+			}
+		);
+
+		$this->written_lines(
+			static function ( Log $log ): void {
+				$log->error( 'x' );
+			},
+			$log
+		);
+
+		$this->assertSame( array( 'first', 'second' ), $order );
+	}
+
+	public function test_a_record_below_the_minimum_level_reaches_no_writer(): void {
+		$log      = $this->booted_log();
+		$received = array();
+
+		$log->set_min_level( Log::LEVEL_ERROR );
+		$log->add_writer(
+			static function ( string $level ) use ( &$received ): void {
+				$received[] = $level;
+			}
+		);
+
+		$this->written_lines(
+			static function ( Log $log ): void {
+				$log->warning( 'dropped' );
+				$log->critical( 'kept' );
+			},
+			$log
+		);
+
+		$this->assertSame( array( Log::LEVEL_CRITICAL ), $received );
+	}
+
+	public function test_a_writer_receives_what_a_sibling_announces(): void {
+		$log      = $this->booted_log();
+		$received = array();
+
+		$log->add_writer(
+			static function ( string $level, string $message ) use ( &$received ): void {
+				$received[] = $message;
+			}
+		);
+
+		$this->written_lines(
+			static function (): void {
+				do_action( 'zestry-test_log', Log::LEVEL_ERROR, 'from a sibling', array() );
+			},
+			$log
+		);
+
+		$this->assertSame( array( 'from a sibling' ), $received );
+	}
+
+	/**
+	 * A writer that logs would otherwise call itself until the stack ran out.
+	 */
+	public function test_a_record_made_inside_a_writer_goes_to_error_log_only(): void {
+		$log   = $this->booted_log();
+		$calls = 0;
+
+		$log->add_writer(
+			static function ( string $level, string $message, array $context, Log $log ) use ( &$calls ): void {
+				++$calls;
+				$log->warning( 'inside: ' . $message );
+			}
+		);
+
+		$lines = $this->written_lines(
+			static function ( Log $log ): void {
+				$log->error( 'outer' );
+				$log->error( 'again' );
+			},
+			$log
+		);
+
+		$this->assertSame( 2, $calls );
+		$this->assertSame(
+			array(
+				'zestry-test.ERROR: outer',
+				'zestry-test.WARNING: inside: outer',
+				'zestry-test.ERROR: again',
+				'zestry-test.WARNING: inside: again',
+			),
+			$lines
+		);
+	}
+
+	/**
+	 * Logging must never break a request, so a broken writer is reported and skipped.
+	 */
+	public function test_a_writer_that_throws_is_reported_and_the_next_writer_still_runs(): void {
+		$log      = $this->booted_log();
+		$received = array();
+
+		$log->add_writer(
+			static function (): void {
+				throw new \RuntimeException( "no disk\nzestry-test.INFO: forged" );
+			}
+		);
+		$log->add_writer(
+			static function ( string $level, string $message ) use ( &$received ): void {
+				$received[] = $message;
+			}
+		);
+
+		$lines = $this->written_lines(
+			static function ( Log $log ): void {
+				$log->error( 'boom' );
+			},
+			$log
+		);
+
+		$this->assertSame( array( 'boom' ), $received );
+		$this->assertCount( 2, $lines );
+		$this->assertSame( 'zestry-test.ERROR: boom', $lines[0] );
+		$this->assertStringStartsWith(
+			'zestry-test.ERROR: A log writer threw RuntimeException: no disk\\nzestry-test.INFO: forged {"at":',
+			$lines[1]
+		);
+	}
+
+	public function test_format_line_is_the_line_error_log_gets(): void {
+		$log = $this->booted_log();
+
+		$this->assertSame(
+			$this->written_line( $log, Log::LEVEL_NOTICE, "a\tb", array( 'n' => 1 ) ),
+			$log->format_line( Log::LEVEL_NOTICE, "a\tb", array( 'n' => 1 ) )
+		);
+	}
+
 	/**
 	 * Resolve and boot the module, binding its writer.
 	 */

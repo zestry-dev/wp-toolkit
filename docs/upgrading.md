@@ -17,6 +17,16 @@ The page lists releases newest first. Find the first release after yours, then w
 Each release starts with a table of its changes. The Change column links to the steps below it. A change you don't have the module for, or the situation in "Affects you if", needs nothing.
 
 <!-- zestry:include generator="upgrade-notes" -->
+## 0.7.0
+
+| Change | Affects you if | Do |
+| --- | --- | --- |
+| [Log sends records elsewhere through writers](#log-sends-records-elsewhere-through-writers) | you edited `write()` in your copy of `Log.php` | Move your code from `write()` into `add_writer()`, then replace `Log.php` with `wp zt update --force`. |
+
+### Log sends records elsewhere through writers
+
+An edited `Log.php` is kept by `wp zt update`, so it does not get `add_writer()` or later fixes. A writer receives the level, the message, the context and the `Log` module. `format_line()` returns the line `error_log()` gets. See the Log page for a writer that adds each record to a file.
+
 ## 0.6.0
 
 | Change | Affects you if | Do |

@@ -535,6 +535,143 @@ final class PathTest extends TestCase {
 		$this->assertFalse( $path->has_protected_file( 'w' ) );
 	}
 
+	public function test_get_plugin_protected_dir_creates_a_folder_inside_with_a_guard_at_each_level(): void {
+		$base = $this->path()->get_plugin_protected_dir();
+		$dir  = $this->path()->get_plugin_protected_dir( 'logs/2026' );
+
+		$this->assertSame( $base . '/logs/2026', $dir );
+		$this->assertDirectoryExists( $dir );
+
+		foreach ( array( $base . '/logs', $dir ) as $folder ) {
+			$this->assertSame( "<?php\n// Silence is golden.\n", file_get_contents( $folder . '/index.php' ) );
+		}
+	}
+
+	public function test_get_plugin_protected_dir_normalizes_the_folder_separators(): void {
+		$base = $this->path()->get_plugin_protected_dir();
+
+		$this->assertSame( $base . '/a/b', $this->path()->get_plugin_protected_dir( 'a\\b/' ) );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_escaping_folders(): array {
+		return array(
+			'parent'        => array( '../escape' ),
+			'nested parent' => array( 'logs/../../escape' ),
+			'absolute'      => array( '/tmp/escape' ),
+			'drive letter'  => array( 'C:\\escape' ),
+			'null byte'     => array( "logs\0" ),
+		);
+	}
+
+	/**
+	 * @dataProvider provide_escaping_folders
+	 */
+	public function test_get_plugin_protected_dir_refuses_a_folder_outside_it( string $folder ): void {
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'must stay within the protected directory' );
+
+		$this->path()->get_plugin_protected_dir( $folder );
+	}
+
+	public function test_make_dir_creates_missing_parents_and_accepts_an_existing_directory(): void {
+		$dir = $this->content_folder() . '/a/b/c';
+
+		$this->path()->make_dir( $dir );
+		$this->path()->make_dir( $dir );
+
+		$this->assertDirectoryExists( $dir );
+	}
+
+	public function test_make_dir_throws_when_a_file_is_in_the_way(): void {
+		$this->path()->write_file( $this->content_folder() . '/taken', 'x' );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'Could not create directory' );
+
+		$this->path()->make_dir( $this->content_folder() . '/taken/sub' );
+	}
+
+	public function test_write_file_creates_the_directory_and_replaces_the_contents(): void {
+		$file = $this->content_folder() . '/notes/today.txt';
+
+		$this->path()->write_file( $file, 'first' );
+		$this->path()->write_file( $file, 'second' );
+
+		$this->assertSame( 'second', $this->path()->read_file( $file ) );
+	}
+
+	public function test_append_file_creates_the_file_and_adds_to_the_end(): void {
+		$file = $this->content_folder() . '/logs/today.log';
+
+		$this->path()->append_file( $file, "one\n" );
+		$this->path()->append_file( $file, "two\n" );
+
+		$this->assertSame( "one\ntwo\n", $this->path()->read_file( $file ) );
+	}
+
+	public function test_write_file_throws_when_the_file_cannot_be_written(): void {
+		$dir = $this->content_folder() . '/a-directory';
+		$this->path()->make_dir( $dir );
+
+		// PHP's own warning about the write is caught here, so only the exception is checked.
+		set_error_handler( static fn (): bool => true, E_WARNING );
+
+		try {
+			$this->expectException( \RuntimeException::class );
+			$this->expectExceptionMessage( 'Could not write file' );
+
+			$this->path()->write_file( $dir, 'x' );
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	public function test_read_file_throws_for_a_missing_file(): void {
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'Could not read file' );
+
+		$this->path()->read_file( $this->content_folder() . '/missing.txt' );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_refused_file_paths(): array {
+		return array(
+			'empty'     => array( '' ),
+			'relative'  => array( 'logs/today.log' ),
+			'parent'    => array( WP_CONTENT_DIR . '/../escape.log' ),
+			'null byte' => array( WP_CONTENT_DIR . "/x\0.log" ),
+		);
+	}
+
+	/**
+	 * @dataProvider provide_refused_file_paths
+	 */
+	public function test_the_file_methods_refuse_a_path_that_is_not_plain_and_absolute( string $file ): void {
+		$path  = $this->path();
+		$calls = array(
+			'make_dir'    => static fn () => $path->make_dir( $file ),
+			'write_file'  => static fn () => $path->write_file( $file, 'x' ),
+			'append_file' => static fn () => $path->append_file( $file, 'x' ),
+			'read_file'   => static fn () => $path->read_file( $file ),
+		);
+
+		foreach ( $calls as $method => $call ) {
+			try {
+				$call();
+				$this->fail( "{$method}() accepted the path." );
+			} catch ( \InvalidArgumentException $e ) {
+				$this->assertStringContainsString( 'must be absolute', $e->getMessage() );
+			}
+		}
+
+		$this->assertFileDoesNotExist( dirname( WP_CONTENT_DIR ) . '/escape.log' );
+	}
+
 	public function test_get_plugin_protected_dir_throws_when_it_cannot_be_created(): void {
 		$target = $this->content_folder();
 
