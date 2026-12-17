@@ -110,7 +110,7 @@ return new class() extends MakeCommand {
 	 *
 	 *     # One whose on_boot() runs after every other module.
 	 *     $ wp zt make module Shortcodes --bootable
-	 *     Declared in bootstrap.php under `acme_plugin_loaded`.
+	 *     Declared in bootstrap.php under `acme-plugin_loaded`.
 	 *     Success: Created lib/Modules/Shortcodes.php
 	 *
 	 * @param array $args

@@ -16,6 +16,7 @@ namespace Zestry\WPToolkit\Kernel\Abstracts;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
+use Zestry\WPToolkit\Kernel\Lock;
 
 /**
  * Base class for plugin activation and deactivation callbacks.
@@ -25,14 +26,13 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  * so you declare it in `bootstrap.php`. `on_boot()` is already written: it
  * registers your `activate()` and `deactivate()` with WordPress.
  *
- * **Call `run()` as the entry file loads.** WordPress fires `activate_{plugin}`
- * right after the plugin file loads. It does not fire a past action again for a
- * late subscriber.
+ * **Call `run()` as the entry file loads.** To activate a plugin, WordPress
+ * includes its file and fires `activate_{plugin}` right after. That request has
+ * already passed `plugins_loaded` and `init`.
  *
- * - If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()`
- *   never runs for that request.
- * - `on_boot()` detects the late boot and emits `_doing_it_wrong()`.
- * - Deactivation is still registered, because that hook fires on a later request.
+ * - If your entry file defers `run()` to `plugins_loaded` or `init`, `run()` never
+ *   happens in that request. `activate()` never runs, and nothing warns you.
+ * - Deactivation still works, because that hook fires on a later request.
  *
  * **On a network, activation sets up the site it runs on. Every other site sets
  * itself up on its first request afterwards.** No loop runs over the sites, so a
@@ -53,10 +53,15 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *   UUID, because `time()` repeats within a second).
  * - A site stores the generation it was set up for (`{slug}_activated`,
  *   autoloaded, so the common request costs no query).
- * - A site whose generation differs claims itself with `add_option()`, so only one
- *   of two concurrent first requests runs `activate()`.
- * - A claim older than ten minutes belongs to a request that died.
- * - A failed `activate()` keeps its claim and is retried when the claim expires.
+ * - A site whose generation differs takes the lock `{slug}_lock_activate`
+ *   ({@see \Zestry\WPToolkit\Kernel\Lock}). Of two concurrent first requests,
+ *   only one runs `activate()`. `add_option()` cannot claim, since it is
+ *   `INSERT ... ON DUPLICATE KEY UPDATE`.
+ * - Under the lock the marker is read again from the database. A request that
+ *   finished meanwhile wrote it after this request's option cache was filled.
+ * - A lock older than ten minutes belongs to a request that died, and the next
+ *   request takes it over.
+ * - A failed `activate()` keeps the lock, so the retry waits until it expires.
  *   The exception is reported as a warning, because an exception thrown on a
  *   visitor's request would fatal every page.
  * - A single-site activation writes no marker, because nothing reads it there.
@@ -75,20 +80,34 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  *     public function activate( bool $network_wide ): void {
  *         $this->with( Migrations::class )->run_pending();
- *         flush_rewrite_rules();
+ *         $this->reset_rewrite_rules();
  *     }
  *
  *     public function deactivate( bool $network_wide ): void {
  *         wp_clear_scheduled_hook( 'acme-plugin-daily' );
- *         flush_rewrite_rules();
+ *         $this->reset_rewrite_rules();
+ *     }
+ *
+ *     private function reset_rewrite_rules(): void {
+ *         if ( ms_is_switched() ) {
+ *             delete_option( 'rewrite_rules' );   // rebuilt on that site's next request
+ *         } else {
+ *             flush_rewrite_rules();
+ *         }
  *     }
  * }
  * ```
  *
+ * On a network, `activate()` and `deactivate()` can run inside `switch_to_blog()`.
+ * There `flush_rewrite_rules()` writes the current site's rules into the other
+ * site. Delete the `rewrite_rules` option instead, as `reset_rewrite_rules()` does.
+ *
+ * `wp zt make activation` writes the declaration under the plugin's loaded hook:
+ *
  * ```
  * // bootstrap.php
  * return array(
- *     Activation::class,
+ *     'acme-plugin_loaded' => array( Activation::class ),
  * );
  * ```
  *
@@ -112,9 +131,9 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
  *
  * acme_plugin();   // <- runs now, ahead of activate_{plugin}
  *
- * // Deferring that call is what breaks it. By `plugins_loaded` the
- * // activate_{plugin} action has already fired, so activate() never runs and
- * // on_boot() reports it with _doing_it_wrong():
+ * // Deferring that call is what breaks it. WordPress includes the file to
+ * // activate it after plugins_loaded has fired, so acme_plugin() never runs in
+ * // that request. activate() never runs, and nothing reports it:
  * //
  * //     add_action( 'plugins_loaded', 'acme_plugin' );
  * ```
@@ -139,6 +158,15 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 abstract class ActivationHandler extends Module implements Bootable {
 
 	/**
+	 * How long a site waits before a failed `activate()` is tried again, in seconds.
+	 *
+	 * It is also how long the lock of a request that died blocks the site.
+	 *
+	 * @var int
+	 */
+	private const RETRY_DELAY = 10 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Runs the plugin's activation tasks for one site.
 	 *
 	 * One site is always active when it is called, so it never has to think about
@@ -153,7 +181,8 @@ abstract class ActivationHandler extends Module implements Bootable {
 	 *
 	 * If it throws on a site's first request, the page still loads. The failure is
 	 * reported as a PHP warning under `WP_DEBUG`, and the site is tried again about
-	 * ten minutes later.
+	 * ten minutes later. If it throws for a new site, the site is still created and
+	 * its first request tries again.
 	 *
 	 * `$network_wide` says that the plugin was activated for the whole network. Use it
 	 * to seed something once and not per site. The per-site work is the same either
@@ -201,9 +230,9 @@ abstract class ActivationHandler extends Module implements Bootable {
 	/**
 	 * Registers this module's activation and deactivation callbacks.
 	 *
-	 * After `activate_{plugin}` has fired, the activation callback cannot bind, and
-	 * the method emits a developer warning. Deactivation is still registered,
-	 * because that hook fires on a later request.
+	 * When `activate_{plugin}` already fired in this request, the activation callback
+	 * cannot bind, and the method calls `_doing_it_wrong()`. That happens only when
+	 * `run()` comes after the activation hook in the same request.
 	 *
 	 * @return void
 	 *
@@ -292,7 +321,7 @@ abstract class ActivationHandler extends Module implements Bootable {
 	 * Sets this site up if the network was activated since the site last was.
 	 *
 	 * It runs on `init`. It reads the autoloaded marker first, so only a site that
-	 * differs from the network pays for more. It claims the site before it runs
+	 * differs from the network pays for more. It takes a lock before it runs
 	 * `activate()`, so two simultaneous first requests run it once.
 	 *
 	 * @return void
@@ -306,15 +335,21 @@ abstract class ActivationHandler extends Module implements Bootable {
 			return;
 		}
 
-		if ( ! $this->is_network_active() || ! $this->claim_site() ) {
+		if ( ! $this->is_network_active() ) {
 			return;
 		}
 
-		// Another request may have finished between the read and the claim.
-		\wp_load_alloptions( true );
+		$lock = new Lock( $this->get_plugin()->get_namespaced_name( 'lock_activate' ), self::RETRY_DELAY );
+
+		if ( ! $lock->acquire() ) {
+			return;
+		}
+
+		// Another request may have finished after this request's option cache was filled, so read the database.
+		$this->forget_marker();
 
 		if ( \get_option( $this->get_marker_option() ) === $generation ) {
-			\delete_option( $this->get_claim_option() );
+			$lock->release();
 
 			return;
 		}
@@ -322,29 +357,21 @@ abstract class ActivationHandler extends Module implements Bootable {
 		try {
 			$this->activate( true );
 		} catch ( \Throwable $e ) {
-			// Let nothing propagate: this runs on a visitor's request, and a broken activation would fatal every page.
-			// Keep the claim, so the next try happens when the claim expires and not on every request.
-			\wp_trigger_error(
-				static::class . '::activate',
-				\esc_html(
-					\sprintf(
-						'activate() failed for site %d and will be retried: %s',
-						\get_current_blog_id(),
-						$e->getMessage()
-					)
-				),
-				E_USER_WARNING
-			);
+			// Keep the lock, so the next try happens when the lock expires and not on every request.
+			$this->report_failed_activation( $e );
 
 			return;
 		}
 
 		$this->mark_site();
-		\delete_option( $this->get_claim_option() );
+		$lock->release();
 	}
 
 	/**
 	 * Sets up a site created after the plugin was network-activated.
+	 *
+	 * A failing `activate()` does not stop the site from being created. The
+	 * failure is a PHP warning, and the site's first request tries again.
 	 *
 	 * @param \WP_Site $site The new site.
 	 * @return void
@@ -356,7 +383,13 @@ abstract class ActivationHandler extends Module implements Bootable {
 			return;
 		}
 
-		$this->activate_site( (int) $site->blog_id );
+		try {
+			$this->activate_site( (int) $site->blog_id );
+		} catch ( \Throwable $e ) {
+			// The exception would leave wp_insert_site(), after the site was created, as a fatal error.
+			// The site stays unmarked, so finish_activation() tries again on its first request.
+			$this->report_failed_activation( $e, (int) $site->blog_id );
+		}
 	}
 
 	/**
@@ -392,30 +425,48 @@ abstract class ActivationHandler extends Module implements Bootable {
 	}
 
 	/**
-	 * Takes the right to set the current site up, or finds it already taken.
+	 * Makes the next read of the site's marker go to the database.
 	 *
-	 * `add_option()` fails when the option exists, so only one request wins. A claim
-	 * older than ten minutes belongs to a request that died, and the method replaces
-	 * it.
+	 * The marker autoloads, so the request's copy of every autoloaded option is
+	 * dropped with it.
 	 *
-	 * @return bool Whether this request holds the claim.
+	 * @return void
 	 */
-	private function claim_site(): bool {
-		if ( \add_option( $this->get_claim_option(), \time(), '', false ) ) {
-			return true;
+	private function forget_marker(): void {
+		$name = $this->get_marker_option();
+
+		\wp_cache_delete( 'alloptions', 'options' );
+		\wp_cache_delete( $name, 'options' );
+
+		$missing = \wp_cache_get( 'notoptions', 'options' );
+
+		if ( \is_array( $missing ) && isset( $missing[ $name ] ) ) {
+			unset( $missing[ $name ] );
+			\wp_cache_set( 'notoptions', $missing, 'options' );
 		}
+	}
 
-		\wp_load_alloptions( true );
-		\wp_cache_delete( $this->get_claim_option(), 'options' );
-		$taken = (int) \get_option( $this->get_claim_option() );
-
-		if ( $taken > \time() - 10 * MINUTE_IN_SECONDS ) {
-			return false;
-		}
-
-		\delete_option( $this->get_claim_option() );
-
-		return \add_option( $this->get_claim_option(), \time(), '', false );
+	/**
+	 * Reports a failed `activate()` as a PHP warning.
+	 *
+	 * WordPress shows the warning only under `WP_DEBUG`.
+	 *
+	 * @param \Throwable $e       What `activate()` threw.
+	 * @param int|null   $site_id The site it failed for; the current site when null.
+	 * @return void
+	 */
+	private function report_failed_activation( \Throwable $e, ?int $site_id = null ): void {
+		\wp_trigger_error(
+			static::class . '::activate',
+			\esc_html(
+				\sprintf(
+					'activate() failed for site %d and will be retried: %s',
+					$site_id ?? \get_current_blog_id(),
+					$e->getMessage()
+				)
+			),
+			E_USER_WARNING
+		);
 	}
 
 	/**
@@ -434,15 +485,6 @@ abstract class ActivationHandler extends Module implements Bootable {
 	 */
 	private function get_marker_option(): string {
 		return $this->get_plugin()->get_namespaced_name( 'activated' );
-	}
-
-	/**
-	 * Returns the site option that one request holds while it sets the site up.
-	 *
-	 * @return string
-	 */
-	private function get_claim_option(): string {
-		return $this->get_plugin()->get_namespaced_name( 'activating' );
 	}
 
 	/**
@@ -466,8 +508,9 @@ abstract class ActivationHandler extends Module implements Bootable {
 	/**
 	 * Reports that activation was missed.
 	 *
-	 * `register_activation_hook()` reports nothing when it binds too late. Without
-	 * this report, an entry file that defers `run()` looks as if it worked.
+	 * `register_activation_hook()` reports nothing when it binds too late. An entry
+	 * file that defers `run()` to `plugins_loaded` never gets here on the
+	 * activation request. So this report cannot cover that case.
 	 *
 	 * @return void
 	 */

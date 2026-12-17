@@ -16,7 +16,7 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  */
 final class FileTransientsTest extends TestCase {
 
-	private const FILTER = 'zestry_test_file_transients_enabled';
+	private const FILTER = 'zestry-test_file_transients_enabled';
 
 	public function tear_down(): void {
 		$this->store( true )->flush();

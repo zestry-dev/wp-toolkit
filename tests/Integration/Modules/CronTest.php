@@ -30,7 +30,7 @@ final class CronTest extends TestCase {
 	public function tear_down(): void {
 		set_current_screen( 'front' );
 		remove_filter( 'wp_doing_cron', '__return_true' );
-		remove_all_filters( 'zestry_test_cron_check_schedules' );
+		remove_all_filters( 'zestry-test_cron_check_schedules' );
 
 		foreach ( array( 'cleanup', 'custom', 'flaky', 'concurrent', 'bad-recurrence' ) as $name ) {
 			wp_clear_scheduled_hook( 'zestry-test_' . $name );
@@ -137,7 +137,7 @@ final class CronTest extends TestCase {
 	 * a host keeping cron in a table, that question is a query.
 	 */
 	public function test_a_request_that_does_not_check_binds_the_hook_but_does_not_schedule(): void {
-		add_filter( 'zestry_test_cron_check_schedules', '__return_false' );
+		add_filter( 'zestry-test_cron_check_schedules', '__return_false' );
 		$this->write_schedule(
 			'cleanup',
 			"public function recurrence(): string { return 'daily'; }\n"
@@ -159,7 +159,7 @@ final class CronTest extends TestCase {
 		set_current_screen( 'front' );
 		$decided = null;
 		add_filter(
-			'zestry_test_cron_check_schedules',
+			'zestry-test_cron_check_schedules',
 			static function ( bool $check ) use ( &$decided ): bool {
 				$decided = $check;
 
@@ -182,7 +182,7 @@ final class CronTest extends TestCase {
 		add_filter( 'wp_doing_cron', '__return_true' );
 		$decided = null;
 		add_filter(
-			'zestry_test_cron_check_schedules',
+			'zestry-test_cron_check_schedules',
 			static function ( bool $check ) use ( &$decided ): bool {
 				$decided = $check;
 

@@ -163,7 +163,7 @@ function zestry_read_module( string $path ): ?array {
 	 */
 	$setup_hook = preg_match( '/^\s*\*?\s*@setup-hook\s+(\S+)/m', $docblock, $hook_match )
 		? $hook_match[1]
-		: 'acme_plugin_loaded';
+		: 'acme-plugin_loaded';
 
 	/*
 	 * Only the discovery guard names a base class a *file* must return. Matching
@@ -1046,10 +1046,10 @@ function zestry_generate_module_pages( string $root ): int {
 
 			// The plugin's own action is composed from the slug, so a reader
 			// whose plugin is not the sample one needs telling which half moves.
-			if ( 'acme_plugin_loaded' === $module['setup_hook'] ) {
-				$page[] = '`acme_plugin_loaded` is your plugin\'s own action, fired at the end of `run()`'
-					. ' once every module is built — `{slug}_loaded`, so a plugin slugged `acme-crm`'
-					. ' spells it `acme_crm_loaded`. It is the earliest heading that still has the whole'
+			if ( 'acme-plugin_loaded' === $module['setup_hook'] ) {
+				$page[] = '`acme-plugin_loaded` is your plugin\'s own action, fired at the end of `run()`'
+					. ' once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm`'
+					. ' spells it `acme-crm_loaded`. It is the earliest heading that still has the whole'
 					. ' plugin behind it.';
 				$page[] = '';
 			}

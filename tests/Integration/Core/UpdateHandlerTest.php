@@ -33,11 +33,11 @@ final class UpdateHandlerTest extends TestCase {
 		// A listener on the plugin's log hook, so the deliberate failures below
 		// report there instead of falling back to error_log() and filling the
 		// test output with expected errors.
-		add_action( 'zestry-update-log', '__return_null' );
+		add_action( 'zestry-update_log', '__return_null' );
 	}
 
 	public function tear_down(): void {
-		remove_action( 'zestry-update-log', '__return_null' );
+		remove_action( 'zestry-update_log', '__return_null' );
 
 		SeamUpdate::$calls = array();
 		delete_option( 'zestry-update_update_' );
@@ -423,6 +423,91 @@ final class UpdateHandlerTest extends TestCase {
 	}
 
 	/**
+	 * Listed under a heading that fires while the plugin file loads, the check
+	 * would call current_user_can() before pluggable.php exists, a fatal error on
+	 * every request. Under cli_init, which fires during init, it would run before
+	 * the init callbacks. It waits for wp_loaded instead.
+	 */
+	public function test_a_heading_before_wp_loaded_waits_for_wp_loaded(): void {
+		global $wp_actions;
+
+		unset( $wp_actions['wp_loaded'] );
+		remove_all_actions( 'wp_loaded' );
+
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array(), SpyUpdate::$calls, 'Nothing runs before wp_loaded.' );
+
+		do_action( 'wp_loaded' );
+
+		$this->assertSame( array( array( null, '1.0.0' ) ), SpyUpdate::$calls );
+	}
+
+	/**
+	 * WordPress includes the plugin file to activate it after admin_init, so a
+	 * handler under admin_init is built at once, before activate_{plugin} fires.
+	 * The check waits for the next request, so update() never runs first.
+	 *
+	 * Its own process: WP_SANDBOX_SCRAPING cannot be undefined once set.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @return void
+	 */
+	public function test_the_request_that_activates_the_plugin_does_not_run_the_update(): void {
+		if ( ! defined( 'WP_SANDBOX_SCRAPING' ) ) {
+			define( 'WP_SANDBOX_SCRAPING', true );
+		}
+
+		$this->boot_at( '1.0.0' );
+
+		$this->assertSame( array(), SpyUpdate::$calls );
+		$this->assertFalse( get_option( 'zestry-update_version' ) );
+	}
+
+	/**
+	 * WP-CLI never fires admin_init. Listed under `admin_init|cli_init`, the
+	 * handler is built on cli_init, runs the check with no user, and a command
+	 * reaches it with get() to update a site.
+	 */
+	public function test_under_wp_cli_the_handler_is_built_on_cli_init_and_a_command_reaches_it(): void {
+		wp_set_current_user( 0 );
+		file_put_contents( $this->entry_file, "<?php\n/*\nPlugin Name: Zestry Test\nVersion: 3.0.0\n*/\n" );
+
+		$plugin = ( new CliPlugin( $this->entry_file, 'zestry-update' ) )
+			->declare_multiple( array( 'admin_init|cli_init' => array( SpyUpdate::class ) ) )
+			->run();
+
+		$this->assertSame( array(), SpyUpdate::$calls, 'Nothing is built before either hook fires.' );
+
+		do_action( 'cli_init' );
+
+		$this->assertSame( array( array( null, '3.0.0' ) ), SpyUpdate::$calls, 'cli_init runs the check, with no user.' );
+
+		// What a command does: reach the handler and run the check.
+		SpyUpdate::$calls = array();
+		$handler          = $plugin->get( SpyUpdate::class );
+
+		if ( ! is_multisite() ) {
+			delete_option( 'zestry-update_version' );
+			$handler->maybe_update();
+
+			$this->assertSame( array( array( null, '3.0.0' ) ), SpyUpdate::$calls );
+
+			return;
+		}
+
+		// On a network, the command updates another site by ID.
+		$site_id = (int) self::factory()->blog->create();
+		$handler->update_site( $site_id );
+
+		$this->assertSame( array( array( null, '3.0.0' ) ), SpyUpdate::$calls );
+		$this->assertSame( '3.0.0', get_blog_option( $site_id, 'zestry-update_version' ) );
+
+		wp_delete_site( $site_id );
+	}
+
+	/**
 	 * The booted handler, for reading what the last run recorded.
 	 *
 	 * @return SpyUpdate
@@ -577,5 +662,15 @@ class NotCliPlugin extends Plugin {
 
 	public function is_wp_cli(): bool {
 		return false;
+	}
+}
+
+/**
+ * A plugin running under WP-CLI, as `wp` runs it.
+ */
+class CliPlugin extends Plugin {
+
+	public function is_wp_cli(): bool {
+		return true;
 	}
 }

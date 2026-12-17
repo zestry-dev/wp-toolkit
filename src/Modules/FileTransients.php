@@ -45,8 +45,8 @@ use Zestry\WPToolkit\Kernel\Helpers\Str;
  * {@see is_available()} says which case you are in. {@see get_unavailable_reason()}
  * says why, in a sentence you can show an administrator.
  *
- * The `{slug}_file_transients_enabled` filter (with the slug's dashes as
- * underscores) receives that answer and can change it:
+ * The `{slug}_file_transients_enabled` filter receives that answer and can change
+ * it. The slug keeps its dashes, as in `acme-plugin_file_transients_enabled`:
  *
  * - `false` turns the files off.
  * - `true` uses them even without OPcache, which is slower than a transient.
@@ -408,7 +408,7 @@ class FileTransients extends Module implements Bootable {
 		}
 
 		return \sprintf(
-			/* translators: %s: a filter name, such as acme_plugin_file_transients_enabled. */
+			/* translators: %s: a filter name, such as acme-plugin_file_transients_enabled. */
 			\__( 'The %s filter turned the files off.', 'zestry-toolkit' ),
 			$this->get_filter_name()
 		);
@@ -793,8 +793,6 @@ class FileTransients extends Module implements Bootable {
 	 * @return string The filter name.
 	 */
 	private function get_filter_name(): string {
-		// The same conversion as Plugin::get_loaded_hook(): a slug's only
-		// separator is a single dash.
-		return \str_replace( '-', '_', $this->get_plugin()->get_slug() ) . '_file_transients_enabled';
+		return $this->get_plugin()->get_namespaced_name( 'file_transients_enabled' );
 	}
 }

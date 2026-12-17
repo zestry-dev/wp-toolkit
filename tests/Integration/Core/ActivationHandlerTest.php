@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\Core;
 
 use Zestry\WPToolkit\Kernel\Abstracts\ActivationHandler;
+use Zestry\WPToolkit\Kernel\Lock;
 use Zestry\WPToolkit\Tests\Support\TestCase;
 
 /**
@@ -99,19 +100,24 @@ final class ActivationHandlerTest extends TestCase {
 		$spy->activated_sites = array();
 
 		$claims = 0;
-		add_action(
-			'add_option_' . $this->plugin->get_namespaced_name( 'activating' ),
-			static function () use ( &$claims ): void {
+		$lock   = $this->plugin->get_namespaced_name( 'lock_activate' );
+		$count  = static function ( string $query ) use ( &$claims, $lock ): string {
+			if ( str_starts_with( $query, 'INSERT IGNORE' ) && str_contains( $query, "'{$lock}'" ) ) {
 				++$claims;
 			}
-		);
+
+			return $query;
+		};
+		add_filter( 'query', $count );
 
 		switch_to_blog( $other );
 		$spy->finish_activation();
 		$spy->finish_activation();
 		restore_current_blog();
+		remove_filter( 'query', $count );
 
-		$this->assertSame( 1, $claims, 'A site already set up does not even claim itself.' );
+		$this->assertSame( 1, $claims, 'A site already set up does not even take the lock.' );
+		$this->assertFalse( get_blog_option( $other, $lock ), 'The lock is released once the site is set up.' );
 
 		$this->assertSame( array( $other ), $spy->activated_sites );
 		$this->assertSame( $spy->get_generation(), get_blog_option( $other, $this->plugin->get_namespaced_name( 'activated' ) ) );
@@ -191,11 +197,11 @@ final class ActivationHandlerTest extends TestCase {
 	 * @group ms-required
 	 * @return void
 	 */
-	public function test_a_throwing_activate_is_reported_not_thrown_and_retried_after_the_claim_expires(): void {
+	public function test_a_throwing_activate_is_reported_not_thrown_and_retried_after_the_lock_expires(): void {
 		$spy     = $this->get_network_spy();
 		$other   = (int) self::factory()->blog->create();
 		$marker  = $this->plugin->get_namespaced_name( 'activated' );
-		$claim   = $this->plugin->get_namespaced_name( 'activating' );
+		$claim   = $this->plugin->get_namespaced_name( 'lock_activate' );
 		$warning = array();
 		$spy->run_activation( true );
 
@@ -214,7 +220,7 @@ final class ActivationHandlerTest extends TestCase {
 
 		try {
 			$spy->finish_activation();
-			// A second request while the claim is held does not try again.
+			// A second request while the lock is held does not try again.
 			$spy->throw_in_activate = false;
 			$spy->finish_activation();
 		} finally {
@@ -226,11 +232,11 @@ final class ActivationHandlerTest extends TestCase {
 		$this->assertStringContainsString( 'boom', $warning[0][1] );
 		$this->assertStringContainsString( (string) $other, $warning[0][1] );
 		$this->assertFalse( get_option( $marker ), 'A failed site is not marked.' );
-		$this->assertNotFalse( get_option( $claim ), 'The claim is kept.' );
-		$this->assertSame( array(), $spy->activated_sites, 'The held claim stops an immediate retry.' );
+		$this->assertNotFalse( get_option( $claim ), 'The lock is kept.' );
+		$this->assertSame( array(), $spy->activated_sites, 'The held lock stops an immediate retry.' );
 
-		// Age the claim past its ten minutes.
-		update_option( $claim, time() - 11 * MINUTE_IN_SECONDS );
+		// Age the lock past its ten minutes: the stored value starts with its expiry time.
+		update_option( $claim, ( time() - MINUTE_IN_SECONDS ) . '|died|1' );
 		$spy->finish_activation();
 		restore_current_blog();
 
@@ -250,11 +256,112 @@ final class ActivationHandlerTest extends TestCase {
 		$spy->activated_sites = array();
 
 		switch_to_blog( $other );
-		add_option( $this->plugin->get_namespaced_name( 'activating' ), time() );
+		$elsewhere = new Lock( $this->plugin->get_namespaced_name( 'lock_activate' ), MINUTE_IN_SECONDS );
+		$this->assertTrue( $elsewhere->acquire() );
 		$spy->finish_activation();
+		$elsewhere->release();
 		restore_current_blog();
 
 		$this->assertSame( array(), $spy->activated_sites );
+	}
+
+	/**
+	 * Two first requests: the second loaded its options before the first marked
+	 * the site, then finds the lock free once the first released it. It must read
+	 * the marker from the database, not from its own option cache.
+	 *
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_site_another_request_finished_meanwhile_is_not_set_up_again(): void {
+		global $wpdb;
+
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->run_activation( true );
+		$spy->activated_sites = array();
+
+		switch_to_blog( $other );
+		$marker = $this->plugin->get_namespaced_name( 'activated' );
+
+		// This request has read its options: the marker is missing.
+		$this->assertFalse( get_option( $marker ) );
+
+		// The other request finishes and marks the site, behind this request's cache.
+		$wpdb->insert(
+			$wpdb->options,
+			array(
+				'option_name'  => $marker,
+				'option_value' => $spy->get_generation(),
+				'autoload'     => 'on',
+			)
+		);
+
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array(), $spy->activated_sites, 'activate() ran once, in the other request.' );
+	}
+
+	/**
+	 * A failing activate() on a new site must not take wp_insert_site() down:
+	 * the site exists by then, and its first request tries again.
+	 *
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_a_throwing_activate_on_a_new_site_is_reported_and_the_site_is_still_created(): void {
+		$spy = $this->get_network_spy();
+		$spy->run_activation( true );
+		$spy->throw_in_activate = true;
+		$spy->activated_sites   = array();
+		$warning                = array();
+
+		set_error_handler(
+			static function ( int $level, string $message ) use ( &$warning ): bool {
+				$warning[] = array( $level, $message );
+
+				return true;
+			},
+			E_USER_WARNING
+		);
+
+		try {
+			$new = (int) self::factory()->blog->create();
+		} finally {
+			restore_error_handler();
+		}
+
+		$this->assertGreaterThan( 0, $new, 'The site is created.' );
+		$this->assertCount( 1, $warning );
+		$this->assertStringContainsString( 'boom', $warning[0][1] );
+		$this->assertStringContainsString( (string) $new, $warning[0][1] );
+		$this->assertFalse( get_blog_option( $new, $this->plugin->get_namespaced_name( 'activated' ) ), 'The new site is not marked.' );
+
+		// Its first request tries again.
+		$spy->throw_in_activate = false;
+		switch_to_blog( $new );
+		$spy->finish_activation();
+		restore_current_blog();
+
+		$this->assertSame( array( $new ), $spy->activated_sites );
+	}
+
+	/**
+	 * activate_site() is what a command calls, so it still throws for the caller.
+	 *
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_activate_site_still_throws_for_its_caller(): void {
+		$spy   = $this->get_network_spy();
+		$other = (int) self::factory()->blog->create();
+		$spy->throw_in_activate = true;
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'boom' );
+
+		$spy->activate_site( $other );
 	}
 
 	/**

@@ -37,8 +37,8 @@ use Zestry\WPToolkit\Modules\Path;
  *   run on a front-end page view.
  * - The module calls `wp_schedule_event()` only when the event is not
  *   scheduled, so it never stacks duplicates.
- * - The `{slug}_cron_check_schedules` filter changes which requests check. Write
- *   the slug with its dashes as underscores.
+ * - The `{slug}_cron_check_schedules` filter changes which requests check. The
+ *   slug keeps its dashes, as in `acme-plugin_cron_check_schedules`.
  *
  * > [!IMPORTANT]
  * > **WP-Cron has no background process, so an event can fire late or never.**
@@ -342,7 +342,7 @@ class Cron extends Module implements Bootable {
 	 *
 	 * Core keeps its own events scheduled, so cron runs regularly and a missing
 	 * event comes back within one cron cycle. The `{slug}_cron_check_schedules`
-	 * filter (slug with dashes as underscores) can change which requests check.
+	 * filter can change which requests check.
 	 *
 	 * @return void
 	 *
@@ -733,8 +733,6 @@ class Cron extends Module implements Bootable {
 	private function is_scheduling_request(): bool {
 		$default = \is_admin() || \wp_doing_cron() || ( \defined( 'WP_CLI' ) && \WP_CLI );
 
-		// The same conversion as Plugin::get_loaded_hook(): a slug's only
-		// separator is a single dash.
-		return (bool) \apply_filters( \str_replace( '-', '_', $this->get_plugin()->get_slug() ) . '_cron_check_schedules', $default ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
+		return (bool) \apply_filters( $this->get_plugin()->get_namespaced_name( 'cron_check_schedules' ), $default ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 	}
 }

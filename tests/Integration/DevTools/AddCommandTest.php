@@ -419,7 +419,7 @@ final class AddCommandTest extends TestCase {
 		// say when it boots -- `add` writes the plugin's own loaded action,
 		// which is what makes the entry complete without a hand-edit.
 		$this->assertStringContainsString(
-			sprintf( "'%s_loaded' => array(", str_replace( '-', '_', basename( $this->target_plugin_dir ) ) ),
+			sprintf( "'%s_loaded' => array(", basename( $this->target_plugin_dir ) ),
 			$bootstrap,
 			'The heading says when it boots.'
 		);

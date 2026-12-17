@@ -100,7 +100,7 @@ class ModuleException extends \RuntimeException {
 	 * registry, and its feature is absent.
 	 *
 	 * @param string $module The module class asked for.
-	 * @param string $hook   The hook it boots on.
+	 * @param string $hook   The hook it boots on. Several hooks arrive joined by "` or `".
 	 * @return self
 	 *
 	 * @internal

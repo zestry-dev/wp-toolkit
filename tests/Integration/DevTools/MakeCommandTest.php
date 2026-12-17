@@ -376,9 +376,9 @@ final class MakeCommandTest extends TestCase {
 
 		$this->assertStringContainsString( 'Update::class', $bootstrap );
 		$this->assertStringContainsString(
-			"'admin_init' => array(",
+			"'admin_init|cli_init' => array(",
 			$bootstrap,
-			'The heading is the timing, and a Bootable module left at the top level throws at run().'
+			'The heading is the timing: admin_init in wp-admin, cli_init under WP-CLI, which never fires admin_init.'
 		);
 	}
 

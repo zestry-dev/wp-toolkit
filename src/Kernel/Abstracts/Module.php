@@ -93,7 +93,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * ```
  * // bootstrap.php
  * return array(
- *     'acme_plugin_loaded' => array(
+ *     'acme-plugin_loaded' => array(
  *         Shortcode::class,
  *     ),
  * );

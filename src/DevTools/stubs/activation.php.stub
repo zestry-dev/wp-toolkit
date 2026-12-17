@@ -35,8 +35,16 @@ class {{class_name}} extends ActivationHandler {
 	 * @return void
 	 */
 	public function activate( bool $network_wide ): void {
-		// Create a table with dbDelta(), seed a default option, or flush
-		// rewrite rules after registering a post type.
+		// Create a table with dbDelta(), or seed a default option.
+		//
+		// To reset rewrite rules, check for a switched site first. There, delete
+		// the option: flush_rewrite_rules() would write the wrong site's rules.
+		//
+		// if ( \ms_is_switched() ) {
+		//     \delete_option( 'rewrite_rules' );
+		// } else {
+		//     \flush_rewrite_rules();
+		// }
 	}
 
 	/**

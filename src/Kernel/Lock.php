@@ -65,6 +65,13 @@ namespace Zestry\WPToolkit\Kernel;
 final class Lock {
 
 	/**
+	 * The longest option name the options table holds, in characters.
+	 *
+	 * @var int
+	 */
+	public const MAX_OPTION_NAME_LENGTH = 191;
+
+	/**
 	 * The value this request wrote, while it holds the lock.
 	 */
 	private ?string $value = null;
@@ -85,13 +92,31 @@ final class Lock {
 	/**
 	 * @param string $option_name The option row the lock is kept in.
 	 * @param int    $ttl         Seconds the lock is trusted without being renewed.
+	 * @throws \InvalidArgumentException When the option name is longer than the options table holds.
 	 *
 	 * @internal Use {@see Plugin::with_lock()}.
+	 *
+	 * @rationale
+	 * `INSERT IGNORE` stores a longer name cut short, with only a warning. Every
+	 * other statement matches the full name, so it finds no row, and that lock
+	 * could never be taken again. Hashing the name would hide which work the row
+	 * locks, so a long name throws.
 	 */
 	public function __construct(
 		private readonly string $option_name,
 		private readonly int $ttl
 	) {
+		if ( \mb_strlen( $option_name, 'UTF-8' ) > self::MAX_OPTION_NAME_LENGTH ) {
+			throw new \InvalidArgumentException(
+				\sprintf(
+					'The lock option name "%s" is %d characters long, and the options table holds at most %d. Give the lock a shorter name.',
+					\esc_html( $option_name ),
+					(int) \mb_strlen( $option_name, 'UTF-8' ),
+					(int) self::MAX_OPTION_NAME_LENGTH
+				)
+			);
+		}
+
 		$this->token = \bin2hex( \random_bytes( 8 ) );
 	}
 

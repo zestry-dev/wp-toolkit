@@ -134,7 +134,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array(\n"
+				. "\t'zestry-test_loaded' => array(\n"
 				. "\t\t\\Zestry\\WPToolkit\\Tests\\Integration\\Core\\OrderProbeTwo::class,\n"
 				. "\t\t\\Zestry\\WPToolkit\\Tests\\Integration\\Core\\OrderProbeOne::class,\n"
 				. "\t),\n);\n"
@@ -167,7 +167,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\ForeignThrowingProbe::class ),\n);\n"
+				. "\t'zestry-test_loaded' => array( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\ForeignThrowingProbe::class ),\n);\n"
 		);
 
 		$this->plugin->bootstrap( $this->plugin_dir . '/bootstrap.php' );
@@ -197,7 +197,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array(\n"
+				. "\t'zestry-test_loaded' => array(\n"
 				. "\t\t\\Zestry\\WPToolkit\\Tests\\Integration\\Core\\ThrowingProbe::class,\n"
 				. "\t\t\\Zestry\\WPToolkit\\Tests\\Integration\\Core\\OrderProbeOne::class,\n"
 				. "\t),\n);\n"
@@ -232,7 +232,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array(\n"
+				. "\t'zestry-test_loaded' => array(\n"
 				. "\t\t\\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe::class => static function ( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe \$probe ): void {\n"
 				. "\t\t\t\$GLOBALS['zestry_bootstrap_ran'] = true;\n"
 				. "\t\t},\n"
@@ -260,18 +260,21 @@ final class PluginTest extends TestCase {
 	public function test_configure_alone_does_not_declare_a_module(): void {
 		$GLOBALS['zestry_bootstrap_ran'] = false;
 
-		$this->plugin->configure(
-			BootstrapProbe::class,
-			static function ( $module ): void {
-				$GLOBALS['zestry_bootstrap_ran'] = true;
-			}
-		);
+		$configurator = static function ( $module ): void {
+			$GLOBALS['zestry_bootstrap_ran'] = true;
+		};
+
+		$this->plugin->configure( BootstrapProbe::class, $configurator );
 
 		$this->plugin->run();
 
 		$this->assertFalse( $GLOBALS['zestry_bootstrap_ran'], 'Configuring does not declare it.' );
 
-		$this->plugin->declare_multiple( array( 'zestry_test_loaded' => array( BootstrapProbe::class ) ) )->get( BootstrapProbe::class );
+		// A declaration after run() throws, so a second plugin declares it in time.
+		( new Plugin( $this->entry_file, 'zestry-test' ) )
+			->configure( BootstrapProbe::class, $configurator )
+			->declare_multiple( array( 'zestry-test_loaded' => array( BootstrapProbe::class ) ) )
+			->get( BootstrapProbe::class );
 
 		$this->assertTrue( $GLOBALS['zestry_bootstrap_ran'], 'Declaring it is what runs the callback.' );
 		unset( $GLOBALS['zestry_bootstrap_ran'] );
@@ -285,7 +288,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe::class ),\n"
+				. "\t'zestry-test_loaded' => array( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe::class ),\n"
 				. ");\n"
 		);
 
@@ -336,7 +339,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe::class ),\n"
+				. "\t'zestry-test_loaded' => array( \\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe::class ),\n"
 				. ");\n"
 		);
 
@@ -401,7 +404,7 @@ final class PluginTest extends TestCase {
 		$this->write_plugin_file(
 			'bootstrap.php',
 			"<?php\nreturn array(\n"
-				. "\t'zestry_test_loaded' => array(\n"
+				. "\t'zestry-test_loaded' => array(\n"
 				. "\t\t\\Zestry\\WPToolkit\\Tests\\Integration\\Core\\BootstrapProbe::class => static function ( \$probe ): void {\n"
 				. "\t\t\t\$GLOBALS['zestry_configured'] = true;\n"
 				. "\t\t},\n"
@@ -724,7 +727,7 @@ final class PluginTest extends TestCase {
 		$received = null;
 
 		add_action(
-			'zestry_test_loaded',
+			'zestry-test_loaded',
 			static function ( $plugin ) use ( &$received ): void {
 				$received = $plugin;
 			}
@@ -736,6 +739,18 @@ final class PluginTest extends TestCase {
 		$this->assertSame( $this->plugin, $returned, 'run() returns the plugin for chaining.' );
 	}
 
+	/**
+	 * One rule for every name the plugin builds: the slug as written, `_`, then
+	 * the name. A dashed slug used to be underscored in the loaded hook only.
+	 */
+	public function test_the_loaded_hook_keeps_the_slug_as_written(): void {
+		$plugin = new Plugin( $this->entry_file, 'acme-crm2' );
+
+		$this->assertSame( 'acme-crm2_loaded', $plugin->get_loaded_hook() );
+		$this->assertSame( $plugin->get_namespaced_name( 'loaded' ), $plugin->get_loaded_hook() );
+		$this->assertSame( $plugin->get_loaded_hook(), Plugin::get_loaded_hook_of( 'acme-crm2' ) );
+	}
+
 	public function test_a_second_run_throws(): void {
 		$plugin = new Plugin( $this->entry_file, 'zestry-run-twice' );
 		$plugin->run();
@@ -744,6 +759,57 @@ final class PluginTest extends TestCase {
 		$this->expectExceptionMessage( 'zestry-run-twice: run() was called a second time.' );
 
 		$plugin->run();
+	}
+
+	/**
+	 * run() schedules each module once. A module declared afterwards would never
+	 * boot on its hook, and a get() would build it ahead of that hook.
+	 */
+	public function test_a_declaration_after_run_throws(): void {
+		$plugin = new Plugin( $this->entry_file, 'zestry-late' );
+		$plugin->run();
+
+		$this->expectException( \LogicException::class );
+		$this->expectExceptionMessage( 'zestry-late: ' . BootstrapProbe::class . ' was declared after run().' );
+
+		$plugin->declare( BootstrapProbe::class, 'admin_init' );
+	}
+
+	public function test_a_list_declared_after_run_throws(): void {
+		$plugin = new Plugin( $this->entry_file, 'zestry-late' );
+		$plugin->run();
+
+		$this->expectException( \LogicException::class );
+		$this->expectExceptionMessage( 'declared after run()' );
+
+		$plugin->declare_multiple( array( 'init' => array( BootstrapProbe::class => static function (): void {} ) ) );
+	}
+
+	public function test_configuring_a_module_that_is_already_built_throws(): void {
+		$plugin = ( new Plugin( $this->entry_file, 'zestry-late' ) )->declare( Path::class );
+		$plugin->run();
+
+		$this->expectException( \LogicException::class );
+		$this->expectExceptionMessage( Path::class . ' is already built' );
+
+		$plugin->configure( Path::class, static function (): void {} );
+	}
+
+	public function test_configuring_a_declared_module_before_its_build_still_works(): void {
+		$plugin = ( new Plugin( $this->entry_file, 'zestry-late' ) )->declare( BootstrapProbe::class, 'zestry-late-not-yet' );
+		$plugin->run();
+
+		$ran = false;
+		$plugin->configure(
+			BootstrapProbe::class,
+			static function () use ( &$ran ): void {
+				$ran = true;
+			}
+		);
+
+		do_action( 'zestry-late-not-yet' );
+
+		$this->assertTrue( $ran, 'A module still waiting for its hook takes a configurator.' );
 	}
 
 	/**
@@ -770,12 +836,12 @@ final class PluginTest extends TestCase {
 		$listener = static function () use ( &$accessor ): void {
 			$accessor();
 		};
-		add_action( 'zestry_accessor_loaded', $listener );
+		add_action( 'zestry-accessor_loaded', $listener );
 
 		try {
 			$plugin = $accessor();
 		} finally {
-			remove_action( 'zestry_accessor_loaded', $listener );
+			remove_action( 'zestry-accessor_loaded', $listener );
 		}
 
 		$this->assertSame( 1, $built );

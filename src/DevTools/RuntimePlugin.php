@@ -16,6 +16,7 @@ namespace Zestry\WPToolkit\DevTools;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Kernel\Plugin;
 
 /**
  * Finds the `Plugin` the consuming plugin built for itself, if it built one.
@@ -180,7 +181,7 @@ class RuntimePlugin extends Module {
 			return (string) $running->get_loaded_hook();
 		}
 
-		return \str_replace( '-', '_', $this->get_slug_or_default( $plugin_root ) ) . '_loaded';
+		return Plugin::get_loaded_hook_of( $this->get_slug_or_default( $plugin_root ) );
 	}
 
 	/**

@@ -40,7 +40,7 @@ return new class() extends MakeCommand {
 	 *
 	 *     # Generate lib/Modules/Update.php and declare it.
 	 *     $ wp zt make update-handler Update
-	 *     Declared in bootstrap.php under `admin_init`.
+	 *     Declared in bootstrap.php under `admin_init|cli_init`.
 	 *     Success: Created lib/Modules/Update.php
 	 *
 	 * @param array $args
@@ -52,18 +52,21 @@ return new class() extends MakeCommand {
 	}
 
 	/**
-	 * Declare the handler under `admin_init`.
+	 * Declare the handler under `admin_init|cli_init`.
 	 *
 	 * The heading is the timing. `UpdateHandler` has no hook setting of its own.
-	 * The plugin builds it when the heading fires, and building it runs the
-	 * version check.
+	 * The plugin builds it when the first of the two hooks fires, and building it
+	 * runs the version check.
 	 *
 	 * The line written here decides when the check runs. It sits in your own
 	 * file, where you can change it.
 	 *
-	 * `admin_init` is late enough that `init` has finished. It is narrow enough
-	 * that no front-end visitor carries the work. Every updater-driven update
-	 * redirects into wp-admin, so the next request reaches `admin_init`.
+	 * - `admin_init` is late enough that `init` has finished. It is narrow enough
+	 *   that no front-end visitor carries the work.
+	 * - Every updater-driven update redirects into wp-admin, so the next request
+	 *   reaches `admin_init`.
+	 * - WP-CLI never fires `admin_init`. `cli_init` runs the check there, and lets a
+	 *   command reach the handler with `get()`.
 	 *
 	 * @param string                                                          $name        The class name given on the command line.
 	 * @param string                                                          $plugin_root Absolute path to the consuming plugin's root.
@@ -71,7 +74,7 @@ return new class() extends MakeCommand {
 	 * @return void
 	 */
 	protected function after_write( string $name, string $plugin_root, array $config ): void {
-		$this->declare_generated_module( $name, $plugin_root, 'admin_init' );
+		$this->declare_generated_module( $name, $plugin_root, 'admin_init|cli_init' );
 	}
 
 	/**

@@ -127,7 +127,7 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  * // bootstrap.php
  * return array(
- *     'acme_plugin_loaded' => array(
+ *     'acme-plugin_loaded' => array(
  *         Queue::class => static function ( Queue $queue ): void {
  *             $queue->set_batch_size( 50 );
  *             $queue->set_time_limit( 20 );

@@ -124,6 +124,41 @@ final class LockTest extends TestCase {
 		$this->assertFalse( get_option( self::NAME ), 'Nor does the option cache keep a copy.' );
 	}
 
+	public function test_a_name_as_long_as_the_column_is_taken_and_released(): void {
+		$name = str_repeat( 'n', Lock::MAX_OPTION_NAME_LENGTH );
+
+		try {
+			$first = new Lock( $name, MINUTE_IN_SECONDS );
+
+			$this->assertTrue( $first->acquire() );
+			$first->release();
+
+			$this->assertTrue( ( new Lock( $name, MINUTE_IN_SECONDS ) )->acquire(), 'Released, so it can be taken again.' );
+		} finally {
+			delete_option( $name );
+		}
+	}
+
+	public function test_a_name_longer_than_the_column_throws_rather_than_locking_forever(): void {
+		// INSERT IGNORE would store the name cut short, and release() would then delete nothing.
+		$name = str_repeat( 'n', Lock::MAX_OPTION_NAME_LENGTH + 1 );
+
+		try {
+			$this->expectException( \InvalidArgumentException::class );
+			$this->expectExceptionMessage( 'at most 191' );
+
+			( new Lock( $name, MINUTE_IN_SECONDS ) )->acquire();
+		} finally {
+			delete_option( substr( $name, 0, Lock::MAX_OPTION_NAME_LENGTH ) );
+		}
+	}
+
+	public function test_with_lock_refuses_a_name_that_makes_the_option_too_long(): void {
+		$this->expectException( \InvalidArgumentException::class );
+
+		$this->plugin->with_lock( str_repeat( 'n', 200 ), static function (): void {} );
+	}
+
 	public function test_with_lock_skips_the_work_while_another_request_holds_it(): void {
 		$other = new Lock( 'zestry-test_lock_rebuild', MINUTE_IN_SECONDS );
 		$other->acquire();

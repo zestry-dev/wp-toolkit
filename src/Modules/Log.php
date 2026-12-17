@@ -37,7 +37,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
  * ```
  * // bootstrap.php
  * return array(
- *     'acme_plugin_loaded' => array(
+ *     'acme-plugin_loaded' => array(
  *         Log::class => static function ( Log $log ): void {
  *             $log->set_min_level( Log::LEVEL_WARNING );
  *         },

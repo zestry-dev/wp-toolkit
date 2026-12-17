@@ -36,7 +36,7 @@ final class ContainerTest extends TestCase {
 		// Nothing is built without being declared, and these fixtures are
 		// modules like any other.
 		$this->plugin->declare_multiple(
-			array( Path::class, 'zestry_test_loaded' => array( BootCounter::class, SelfWiringBooter::class ) )
+			array( Path::class, 'zestry-test_loaded' => array( BootCounter::class, SelfWiringBooter::class ) )
 		);
 	}
 
@@ -211,7 +211,7 @@ final class ContainerTest extends TestCase {
 		BootCounter::$boot_count = 0;
 
 		add_action(
-			'zestry_test_loaded',
+			'zestry-test_loaded',
 			function ( $plugin ) use ( &$announced ): void {
 				$announced = $plugin;
 				// The announcement is what builds everything listed under it, so
@@ -222,12 +222,49 @@ final class ContainerTest extends TestCase {
 		);
 
 		$returned = $this->plugin
-			->declare_multiple( array( 'zestry_test_loaded' => array( BootCounter::class ) ) )
+			->declare_multiple( array( 'zestry-test_loaded' => array( BootCounter::class ) ) )
 			->run();
 
 		$this->assertSame( $this->plugin, $announced, 'run() announces itself, passing the plugin.' );
 		$this->assertSame( $this->plugin, $returned, 'run() returns the plugin for chaining.' );
 		$this->assertSame( 1, BootCounter::$boot_count, 'A declared module is booted during run().' );
+	}
+
+	public function test_a_heading_naming_several_hooks_builds_on_whichever_fires_first(): void {
+		$plugin = ( new \Zestry\WPToolkit\Kernel\Plugin( $this->entry_file, 'zestry-either' ) )
+			->declare_multiple( array( 'zestry_first_hook|zestry_second_hook:5' => array( DeferredBooter::class ) ) )
+			->run();
+
+		$GLOBALS['zestry_boot_order'] = array();
+
+		try {
+			$plugin->get( DeferredBooter::class );
+			$this->fail( 'A module waiting for its hooks is not built early.' );
+		} catch ( ModuleException $e ) {
+			$this->assertStringContainsString( '`zestry_first_hook` or `zestry_second_hook`', $e->getMessage() );
+		}
+
+		do_action( 'zestry_second_hook' );
+		do_action( 'zestry_first_hook' );
+
+		$this->assertSame( array( 'on_boot' ), $GLOBALS['zestry_boot_order'], 'Built once, on the hook that fired first.' );
+		$this->assertInstanceOf( DeferredBooter::class, $plugin->get( DeferredBooter::class ) );
+
+		unset( $GLOBALS['zestry_boot_order'] );
+	}
+
+	public function test_a_heading_naming_a_hook_that_already_fired_builds_at_once(): void {
+		do_action( 'zestry_fired_hook' );
+
+		$GLOBALS['zestry_boot_order'] = array();
+
+		( new \Zestry\WPToolkit\Kernel\Plugin( $this->entry_file, 'zestry-either' ) )
+			->declare_multiple( array( 'zestry_unfired_hook|zestry_fired_hook' => array( DeferredBooter::class ) ) )
+			->run();
+
+		$this->assertSame( array( 'on_boot' ), $GLOBALS['zestry_boot_order'] );
+
+		unset( $GLOBALS['zestry_boot_order'] );
 	}
 }
 

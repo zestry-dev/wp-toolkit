@@ -128,7 +128,7 @@ abstract class TestCase extends WPTestCase {
 		}
 
 		if ( array() !== $acting ) {
-			$entries['zestry_test_loaded'] = $acting;
+			$entries['zestry-test_loaded'] = $acting;
 		}
 
 		return $entries;

@@ -28,12 +28,14 @@ class {{class_name}} extends UpdateHandler {
 	 * recorded last time. The two differ when new code is running, however the
 	 * code arrived.
 	 *
-	 * It runs when the plugin builds this module, on the `admin_init` heading it
-	 * is listed under in bootstrap.php.
+	 * It runs when the plugin builds this module. That happens on the first hook
+	 * of the `admin_init|cli_init` heading in bootstrap.php to fire.
 	 *
 	 * - It runs only for a user who can `manage_options`, or under WP-CLI. No
 	 *   visitor or subscriber carries the work.
 	 * - Two requests never run it at once.
+	 * - It never runs in the request that activates the plugin, so activate()
+	 *   always runs first.
 	 *
 	 * $previous is null when the site has no recorded version. That is a fresh
 	 * install, or a site from before this handler existed, and you cannot tell

@@ -80,15 +80,18 @@ class ModulesRepository {
 	/**
 	 * Boot hooks the bootstrap entries named, keyed by class.
 	 *
-	 * @var array<class-string, array{hook: string|null, priority: int|null}>
+	 * Each entry lists the hooks the module can be built on, with their priorities.
+	 * An empty list means the entry named no hook.
+	 *
+	 * @var array<class-string, list<array{0: string, 1: int}>>
 	 */
 	private array $boot_hooks = array();
 
 	/**
-	 * Modules waiting for their hook, and the hook each is waiting for.
+	 * Modules waiting for their hook, and the hooks each is waiting for.
 	 *
 	 * {@see get()} reads it. Asking for such a module too early throws an exception
-	 * that names the hook. The module is not built ahead of time.
+	 * that names the hooks. The module is not built ahead of time.
 	 *
 	 * @var array<class-string, string>
 	 */
@@ -114,18 +117,19 @@ class ModulesRepository {
 	 * as in `init:20`. When `$hook` is null, the plugin builds the module as
 	 * {@see run()} reaches it.
 	 *
+	 * `$hook` may name several hooks joined by `|`, as in `admin_init|cli_init`. The
+	 * plugin builds the module on whichever of them fires first.
+	 *
 	 * @param class-string $name     Module class name.
-	 * @param string|null  $hook     The hook to build it on, optionally `hook:priority`.
-	 * @param int          $priority The priority, when the hook does not carry one.
+	 * @param string|null  $hook     The hook to build it on, optionally `hook:priority`, or several joined by `|`.
+	 * @param int          $priority The priority, when a hook does not carry one.
 	 * @return $this
 	 */
 	public function declare_module( string $name, ?string $hook = null, int $priority = 10 ): self {
 		$this->declared[ $name ] ??= true;
 
 		if ( null !== $hook ) {
-			[ $parsed, $parsed_priority ] = self::parse_hook( $hook, $priority );
-
-			$this->set_boot_hook( $name, $parsed, $parsed_priority );
+			$this->set_boot_hook( $name, $hook, $priority );
 		}
 
 		return $this;
@@ -135,32 +139,49 @@ class ModulesRepository {
 	 * Stores a callback to run when a module is built.
 	 *
 	 * The callback runs after the module is constructed and before `on_boot()`, so
-	 * it can set what boot depends on.
+	 * it can set what boot depends on. A module that is already built would never
+	 * run it, so configuring one throws.
 	 *
 	 * @template T of object
 	 * @param class-string<T> $name         The class name to configure.
 	 * @param callable(T $instance, Plugin $plugin): void $configurator Callback receiving the instance and plugin.
 	 * @return void
+	 * @throws \LogicException When the module is already built.
 	 */
 	public function configure( string $name, callable $configurator ): void {
+		if ( isset( $this->built[ $name ] ) ) {
+			throw new \LogicException(
+				\sprintf(
+					'%s is already built, so a configurator given now would never run. Configure it before anything asks for it, in bootstrap.php or before run().',
+					\esc_html( $name )
+				)
+			);
+		}
+
 		$this->configurators[ $name ] = $configurator;
 	}
 
 	/**
 	 * Sets the hook that a declared module boots on.
 	 *
-	 * {@see declare_module()} calls it for an entry listed under a heading.
+	 * {@see declare_module()} calls it for an entry listed under a heading. The
+	 * hook takes the same forms as there: `init`, `init:20` or `admin_init|cli_init`.
 	 *
 	 * @param class-string $name     Module class name.
 	 * @param string|null  $hook     The hook to boot on, or null to build it as run() reaches it.
-	 * @param int|null     $priority The priority, or null for WordPress's default.
+	 * @param int|null     $priority The priority when a hook does not carry one, or null for WordPress's default.
 	 * @return $this
 	 */
 	public function set_boot_hook( string $name, ?string $hook, ?int $priority = null ): self {
-		$this->boot_hooks[ $name ] = array(
-			'hook'     => $hook,
-			'priority' => $priority,
-		);
+		$this->boot_hooks[ $name ] = array();
+
+		if ( null === $hook ) {
+			return $this;
+		}
+
+		foreach ( \explode( '|', $hook ) as $alternative ) {
+			$this->boot_hooks[ $name ][] = self::parse_hook( \trim( $alternative ), $priority ?? 10 );
+		}
 
 		return $this;
 	}
@@ -251,11 +272,11 @@ class ModulesRepository {
 		foreach ( \array_keys( $this->declared ) as $name ) {
 			$this->assert_boot_timing_declared( $name );
 
-			[ $hook, $priority ] = $this->get_boot_timing( $name );
+			$hooks = $this->boot_hooks[ $name ] ?? array();
 
-			if ( null === $hook || \did_action( $hook ) ) {
+			if ( array() === $hooks || $this->has_any_fired( $hooks ) ) {
 				/*
-				 * There is no hook, or the hook has already fired, as when an entry file runs
+				 * There is no hook, or a hook has already fired, as when an entry file runs
 				 * from a late hook or a test. Waiting for a hook that has fired waits forever,
 				 * so build the module now. The declaration then means "not before".
 				 */
@@ -263,16 +284,19 @@ class ModulesRepository {
 				continue;
 			}
 
-			$this->deferred[ $name ] = $hook;
+			$this->deferred[ $name ] = \implode( '` or `', \array_column( $hooks, 0 ) );
 
-			\add_action(
-				$hook,
-				function () use ( $name ): void {
-					unset( $this->deferred[ $name ] );
-					$this->get( $name );
-				},
-				$priority
-			);
+			// Bind every hook. The first one to fire builds the module, and the others find it built.
+			foreach ( $hooks as [ $hook, $priority ] ) {
+				\add_action(
+					$hook,
+					function () use ( $name ): void {
+						unset( $this->deferred[ $name ] );
+						$this->get( $name );
+					},
+					$priority
+				);
+			}
 		}
 	}
 
@@ -286,7 +310,7 @@ class ModulesRepository {
 	 * The heading gives the build time:
 	 *
 	 * ```
-	 * 'acme_plugin_loaded' => array( Shortcodes::class ),
+	 * 'acme-plugin_loaded' => array( Shortcodes::class ),
 	 * 'init'               => array( PostTypes::class ),
 	 * ```
 	 *
@@ -319,22 +343,19 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Returns the hook a declared module boots on, and its priority.
+	 * Returns whether any of a module's boot hooks has already fired.
 	 *
-	 * The answer comes from the bootstrap entry only. A bare entry never boots on a
-	 * hook that the file does not name.
-	 *
-	 * @param class-string $name The declared class name.
-	 * @return array{0: string|null, 1: int}
+	 * @param list<array{0: string, 1: int}> $hooks The hooks and their priorities.
+	 * @return bool
 	 */
-	private function get_boot_timing( string $name ): array {
-		if ( ! \array_key_exists( $name, $this->boot_hooks ) ) {
-			return array( null, 10 );
+	private function has_any_fired( array $hooks ): bool {
+		foreach ( $hooks as [ $hook ] ) {
+			if ( \did_action( $hook ) ) {
+				return true;
+			}
 		}
 
-		$declared = $this->boot_hooks[ $name ];
-
-		return array( $declared['hook'], $declared['priority'] ?? 10 );
+		return false;
 	}
 
 	/**

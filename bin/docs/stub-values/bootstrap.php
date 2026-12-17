@@ -12,5 +12,5 @@ declare( strict_types=1 );
  * headings using a hook name that is real rather than a placeholder.
  */
 return array(
-	'{{loaded_hook}}' => 'acme_plugin_loaded',
+	'{{loaded_hook}}' => 'acme-plugin_loaded',
 );
