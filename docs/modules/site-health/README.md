@@ -11,10 +11,8 @@ Puts your plugin on WordPress's Site Health screen.
 
 Two directories feed the two tabs:
 
-- A file in `resources/health-checks/` returns a `HealthCheck`. It
-appears on **Status** with a verdict.
-- A file in `resources/debug-sections/` returns a `DebugSection`. It
-appears on **Info** as a panel of values, with no verdict.
+- A file in `resources/health-checks/` returns a `HealthCheck`. It appears on **Status** with a verdict.
+- A file in `resources/debug-sections/` returns a `DebugSection`. It appears on **Info** as a panel of values, with no verdict.
 
 In both, the filename is the identifier: `api-key.php` becomes `{plugin-slug}_api-key`.
 

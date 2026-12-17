@@ -247,8 +247,7 @@ public function fields(): array
 Name the keys and the module reads them. It unslashes each submitted value and writes it through `Fields::set()`, so the field's `validate()` and `sanitize()` both apply.
 
 - A key the form did not submit is left alone and not written empty.
-- A field the current user may not write is skipped without a message.
-The field's own `can_edit()` applies, so listing a field here does not bypass it.
+- A field the current user may not write is skipped without a message. The field's own `can_edit()` applies, so listing a field here does not bypass it.
 
 ```php
 public function fields(): array {
@@ -308,10 +307,8 @@ public function can_edit( int $object_id, int $user_id ): bool
 
 This is checked before `save()`, on top of the nonce. The default asks whether the user can edit the object, which the screen required to show them the box.
 
-- To narrow it, call the default and add your condition:
-`parent::can_edit( $object_id, $user_id ) && ...`. Ask about `$user_id` with `user_can()`.
-- Each field listed in `fields()` is checked again on its own. The
-module skips it when the user may not write it.
+- To narrow it, call the default and add your condition: `parent::can_edit( $object_id, $user_id ) && ...`. Ask about `$user_id` with `user_can()`.
+- Each field listed in `fields()` is checked again on its own. The module skips it when the user may not write it.
 
 <br>
 

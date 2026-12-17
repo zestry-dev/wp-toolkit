@@ -17,10 +17,8 @@ The toolkit reads the constant too. While it is on, the [`icons-library`](../mod
 
 Without the constant, debug mode follows the site:
 
-- It is on where the environment type is `local` or `development`. wp-env
-and Local set that type.
-- It is off everywhere else, including a site at `localhost` without that
-type.
+- It is on where the environment type is `local` or `development`. wp-env and Local set that type.
+- It is off everywhere else, including a site at `localhost` without that type.
 
 `off` on a development site writes the constant as `false`, because removing it would leave debug mode on.
 

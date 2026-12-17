@@ -18,7 +18,9 @@ Needs the `cli` module, so run `wp zt add cli` first if you have not already.
 ## Options
 
 - **`<name>`**  
-  The local name, e.g. 'greet'. It becomes the filename (`{name}.php`) under `resources/commands/`. It may include `/` to nest the command under a command namespace, e.g. 'cache/clear'. A name is a leaf command or a command namespace, never both, because WP-CLI cannot attach subcommands to a command. So `resources/commands/cache.php` and `resources/commands/cache/` exclude each other, and the command refuses to write the second.
+  The local name, e.g. 'greet'. It becomes the filename (`{name}.php`) under `resources/commands/`. It may include `/` to nest the command under a command namespace, e.g. 'cache/clear'.
+
+  A name is a leaf command or a command namespace, never both, because WP-CLI cannot attach subcommands to a command. So `resources/commands/cache.php` and `resources/commands/cache/` exclude each other, and the command refuses to write the second.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.

@@ -15,12 +15,9 @@ On every request, the module binds that hook to the schedule's `run()`. WP-Cron 
 
 The module also checks that each event is scheduled:
 
-- The check runs in wp-admin, during a cron run and under WP-CLI. It does not
-run on a front-end page view.
-- The module calls `wp_schedule_event()` only when the event is not
-scheduled, so it never stacks duplicates.
-- The `{slug}_cron_check_schedules` filter changes which requests check. The
-slug keeps its dashes, as in `acme-plugin_cron_check_schedules`.
+- The check runs in wp-admin, during a cron run and under WP-CLI. It does not run on a front-end page view.
+- The module calls `wp_schedule_event()` only when the event is not scheduled, so it never stacks duplicates.
+- The `{slug}_cron_check_schedules` filter changes which requests check. The slug keeps its dashes, as in `acme-plugin_cron_check_schedules`.
 
 > [!IMPORTANT]
 > **WP-Cron has no background process, so an event can fire late or never.** An event fires only when a page load notices it is due. For time-sensitive work, set `define( 'DISABLE_WP_CRON', true );` and run `wp cron event run --due-now` from a real crontab.
@@ -98,12 +95,9 @@ WordPress has the intervals `'hourly'`, `'twicedaily'`, `'daily'` and `'weekly'`
 
 Call this from the module's configurator in `bootstrap.php`:
 
-- The module checks schedules as it boots. A schedule that names an
-unregistered interval throws.
-- Nothing catches that throw, so it breaks every admin, cron and `wp` request
-until the interval is registered.
-- Refer to the interval from `recurrence()` with
-`get_custom_interval_slug()`, so the name cannot drift from what was registered.
+- The module checks schedules as it boots. A schedule that names an unregistered interval throws.
+- Nothing catches that throw, so it breaks every admin, cron and `wp` request until the interval is registered.
+- Refer to the interval from `recurrence()` with `get_custom_interval_slug()`, so the name cannot drift from what was registered.
 
 <br>
 
@@ -156,10 +150,8 @@ public function schedule( string $name ): void
 The method:
 
 - loads the schedule as discovery does;
-- applies the same already-scheduled and recurrence-drift check as
-`register_schedules()`;
-- skips a schedule switched off by its `is_enabled()`, as discovery does,
-because nothing would listen when its event fired.
+- applies the same already-scheduled and recurrence-drift check as `register_schedules()`;
+- skips a schedule switched off by its `is_enabled()`, as discovery does, because nothing would listen when its event fired.
 
 It re-arms a cleared schedule without waiting for the next discovery pass.
 
@@ -195,8 +187,7 @@ Cron does not implement `ActivationHandler`, so nothing clears events automatica
 
 The method clears:
 
-- the event of every schedule file, switched off or not, because a switched-off
-schedule keeps the event it had;
+- the event of every schedule file, switched off or not, because a switched-off schedule keeps the event it had;
 - every event this module scheduled whose file is gone.
 
 <br>
@@ -222,12 +213,9 @@ This method reports. `unschedule_orphaned()` clears.
 What counts as an orphan:
 
 - Only events this module scheduled, because it records each one.
-- Never another plugin's event, even when its hook starts with this plugin's
-slug. `acme` and `acme-pro` both build `acme-pro-sync`, from `pro-sync` and `sync`.
-- An event scheduled before the module kept that record is recorded the next
-time its file is checked.
-- An event whose file was already gone by then is not recorded. Delete it once
-with `wp cron event delete`.
+- Never another plugin's event, even when its hook starts with this plugin's slug. `acme` and `acme-pro` both build `acme-pro-sync`, from `pro-sync` and `sync`.
+- An event scheduled before the module kept that record is recorded the next time its file is checked.
+- An event whose file was already gone by then is not recorded. Delete it once with `wp cron event delete`.
 - A hook due several times is reported once, at its first occurrence.
 
 <br>

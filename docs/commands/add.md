@@ -39,10 +39,8 @@ It writes no `webpack.config.js`, because `wp-scripts` finds every block by glob
 
 `add assets` writes the `webpack.config.js`, which lets one build produce blocks, entries and shared packages. A stock `wp-scripts` setup cannot do that. The JavaScript guide says why.
 
-- `--force` replaces this file too, because the module reads the manifest
-the build writes.
-- `add assets --force` brings a `webpack.config.js` from an older release up
-to date.
+- `--force` replaces this file too, because the module reads the manifest the build writes.
+- `add assets --force` brings a `webpack.config.js` from an older release up to date.
 
 ## Options
 

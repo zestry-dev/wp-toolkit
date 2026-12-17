@@ -14,8 +14,7 @@ It is the counterpart to `ActivationHandler`, for the half of the lifecycle that
 **WordPress has no update hook.**
 
 - `activate_{plugin}` does not fire on an update.
-- `upgrader_process_complete` fires for wp.org, an uploaded zip and
-`wp plugin update`. The old code is still in memory then, so the work it runs belongs to the release that was replaced.
+- `upgrader_process_complete` fires for wp.org, an uploaded zip and `wp plugin update`. The old code is still in memory then, so the work it runs belongs to the release that was replaced.
 - Neither hook fires for an FTP upload.
 
 This class compares versions instead, as WordPress does with `db_version`. It checks the `Version:` header of the loaded entry file against the version recorded when `update()` last completed. The two differ exactly when new code is running, whatever delivered it.
@@ -24,15 +23,11 @@ This class compares versions instead, as WordPress does with `db_version`. It ch
 
 The check runs when `bootstrap.php` builds the class, so the heading the class is listed under is its timing.
 
-- `wp zt make update-handler` writes `admin_init|cli_init`: the plugin builds
-the class on whichever of the two fires first.
-- The check runs once `init` has finished, so anything registered on `init` is
-available to `update()`.
-- An update through the WordPress updater ends in wp-admin, so the check runs
-on the next request.
+- `wp zt make update-handler` writes `admin_init|cli_init`: the plugin builds the class on whichever of the two fires first.
+- The check runs once `init` has finished, so anything registered on `init` is available to `update()`.
+- An update through the WordPress updater ends in wp-admin, so the check runs on the next request.
 - WP-CLI never fires `admin_init`, so `cli_init` builds the class there.
-- The check runs only for a user who can `manage_options`, or under WP-CLI.
-`admin_init` also fires for a visitor's or a subscriber's request to `admin-ajax.php` and `admin-post.php`.
+- The check runs only for a user who can `manage_options`, or under WP-CLI. `admin_init` also fires for a visitor's or a subscriber's request to `admin-ajax.php` and `admin-post.php`.
 
 ```php
 // bootstrap.php
@@ -43,10 +38,8 @@ An earlier heading, such as `'plugins_loaded'`, runs the check on any request by
 
 The check waits in two cases:
 
-- Under a heading that fires before `wp_loaded`, the check waits for
-`wp_loaded`. Such headings are `cli_init`, which WP-CLI fires during `init`, and the plugin's loaded hook. By `wp_loaded`, WordPress knows the user and every `init` callback has run.
-- While WordPress includes the plugin to activate it, the check waits for the
-next request. `update()` therefore never runs before `activate()`.
+- Under a heading that fires before `wp_loaded`, the check waits for `wp_loaded`. Such headings are `cli_init`, which WP-CLI fires during `init`, and the plugin's loaded hook. By `wp_loaded`, WordPress knows the user and every `init` callback has run.
+- While WordPress includes the plugin to activate it, the check waits for the next request. `update()` therefore never runs before `activate()`.
 
 The check runs under a lock, so two requests never run the work together. A request that arrives during the update leaves without running it. The lock does not make the work faster.
 
@@ -55,8 +48,7 @@ The check runs under a lock, so two requests never run the work together. A requ
 **The check is per site and lazy.** Each site records its own version and updates itself the first time somebody opens its dashboard.
 
 - `ActivationHandler` sets up sites the same lazy way.
-- A loop over every site here would risk the timeout that
-`wp_is_large_network()` exists to avoid.
+- A loop over every site here would risk the timeout that `wp_is_large_network()` exists to avoid.
 
 A site that nobody administers waits until somebody opens it. `update_site()` updates one site from a command or an action of your own. Under WP-CLI, the `cli_init` heading has built the class before your command runs:
 
@@ -131,8 +123,7 @@ protected function record_version( string $version ): void {
 `get_last_error()` and `record_error()` are the same pair for the failure message.
 
 - A group keeps this state from colliding with a setting of yours.
-- The group does not autoload unless you name it in `add_autoloaded_groups()`.
-Name it there, because the check reads it on every admin request.
+- The group does not autoload unless you name it in `add_autoloaded_groups()`. Name it there, because the check reads it on every admin request.
 
 ## You must implement
 
@@ -158,8 +149,7 @@ The first request that notices a changed version calls it. It is not called agai
 
 **Return `null` for "not now".** Nothing failed, so no notice shows.
 
-- The plugin does not record the version, and tries again once the lock's
-time has passed.
+- The plugin does not record the version, and tries again once the lock's time has passed.
 - A failure recorded earlier stays on screen until an attempt returns `true`.
 - For example, return it when a migration run already holds its lock.
 

@@ -104,10 +104,8 @@ public static function set( array &$data, string|array $path, mixed $value ): vo
 The method takes the array by reference and returns nothing.
 
 - It creates a step that does not exist.
-- It replaces a step that exists and is not an array. The path you give is
-the path you get.
-- It splits a string path on every dot, so `set()` and `get()` agree on
-`'a.b'`. Pass an array to write a key that has a dot in its name.
+- It replaces a step that exists and is not an array. The path you give is the path you get.
+- It splits a string path on every dot, so `set()` and `get()` agree on `'a.b'`. Pass an array to write a key that has a dot in its name.
 
 <br>
 
@@ -241,8 +239,7 @@ It tells you how to walk an array: you loop a numbered list and read a keyed arr
 "Numbered" means PHP's `array_is_list()`: the keys are `0, 1, 2…` in that order and nothing else. These arrays are associative here:
 
 - an array with gaps or out-of-order keys
-- **a map keyed by id**: PHP casts a numeric string key to an integer, so
-`array( '1' => 'a', '7' => 'b' )` has integer keys. You read it by name
+- **a map keyed by id**: PHP casts a numeric string key to an integer, so `array( '1' => 'a', '7' => 'b' )` has integer keys. You read it by name
 
 WordPress's `wp_is_numeric_array()` asks only whether any key is a string, so it calls that map numeric.
 

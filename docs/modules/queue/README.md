@@ -27,8 +27,7 @@ Every job belongs to a queue, named by `Job::queue()` and defaulting to `default
 
 - `process( 'mail' )` drains one queue.
 - `process()` drains every queue together.
-- Each queue can run on its own interval, and slow work in one queue does not
-hold up another.
+- Each queue can run on its own interval, and slow work in one queue does not hold up another.
 
 ```php
 // resources/schedules/drain-mail.php  -- every five minutes
@@ -44,8 +43,7 @@ $this->with( Queue::class )->process( 'reports' );
 
 Call it from one of these:
 
-- **A schedule.** It has WP-Cron's limit: an event fires only when a page
-load notices it is due. On a quiet site it fires late.
+- **A schedule.** It has WP-Cron's limit: an event fires only when a page load notices it is due. On a quiet site it fires late.
 - **A real crontab** running `wp {slug} queue work`.
 - **Your own code**, right after dispatching, when the work is short.
 
@@ -58,13 +56,10 @@ load notices it is due. On a quiet site it fires late.
 
 After a failed attempt:
 
-- The row goes back to `pending` at once. The next drain runs it once
-`Job::get_retry_delay()` has passed.
-- When `Job::get_max_attempts()` is reached, the row is marked `failed`
-and the error message is recorded.
+- The row goes back to `pending` at once. The next drain runs it once `Job::get_retry_delay()` has passed.
+- When `Job::get_max_attempts()` is reached, the row is marked `failed` and the error message is recorded.
 - Then `Job::failed()` is called.
-- Nothing deletes a failed row automatically.
-`wp {slug} queue list --status=failed` shows it, `wp {slug} queue retry` puts it back, and `purge()` deletes it.
+- Nothing deletes a failed row automatically. `wp {slug} queue list --status=failed` shows it, `wp {slug} queue retry` puts it back, and `purge()` deletes it.
 
 The attempt is counted **when the job is claimed**. A job that kills the PHP process still reaches `failed`. `release_stale_reservations()` reclaims its `reserved` row, and the count is already spent.
 
@@ -77,8 +72,7 @@ Run your migrations before dispatching anything. Until then, every call that tou
 A payload is stored as JSON, so it holds scalars and arrays:
 
 - A queue row can outlive the code that wrote it.
-- A `serialize()`d object whose class has changed fails far from where it was
-written.
+- A `serialize()`d object whose class has changed fails far from where it was written.
 - Put an id in the payload and load the object in `handle()`.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Job](#writing-a-job) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
@@ -231,12 +225,9 @@ public function set_time_limit( int $seconds ): void
 | **Return** | — |
 | **Throws** | — |
 
-- The check runs between jobs, never during one, because there is no safe
-point to interrupt a job.
-- The default is well under a typical PHP time limit. The run ends by
-choice and not by being killed.
-- PHP's `max_execution_time` caps the value at 80% when PHP has one. A
-generous value is harmless on a web request, and stays in effect under WP-CLI, which has no limit.
+- The check runs between jobs, never during one, because there is no safe point to interrupt a job.
+- The default is well under a typical PHP time limit. The run ends by choice and not by being killed.
+- PHP's `max_execution_time` caps the value at 80% when PHP has one. A generous value is harmless on a web request, and stays in effect under WP-CLI, which has no limit.
 
 <br>
 

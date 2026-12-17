@@ -12,8 +12,7 @@ Stores values in PHP files that OPcache holds in memory.
 It has the same four methods as `Transients`: `get`, `set`, `has` and `delete`. Each value is a PHP file that returns an array:
 
 - With OPcache, the array already sits in shared memory.
-- A transient of the same size is read from the database and unserialized
-every time.
+- A transient of the same size is read from the database and unserialized every time.
 - An example is an index of a remote catalog: large, and read often.
 
 **Files or nothing.** Without OPcache, each file is compiled again on every request. That is slower than the transient it replaces.
@@ -37,10 +36,8 @@ The module asks once per request.
 
 **Values:** arrays, strings, numbers, booleans and null, nested.
 
-- They come back exactly as stored, `false` and `null` included. `has()`
-tells a stored `null` from a missing key.
-- An object, a closure or a resource is not stored, because a file can only
-hold what `var_export()` writes. `_doing_it_wrong()` reports it.
+- They come back exactly as stored, `false` and `null` included. `has()` tells a stored `null` from a missing key.
+- An object, a closure or a resource is not stored, because a file can only hold what `var_export()` writes. `_doing_it_wrong()` reports it.
 - An empty key throws, as it does for `Transients`.
 
 **No transient hooks.** `Transients` calls `set_transient()`. WordPress's own `pre_transient_{$key}`, `set_transient_{$key}` and the other hooks fire, and an object-cache plugin sees every call.

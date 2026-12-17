@@ -13,8 +13,7 @@ Resource paths are contained in the plugin root:
 
 - A leading separator is trimmed.
 - A parent-directory (`..`) segment or a NUL byte is refused.
-- For a file that exists, the real target, after symlinks are resolved, must
-still sit inside the plugin.
+- For a file that exists, the real target, after symlinks are resolved, must still sit inside the plugin.
 
 So a path cannot resolve outside the plugin, even through a symlink. A refused path throws and does not return a falsy value. On the methods that offer it, pass `$allow_escape = true` to waive containment for a deliberate case.
 
@@ -78,8 +77,7 @@ public function get_plugin_url( string $path = '', array $query_args = array(), 
 Builds the URL of a plugin resource, with optional query arguments:
 
 - Each path segment is URL-encoded.
-- The path must stay inside the plugin root unless you pass
-`$allow_escape`.
+- The path must stay inside the plugin root unless you pass `$allow_escape`.
 
 Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
 
@@ -188,8 +186,7 @@ public function get_plugin_upload_url( string $path = '', array $query_args = ar
 Builds the URL of a resource in the plugin uploads directory:
 
 - Each path segment is URL-encoded, as in get_plugin_url().
-- The path must stay inside that directory unless you pass
-`$allow_escape`.
+- The path must stay inside that directory unless you pass `$allow_escape`.
 
 Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
 
@@ -211,10 +208,8 @@ public function get_plugin_protected_dir(): string
 
 The path is `wp-content/<slug>/protected`, without a trailing slash. On multisite it adds a folder per site (`protected/<blog id>`), because every site of a network shares wp-content. The method creates the directory if it does not exist, with two guards:
 
-- An `.htaccess` in `protected` that refuses every request. Apache obeys
-it.
-- An `index.php` holding only a comment, in each folder down to the
-site's own. A server that lists directories then lists nothing.
+- An `.htaccess` in `protected` that refuses every request. Apache obeys it.
+- An `index.php` holding only a comment, in each folder down to the site's own. A server that lists directories then lists nothing.
 
 nginx ignores `.htaccess`. There, each file exits unless WordPress loaded it, and that keeps its value from a visitor. `put_protected_file()` writes every file that way.
 
@@ -239,16 +234,11 @@ public function put_protected_file( string $name, mixed $value ): void
 
 The file is PHP that returns the value:
 
-- OPcache keeps it in memory, and `get_protected_file()` reads it
-back without unserializing.
-- Arrays, strings, numbers, booleans and null, nested, come back exactly
-as stored.
-- A value reaches the file only through `var_export()`, so it is always
-data.
-- The file is written to a temporary name and renamed into place. A reader
-never sees half of it.
-- Where OPcache is off, each read compiles the file again. For a large
-value that costs more than an option would.
+- OPcache keeps it in memory, and `get_protected_file()` reads it back without unserializing.
+- Arrays, strings, numbers, booleans and null, nested, come back exactly as stored.
+- A value reaches the file only through `var_export()`, so it is always data.
+- The file is written to a temporary name and renamed into place. A reader never sees half of it.
+- Where OPcache is off, each read compiles the file again. For a large value that costs more than an option would.
 
 The name is hashed into the file name, so it can hold anything. Every new name is a new file, so build names from a set you control.
 
@@ -363,8 +353,7 @@ public function get_plugin_content_url( string $folder = '', string $path = '', 
 Builds the URL of a resource in the plugin's wp-content directory (see get_plugin_content_dir()), from `content_url()`:
 
 - Each path segment is URL-encoded.
-- The path must stay inside that directory unless you pass
-`$allow_escape`.
+- The path must stay inside that directory unless you pass `$allow_escape`.
 - `$folder` must always stay inside wp-content.
 - The method does not create the directory.
 
@@ -416,8 +405,7 @@ public function include_file( string $file, array $data = array(), ?object $scop
 
 A PHP file that is data and not a class produces two things. PHP discards one of them, depending on how you call it:
 
-- `include` returns what the file returned and lets its output escape to
-the page.
+- `include` returns what the file returned and lets its output escape to the page.
 - Output buffering keeps the output and discards the return value.
 
 This method keeps both. `returned` is the value, and `buffer` is the output, exactly as written and not trimmed.

@@ -25,10 +25,8 @@ final class Editor extends Module implements Bootable {
 
 To run work on `init`, either of these does it:
 
-- List the module under the `init` heading in `bootstrap.php`. Then
-`on_boot()` itself runs on `init`.
-- Call `Module::on_wp_init()`
-from `on_boot()`. It works on either side of `init`.
+- List the module under the `init` heading in `bootstrap.php`. Then `on_boot()` itself runs on `init`.
+- Call `Module::on_wp_init()` from `on_boot()`. It works on either side of `init`.
 
 Requires `wp zt init` to have run in this plugin. A plain module is not discovered by anything, so it has no conventional directory.
 
@@ -41,10 +39,16 @@ The command does not declare a generated file that does not parse yet. It says s
 ## Options
 
 - **`<name>`**  
-  The class name, e.g. 'RequestLog'. It becomes the filename (`{name}.php`) and the class name. Give it exactly as it should appear after `class`. Unlike most types, it is NOT a kebab-case local name. The same holds for `abstract`, `activation`, `rule` and `update-handler`. Group related modules by qualifying the name: `Services/Mailer` writes `Modules/Services/Mailer.php` declaring `{namespace}\Modules\Services`. The destination is fixed, because PSR-4 ties a namespace to one directory and the name decides both.
+  The class name, e.g. 'RequestLog'. It becomes the filename (`{name}.php`) and the class name. Give it exactly as it should appear after `class`.
+
+  Unlike most types, it is NOT a kebab-case local name. The same holds for `abstract`, `activation`, `rule` and `update-handler`.
+
+  Group related modules by qualifying the name: `Services/Mailer` writes `Modules/Services/Mailer.php` declaring `{namespace}\Modules\Services`. The destination is fixed, because PSR-4 ties a namespace to one directory and the name decides both.
 
 - **`[--bootable]`**  
-  Give the module an `on_boot()` that the plugin calls when its hook fires. The command declares the module in `bootstrap.php` against the plugin's own `{slug}_loaded` action. The module then boots after every other module the plugin has. Leave the flag off for a module that your code calls itself.
+  Give the module an `on_boot()` that the plugin calls when its hook fires. The command declares the module in `bootstrap.php` against the plugin's own `{slug}_loaded` action.
+
+  The module then boots after every other module the plugin has. Leave the flag off for a module that your code calls itself.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.

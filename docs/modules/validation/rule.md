@@ -13,19 +13,15 @@ The shape comes from the property's type, never from a rule.
 
 A rule has three parts, and each is optional:
 
-- **`get_schema()`** returns what JSON Schema can say, such as
-`pattern`, `maxLength` and `enum`. The schema is published, so a caller reads the limit before sending anything. WordPress checks it.
-- **`check()`** covers what a schema cannot say, such as a post that
-exists. Return `null` when the value is fine, or the message saying what is wrong.
-- **`sanitize()`** cleans the value. It never refuses a value, because
-refusing is the job of `check()`. The schema is not checked again on the cleaned value, so leave a valid value valid.
+- **`get_schema()`** returns what JSON Schema can say, such as `pattern`, `maxLength` and `enum`. The schema is published, so a caller reads the limit before sending anything. WordPress checks it.
+- **`check()`** covers what a schema cannot say, such as a post that exists. Return `null` when the value is fine, or the message saying what is wrong.
+- **`sanitize()`** cleans the value. It never refuses a value, because refusing is the job of `check()`. The schema is not checked again on the cleaned value, so leave a valid value valid.
 
 **`sanitize()` runs first, and `check()` sees the cleaned value.** That is the value `handle()` gets, so a lookup in `check()` is about the value that is then used.
 
 On a route, an ability or an AJAX action, the order around authorization is:
 
-- The values are cleaned and bound before the caller is authorized, so the
-permission check can decide on them.
+- The values are cleaned and bound before the caller is authorized, so the permission check can decide on them.
 - Each `check()` waits until the caller is allowed in.
 
 A `sanitize()` must therefore be a pure clean of any value its schema accepts:
@@ -97,8 +93,7 @@ Shape keywords are refused: `type`, `items`, `properties`, `required` and `addit
 
 Every rule on a property must pass. Two rules may not state the same keyword, because a schema holds one of each.
 
-- `#[Slug, Length( max: 100 )]` is refused when `Slug` already states a
-`maxLength`.
+- `#[Slug, Length( max: 100 )]` is refused when `Slug` already states a `maxLength`.
 - Keep one, or write the combined limit as one rule.
 - For "either this or that", state `anyOf` in a single rule.
 

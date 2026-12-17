@@ -66,8 +66,7 @@ private function write( string $level, string $message, array $context = array()
 The one hook this module binds is for its siblings, not for extension:
 
 - `Cron` announces a failed event on a `{plugin-slug}_log` action.
-- `Cron` names a hook and not a class, so it works for a plugin that never
-added this module.
+- `Cron` names a hook and not a class, so it works for a plugin that never added this module.
 - When nothing listens, `Cron` falls back to `error_log()`.
 
 ## Changing the defaults

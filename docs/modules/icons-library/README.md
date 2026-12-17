@@ -19,11 +19,9 @@ A registered icon is available in three places:
 
 WordPress cleans every icon through `wp_kses()`, which keeps a few SVG elements and removes the rest:
 
-- WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`. An
-icon drawn as outlines renders empty.
+- WordPress 7.1 keeps `<svg>`, `<path>` and `<polygon>`, and drops `stroke`. An icon drawn as outlines renders empty.
 - WordPress 7.2 adds `<rect>`, `<circle>` and the stroke attributes.
-- On both versions, `<g>`, `<use>`, `<ellipse>` and any attribute outside a
-short list are removed.
+- On both versions, `<g>`, `<use>`, `<ellipse>` and any attribute outside a short list are removed.
 
 Export icons as filled paths if the plugin supports 7.1.
 
@@ -296,11 +294,9 @@ public function get( string $name, array $args = array(), ?string $collection = 
 
 Takes the local name and adds your namespace, so `get( 'arrow-right' )` renders `{plugin-slug}/arrow-right`. The markup comes back sanitized and ready to echo. `$args` takes these keys:
 
-- `size`: width and height in pixels, 24 by default. Pass `null` to keep the
-SVG's own dimensions.
+- `size`: width and height in pixels, 24 by default. Pass `null` to keep the SVG's own dimensions.
 - `class`: class names to add.
-- `label`: the text a screen reader announces. Without one, the icon is marked
-`aria-hidden`. That suits an icon beside its own label and not one standing alone.
+- `label`: the text a screen reader announces. Without one, the icon is marked `aria-hidden`. That suits an icon beside its own label and not one standing alone.
 
 An icon filed under one of your collections is still reached by its local name. Pass a collection only to tell two icons of the same name apart.
 

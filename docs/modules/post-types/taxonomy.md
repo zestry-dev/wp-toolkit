@@ -202,10 +202,8 @@ public function is_hierarchical(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-- A hierarchical taxonomy supports parent and child terms. The admin edits it
-with a checkbox tree, like WordPress's Category taxonomy.
-- A non-hierarchical taxonomy is flat. The admin edits it with a
-comma-separated tag input, like WordPress's Tag taxonomy.
+- A hierarchical taxonomy supports parent and child terms. The admin edits it with a checkbox tree, like WordPress's Category taxonomy.
+- A non-hierarchical taxonomy is flat. The admin edits it with a comma-separated tag input, like WordPress's Tag taxonomy.
 
 <br>
 

@@ -30,12 +30,9 @@ The five case methods call `_wp_to_kebab_case()` first. They agree with each oth
 
 Three methods differ from Laravel's on purpose:
 
-- An acronym stays whole. `snake( 'LaravelPHPFramework' )` gives
-`laravel_php_framework`, not `laravel_p_h_p_framework`.
-- `headline()` labels an identifier. Laravel's `title()`, which cases a whole
-sentence, has no counterpart here.
-- `limit()` counts its suffix towards the limit and keeps whole words. Laravel
-appends the suffix after the limit and takes a flag for words.
+- An acronym stays whole. `snake( 'LaravelPHPFramework' )` gives `laravel_php_framework`, not `laravel_p_h_p_framework`.
+- `headline()` labels an identifier. Laravel's `title()`, which cases a whole sentence, has no counterpart here.
+- `limit()` counts its suffix towards the limit and keeps whole words. Laravel appends the suffix after the limit and takes a flag for words.
 
 ## Methods
 
@@ -232,8 +229,7 @@ The method trims slashes from every segment before it joins them.
 
 - It does not matter which side carried a slash.
 - An empty segment adds nothing, so there is no doubled slash.
-- A leading slash on the first segment is kept, because it marks an absolute
-path.
+- A leading slash on the first segment is kept, because it marks an absolute path.
 
 ```php
 Str::join_path( $plugin_root, 'views/', '/emails/receipt.php' );

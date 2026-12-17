@@ -607,9 +607,20 @@ function zestry_unwrap_prose( string $prose ): string {
 		 * a paragraph opening with `**bold**` -- matching the latter as a list
 		 * would strand the rest of its sentence in a paragraph of its own.
 		 */
-		if ( preg_match( '/^\s{4,}\S/', $trimmed ) || preg_match( '/^\s*([-*+]\s|\d+\.\s|#{1,6}\s|\|)/', $trimmed ) ) {
+		if ( preg_match( '/^\s{4,}\S/', $trimmed ) || preg_match( '/^\s*(#{1,6}\s|\|)/', $trimmed ) ) {
 			$flush();
 			$out[] = $trimmed;
+			continue;
+		}
+
+		/*
+		 * A list item starts its own line, and its wrapped lines join it the
+		 * way a paragraph's do. Left on lines of their own they rendered, but
+		 * read as text at column 0 in the page's source.
+		 */
+		if ( preg_match( '/^\s*([-*+]\s|\d+\.\s)/', $trimmed ) ) {
+			$flush();
+			$buffer[] = $trimmed;
 			continue;
 		}
 
@@ -766,15 +777,18 @@ function zestry_extract_custom_tags( string $body ): array {
 		$after       = array();
 	};
 
-	$fenced = false;
+	$fenced     = false;
+	$will_fence = false;
+	$all_lines  = explode( "\n", $body );
 
-	foreach ( explode( "\n", $body ) as $line ) {
+	foreach ( $all_lines as $index => $line ) {
 		$trimmed = trim( $line );
 
 		if ( ! $fenced && preg_match( '/^@(setup|example)\s*(.*)$/', $trimmed, $match ) ) {
 			$flush();
-			$current = $match[1];
-			$caption = trim( $match[2] );
+			$current    = $match[1];
+			$caption    = trim( $match[2] );
+			$will_fence = zestry_block_has_fence( $all_lines, $index + 1 );
 			continue;
 		}
 
@@ -925,7 +939,13 @@ function zestry_extract_custom_tags( string $body ): array {
 			 * Once code has started, the old blank-line-then-prose rule still
 			 * closes an unfenced block.
 			 */
-			if ( array() === $code && ! zestry_looks_like_code( $line ) ) {
+			/*
+			 * A block with a fence somewhere ahead keeps everything before that
+			 * fence as description. Guessing here took a list item's indented
+			 * continuation for code, and the blank line after the list closed
+			 * the block before the real sample arrived.
+			 */
+			if ( array() === $code && ( $will_fence || ! zestry_looks_like_code( $line ) ) ) {
 				if ( '' !== $trimmed || array() !== $description ) {
 					$description[] = $line;
 				}
@@ -961,6 +981,31 @@ function zestry_extract_custom_tags( string $body ): array {
 		'examples' => $examples,
 		'body'     => implode( "\n", $rest ),
 	);
+}
+
+/**
+ * Whether a custom tag's block opens a ``` fence before the next tag.
+ *
+ * @param string[] $lines The docblock body's lines.
+ * @param int      $start Index of the line after the tag.
+ * @return bool True when a fence opens before the next tag or the end.
+ */
+function zestry_block_has_fence( array $lines, int $start ): bool {
+	$count = count( $lines );
+
+	for ( $i = $start; $i < $count; $i++ ) {
+		$trimmed = trim( $lines[ $i ] );
+
+		if ( str_starts_with( $trimmed, '```' ) ) {
+			return true;
+		}
+
+		if ( preg_match( '/^@\w+/', $trimmed ) ) {
+			return false;
+		}
+	}
+
+	return false;
 }
 
 /**

@@ -17,10 +17,8 @@ A baseline creates the final schema in one step. `wp zt migrations squash` gener
 
 **A baseline runs only on a site where no migration has ever run.** A site with a history has run some of these migrations, and the rest are pending. Only running the pending ones one by one gets it to the same schema.
 
-- **Fresh install.** The baseline runs. Every migration `subsumes()`
-names is recorded as run without being executed, and anything else runs as normal.
-- **Existing install.** The baseline is recorded as run *without* being
-executed, because the schema it describes is already here. The migrations it would have subsumed run individually, as they did before it existed.
+- **Fresh install.** The baseline runs. Every migration `subsumes()` names is recorded as run without being executed, and anything else runs as normal.
+- **Existing install.** The baseline is recorded as run *without* being executed, because the schema it describes is already here. The migrations it would have subsumed run individually, as they did before it existed.
 
 `Migrations::run_pending()` stays the one entry point either way.
 
@@ -33,8 +31,7 @@ executed, because the schema it describes is already here. The migrations it wou
 
 The explicit list makes the replacement exact:
 
-- A migration added later with a backdated filename is not in the list, so it
-still runs.
+- A migration added later with a backdated filename is not in the list, so it still runs.
 - A subsumed migration that has since been deleted is skipped.
 
 There is at most one baseline. Two on disk throw a `ManyBaselinesException`.
@@ -113,12 +110,9 @@ Name the table with `get_table()`, and do not compose the name yourself. The plu
 
 Afterwards the method checks that every table `dbDelta()` claimed to create exists, and throws when one does not. The check is needed because:
 
-- `dbDelta()` reports the statements it decided to run, not the ones that
-succeeded;
-- a `CREATE TABLE` that MySQL rejected would report success and create
-nothing;
-- `up()` would return without throwing, so the migration would be recorded as
-run and never retried.
+- `dbDelta()` reports the statements it decided to run, not the ones that succeeded;
+- a `CREATE TABLE` that MySQL rejected would report success and create nothing;
+- `up()` would return without throwing, so the migration would be recorded as run and never retried.
 
 <br>
 

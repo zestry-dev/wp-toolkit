@@ -94,24 +94,19 @@ function zestry_render_options( string $options ): string {
 			$block   = trim( (string) preg_replace( '/^\s*:?\s*---\s*$.*?^\s*:?\s*---\s*$/ms', '', $block ) );
 		}
 
-		$lines = array_values( array_filter( explode( "\n", $block ), 'strlen' ) );
+		$lines = explode( "\n", $block );
 
-		if ( array() === $lines ) {
+		if ( '' === trim( $lines[0] ) ) {
 			continue;
 		}
 
+		/*
+		 * The text keeps its paragraphs and lists. Joined into one line, a
+		 * list under an option read as "... run. - The namespace ... - The".
+		 */
 		$argument    = trim( (string) array_shift( $lines ) );
-		$description = trim(
-			implode(
-				' ',
-				array_map(
-					static function ( string $line ): string {
-						return trim( (string) preg_replace( '/^\s*:\s?/', '', $line ) );
-					},
-					$lines
-				)
-			)
-		);
+		$lines[0]    = (string) preg_replace( '/^\s*:\s?/', '', $lines[0] ?? '' );
+		$description = zestry_unwrap_prose( implode( "\n", $lines ) );
 
 		/*
 		 * A trailing "Defaults to ..." sentence states what the flag does when
@@ -120,15 +115,15 @@ function zestry_render_options( string $options ): string {
 		 * values, which are the same kind of fact.
 		 */
 		$description = (string) preg_replace(
-			'/\s+(Defaults to\b)/',
-			"  \n  $1",
+			'/ +(Defaults to\b)/',
+			"  \n$1",
 			$description,
 			1
 		);
 
 		if ( array() !== $accepts ) {
 			$description .= sprintf(
-				"  \n  Accepts %s.",
+				"  \nAccepts %s.",
 				implode(
 					', ',
 					array_map(
@@ -141,7 +136,9 @@ function zestry_render_options( string $options ): string {
 			);
 		}
 
-		$rendered[] = sprintf( "- **`%s`**  \n  %s", $argument, $description );
+		// Indented two spaces, so every paragraph stays inside the list item.
+		$description = (string) preg_replace( '/\n(?=[^\n])/', "\n  ", $description );
+		$rendered[]  = sprintf( "- **`%s`**  \n  %s", $argument, $description );
 	}
 
 	return implode( "\n\n", $rendered );

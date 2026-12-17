@@ -17,8 +17,7 @@ Fields register and protect meta. They render nothing.
 
 - The filename is the key.
 - `Field::subtypes()` says what the field attaches to.
-- Two folders may hold the same filename. That is how one key holds an
-integer on `book` and a string on `movie`.
+- Two folders may hold the same filename. That is how one key holds an integer on `book` and a string on `movie`.
 
 **A field holds one value per object.** To find posts by one of several values, use a taxonomy (see `Taxonomy`), not an array in a field.
 
@@ -28,8 +27,7 @@ integer on `book` and a string on `movie`.
 
 - a key that no file declares,
 - a key whose file switched itself off,
-- a key declared for a subtype other than the object's (another post type,
-for post meta).
+- a key declared for a subtype other than the object's (another post type, for post meta).
 
 A mistyped key passed to `get_post_meta()` returns `''`, which looks like a field nobody has filled in. The refusal prevents that.
 
@@ -212,11 +210,9 @@ The field's `sanitize()` shapes the value, and its `validate()` may then refuse 
 
 **Returns a `WP_Error` when the field refuses the value.** `Options`, `Globals` and `Transients` take anything, and a field is held to its own schema.
 
-- Check the return with `is_wp_error()` when the value came from a
-request.
+- Check the return with `is_wp_error()` when the value came from a request.
 - The message names the key and what was wrong, so a form can show it.
-- A plain `false` means nothing was written, and not because of a
-refusal. Usually the value is already stored.
+- A plain `false` means nothing was written, and not because of a refusal. Usually the value is already stored.
 
 **This checks no permission.** Check the current user before calling it, as WordPress does before a REST write.
 

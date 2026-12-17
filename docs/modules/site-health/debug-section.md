@@ -152,10 +152,8 @@ return array(
 );
 ```
 
-- `label` and `value` are required. A `value` may be an array, which is
-rendered as name/value pairs.
-- `debug` replaces the value in the copied text. Keep it short and
-untranslated, because you read the paste in your language.
+- `label` and `value` are required. A `value` may be an array, which is rendered as name/value pairs.
+- `debug` replaces the value in the copied text. Keep it short and untranslated, because you read the paste in your language.
 
 > [!CAUTION]
 > **`private` does not hide a value.** The administrator still sees it on screen, and `private` only leaves it out of the copied text. Never put a credential in a field.

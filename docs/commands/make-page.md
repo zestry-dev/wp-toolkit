@@ -12,8 +12,7 @@ The AdminPages module discovers it. On an admin request it walks your `resources
 The module registers the `AdminPage` each file returns through `add_menu_page()` or `add_submenu_page()`:
 
 - A file in a folder goes under the page of that folder.
-- WordPress menus are two levels deep, so deeper folders land under the
-top-level page.
+- WordPress menus are two levels deep, so deeper folders land under the top-level page.
 
 The page's slug becomes `?page={plugin-slug}_{name}`. It can hold only what a URL does not encode. The command writes any other name as one that survives and says what it wrote.
 

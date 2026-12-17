@@ -22,7 +22,9 @@ With neither flag, the abstract extends nothing and is a plain abstract class. I
 ## Options
 
 - **`<name>`**  
-  The class name, e.g. 'EntityField'. It becomes the filename (`{name}.php`) and the class name, so give it exactly as it should appear after `abstract class`. Qualify it to group: `Fields/EntityField` writes `Abstracts/Fields/EntityField.php`. The destination is fixed, because PSR-4 ties a namespace to one directory and the name decides both.
+  The class name, e.g. 'EntityField'. It becomes the filename (`{name}.php`) and the class name, so give it exactly as it should appear after `abstract class`. Qualify it to group: `Fields/EntityField` writes `Abstracts/Fields/EntityField.php`.
+
+  The destination is fixed, because PSR-4 ties a namespace to one directory and the name decides both.
 
 - **`[--for=<type>]`**  
   Extend the base class files of this `make` type return, e.g. `field`, `post-type`, `ability`.

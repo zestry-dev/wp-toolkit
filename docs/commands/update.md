@@ -19,14 +19,10 @@ The command touches nothing outside `Core/`. Your own modules live beside it, an
 
 Every file is in one of five states:
 
-- **unchanged**: matches what was copied, and upstream has not moved.
-Nothing to do.
-- **upstream**: upstream changed it and you have not. This is the update,
-and taking it loses nothing.
-- **missing**: recorded as copied and no longer on disk. The command writes
-it back with the upstream changes, without `--force`.
-- **edited**: you changed it and upstream has not. Replacing it would
-discard your work for no gain, so the command **keeps it as it is**.
+- **unchanged**: matches what was copied, and upstream has not moved. Nothing to do.
+- **upstream**: upstream changed it and you have not. This is the update, and taking it loses nothing.
+- **missing**: recorded as copied and no longer on disk. The command writes it back with the upstream changes, without `--force`.
+- **edited**: you changed it and upstream has not. Replacing it would discard your work for no gain, so the command **keeps it as it is**.
 - **conflict**: both changed. Only these need a decision.
 
 A missing file whose whole module you deleted is reported as removed, with the command that puts the module back. The command copies what the plugin has, so it never reintroduces a module you took out.
@@ -44,8 +40,7 @@ The command names conflicted files individually, because a fix from upstream wai
 Telling edited from upstream needs `zestry.lock.json`, written by `init` and every `add` since. A plugin that never committed it has none:
 
 - The command says so.
-- Every file that differs counts as `upstream`, **so your edits are
-replaced, not kept**.
+- Every file that differs counts as `upstream`, **so your edits are replaced, not kept**.
 - Run `--dry-run` first, and commit or set aside what you changed.
 
 The command names each module you copied that needs a module you have not copied. Each line carries the `wp zt add` command that fixes it. `update` never adds a module, so it only tells you.
@@ -72,10 +67,18 @@ The changes stop showing once the update has run. A conflicted file you keep sti
   Report and stop. Writes nothing, and exits zero whatever it finds.
 
 - **`[--force]`**  
-  Replace edited and conflicted files too, discarding those changes. - The command also deletes an edited file the toolkit no longer ships. - Without the flag, the command keeps all of these files. - With the flag, the command names edited files too, because this run would discard them.
+  Replace edited and conflicted files too, discarding those changes.
+
+  - The command also deletes an edited file the toolkit no longer ships.
+  - Without the flag, the command keeps all of these files.
+  - With the flag, the command names edited files too, because this run would discard them.
 
 - **`[--diff]`**  
-  Show what replacing each named file would change, as a unified diff: - An upstream file shows the upstream change. - A conflict shows what `--force` would do to your version. - With `--force`, the diff includes edited files.
+  Show what replacing each named file would change, as a unified diff:
+
+  - An upstream file shows the upstream change.
+  - A conflict shows what `--force` would do to your version.
+  - With `--force`, the diff includes edited files.
 
 - **`[--yes]`**  
   Answer the confirmation prompt affirmatively, for an unattended run.

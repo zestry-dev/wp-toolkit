@@ -290,11 +290,9 @@ public function is_shown_in_rest(): bool|array
 
 Anyone who can read the object can read a field in REST:
 
-- **Post meta:** anyone who can read the post, so the fields of a
-published post are public.
+- **Post meta:** anyone who can read the post, so the fields of a published post are public.
 - **Term meta:** anyone, because terms are public in REST.
-- **User meta:** anyone who can see the user in REST. An anonymous
-visitor can see a user who has published a post.
+- **User meta:** anyone who can see the user in REST. An anonymous visitor can see a user who has published a post.
 - **Comment meta:** anyone who can read the comment.
 
 Turn REST off for anything that must not be public.
@@ -305,10 +303,8 @@ A `context` in the `schema` you return here replaces that.
 
 Two things make a field invisible without an error:
 
-- **The post type must be in REST too.** A `PostType` here is by default,
-and `post` and `page` are. Another plugin's post type may not be.
-- **An `array` or `object` type needs a schema,** given as an array here
-with a `schema` key. Without one WordPress refuses to register the field.
+- **The post type must be in REST too.** A `PostType` here is by default, and `post` and `page` are. Another plugin's post type may not be.
+- **An `array` or `object` type needs a schema,** given as an array here with a `schema` key. Without one WordPress refuses to register the field.
 
 **The `schema` you give here is enforced on every write,** not only on the REST write. `minimum`, `maximum`, `enum`, `pattern`, `minItems` and the other keywords hold for `update_post_meta()`, a meta box and WP-CLI. That is `validate()` reading `get_schema()`.
 
@@ -344,8 +340,7 @@ Protection decides:
 
 - **The Custom Fields panel:** it lists unprotected keys only.
 - **Block bindings:** they refuse a protected key as a source.
-- **Who reads the field over REST:** only someone who can edit the object
-(see `is_shown_in_rest()`).
+- **Who reads the field over REST:** only someone who can edit the object (see `is_shown_in_rest()`).
 
 > [!NOTE]
 > **The answer is per object type, not per subtype.** WordPress passes the filter the object type only. A field on `page` alone answers for that key on every post type.

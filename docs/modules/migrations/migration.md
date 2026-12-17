@@ -125,12 +125,9 @@ Name the table with `get_table()`, and do not compose the name yourself. The plu
 
 Afterwards the method checks that every table `dbDelta()` claimed to create exists, and throws when one does not. The check is needed because:
 
-- `dbDelta()` reports the statements it decided to run, not the ones that
-succeeded;
-- a `CREATE TABLE` that MySQL rejected would report success and create
-nothing;
-- `up()` would return without throwing, so the migration would be recorded as
-run and never retried.
+- `dbDelta()` reports the statements it decided to run, not the ones that succeeded;
+- a `CREATE TABLE` that MySQL rejected would report success and create nothing;
+- `up()` would return without throwing, so the migration would be recorded as run and never retried.
 
 <br>
 

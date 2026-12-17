@@ -16,8 +16,7 @@ Each piece of work is queued separately. `Queue::dispatch( 'send-receipt', array
 A file at `resources/jobs/send-receipt.php` is not a receipt waiting to be sent. It is the code that sends one receipt:
 
 - It runs for every row, and again for each retry of a row.
-- Keep it stateless: a property set in `handle()` is visible to the next job in
-the same batch.
+- Keep it stateless: a property set in `handle()` is visible to the next job in the same batch.
 
 `wp zt make job <name>` generates a starting point.
 
@@ -155,8 +154,7 @@ The payload is what was passed to `dispatch()`, decoded from the JSON it was sto
 
 - `queue list` shows its message;
 - `failed()` can branch on its code;
-- a function such as `wp_remote_post()` returns one on failure, so you can
-return it unchanged.
+- a function such as `wp_remote_post()` returns one on failure, so you can return it unchanged.
 
 Return `true` on success. `wp_insert_post()` succeeds with an id, and `handle()` returns `bool|WP_Error`, so an id is a `TypeError` and the job runs again. Check with `is_wp_error()` and return `true`, as the generated job does.
 
@@ -166,8 +164,7 @@ Either way:
 
 - the attempt is counted;
 - the job goes back on the queue after `get_retry_delay()`;
-- when `get_max_attempts()` is spent, the row is marked `failed` and
-`failed()` is called;
+- when `get_max_attempts()` is spent, the row is marked `failed` and `failed()` is called;
 - one bad job never stops the rest of the batch.
 
 A retry re-runs the whole method, so a job that half-succeeded runs its first half again. Make the job safe to repeat, or check before acting.
@@ -252,8 +249,7 @@ A throw here is caught and logged, and the row stays as it is.
 
 The error is always a `WP_Error`, whichever way the job reported failure:
 
-- A thrown exception gives code `Queue::ERROR_EXCEPTION`, with the
-original under the `exception` key of the error data.
+- A thrown exception gives code `Queue::ERROR_EXCEPTION`, with the original under the `exception` key of the error data.
 - A bare `false` gives code `Queue::ERROR_FAILED`.
 - A returned `WP_Error` is passed on unchanged, code included.
 

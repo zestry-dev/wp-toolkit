@@ -19,19 +19,16 @@ A hook cannot close the gap between new code and its migration. WordPress swaps 
 
 A migrations directory contains PHP files named `{timestamp}-{description}.php`, such as `20260115120000-create-books-table.php`.
 
-- The timestamp is the sort key, so migrations run in the order you authored
-them.
+- The timestamp is the sort key, so migrations run in the order you authored them.
 - Each file returns a `Migration` instance.
 - The module calls `up()` once per site.
-- It records the filename without `.php` in a dedicated `Options` group, so a
-later run skips it.
+- It records the filename without `.php` in a dedicated `Options` group, so a later run skips it.
 
 That recorded name is the migration's identity. Renaming any part of the file, not only the timestamp, makes it a migration your site has never run. The next run runs it again.
 
 A rename leaves an orphan: a recorded name with no file.
 
-- `migrations list` shows the orphan as `orphaned`, next to the new filename's
-`pending` row with the same timestamp prefix.
+- `migrations list` shows the orphan as `orphaned`, next to the new filename's `pending` row with the same timestamp prefix.
 - `run_pending()` refuses the whole batch when it sees that pair.
 
 The status and the refusal only detect a rename. The identity is still the filename, and a `Migration` cannot declare its own identifier.
@@ -39,8 +36,7 @@ The status and the refusal only detect a rename. The identity is still the filen
 The module registers two commands:
 
 - `wp {slug} migrations run` runs every pending migration. It takes `--force`.
-- `wp {slug} migrations list` prints each identifier with the status `ran`,
-`pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`, default `table`.
+- `wp {slug} migrations list` prints each identifier with the status `ran`, `pending` or `orphaned`. It takes `--format=<table|csv|json|yaml|count>`, default `table`.
 
 `wp zt migrations squash` writes a [`Baseline`](baseline.md) from the schema your migrations produced. It belongs to the devtools, not to this module. It writes into your plugin's directory, which nothing a plugin ships may do.
 
@@ -192,8 +188,7 @@ public function get_orphaned_migrations(): array
 
 An orphan's file was renamed or deleted, and this method cannot tell which:
 
-- A rename is dangerous, because the migration is about to run a second time
-under its new name.
+- A rename is dangerous, because the migration is about to run a second time under its new name.
 - A deletion is usually deliberate.
 
 The identifiers come in the order they ran.
@@ -285,14 +280,10 @@ Nothing calls this method automatically. Call it from an `ActivationHandler::act
 
 Special cases:
 
-- A probable rename (`get_probable_renames()`) stops the batch before
-anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
-- A `Baseline` changes the run only on a site where nothing has ever run.
-The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
-- Two runs never overlap. A call made while another request is running
-migrations runs nothing and returns false.
-- A run whose request was killed holds its place after its last migration
-finished. It holds it for five minutes, or what `set_stale_run_threshold()` set. The next call after that takes over.
+- A probable rename (`get_probable_renames()`) stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
+- A `Baseline` changes the run only on a site where nothing has ever run. The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
+- Two runs never overlap. A call made while another request is running migrations runs nothing and returns false.
+- A run whose request was killed holds its place after its last migration finished. It holds it for five minutes, or what `set_stale_run_threshold()` set. The next call after that takes over.
 
 <br>
 

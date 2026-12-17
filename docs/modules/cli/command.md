@@ -146,8 +146,7 @@ final public function plain( string $text ): string
 
 Removes control characters and the carriage return. Line feeds and tabs stay.
 
-- An escape sequence hidden in a stored title uses control characters to
-recolour, move or clear the terminal.
+- An escape sequence hidden in a stored title uses control characters to recolour, move or clear the terminal.
 - A carriage return lets the rest of a line print over its start.
 
 log(), success(), error(), error_box(), warning(), debug(), confirm() and ask() already pass every message through this method. Call it yourself for text printed another way, such as the values of a row passed to `WP_CLI\Utils\format_items()`. It matters when they come from the database, a file or a remote source.

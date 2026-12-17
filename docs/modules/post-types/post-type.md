@@ -15,12 +15,9 @@ The post type's name comes from the file's name, not from this class. `resources
 
 Only `singular_name()` and `plural_name()` are required. `get_args()` builds the commonly needed label set from them.
 
-- Without that set, WordPress core derives only `name`, `singular_name`,
-`menu_name`, `all_items` and `archives` from your names.
-- Its other defaults read 'Add Post' and 'Search Posts', which is wrong for a
-custom post type.
-- Labels outside the set keep WordPress's defaults unless `labels()` supplies
-them: `name_admin_bar`, `parent_item_colon`, `items_list` and the `item_*` status strings.
+- Without that set, WordPress core derives only `name`, `singular_name`, `menu_name`, `all_items` and `archives` from your names.
+- Its other defaults read 'Add Post' and 'Search Posts', which is wrong for a custom post type.
+- Labels outside the set keep WordPress's defaults unless `labels()` supplies them: `name_admin_bar`, `parent_item_colon`, `items_list` and the `item_*` status strings.
 
 WordPress caps a post type name at 20 characters, in the `wp_posts.post_type` column and in `register_post_type()`. A plugin slug prefix leaves little room.
 
@@ -414,11 +411,9 @@ WordPress builds names such as `edit_{type}` and `delete_{type}s` from it. Retur
 
 For a capability type `book`, grant these:
 
-- `edit_books`, `edit_others_books`, `edit_published_books` and
-`edit_private_books`
+- `edit_books`, `edit_others_books`, `edit_published_books` and `edit_private_books`
 - `publish_books` and `read_private_books`
-- `delete_books`, `delete_others_books`, `delete_published_books` and
-`delete_private_books`
+- `delete_books`, `delete_others_books`, `delete_published_books` and `delete_private_books`
 
 A role that writes only its own posts gets the ones without `others`. WordPress checks each post's author and status against them, as `has_mapped_capabilities()` describes.
 

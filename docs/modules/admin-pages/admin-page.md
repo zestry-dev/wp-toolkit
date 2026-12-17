@@ -15,8 +15,7 @@ The module registers the page in the admin menu and calls render() when the page
 
 - `resources/admin-pages/settings.php` becomes `{plugin-slug}_settings`.
 - `resources/admin-pages/reports/index.php` becomes `{plugin-slug}_reports`.
-- The root `resources/admin-pages/index.php` becomes the bare
-`{plugin-slug}`.
+- The root `resources/admin-pages/index.php` becomes the bare `{plugin-slug}`.
 
 The module checks authorization before render(). The current user needs the capability() the page returns, and a POST needs a valid nonce. A page describes itself (title, capability, placement) and renders its markup.
 
@@ -276,17 +275,14 @@ public function parent(): ParentMenu|string|null
 Return one of these:
 
 - A ParentMenu case, to nest the page under a core WordPress menu.
-- A fully-qualified page slug, or an existing WordPress menu slug such as
-`edit.php`, to nest the page under that. Build a sibling's slug with `$this->get_page_slug( 'dashboard' )`.
-- Null, to use the folder-based placement. A nested file nests under the
-page of its top-level folder. A file at the root becomes a top-level menu.
+- A fully-qualified page slug, or an existing WordPress menu slug such as `edit.php`, to nest the page under that. Build a sibling's slug with `$this->get_page_slug( 'dashboard' )`.
+- Null, to use the folder-based placement. A nested file nests under the page of its top-level folder. A file at the root becomes a top-level menu.
 
 Admin menus are two levels deep, so `dashboard/adv/tuning.php` lands under `dashboard`.
 
 A page nested by its folder needs the folder's own page: an `index.php` inside the folder, or `<folder>.php` beside it.
 
-- Without one, discovery throws, unless the page returns a `parent()` of
-its own.
+- Without one, discovery throws, unless the page returns a `parent()` of its own.
 - A non-null return here always overrides the folder-based placement.
 
 <br>

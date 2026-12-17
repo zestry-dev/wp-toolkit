@@ -19,8 +19,7 @@ The root is the built directory (`build/blocks`), not the source directory. The 
 A block declares its PHP with `"supports": { "{plugin-slug}-php": "file:./block.php" }`. That file returns a `Block` instance.
 
 - The module loads the file the first time the block renders.
-- It wires the instance, so its PHP reaches the plugin's modules with
-`with()`.
+- It wires the instance, so its PHP reaches the plugin's modules with `with()`.
 - A file returning anything else throws a `DiscoveryException`.
 
 **A block's namespace must be exactly your plugin slug.** The module skips the PHP of any other block. That block still registers and works in the editor, but its render never runs.

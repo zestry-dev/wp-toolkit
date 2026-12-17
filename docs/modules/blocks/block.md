@@ -23,8 +23,7 @@ A block's metadata stays in `block.json`, which the editor build also reads. A n
 
 - Anything stored on `$this` during a render belongs to that occurrence alone.
 - Anything shared across occurrences belongs on a module.
-- A `static` property here would break the guarantee. A `static` method or
-constant is fine.
+- A `static` property here would break the guarantee. A `static` method or constant is fine.
 
 The block file is required once. A helper function or second class declared beside the block is declared once, however many times the block appears. WordPress's own `render.php` loads again for each occurrence.
 
@@ -282,12 +281,9 @@ The method is `static`, because it is a decision about the block, not about one 
 
 It enqueues a handle that already exists. It does not register the block's own assets:
 
-- The handle must exist before the block renders. `Assets` registers a built
-entry on `init`, and you register anything else with `Assets::register_script()` on `init`.
-- Enqueue the handle by name. This runs mid-render, too late to declare
-dependencies and versions.
-- A block's own scripts and styles go in `block.json`, which WordPress registers
-and enqueues wherever the block appears.
+- The handle must exist before the block renders. `Assets` registers a built entry on `init`, and you register anything else with `Assets::register_script()` on `init`.
+- Enqueue the handle by name. This runs mid-render, too late to declare dependencies and versions.
+- A block's own scripts and styles go in `block.json`, which WordPress registers and enqueues wherever the block appears.
 
 ## Getting data to your `viewScript`
 
@@ -311,11 +307,9 @@ fetch( form.dataset.endpoint, { headers: { 'X-WP-Nonce': form.dataset.nonce } } 
 The reason is not style:
 
 - A block appears any number of times on a page, each with its own attributes.
-- A localized script object is one global for the whole page. The second
-occurrence overwrites the first or reads its data.
+- A localized script object is one global for the whole page. The second occurrence overwrites the first or reads its data.
 - An attribute belongs to its element, so per-occurrence data lives there.
-- An attribute survives full-page caching. A localized `<script>` written at
-render time does not.
+- An attribute survives full-page caching. A localized `<script>` written at render time does not.
 
 A nonce is the exception. It is tied to a user and a time window, so a full-page cache serves a stale one. Verify the nonce when you have it, and fall back to a capability check when you do not.
 

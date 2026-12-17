@@ -13,8 +13,7 @@ This command dumps that schema and writes it as one [`Baseline`](../modules/migr
 
 - A fresh install runs the baseline instead of the migrations it lists.
 - The command lists every migration on disk when it writes the file.
-- An existing install is untouched. It has a history, so it keeps migrating
-one step at a time.
+- An existing install is untouched. It has a history, so it keeps migrating one step at a time.
 
 Run the command from your plugin's directory, on a development site where the plugin is active. Every migration must have run. The command reads that site's database and writes `resources/migrations/baseline.php`.
 

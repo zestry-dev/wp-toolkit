@@ -21,18 +21,15 @@ A route's `args()`, an ability's `input_schema()` and the overrides of `Validati
 - `properties` gives the schema of a key it names.
 - Otherwise the first `patternProperties` pattern the key matches gives it.
 - Otherwise `additionalProperties` does, and `false` there refuses the key.
-- `required` names keys that must be present, and `minProperties` and
-`maxProperties` count the entries.
+- `required` names keys that must be present, and `minProperties` and `maxProperties` count the entries.
 
 A schema stated for a key or a pattern narrows the declared value. It does not replace it: on `#[MapOf( 'string' )]`, `'a' => array( 'maxLength' => 3 )` still refuses a number.
 
 Key rules run first:
 
 - A key they refuse is reported in their words.
-- A key they clean is matched as cleaned. Name it in `properties` as
-`handle()` will see it.
-- On an ability, WordPress also checks the published schema itself, against
-the keys as sent.
+- A key they clean is matched as cleaned. Name it in `properties` as `handle()` will see it.
+- On an ability, WordPress also checks the published schema itself, against the keys as sent.
 
 On a route, a default is checked as if it were sent. Write an optional map that must be complete when sent as `public ?array $meta = null;`. An empty map would fail its own `required`, and in debug mode that throws as the route registers.
 

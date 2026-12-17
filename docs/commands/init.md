@@ -24,8 +24,7 @@ It then copies the kernel into `{root}/Core/Kernel/`. The kernel holds:
 The command writes four files around that copy:
 
 - `zestry.json`, which records the namespace and the text domain.
-- `zestry.lock.json`, which records the hash of every copied file as written.
-`wp zt update` uses it to tell your edit from an upstream change.
+- `zestry.lock.json`, which records the hash of every copied file as written. `wp zt update` uses it to tell your edit from an upstream change.
 - `bootstrap.php`, the file your modules are declared in.
 - `.gitignore`, which covers the directories that are built and not authored.
 
@@ -38,8 +37,7 @@ The command refuses to run when zestry.json exists, because the plugin is alread
 Two directories are fixed:
 
 - `lib/` holds classes, reached by namespace.
-- `resources/` holds the files that are features, reached by being there.
-Examples are a command, an admin page and a view.
+- `resources/` holds the files that are features, reached by being there. Examples are a command, an admin page and a view.
 
 `@wordpress/scripts` treats `src/` as its own source path, so the toolkit leaves `src/` to that tool.
 
@@ -57,20 +55,13 @@ Running the command in a configured plugin therefore changes nothing.
 
 The items:
 
-- `phpcs.xml`, with the ruleset the copied source is written to. Then
-`composer lint` passes on the code you were handed. The command also adds the three phpcs packages, allows the standards installer to run, and adds `composer lint` and `composer lint:fix`.
-- `eslint.config.mjs`, extending `@wordpress/eslint-plugin`. It is flat
-config, the only format the ESLint in current `@wordpress/scripts` reads. The command adds its npm packages and `npm run lint:js`.
-- `.prettierrc.js`, re-exporting `@wordpress/prettier-config`. It is
-CommonJS, so rename it to `.prettierrc.cjs` if your package.json declares `"type": "module"`. The command adds its npm packages and `npm run format`.
-- `.prettierignore`, which keeps the format script off your `composer.json`
-and your Markdown.
-- `AGENTS.md`, the invariants an agent working in this plugin needs, and a
-`.claude/CLAUDE.md` that points at it. It holds invariants only. `wp zt describe` describes your plugin.
-- The test suites: PHPUnit in `tests/php/`, Jest in `tests/js/` and
-Playwright in `tests/e2e/`. The command also writes a `.wp-env.test.json` to run them against, and the Composer and npm entries that run them. The [testing guide](../testing.md) lists every file.
-- `.distignore`, which lists what `wp dist-archive` leaves out of the
-release zip: `src/`, the tests and every config file above. The command always writes it and never rewrites it once it exists.
+- `phpcs.xml`, with the ruleset the copied source is written to. Then `composer lint` passes on the code you were handed. The command also adds the three phpcs packages, allows the standards installer to run, and adds `composer lint` and `composer lint:fix`.
+- `eslint.config.mjs`, extending `@wordpress/eslint-plugin`. It is flat config, the only format the ESLint in current `@wordpress/scripts` reads. The command adds its npm packages and `npm run lint:js`.
+- `.prettierrc.js`, re-exporting `@wordpress/prettier-config`. It is CommonJS, so rename it to `.prettierrc.cjs` if your package.json declares `"type": "module"`. The command adds its npm packages and `npm run format`.
+- `.prettierignore`, which keeps the format script off your `composer.json` and your Markdown.
+- `AGENTS.md`, the invariants an agent working in this plugin needs, and a `.claude/CLAUDE.md` that points at it. It holds invariants only. `wp zt describe` describes your plugin.
+- The test suites: PHPUnit in `tests/php/`, Jest in `tests/js/` and Playwright in `tests/e2e/`. The command also writes a `.wp-env.test.json` to run them against, and the Composer and npm entries that run them. The [testing guide](../testing.md) lists every file.
+- `.distignore`, which lists what `wp dist-archive` leaves out of the release zip: `src/`, the tests and every config file above. The command always writes it and never rewrites it once it exists.
 
 The PHP base test case declares the installed modules, which at this point is none. Add each module to its list as you run `wp zt add`.
 
@@ -84,7 +75,13 @@ The next major of either changes what those files rely on.
 ## Options
 
 - **`[--yes]`**  
-  Take the default answer to every prompt, for an unattended run. - The namespace is inferred from the PSR-4 entry in composer.json. - The text domain comes from the `Text Domain:` header of the entry file. Without a header it is the directory name. - When either inferred value is unusable, the command fails with a message that names what to fix. A brand-new plugin has no PSR-4 entry yet, because `init` writes it. The command has nothing to infer a namespace from and stops. For an unattended first run, declare the entry in composer.json yourself before calling it.
+  Take the default answer to every prompt, for an unattended run.
+
+  - The namespace is inferred from the PSR-4 entry in composer.json.
+  - The text domain comes from the `Text Domain:` header of the entry file. Without a header it is the directory name.
+  - When either inferred value is unusable, the command fails with a message that names what to fix.
+
+  A brand-new plugin has no PSR-4 entry yet, because `init` writes it. The command has nothing to infer a namespace from and stops. For an unattended first run, declare the entry in composer.json yourself before calling it.
 
 - **`[--no-phpcs]`**  
   Skip the phpcs.xml and its Composer dev dependencies.

@@ -15,6 +15,43 @@ It holds every module the plugin is made of and builds each one. It also answers
 
 The plugin builds nothing that `bootstrap.php` does not list, and asking for an undeclared class throws. To reach a module your plugin may not have declared, emit a hook instead of asking for the module. Compose the name with `get_namespaced_name()`, check `has_action()`, and fall back when nothing is listening.
 
+## The entry file
+
+Constructs the plugin and runs it. The number of modules does not change this file, because the declarations live in `bootstrap.php`.
+
+The accessor stores the plugin before it runs it. Code that asks for the plugin while it starts receives this one. The accessor gives code outside the module system the plugin, for example a test, a template or a hand-registered callback.
+
+```php
+// acme-plugin.php
+use Acme\Plugin\Core\Kernel\Plugin;
+
+require_once __DIR__ . '/vendor/autoload.php';
+
+function acme_plugin(): Plugin {
+    static $plugin = null;
+
+    if ( null === $plugin ) {
+        // Stored first, so a call during run() gets this same plugin.
+        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
+        $plugin->run();
+    }
+
+    return $plugin;
+}
+
+acme_plugin();
+```
+
+## The bootstrap file
+
+Declares every module the plugin uses, with the configuration each one needs.
+
+With this file in place, a file in a discovery folder registers itself:
+
+- `resources/actions/save-profile.php` becomes an AJAX action (see `AjaxAction`).
+- `resources/commands/greet.php` becomes the WP-CLI command `wp acme-plugin greet` (see `Command`).
+- `resources/admin-pages/settings.php` becomes an admin menu page (see `AdminPage`).
+
 You register none of them by hand.
 
 ```php
@@ -50,49 +87,6 @@ return array(
         },
     ),
 );
-```
-
-## The entry file
-
-Constructs the plugin and runs it. The number of modules does not change this file, because the declarations live in `bootstrap.php`.
-
-The accessor stores the plugin before it runs it. Code that asks for the plugin while it starts receives this one. The accessor gives code outside the module system the plugin, for example a test, a template or a hand-registered callback.
-
-```php
-// acme-plugin.php
-use Acme\Plugin\Core\Kernel\Plugin;
-
-require_once __DIR__ . '/vendor/autoload.php';
-
-function acme_plugin(): Plugin {
-    static $plugin = null;
-
-    if ( null === $plugin ) {
-        // Stored first, so a call during run() gets this same plugin.
-        $plugin = ( new Plugin( __FILE__ ) )->bootstrap();
-        $plugin->run();
-    }
-
-    return $plugin;
-}
-
-acme_plugin();
-```
-
-## The bootstrap file
-
-Declares every module the plugin uses, with the configuration each one needs.
-
-With this file in place, a file in a discovery folder registers itself:
-
-- `resources/actions/save-profile.php` becomes an AJAX action (see
-
-```php
-{@see \Zestry\WPToolkit\Modules\Ajax\AjaxAction}).
-- `resources/commands/greet.php` becomes the WP-CLI command `wp acme-plugin greet`
-  (see {@see \Zestry\WPToolkit\Modules\CLI\Command}).
-- `resources/admin-pages/settings.php` becomes an admin menu page (see
-  {@see \Zestry\WPToolkit\Modules\AdminPages\AdminPage}).
 ```
 
 ## Declaring modules in the entry file instead
@@ -649,10 +643,8 @@ public function is_plugin_debug(): bool
 The plugin's own constant `{SLUG}_DEBUG` decides when it is defined. The constant for a plugin slugged `acme-plugin` is `ACME_PLUGIN_DEBUG`.
 
 - Debug mode is on only when the constant is exactly `true`.
-- Without the constant, debug mode is on for a development site (see
-`is_development_site()`) and off everywhere else.
-- Define the constant as `false` to turn debug mode off on a development
-site.
+- Without the constant, debug mode is on for a development site (see `is_development_site()`) and off everywhere else.
+- Define the constant as `false` to turn debug mode off on a development site.
 
 The method reads the constant on every call, so a late `define()` counts.
 
@@ -701,8 +693,7 @@ Call it as the entry file loads if you use an `ActivationHandler`. WordPress fir
 **Modules boot in the order they are listed.**
 
 - A module that throws stops the modules after it.
-- The plugin wraps nothing. The toolkit's own failures are
-`ModuleException`s, and whatever your `on_boot()` throws arrives as it was.
+- The plugin wraps nothing. The toolkit's own failures are `ModuleException`s, and whatever your `on_boot()` throws arrives as it was.
 - A second call to `run()` throws.
 
 <br>

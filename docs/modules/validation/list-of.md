@@ -30,8 +30,7 @@ You always get a list back, indexed from 0. That holds when the caller sent gaps
 A `'mixed'` item is taken as sent. Nothing casts it, and only its own `Each` rules clean it. A stated schema can say what the item must be, such as `items` from a route's `args()`.
 
 - WordPress checks the item against that whole schema.
-- It reports only the first problem, in its own words, such as
-`items[1][id] is not of type integer.`
+- It reports only the first problem, in its own words, such as `items[1][id] is not of type integer.`
 - To report every problem at its own path, declare a `Structure`.
 
 A `'mixed'` item with no stated schema accepts any value. The same holds for a `'mixed'` value in a `MapOf`.

@@ -88,10 +88,8 @@ public function store( array $overrides = array() )
 It makes a REST request work with WordPress's upload code:
 
 - It loads the upload functions, which live in `wp-admin`.
-- It turns off the form-field test. `wp_handle_upload()` otherwise looks
-for a form field that REST never sends.
-- It checks `is_ok()` first, so a file that never arrived returns a
-clear error.
+- It turns off the form-field test. `wp_handle_upload()` otherwise looks for a form field that REST never sends.
+- It checks `is_ok()` first, so a file that never arrived returns a clear error.
 
 On success it returns WordPress's own array: `file` (the absolute path), `url` and `type`. Otherwise it returns a `WP_Error` carrying the status to answer with. Both error codes are core's own, so a client written against the media endpoints handles them the same way.
 

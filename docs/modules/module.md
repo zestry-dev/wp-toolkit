@@ -25,22 +25,7 @@ $path = $this->with( Path::class );
 
 - Configuration comes from the callback that the `bootstrap.php` entry names.
 - Dependencies come from `with()`.
-- A class with constructor arguments is a value object, not a module. Write a
-plain class, add `use WithPlugin` if it needs the plugin, and pass it to `$plugin->wire( $object )`.
-
-`on_wp_init()` works under either heading. It runs the callback on `init`, or at once when `init` has fired. A plain `add_action( 'init', ... )` never runs once `init` has passed.
-
-It also avoids `_load_textdomain_just_in_time`: a `__()` before `init` asks WordPress for translations before it can give them.
-
-```php
-public function on_boot(): void {
-    $this->on_wp_init( function ( self $module ): void {
-        register_post_type( 'acme_report', array(
-            'label' => __( 'Reports', 'acme-plugin' ),
-        ) );
-    } );
-}
-```
+- A class with constructor arguments is a value object, not a module. Write a plain class, add `use WithPlugin` if it needs the plugin, and pass it to `$plugin->wire( $object )`.
 
 ## One that only works when called
 
@@ -110,11 +95,21 @@ return array(
 
 WordPress registers a post type, a block or a taxonomy on `init`. The build time of a module depends on its heading:
 
-- Under the plugin's loaded hook, it is built as the plugin file loads, before
+- Under the plugin's loaded hook, it is built as the plugin file loads, before `init`. This holds if your entry file calls `run()` there.
+- Under `init`, the plugin builds it on `init`.
+
+`on_wp_init()` works under either heading. It runs the callback on `init`, or at once when `init` has fired. A plain `add_action( 'init', ... )` never runs once `init` has passed.
+
+It also avoids `_load_textdomain_just_in_time`: a `__()` before `init` asks WordPress for translations before it can give them.
 
 ```php
-`init`. This holds if your entry file calls `run()` there.
-- Under `init`, the plugin builds it on `init`.
+public function on_boot(): void {
+    $this->on_wp_init( function ( self $module ): void {
+        register_post_type( 'acme_report', array(
+            'label' => __( 'Reports', 'acme-plugin' ),
+        ) );
+    } );
+}
 ```
 
 ## Methods

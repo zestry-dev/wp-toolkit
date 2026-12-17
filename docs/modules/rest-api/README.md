@@ -15,10 +15,8 @@ A route file returns a `Route`, built with the static constructor for its HTTP m
 
 Each file's RestRoute handles one HTTP method. The module wires the instance, so `with()` reaches every module.
 
-- `Request` turns the declared
-properties into WordPress's args schema.
-- The module binds each checked and cleaned value onto its property before
-`handle()` runs.
+- `Request` turns the declared properties into WordPress's args schema.
+- The module binds each checked and cleaned value onto its property before `handle()` runs.
 
 Each `{name}` token in a pattern becomes a named regex capture group. It matches any run of non-slash characters, unless the type of the bound property narrows it:
 
@@ -32,10 +30,8 @@ Any other URL is a 404. A [`#[Property]`](../validation/property.md) or a [rule]
 
 **To accept `null`, give the property a default**, such as `?string $note = null`. WordPress counts a parameter sent as `null` as not sent. So `?string $note` with no default refuses `{"note": null}` as missing.
 
-- A `null` sent for a property that can hold one is bound as `null`, even over
-a non-null default.
-- A `null` sent for a property that cannot hold one counts as not sent. The
-property keeps its default.
+- A `null` sent for a property that can hold one is bound as `null`, even over a non-null default.
+- A `null` sent for a property that cannot hold one counts as not sent. The property keeps its default.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [A minimal route file](#a-minimal-route-file) &nbsp;·&nbsp; [Narrowing what a route accepts](#narrowing-what-a-route-accepts) &nbsp;·&nbsp; [One route per HTTP method](#one-route-per-http-method) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Route](#writing-a-route) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
@@ -122,19 +118,14 @@ return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {
 
 A `check` runs your code. It can say what JSON Schema cannot, such as whether a row exists or a slug is free.
 
-- It runs after `permission_check()` has allowed the caller. A lookup then
-tells nothing to a caller who may not ask.
-- A returned message refuses the request with a 400 before `handle()` runs.
-The shape is core's own for a refused parameter.
-- The top-level message is `Invalid parameter(s): account_id`. Your message is
-the value under that name in `data.params`.
-- A number reaches the check cast, so `is_own_account()` gets 5 for
-`?account_id=5`.
+- It runs after `permission_check()` has allowed the caller. A lookup then tells nothing to a caller who may not ask.
+- A returned message refuses the request with a 400 before `handle()` runs. The shape is core's own for a refused parameter.
+- The top-level message is `Invalid parameter(s): account_id`. Your message is the value under that name in `data.params`.
+- A number reaches the check cast, so `is_own_account()` gets 5 for `?account_id=5`.
 
 A check across two fields cannot be a rule on the route itself. A route, an ability or an action that carries a class rule throws on its first call. Two ways around it:
 
-- Put the fields in a `Structure`
-with the rule on it, and declare one property of that type.
+- Put the fields in a `Structure` with the rule on it, and declare one property of that type.
 - Compare the fields in `handle()`, where every property is bound.
 
 ## One route per HTTP method

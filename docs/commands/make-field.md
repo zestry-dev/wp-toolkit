@@ -14,13 +14,21 @@ The command files the file under `{object-type}/{subtype}/`, so `resources/field
 ## Options
 
 - **`<name>`**  
-  The meta key, e.g. `acme-rating`, written exactly as given. A meta key is the `meta_key` column and appears in your REST responses, so nothing respells it. To protect the field whatever its name, uncomment `is_protected()` in the generated file and return true.
+  The meta key, e.g. `acme-rating`, written exactly as given. A meta key is the `meta_key` column and appears in your REST responses, so nothing respells it.
+
+  To protect the field whatever its name, uncomment `is_protected()` in the generated file and return true.
 
 - **`[--object-type=<object-type>]`**  
   Which meta table the key lives in: post, term, user or comment. Prompted for when not given. Post meta is the common case and the default.
 
 - **`[--subtypes=<subtypes>]`**  
-  What the field attaches to within that table, comma-separated. Prompted for when not given. - Post meta takes post type names. An empty answer means `post`. - Term meta takes taxonomy names. An empty answer attaches the field to every taxonomy. - User and comment meta have no subtypes, because WordPress answers `user` and `comment` for all of them. The command refuses `--subtypes` there instead of registering meta that nothing can match. Naming subtypes makes the field own its key. `Fields::set()` refuses the key on any other subtype, where nothing would sanitize or check the value.
+  What the field attaches to within that table, comma-separated. Prompted for when not given.
+
+  - Post meta takes post type names. An empty answer means `post`.
+  - Term meta takes taxonomy names. An empty answer attaches the field to every taxonomy.
+  - User and comment meta have no subtypes, because WordPress answers `user` and `comment` for all of them. The command refuses `--subtypes` there instead of registering meta that nothing can match.
+
+  Naming subtypes makes the field own its key. `Fields::set()` refuses the key on any other subtype, where nothing would sanitize or check the value.
 
 - **`[--extends=<class>]`**  
   Extend one of your own abstracts instead of the toolkit base. A bare name is looked for under your Abstracts\ namespace. The generated file stubs the methods that class leaves abstract, and nothing it has already settled.

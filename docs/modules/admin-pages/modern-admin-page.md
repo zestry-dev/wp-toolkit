@@ -17,15 +17,11 @@ The difference is a CSS reset, inlined before first paint. The page never render
 
 The reset applies only on this plugin's own pages. No other wp-admin screen is touched. It changes:
 
-- `#wpcontent` and `#wpbody-content` lose their padding. The page starts at
-the viewport edge and gets the full width, collapsed sidebar included.
-- The background is white, and a short page still fills the screen rather
-than ending in grey.
-- `.wrap` and the content wrapper lose their margins, and everything inside
-them is `border-box`.
+- `#wpcontent` and `#wpbody-content` lose their padding. The page starts at the viewport edge and gets the full width, collapsed sidebar included.
+- The background is white, and a short page still fills the screen rather than ending in grey.
+- `.wrap` and the content wrapper lose their margins, and everything inside them is `border-box`.
 - `#wpfooter` is hidden.
-- `#wpwrap` scrolls on its own below 782px, so a mobile layout does not trap
-content.
+- `#wpwrap` scrolls on its own below 782px, so a mobile layout does not trap content.
 
 Write no wrapper markup of your own. `AdminPages` wraps whatever `render()` echoes in a `.{plugin-slug}-admin-page-content` div, the one element the reset spares.
 
@@ -173,17 +169,14 @@ public function parent(): ParentMenu|string|null
 Return one of these:
 
 - A ParentMenu case, to nest the page under a core WordPress menu.
-- A fully-qualified page slug, or an existing WordPress menu slug such as
-`edit.php`, to nest the page under that. Build a sibling's slug with `$this->get_page_slug( 'dashboard' )`.
-- Null, to use the folder-based placement. A nested file nests under the
-page of its top-level folder. A file at the root becomes a top-level menu.
+- A fully-qualified page slug, or an existing WordPress menu slug such as `edit.php`, to nest the page under that. Build a sibling's slug with `$this->get_page_slug( 'dashboard' )`.
+- Null, to use the folder-based placement. A nested file nests under the page of its top-level folder. A file at the root becomes a top-level menu.
 
 Admin menus are two levels deep, so `dashboard/adv/tuning.php` lands under `dashboard`.
 
 A page nested by its folder needs the folder's own page: an `index.php` inside the folder, or `<folder>.php` beside it.
 
-- Without one, discovery throws, unless the page returns a `parent()` of
-its own.
+- Without one, discovery throws, unless the page returns a `parent()` of its own.
 - A non-null return here always overrides the folder-based placement.
 
 <br>

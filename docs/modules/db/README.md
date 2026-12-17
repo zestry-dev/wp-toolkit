@@ -9,12 +9,9 @@ Names a plugin's own database tables, and WordPress's.
 
 A custom table is named `{$wpdb->prefix}{plugin_prefix}_{name}`:
 
-- Two prefixes, the site's and the plugin's, keep it from colliding with
-another plugin's table.
-- The plugin's prefix defaults to its slug. `set_table_prefix()` changes
-it.
-- `get_table()` builds the whole name. Nothing else in a plugin should
-build it by hand.
+- Two prefixes, the site's and the plugin's, keep it from colliding with another plugin's table.
+- The plugin's prefix defaults to its slug. `set_table_prefix()` changes it.
+- `get_table()` builds the whole name. Nothing else in a plugin should build it by hand.
 
 `Migrations` uses this module to create tables. Every other module, route, block or command uses it to find them afterwards. The naming lives here and not in a method on `Migration`, because a migration's tables are queried everywhere else.
 
@@ -138,8 +135,7 @@ Each hyphen in the plugin slug becomes an underscore:
 
 - A hyphen is common in a plugin slug (`contact-form-7`).
 - It is not legal in an unquoted SQL identifier, which `dbDelta()` needs.
-- `wp_contact-form-7_entries` fails to create, and `dbDelta()` reports
-success anyway.
+- `wp_contact-form-7_entries` fails to create, and `dbDelta()` reports success anyway.
 
 <br>
 

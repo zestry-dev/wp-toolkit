@@ -51,16 +51,6 @@ That merge is why the config exists: a stock `@wordpress/scripts` setup builds o
 
 The build composes every handle, and this module reads them. An entry and a shared package can therefore share a name, such as `src/entries/collections` and `src/shared/collections`.
 
-A script that imports `@wordpress/i18n` gets its translations pointed at your plugin's text domain and languages folder. A script module does not yet.
-
-WordPress ships no `@wordpress/i18n` module, and the build refuses a module that imports the script. Translate a module's strings in PHP and pass them with `wp_interactivity_state()` or the data the module receives.
-
-```php
-// Only for a package nothing imports, or one a hand-registered script needs.
-$assets->enqueue_shared( 'formatting' );
-$assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_handle( 'formatting' ) ) );
-```
-
 [Adding it](#adding-it) &nbsp;·&nbsp; [Your own script, built and registered](#your-own-script-built-and-registered) &nbsp;·&nbsp; [An asset the build did not produce](#an-asset-the-build-did-not-produce) &nbsp;·&nbsp; [Sharing code between entries](#sharing-code-between-entries) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
 ## Adding it
@@ -105,13 +95,17 @@ wp_enqueue_script( $app );
 
 A directory under `src/shared/` is an npm workspace imported by name. The build compiles it once into `{build}/shared/` instead of copying it into every entry that imports it.
 
-- There is usually nothing to call. An importer declares the package in its own
+- There is usually nothing to call. An importer declares the package in its own `.asset.php`, so loading the importer loads the package.
+- A shared package's stylesheet loads with whatever imports it. It is a dependency of the importer's own stylesheet, or is enqueued directly when the importer has none.
+
+A script that imports `@wordpress/i18n` gets its translations pointed at your plugin's text domain and languages folder. A script module does not yet.
+
+WordPress ships no `@wordpress/i18n` module, and the build refuses a module that imports the script. Translate a module's strings in PHP and pass them with `wp_interactivity_state()` or the data the module receives.
 
 ```php
-`.asset.php`, so loading the importer loads the package.
-- A shared package's stylesheet loads with whatever imports it. It is a
-  dependency of the importer's own stylesheet, or is enqueued directly when the
-  importer has none.
+// Only for a package nothing imports, or one a hand-registered script needs.
+$assets->enqueue_shared( 'formatting' );
+$assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_handle( 'formatting' ) ) );
 ```
 
 ## Changing the defaults
@@ -351,8 +345,7 @@ Pass it as a dependency of a script registered by hand, as you would `'wp-elemen
 The build decides it:
 
 - For a script it is `{plugin-slug}_shared-{name}`.
-- For a module it is the package's own npm name, because that is the
-specifier its importers import.
+- For a module it is the package's own npm name, because that is the specifier its importers import.
 
 Either way it is the string in every importer's `.asset.php`.
 

@@ -25,8 +25,7 @@ A file at `resources/actions/save-profile.php` registers as `wp_ajax_{plugin-slu
 The page that triggers the action gets its URL, with a nonce attached, from the Ajax module: `$ajax->get_action_url( 'save-profile' )`. The module refuses the request before `handle()` runs in two cases:
 
 - `permission_check()` refuses it.
-- `is_nonce_required()` returns true, its default, and the nonce does not
-verify.
+- `is_nonce_required()` returns true, its default, and the nonce does not verify.
 
 ## What it takes
 
@@ -169,8 +168,7 @@ abstract public function permission_check(): bool|\WP_Error
 Runs before the nonce check and before `handle()`.
 
 - Return false to refuse the request with a 403.
-- Return a `WP_Error` to say why. Its message reaches the caller, with the
-`status` in its data, or 403.
+- Return a `WP_Error` to say why. Its message reaches the caller, with the `status` in its data, or 403.
 
 A typical implementation returns a `current_user_can()` call, with a resource id for meta capabilities. The method is abstract, so every action makes its own decision. An action open to any logged-in user returns `true`.
 

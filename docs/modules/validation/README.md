@@ -72,10 +72,8 @@ A class, a list or a map is checked from the inside out. Every property, item an
 Every problem is reported, one per place, keyed by a path such as `guests[2].email` or `styles['main.css']`. A refusal is a `WP_Error`:
 
 - Its data holds the problems under `errors`, keyed by path.
-- Its data holds the names of the top-level properties involved under
-`params`.
-- Its code is `rest_invalid_param` from a route or an AJAX action,
-`ability_invalid_input` from an ability, `validation_failed` from `parse()`.
+- Its data holds the names of the top-level properties involved under `params`.
+- Its code is `rest_invalid_param` from a route or an AJAX action, `ability_invalid_input` from an ability, `validation_failed` from `parse()`.
 
 On a route, an ability or an AJAX action, the permission check runs before each `check()`. Each `check()` then runs directly before `handle()`. See `Rule` for what that means for a `sanitize()`.
 
@@ -93,21 +91,17 @@ array(
 
 The overrides merge like this:
 
-- A keyed map is merged into, so naming one description leaves the type, the
-rules and the required-ness alone.
+- A keyed map is merged into, so naming one description leaves the type, the rules and the required-ness alone.
 - A list, such as `required` or an `enum`, is replaced whole.
-- An empty schema changes nothing: `properties` naming nothing, or a
-property or `items` given as `array()`.
+- An empty schema changes nothing: `properties` naming nothing, or a property or `items` given as `array()`.
 
 See [`Arr::replace_recursive()`](../../kernel/arr.md).
 
 What you state is enforced, not only published, at any depth:
 
-- `properties`, `patternProperties`, `additionalProperties` and `required`
-on a `MapOf`;
+- `properties`, `patternProperties`, `additionalProperties` and `required` on a `MapOf`;
 - `items` on a `ListOf`;
-- any schema on a value declared as `'mixed'`, which WordPress checks whole
-and which is kept as sent.
+- any schema on a value declared as `'mixed'`, which WordPress checks whole and which is kept as sent.
 
 A wrong shape is refused with the schema, before the permission check.
 
@@ -258,8 +252,7 @@ public function to_array( mixed $value ): mixed
 
 - An enum becomes its value.
 - A date becomes an RFC 3339 string.
-- An object of a declared class becomes an array of its declared
-properties.
+- An object of a declared class becomes an array of its declared properties.
 
 The result is what a caller would send, and what JSON can carry.
 

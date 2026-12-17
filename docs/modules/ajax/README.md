@@ -15,10 +15,8 @@ It always registers the `wp_ajax_nopriv_` hook too. That hook runs the action on
 
 The module loads only the action that the request names, because `admin-ajax.php` answers one action per request:
 
-- A request for `{plugin-slug}_save-profile` loads `save-profile.php` and no
-other file.
-- A request for anything else, such as WordPress's heartbeat or another
-plugin's action, loads no file.
+- A request for `{plugin-slug}_save-profile` loads `save-profile.php` and no other file.
+- A request for anything else, such as WordPress's heartbeat or another plugin's action, loads no file.
 
 So an action that calls another action finds no hooks of the other registered.
 
@@ -26,12 +24,9 @@ So an action that calls another action finds no hooks of the other registered.
 
 For a new feature, a `Route` is usually the better choice. The difference is more than the transport:
 
-- **A route publishes what it accepts.** Both take `#[Property]` on a typed
-property, checked and bound before your code runs. Only a route turns it into a schema that a client can read.
-- **A route is callable by anything.** `admin-ajax.php` answers one URL with an
-`action` parameter, a WordPress convention. A route is an ordinary HTTP endpoint with a versioned namespace.
-- **A route composes with the rest of this toolkit.** An
-`Ability` is reachable over REST, from an AI agent and from your own PHP at once. An AJAX action cannot take part.
+- **A route publishes what it accepts.** Both take `#[Property]` on a typed property, checked and bound before your code runs. Only a route turns it into a schema that a client can read.
+- **A route is callable by anything.** `admin-ajax.php` answers one URL with an `action` parameter, a WordPress convention. A route is an ordinary HTTP endpoint with a versioned namespace.
+- **A route composes with the rest of this toolkit.** An `Ability` is reachable over REST, from an AI agent and from your own PHP at once. An AJAX action cannot take part.
 
 An action is served by `admin-ajax.php`, which WordPress's heartbeat and many existing admin screens already call.
 

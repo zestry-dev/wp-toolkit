@@ -82,10 +82,8 @@ return array(
 
 Both answers are written as WordPress's `auto-on` or `auto-off`, not `on` or `off`:
 
-- The module chooses on your behalf, from where the settings live. You did
-not state a decision about this row.
-- Core may reconsider the `auto-` values under its own autoloaded-size
-limits.
+- The module chooses on your behalf, from where the settings live. You did not state a decision about this row.
+- Core may reconsider the `auto-` values under its own autoloaded-size limits.
 
 ## Constants
 
@@ -227,12 +225,9 @@ Each call adds to the registry and does not replace it, so several callers can d
 
 Autoloading costs memory on *every* request and saves a query on the requests that read the group. The question is what share of requests read it:
 
-- **Read on most requests** (a setting the front end reads on every page):
-autoload it.
-- **Read on a few** (a setting only a form submission or an admin screen
-reads): do not autoload it. A query on the rare request is cheaper.
-- **Large either way**: do not autoload it. WordPress unserializes the
-autoloaded bundle whole, so a big group slows every request.
+- **Read on most requests** (a setting the front end reads on every page): autoload it.
+- **Read on a few** (a setting only a form submission or an admin screen reads): do not autoload it. A query on the rare request is cheaper.
+- **Large either way**: do not autoload it. WordPress unserializes the autoloaded bundle whole, so a big group slows every request.
 
 When unsure, leave a group out: not autoloading costs one query, when the group is first read.
 

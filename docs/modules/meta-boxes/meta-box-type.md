@@ -12,8 +12,7 @@ WordPress renders meta boxes on two screens only: the post edit screen and the c
 Saving differs between the two, so a box declares its type. The toolkit does not infer it.
 
 - A post save arrives on `save_post`, and may be an autosave or a revision.
-- A comment save arrives on `edit_comment`, and is never an autosave or a
-revision.
+- A comment save arrives on `edit_comment`, and is never an autosave or a revision.
 
 ## Cases
 

@@ -16,8 +16,7 @@ A file at `resources/schedules/cleanup-logs.php` registers under the hook `{plug
 `recurrence()` returns one of:
 
 - a WordPress built-in: `'hourly'`, `'twicedaily'`, `'daily'` or `'weekly'`;
-- a key from `Cron::get_custom_interval_slug()`, for an interval you
-registered with `Cron::add_custom_interval()`.
+- a key from `Cron::get_custom_interval_slug()`, for an interval you registered with `Cron::add_custom_interval()`.
 
 The Cron module checks that the key resolves before it schedules anything. A typo or a missing `add_custom_interval()` call throws. The check runs in wp-admin, during a cron run and under WP-CLI, and not on an ordinary front-end request.
 
@@ -101,8 +100,7 @@ abstract public function recurrence(): string
 Return one of:
 
 - a WordPress built-in: `'hourly'`, `'twicedaily'`, `'daily'` or `'weekly'`;
-- a key from `Cron::get_custom_interval_slug()`, for an interval
-registered with `Cron::add_custom_interval()`.
+- a key from `Cron::get_custom_interval_slug()`, for an interval registered with `Cron::add_custom_interval()`.
 
 <br>
 
@@ -157,8 +155,7 @@ The default is false. The Cron module wraps `run()` in a lock:
 
 - An occurrence still running when the next one is due is skipped.
 - The lock is released when `run()` returns.
-- A lock left by a request that died expires after the recurrence's interval,
-an hour at most. The next occurrence then starts beside the dead one.
+- A lock left by a request that died expires after the recurrence's interval, an hour at most. The next occurrence then starts beside the dead one.
 
 WP-Cron has no concurrency protection of its own. A slow task or a burst of simultaneous pseudo-cron requests can dispatch the same hook twice. Return true only for work that is safe to run concurrently with itself.
 

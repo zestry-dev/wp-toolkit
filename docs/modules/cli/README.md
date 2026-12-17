@@ -18,29 +18,22 @@ Command files can sit in subdirectories. A file at `resources/commands/cache/cle
 
 Plugin debug mode (`Plugin::is_plugin_debug()`) decides how a collision shows:
 
-- **Debug on:** discovery checks before loading anything and throws
-`\InvalidArgumentException` naming both files.
-- **Debug off:** WP-CLI's own "can't have subcommands" error stops the `wp`
-invocation, without naming the files.
+- **Debug on:** discovery checks before loading anything and throws `\InvalidArgumentException` naming both files.
+- **Debug off:** WP-CLI's own "can't have subcommands" error stops the `wp` invocation, without naming the files.
 
 A module's own commands follow the same rule:
 
-- A file cannot claim a name that a module already registered, such as
-`queue work` or `migrations run`. That throws `DiscoveryException` at boot in every mode.
-- In plugin debug mode, a file named for the start of a module's command
-throws `\InvalidArgumentException` naming both. An example is `queue.php` beside `queue work`.
+- A file cannot claim a name that a module already registered, such as `queue work` or `migrations run`. That throws `DiscoveryException` at boot in every mode.
+- In plugin debug mode, a file named for the start of a module's command throws `\InvalidArgumentException` naming both. An example is `queue.php` beside `queue work`.
 
 A discovered file that returns anything other than a `Command` throws `DiscoveryException`.
 
 WP-CLI enforces a command's arguments, so the module builds the synopsis from the `## OPTIONS` section of the `handle()` docblock:
 
-- Every line that is itself an argument counts: `<name>`, `[<name>...]`,
-`[--flag]` and `[--key=<key>]`.
-- A `[--no-x]` flag is registered as `[--[no-]x]`. WP-CLI would otherwise read
-`--no-x` as `x` set to false and refuse it.
+- Every line that is itself an argument counts: `<name>`, `[<name>...]`, `[--flag]` and `[--key=<key>]`.
+- A `[--no-x]` flag is registered as `[--[no-]x]`. WP-CLI would otherwise read `--no-x` as `x` set to false and refuse it.
 - An explicit `@synopsis` tag in the docblock wins over all of that.
-- A command that lists no arguments accepts none. WP-CLI refuses a stray
-positional argument or flag before the command runs.
+- A command that lists no arguments accepts none. WP-CLI refuses a stray positional argument or flag before the command runs.
 
 [Adding it](#adding-it) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing a Command](#writing-a-command) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 

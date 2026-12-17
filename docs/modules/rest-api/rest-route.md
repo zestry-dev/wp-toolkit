@@ -18,8 +18,7 @@ A route file describes its permission and its bound parameters, and implements o
 
 One file handles one HTTP method. `get.php` and `post.php` for the same resource are two route files, each with its own `permission_check()` and properties. Shared code goes in two places:
 
-- Logic, such as loading the resource: a module of your own, reached with
-`with()`.
+- Logic, such as loading the resource: a module of your own, reached with `with()`.
 - A limit: a rule class (`wp zt make rule`).
 
 ## You must implement
@@ -46,12 +45,9 @@ Return false to refuse the request with a 401 or 403. A `WP_Error` goes out with
 
 WordPress has identified the caller before this method runs:
 
-- **`current_user_can()` is accurate** whichever way the caller signed in.
-A login cookie and an application password both arrive as an identified user, and application passwords need nothing from you.
-- **A cookie request with a wrong `wp_rest` nonce never reaches this
-method.** `rest_cookie_check_errors()` refuses it with a 403.
-- **A cookie request with no nonce reaches it as a logged-out visitor**
-(user 0).
+- **`current_user_can()` is accurate** whichever way the caller signed in. A login cookie and an application password both arrive as an identified user, and application passwords need nothing from you.
+- **A cookie request with a wrong `wp_rest` nonce never reaches this method.** `rest_cookie_check_errors()` refuses it with a 403.
+- **A cookie request with no nonce reaches it as a logged-out visitor** (user 0).
 
 `current_user_can()` is usually the whole answer, and its `false` gives the right status. `deny()` adds a message. `is_application_password()` tells you when to refuse a long-lived credential.
 
@@ -65,10 +61,8 @@ public function permission_check( WP_REST_Request $request ): bool|\WP_Error {
 }
 ```
 
-- Do not decide on `$request['id']`. It holds the value as sent: `?ids=1,2`
-is the string `"1,2"` there, and `array( 1, 2 )` in `$this->ids`.
-- A rule's `check()` has not run yet. It runs after this method allows the
-request, so a refused caller never learns what it would have said.
+- Do not decide on `$request['id']`. It holds the value as sent: `?ids=1,2` is the string `"1,2"` there, and `array( 1, 2 )` in `$this->ids`.
+- A rule's `check()` has not run yet. It runs after this method allows the request, so a refused caller never learns what it would have said.
 - An optional property that the caller left out holds its default.
 
 WordPress also calls this method to build the `Allow` header for a request to another method on the same path. Such a request rarely carries this route's fields. A required property it did not send is unset, and reading it leaves this method out of the header.
@@ -79,8 +73,7 @@ WordPress also calls this method to build the `Allow` header for a request to an
 
 - Check and clean every input.
 - Rate-limit by IP or by another key you control.
-- Carry your own per-request token, to know a submission came from a page
-you rendered.
+- Carry your own per-request token, to know a submission came from a page you rendered.
 
 <br>
 
@@ -167,8 +160,7 @@ Anything worked out while the request runs, which an attribute cannot hold eithe
 
 - Entries are flat, not under `properties`.
 - `required` is a boolean on the entry, not a list of names beside it.
-- An entry may carry `validate_callback` and `sanitize_callback`, which JSON
-Schema has no keyword for.
+- An entry may carry `validate_callback` and `sanitize_callback`, which JSON Schema has no keyword for.
 
 A nested schema written here registers parameters called `type` and `properties`, and checks nothing.
 
@@ -176,12 +168,9 @@ How your entry combines with the derived one:
 
 - A keyed map is merged into the derived entry.
 - A list, such as an `enum` or a nullable `type`, is replaced whole.
-- Everything you write wins, `validate_callback` and `sanitize_callback`
-included. Both run before `permission_check()`.
-- A `validate_callback` replaces the schema check of that argument, not its
-rules. The rules' `check()` still runs after `permission_check()`. The property is built from what your callback lets through, so refuse anything its type cannot hold.
-- A `sanitize_callback` changes what `$request` holds and what the
-property is built from.
+- Everything you write wins, `validate_callback` and `sanitize_callback` included. Both run before `permission_check()`.
+- A `validate_callback` replaces the schema check of that argument, not its rules. The rules' `check()` still runs after `permission_check()`. The property is built from what your callback lets through, so refuse anything its type cannot hold.
+- A `sanitize_callback` changes what `$request` holds and what the property is built from.
 
 An argument with no declaration behind it is published, and nothing binds it. Read its value from `$request`.
 

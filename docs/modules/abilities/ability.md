@@ -15,8 +15,7 @@ WordPress puts every ability on a REST endpoint. An MCP adapter turns the same r
 
 A `Route` is a URL that you document for developers. An ability is a contract that a program reads on its own.
 
-- `description()` is the whole brief an agent gets, to decide whether to call
-the ability.
+- `description()` is the whole brief an agent gets, to decide whether to call the ability.
 - `input_schema()` tells the agent what to send.
 
 ## An ability
@@ -354,13 +353,10 @@ public function input_schema(): array {
 }
 ```
 
-- A keyed map is merged into the built schema, so the rest of that property
-stays.
+- A keyed map is merged into the built schema, so the rest of that property stays.
 - A list, such as `required` or an `enum`, is replaced whole.
-- A property that you describe here but never declared is published.
-WordPress checks it when it states a `type`. Nothing binds it, so read its value from `$input`.
-- If you declare no properties, what you return is the whole schema, written
-by hand. An ability that declares nothing and returns nothing takes no input.
+- A property that you describe here but never declared is published. WordPress checks it when it states a `type`. Nothing binds it, so read its value from `$input`.
+- If you declare no properties, what you return is the whole schema, written by hand. An ability that declares nothing and returns nothing takes no input.
 
 <br>
 
@@ -446,8 +442,7 @@ public function is_shown_in_rest(): bool
 
 Follows `is_public()`. WordPress's list and run endpoints both check this value.
 
-- The run endpoint checks the input against the schema and calls your
-permission check. It adds no authentication of its own.
+- The run endpoint checks the input against the schema and calls your permission check. It adds no authentication of its own.
 - Listing abilities requires a logged-in user. Running one does not.
 
 Return false from a public ability to keep it available to MCP adapters and remove it from `wp-json/wp-abilities/v1/abilities`.

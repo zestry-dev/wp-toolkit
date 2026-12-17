@@ -19,7 +19,9 @@ Needs the `migrations` module, so run `wp zt add migrations` first if you have n
 ## Options
 
 - **`<name>`**  
-  The local description, e.g. 'create-books-table'. The command writes `resources/migrations/{timestamp}-{name}.php`. The timestamp prefix makes migrations run in the order they were created. Never rename a migration that may already have run somewhere. The whole filename is its identity, so a renamed migration reads as never having run. `migrations run` refuses when it spots a rename, but only after the rename.
+  The local description, e.g. 'create-books-table'. The command writes `resources/migrations/{timestamp}-{name}.php`. The timestamp prefix makes migrations run in the order they were created.
+
+  Never rename a migration that may already have run somewhere. The whole filename is its identity, so a renamed migration reads as never having run. `migrations run` refuses when it spots a rename, but only after the rename.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.

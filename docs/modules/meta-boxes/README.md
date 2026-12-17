@@ -15,10 +15,8 @@ A file in `resources/meta-boxes/` returns a `MetaBox`. Its filename is the box's
 
 This module does not touch the markup. It owns the save, because `save_post` fires far more often than a user pressing Update. Each of these guards is a bug when you omit it:
 
-- **An autosave carries none of your fields.** Reading them anyway stores
-empty values over what was there.
-- **A revision is saved as its own post.** Writing meta then attaches it to
-the revision and not the post.
+- **An autosave carries none of your fields.** Reading them anyway stores empty values over what was there.
+- **A revision is saved as its own post.** Writing meta then attaches it to the revision and not the post.
 - **Without a nonce, any page can submit that form on a user's behalf.**
 - **Without a capability check, anyone who can reach the screen can write.**
 

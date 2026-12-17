@@ -34,10 +34,8 @@ curl -s "$(wp option get siteurl)/wp-json/wp-abilities/v1/abilities/acme-plugin/
 ```
 
 - An ability missing from the first output is not registered.
-- An ability missing from the second is registered but not shown in REST (see
-`Ability::is_shown_in_rest()`, which follows `is_public()`).
-- The third is a `GET` because that ability reads. `Effect` decides the
-method, and whether `input` travels in the query string or the JSON body.
+- An ability missing from the second is registered but not shown in REST (see `Ability::is_shown_in_rest()`, which follows `is_public()`).
+- The third is a `GET` because that ability reads. `Effect` decides the method, and whether `input` travels in the query string or the JSON body.
 
 One operation, described once, is reachable from these callers:
 
@@ -205,11 +203,9 @@ public function category(): string {
 
 A client that lists categories shows the description, so write one.
 
-- The module registers a slug exactly as given, with no plugin prefix, like
-WordPress's own `site` and `user`.
+- The module registers a slug exactly as given, with no plugin prefix, like WordPress's own `site` and `user`.
 - An ability's `category()` must return the slug verbatim.
-- Choose slugs distinctive enough not to collide. A category already
-registered by WordPress or another plugin stays as it is.
+- Choose slugs distinctive enough not to collide. A category already registered by WordPress or another plugin stays as it is.
 
 **Call this method from the entry's callback, as the example does.** The callback runs on the boot hook, where `__()` is correct. Calling it at plugin load would report `_load_textdomain_just_in_time` on every request.
 

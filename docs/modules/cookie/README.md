@@ -13,11 +13,9 @@ Every cookie name starts with your plugin slug and an underscore. `set( 'seen_to
 
 Every cookie is sent with these attributes:
 
-- `HttpOnly`, so no script can read it. To hand a value to your script, print
-it into the page with `wp_add_inline_script()`.
+- `HttpOnly`, so no script can read it. To hand a value to your script, print it into the page with `wp_add_inline_script()`.
 - `Secure` whenever the site is on HTTPS.
-- `SameSite=Lax`: the browser sends the cookie when someone arrives from
-another site, such as a payment page.
+- `SameSite=Lax`: the browser sends the cookie when someone arrives from another site, such as a payment page.
 
 Every value is encrypted before it is sent, so the browser can neither read it nor change it. A cookie that was edited, written by hand or encrypted under old salts reads as absent.
 
@@ -251,10 +249,8 @@ public function get_flash( mixed $fallback = null, string $name = self::FLASH_CO
 
 Call this before anything is echoed, since deleting a cookie sends a header. After output has started:
 
-- The cookie cannot be deleted. The next request returns the same flash
-again until `FLASH_TTL` has passed.
-- A flash stored in a transient still reads once, because its transient is
-deleted on the first read.
+- The cookie cannot be deleted. The next request returns the same flash again until `FLASH_TTL` has passed.
+- A flash stored in a transient still reads once, because its transient is deleted on the first read.
 
 An `AdminPage` handles this for you. Its own `get_flash()` returns a value the module read while a header could still be sent.
 

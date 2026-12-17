@@ -17,7 +17,6 @@ Catch this to handle any error while declaring, building or booting a module, wi
   - a class entry's value is not a configurator
 - Code asks for a module that `bootstrap.php` never declares.
 - Code asks for a module before the hook it is listed under has fired.
-- A `Bootable` module is at the top level, with no hook above it to run its
-`on_boot()`.
+- A `Bootable` module is at the top level, with no hook above it to run its `on_boot()`.
 
 Building a module throws the subclasses ModuleNotFoundException and CircularDependencyException. File-discovery modules throw DiscoveryException.

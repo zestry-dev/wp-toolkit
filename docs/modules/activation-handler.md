@@ -13,8 +13,7 @@ Extend it for installation and cleanup work: creating tables, seeding options, f
 
 **Call `run()` as the entry file loads.** To activate a plugin, WordPress includes its file and fires `activate_{plugin}` right after. That request has already passed `plugins_loaded` and `init`.
 
-- If your entry file defers `run()` to `plugins_loaded` or `init`, `run()` never
-happens in that request. `activate()` never runs, and nothing warns you.
+- If your entry file defers `run()` to `plugins_loaded` or `init`, `run()` never happens in that request. `activate()` never runs, and nothing warns you.
 - Deactivation still works, because that hook fires on a later request.
 
 **On a network, activation sets up the site it runs on. Every other site sets itself up on its first request afterwards.** No loop runs over the sites, so a network of any size activates without a timeout.
@@ -99,10 +98,8 @@ acme_plugin();   // <- runs now, ahead of activate_{plugin}
 
 Deactivation runs whenever someone switches the plugin off, so the site may carry on running without what you remove. Undo what costs nothing to rebuild, and leave anything a user would miss.
 
-- An update is not a deactivation. WordPress deactivates the plugin silently
-while it replaces the files, and no deactivation hook fires.
-- Deleting the plugin is a separate WordPress lifecycle that this class does
-not handle.
+- An update is not a deactivation. WordPress deactivates the plugin silently while it replaces the files, and no deactivation hook fires.
+- Deleting the plugin is a separate WordPress lifecycle that this class does not handle.
 
 ```php
 public function deactivate( bool $network_wide ): void {
