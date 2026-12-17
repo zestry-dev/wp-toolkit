@@ -397,6 +397,66 @@ final class BlocksTest extends TestCase {
 	}
 
 	/**
+	 * The children of a skipping block get what core gives them: the context an
+	 * ancestor provided, and what the block itself provides from its attributes.
+	 */
+	public function test_rendered_children_receive_ancestor_and_provided_context(): void {
+		$this->write_block(
+			'ctxwrap',
+			'zestry-test/ctxwrap',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Blocks\\Block;\n"
+				. "return new class extends Block {\n"
+				. "public function render( array \$attributes, string \$content, \\WP_Block \$block ): string { return \$content; }\n};\n",
+			array(
+				'attributes'      => array( 'title' => array( 'type' => 'string', 'default' => '' ) ),
+				'providesContext' => array( 'zestryAncestor' => 'title' ),
+			)
+		);
+		$this->write_block(
+			'ctxhero',
+			'zestry-test/ctxhero',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Blocks\\Block;\n"
+				. "return new class extends Block {\n"
+				. "public static function skips_inner_blocks(): bool { return true; }\n"
+				. "public function render( array \$attributes, string \$content, \\WP_Block \$block ): string { return \$this->render_inner_blocks( \$block ); }\n};\n",
+			array(
+				'attributes'      => array( 'title' => array( 'type' => 'string', 'default' => '' ) ),
+				'providesContext' => array( 'zestryProvided' => 'title' ),
+			)
+		);
+		$this->write_block(
+			'ctxitem',
+			'zestry-test/ctxitem',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Blocks\\Block;\n"
+				. "return new class extends Block {\n"
+				. "public function render( array \$attributes, string \$content, \\WP_Block \$block ): string {\n"
+				. "return '(' . ( \$block->context['zestryAncestor'] ?? '?' ) . '/' . ( \$block->context['zestryProvided'] ?? '?' ) . ')';\n"
+				. "}\n};\n",
+			array( 'usesContext' => array( 'zestryAncestor', 'zestryProvided' ) )
+		);
+
+		$this->boot_blocks_with_root( 'build/blocks' );
+
+		$block = static fn( string $name, array $attrs, array $inner ): array => array(
+			'blockName'    => $name,
+			'attrs'        => $attrs,
+			'innerBlocks'  => $inner,
+			'innerHTML'    => '',
+			'innerContent' => array() === $inner ? array() : array( null ),
+		);
+
+		$rendered = render_block(
+			$block(
+				'zestry-test/ctxwrap',
+				array( 'title' => 'up' ),
+				array( $block( 'zestry-test/ctxhero', array( 'title' => 'mine' ), array( $block( 'zestry-test/ctxitem', array(), array() ) ) ) )
+			)
+		);
+
+		$this->assertSame( '(up/mine)', $rendered );
+	}
+
+	/**
 	 * A block's saved markup interleaves literal chunks with its children, and
 	 * render_inner_blocks() has to put each child back where the editor placed
 	 * it -- iterating inner_blocks alone would concatenate the children and drop

@@ -139,6 +139,9 @@ abstract class Block implements PluginAware {
 	 * - Every `render_block*` filter is applied.
 	 * - Each child's own scripts and styles are enqueued.
 	 *
+	 * The children receive the context core gives them. That is everything the
+	 * ancestors made available, plus what the block's `providesContext` names.
+	 *
 	 * `dynamic => false` stops the call from re-entering this block's own render.
 	 *
 	 * The block is rebuilt with no name. Nothing renders this block's own wrapper
@@ -175,7 +178,24 @@ abstract class Block implements PluginAware {
 		// children alone. Core's post-template block does the same.
 		$parsed_block['blockName'] = 'core/null';
 
-		return ( new WP_Block( $parsed_block, $block->context ) )->render( array( 'dynamic' => false ) );
+		// The children get what core gives them: everything the ancestors made
+		// available, plus what this block provides from its own attributes.
+		// `$block->context` holds only the keys this block asked for.
+		$context = \Closure::bind(
+			function () {
+				return $this->available_context;
+			},
+			$block,
+			WP_Block::class
+		)() + $block->context;
+
+		foreach ( $block->block_type->provides_context ?? array() as $context_name => $attribute_name ) {
+			if ( \array_key_exists( $attribute_name, $block->attributes ) ) {
+				$context[ $context_name ] = $block->attributes[ $attribute_name ];
+			}
+		}
+
+		return ( new WP_Block( $parsed_block, $context ) )->render( array( 'dynamic' => false ) );
 	}
 
 	/**

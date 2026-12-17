@@ -110,6 +110,16 @@ class MetaBoxes extends Module implements Bootable {
 	private ?array $discovered = null;
 
 	/**
+	 * The saves in progress, keyed by screen type, object and box.
+	 *
+	 * A `save()` that calls `wp_update_post()` fires `save_post` again, which
+	 * would enter the same box a second time.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $saving = array();
+
+	/**
 	 * Every discovered box, by screen type and then by identifier.
 	 *
 	 * @return array<string, array<string, MetaBox>> Screen type => identifier => instance.
@@ -327,9 +337,21 @@ class MetaBoxes extends Module implements Bootable {
 				continue;
 			}
 
-			$this->store_declared_fields( $box, $object_id );
+			$running = $type->value . ':' . $object_id . ':' . $id;
 
-			$box->save( $edited );
+			if ( isset( $this->saving[ $running ] ) ) {
+				continue;
+			}
+
+			$this->saving[ $running ] = true;
+
+			try {
+				$this->store_declared_fields( $box, $object_id );
+
+				$box->save( $edited );
+			} finally {
+				unset( $this->saving[ $running ] );
+			}
 		}
 	}
 

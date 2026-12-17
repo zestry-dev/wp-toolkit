@@ -127,6 +127,16 @@ class Fields extends Module implements Bootable {
 	private ?array $governed_keys = null;
 
 	/**
+	 * Registrations WordPress refused, by object type, subtype and meta key.
+	 *
+	 * A refused registration binds no sanitizer and no permission check. The
+	 * module keeps the key protected and refuses to write it.
+	 *
+	 * @var array<string, array<string, array<string, true>>>
+	 */
+	private array $refused = array();
+
+	/**
 	 * Every discovered field, by object type, then subtype, then meta key.
 	 *
 	 * WordPress keys its own registry by the same three levels. A meta key is
@@ -214,17 +224,18 @@ class Fields extends Module implements Bootable {
 	 * @param int      $object_id The object to read from.
 	 * @param string   $key       A meta key one of your fields declares.
 	 * @param mixed    $fallback  Returned when the object has no value stored.
+	 *      Null, the default, returns the field's own `default_value()`.
 	 * @param MetaType $type      Which meta table the key lives in. Post meta
 	 *      by default.
-	 * @return mixed The stored value, or `$fallback`.
+	 * @return mixed The stored value, or `$fallback`, or the field's default.
 	 * @throws \InvalidArgumentException When no field declares that key for
 	 *      this object's subtype.
 	 */
 	public function get( int $object_id, string $key, mixed $fallback = null, MetaType $type = MetaType::Post ): mixed {
-		$this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
+		$field = $this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
 
 		if ( ! \metadata_exists( $type->value, $object_id, $key ) ) {
-			return $fallback;
+			return $fallback ?? $field->default_value();
 		}
 
 		return \get_metadata( $type->value, $object_id, $key, true );
@@ -284,9 +295,10 @@ class Fields extends Module implements Bootable {
 	public function set( int $object_id, string $key, mixed $value, MetaType $type = MetaType::Post ): bool|\WP_Error {
 		$field = $this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
 
-		// The write validates, through the filter this module binds. The check
-		// lives in one place and covers update_post_meta() too.
-		if ( false !== \update_metadata( $type->value, $object_id, $key, $value ) ) {
+		// The write validates through this module's filter, which covers update_post_meta() too.
+		// WordPress unslashes what it is given, so the value goes in slashed.
+		// Otherwise `C:\temp` would be stored as `C:temp`.
+		if ( false !== \update_metadata( $type->value, $object_id, \wp_slash( $key ), \wp_slash( $value ) ) ) {
 			return true;
 		}
 
@@ -317,7 +329,7 @@ class Fields extends Module implements Bootable {
 	public function delete( int $object_id, string $key, MetaType $type = MetaType::Post ): void {
 		$this->get_field( $key, $type, \get_object_subtype( $type->value, $object_id ) );
 
-		\delete_metadata( $type->value, $object_id, $key );
+		\delete_metadata( $type->value, $object_id, \wp_slash( $key ) );
 	}
 
 	/**
@@ -393,7 +405,8 @@ class Fields extends Module implements Bootable {
 	 * @param string   $subtype The subtype it is attached to.
 	 * @return Field
 	 * @throws \InvalidArgumentException When no field of that subtype declares
-	 *      that key, or the field that does is switched off.
+	 *      that key, the field that does is switched off, or WordPress refused
+	 *      to register it.
 	 */
 	public function get_field( string $key, MetaType $type = MetaType::Post, string $subtype = '' ): Field {
 		$fields = $this->get_fields_of( $type, $subtype );
@@ -414,6 +427,16 @@ class Fields extends Module implements Bootable {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'The %1$s field "%2$s" is switched off, so its meta is not registered. Check is_enabled() in the file that declares it.',
+					\esc_html( $type->value ),
+					\esc_html( $key )
+				)
+			);
+		}
+
+		if ( isset( $this->refused[ $type->value ][ $subtype ][ $key ] ) || isset( $this->refused[ $type->value ][''][ $key ] ) ) {
+			throw new \InvalidArgumentException(
+				\sprintf(
+					'WordPress refused to register the %1$s field "%2$s", so it is not written to. Look for the register_meta notice in the log.',
 					\esc_html( $type->value ),
 					\esc_html( $key )
 				)
@@ -450,16 +473,23 @@ class Fields extends Module implements Bootable {
 			$key      = $field->key();
 			$subtypes = $field->subtypes();
 
+			$this->assert_array_has_items( $field );
+
 			// No subtype means every subtype. WordPress reads an empty
 			// `object_subtype` that way, and it is the only shape user meta has.
 			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
-				// The return is not checked. When `register_meta()` refuses, for
-				// example a default of the wrong type, it calls `_doing_it_wrong()`
-				// first, so the error log already has the notice. Throwing would
-				// turn a notice into a fatal error.
-				\register_meta( $type, $key, $field->get_args() + array( 'object_subtype' => $subtype ) );
+				// Throwing would turn a notice into a fatal error on every `init`.
+				// A refusal binds no auth or sanitize callback, so the key is
+				// recorded and held protected below.
+				if ( ! \register_meta( $type, $key, $field->get_args() + array( 'object_subtype' => $subtype ) ) ) {
+					$this->refused[ $type ][ $subtype ][ $key ] = true;
+
+					$this->report_refused_registration( $type, $subtype, $key, $field );
+				}
 			}
 		}
+
+		$this->protect_refused_keys();
 	}
 
 	/**
@@ -523,6 +553,43 @@ class Fields extends Module implements Bootable {
 		// a WP_Error object, which is truthy, so a looser test would let every
 		// explained refusal through.
 		return true === $field->validate( $meta_value ) ? $check : false;
+	}
+
+	/**
+	 * Apply {@see block_invalid_write()} to an edit made by meta id.
+	 *
+	 * The row says which object and key are edited. The value is sanitized
+	 * here, as `update_metadata()` does before its own filter.
+	 *
+	 * @param MetaType     $type       The object type whose filter fired.
+	 * @param null|bool    $check      What an earlier filter decided, if anything.
+	 * @param int          $meta_id    The row being edited.
+	 * @param mixed        $meta_value The value being written.
+	 * @param string|false $meta_key   The new key, or false to keep the row's.
+	 * @return null|bool False to block the write, otherwise `$check` unchanged.
+	 */
+	private function block_invalid_write_by_mid( MetaType $type, $check, int $meta_id, $meta_value, $meta_key ) {
+		if ( null !== $check ) {
+			return $check;
+		}
+
+		$row = \get_metadata_by_mid( $type->value, $meta_id );
+
+		if ( ! \is_object( $row ) ) {
+			return $check;
+		}
+
+		$column    = \sanitize_key( $type->value . '_id' );
+		$object_id = (int) ( $row->{$column} ?? 0 );
+		$key       = \is_string( $meta_key ) ? $meta_key : (string) $row->meta_key;
+
+		if ( ! $this->is_governed_key( $type, $key ) ) {
+			return $check;
+		}
+
+		$subtype = \get_object_subtype( $type->value, $object_id );
+
+		return $this->block_invalid_write( $type, $check, $object_id, $key, \sanitize_meta( $key, $meta_value, $type->value, $subtype ) );
 	}
 
 	/**
@@ -722,7 +789,103 @@ class Fields extends Module implements Bootable {
 
 			\add_filter( 'add_' . $type->value . '_metadata', $guard, 10, 4 );
 			\add_filter( 'update_' . $type->value . '_metadata', $guard, 10, 4 );
+
+			// The Custom Fields panel edits a row by its id and never reaches the
+			// filter above.
+			\add_filter(
+				'update_' . $type->value . '_metadata_by_mid',
+				function ( $check, $meta_id, $meta_value, $meta_key ) use ( $type ) {
+					return $this->block_invalid_write_by_mid( $type, $check, (int) $meta_id, $meta_value, $meta_key );
+				},
+				10,
+				4
+			);
 		}
+	}
+
+	/**
+	 * Refuse an array field shown in REST without a schema for its items.
+	 *
+	 * WordPress refuses to register it, and the field would then have no
+	 * sanitizer and no permission check.
+	 *
+	 * @param Field $field The field being registered.
+	 * @return void
+	 * @throws DiscoveryException When the field is an array shown in REST and
+	 *      its schema has no `items`.
+	 */
+	private function assert_array_has_items( Field $field ): void {
+		$rest = $field->is_shown_in_rest();
+
+		if ( 'array' !== $field->type() || false === $rest || ( \is_array( $rest ) && isset( $rest['schema']['items'] ) ) ) {
+			return;
+		}
+
+		throw new DiscoveryException(
+			\sprintf(
+				'The %1$s field "%2$s" has type array and is shown in REST, so WordPress needs a schema for its items. Return array( \'schema\' => array( \'items\' => ... ) ) from is_shown_in_rest(), or return false.',
+				\esc_html( $field->object_type()->value ),
+				\esc_html( $field->key() )
+			)
+		);
+	}
+
+	/**
+	 * Tell the developer WordPress refused a field's registration.
+	 *
+	 * @param string $type    The object type.
+	 * @param string $subtype The subtype, empty for every subtype.
+	 * @param string $key     The meta key.
+	 * @param Field  $field   The field.
+	 * @return void
+	 */
+	private function report_refused_registration( string $type, string $subtype, string $key, Field $field ): void {
+		if ( ! $this->get_plugin()->is_plugin_debug() ) {
+			return;
+		}
+
+		\_doing_it_wrong(
+			\esc_html( __METHOD__ ),
+			\esc_html(
+				\sprintf(
+					'WordPress refused to register the %1$s field "%2$s" for "%3$s", so it is held protected and never written. %4$s',
+					$type,
+					$key,
+					'' === $subtype ? 'every subtype' : $subtype,
+					$field->has_revisions() ? 'The post type may not support revisions.' : 'Check the field\'s type and schema.'
+				)
+			),
+			'0.6.0'
+		);
+	}
+
+	/**
+	 * Hold every refused key protected, so no one can edit it.
+	 *
+	 * Protected meta with no auth callback is refused by `map_meta_cap()` for
+	 * add, edit and delete.
+	 *
+	 * @return void
+	 */
+	private function protect_refused_keys(): void {
+		if ( array() === $this->refused ) {
+			return;
+		}
+
+		\add_filter(
+			'is_protected_meta',
+			function ( $is_protected, $meta_key, $meta_type ) {
+				foreach ( $this->refused[ $meta_type ] ?? array() as $keys ) {
+					if ( isset( $keys[ $meta_key ] ) ) {
+						return true;
+					}
+				}
+
+				return $is_protected;
+			},
+			10,
+			3
+		);
 	}
 
 	/**

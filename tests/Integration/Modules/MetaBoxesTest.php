@@ -249,6 +249,59 @@ final class MetaBoxesTest extends TestCase {
 	}
 
 	/**
+	 * Slashes are WordPress's: $_POST arrives slashed, the module unslashes once,
+	 * and a backslash the user typed survives the write.
+	 */
+	public function test_a_backslash_in_a_submitted_value_survives_the_save(): void {
+		mkdir( $this->plugin_dir . '/resources/fields', 0777, true );
+		file_put_contents(
+			$this->plugin_dir . '/resources/fields/acme-note.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Fields\\Field {\n"
+				. "public function subtypes(): array { return array( 'post' ); }\n};\n"
+		);
+		$this->write_box( 'details', array( 'post' ), "public function fields(): array { return array( 'acme-note' ); }\n" );
+
+		$post = get_post( self::factory()->post->create() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->submit( 'zestry-test_details', $post->ID );
+		$_POST['acme-note'] = wp_slash( 'C:\\temp' );
+
+		$this->boot()->save_all( $post->ID, $post );
+
+		$this->assertSame( 'C:\\temp', get_post_meta( $post->ID, 'acme-note', true ) );
+	}
+
+	/**
+	 * A save() that updates its own post fires save_post again, and must not
+	 * enter the same box a second time.
+	 */
+	public function test_a_save_that_updates_the_post_runs_once(): void {
+		$this->write_box(
+			'details',
+			array( 'post' ),
+			"public function can_edit( int \$object_id, int \$user_id ): bool { return true; }\n"
+		);
+		$file = $this->plugin_dir . '/resources/meta-boxes/details.php';
+		file_put_contents(
+			$file,
+			str_replace(
+				"++\$GLOBALS['zestry_saved']; }",
+				"if ( ++\$GLOBALS['zestry_saved'] > 3 ) { throw new \\RuntimeException( 'save() recursed' ); } wp_update_post( array( 'ID' => \$post->ID, 'post_title' => 'changed' ) ); }",
+				(string) file_get_contents( $file )
+			)
+		);
+
+		$post = get_post( self::factory()->post->create() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->submit( 'zestry-test_details', $post->ID );
+
+		$this->boot()->save_all( $post->ID, $post );
+
+		$this->assertSame( 1, $GLOBALS['zestry_saved'] );
+		$this->assertSame( 'changed', get_post( $post->ID )->post_title );
+	}
+
+	/**
 	 * A field narrowed past the object's own permission stays narrowed when a
 	 * box lists it: an editor may save the post, not a field only an
 	 * administrator may write.

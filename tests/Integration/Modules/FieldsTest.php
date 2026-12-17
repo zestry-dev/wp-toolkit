@@ -327,12 +327,106 @@ final class FieldsTest extends TestCase {
 		);
 
 		$this->setExpectedIncorrectUsage( 'register_meta' );
+		$this->setExpectedIncorrectUsage( Fields::class . '::report_refused_registration' );
 
 		$this->boot()->register_fields();
 
 		$this->assertArrayNotHasKey( 'acme-note', get_registered_meta_keys( 'post', 'zestry_norev' ) );
 
 		unregister_post_type( 'zestry_norev' );
+	}
+
+	/**
+	 * A refused registration binds no permission check, so the key must not be
+	 * left open: an editor may not edit it, and the module will not write it.
+	 */
+	public function test_a_refused_registration_leaves_the_key_protected_and_unwritable(): void {
+		register_post_type( 'zestry_norev', array( 'supports' => array( 'title' ), 'map_meta_cap' => true ) );
+
+		$this->write_field(
+			'acme-note',
+			array( 'zestry_norev' ),
+			"public function has_revisions(): bool { return true; }\n"
+				. "public function can_edit( int \$object_id, int \$user_id ): bool { return user_can( \$user_id, 'manage_options' ); }\n"
+		);
+
+		$this->setExpectedIncorrectUsage( 'register_meta' );
+		$this->setExpectedIncorrectUsage( Fields::class . '::report_refused_registration' );
+
+		$fields = $this->boot();
+		$fields->register_fields();
+
+		$post_id = self::factory()->post->create( array( 'post_type' => 'zestry_norev' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->assertTrue( is_protected_meta( 'acme-note', 'post' ) );
+		$this->assertFalse( current_user_can( 'edit_post_meta', $post_id, 'acme-note' ) );
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'refused to register' );
+
+		try {
+			$fields->set( $post_id, 'acme-note', 'x' );
+		} finally {
+			unregister_post_type( 'zestry_norev' );
+		}
+	}
+
+	/**
+	 * WordPress refuses an array shown in REST with no schema for its items, and
+	 * the field would then run without its sanitizer. Discovery says so loudly.
+	 */
+	public function test_an_array_shown_in_rest_without_items_throws(): void {
+		$this->write_field( 'acme-tags', array( 'post' ), "public function type(): string { return 'array'; }\n" );
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'needs a schema for its items' );
+
+		$this->boot()->register_fields();
+	}
+
+	/**
+	 * Fields::set() hands WordPress a slashed value, as update_post_meta() wants.
+	 */
+	public function test_set_keeps_the_backslashes_of_the_value(): void {
+		$this->write_field( 'acme-note' );
+		$fields  = $this->boot();
+		$post_id = self::factory()->post->create();
+
+		$fields->register_fields();
+		$fields->set( $post_id, 'acme-note', 'C:\\temp\\new' );
+
+		$this->assertSame( 'C:\\temp\\new', get_post_meta( $post_id, 'acme-note', true ) );
+		$this->assertSame( 'C:\\temp\\new', $fields->get( $post_id, 'acme-note' ) );
+	}
+
+	/**
+	 * Reading a value nobody stored gives the field's own default, unless the
+	 * caller passed a fallback.
+	 */
+	public function test_get_returns_the_fields_default_when_nothing_is_stored(): void {
+		$this->write_field( 'acme-note', array( 'post' ), "public function default_value(): mixed { return 'dflt'; }\n" );
+		$fields  = $this->boot();
+		$post_id = self::factory()->post->create();
+
+		$this->assertSame( 'dflt', $fields->get( $post_id, 'acme-note' ) );
+		$this->assertSame( 'mine', $fields->get( $post_id, 'acme-note', 'mine' ) );
+	}
+
+	/**
+	 * The Custom Fields panel edits by meta id and used to skip validate().
+	 */
+	public function test_an_edit_by_meta_id_is_validated_too(): void {
+		$this->write_rated_field();
+		$this->boot()->register_fields();
+
+		$post_id = self::factory()->post->create();
+		add_post_meta( $post_id, 'acme-rating', 3 );
+		$row = get_post_meta( $post_id, 'acme-rating' ) ? $GLOBALS['wpdb']->get_row( $GLOBALS['wpdb']->prepare( "SELECT meta_id FROM {$GLOBALS['wpdb']->postmeta} WHERE post_id = %d AND meta_key = 'acme-rating'", $post_id ) ) : null;
+
+		$this->assertFalse( update_metadata_by_mid( 'post', (int) $row->meta_id, 9 ) );
+		$this->assertSame( '3', get_post_meta( $post_id, 'acme-rating', true ) );
+		$this->assertTrue( update_metadata_by_mid( 'post', (int) $row->meta_id, 4 ) );
 	}
 
 	/**
