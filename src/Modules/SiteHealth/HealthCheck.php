@@ -137,7 +137,7 @@ abstract class HealthCheck implements PluginAware {
 	}
 
 	/**
-	 * The colour of the badge beside the category.
+	 * The color of the badge beside the category.
 	 *
 	 * @return BadgeColor
 	 */

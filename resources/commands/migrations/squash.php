@@ -338,7 +338,7 @@ return new class() extends Command {
 	 * them from the migrations. A baseline has to agree with what the migrations
 	 * produced, and not with what they say.
 	 *
-	 * @return array<string, string> Local table name => normalised CREATE TABLE statement.
+	 * @return array<string, string> Local table name => normalized CREATE TABLE statement.
 	 */
 	private function get_table_definitions(): array {
 		$wpdb   = $this->db->get_wpdb();
@@ -475,7 +475,7 @@ return new class() extends Command {
 	 * Escaped first and interpolated second. A default value with a dollar sign
 	 * or a backslash then cannot become something PHP reads as code.
 	 *
-	 * @param string $create The normalised statement, carrying the two placeholders.
+	 * @param string $create The normalized statement, carrying the two placeholders.
 	 * @param string $name   The local table name.
 	 * @return string
 	 */

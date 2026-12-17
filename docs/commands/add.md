@@ -37,7 +37,7 @@ Two modules also write build tooling outside their own tree. Everything either w
 
 It writes no `webpack.config.js`, because `wp-scripts` finds every block by globbing for a `block.json` anywhere under `src/`.
 
-`add assets` writes the `webpack.config.js`, which lets one build produce blocks, entries and shared packages. A stock `wp-scripts` setup cannot do that. The JavaScript guide says why.
+`add assets` writes the `webpack.config.js`, which lets one build produce blocks, entries and shared packages. A stock `wp-scripts` setup cannot do that. The [JavaScript guide](../javascript.md) says why.
 
 - `--force` replaces this file too, because the module reads the manifest the build writes.
 - `add assets --force` brings a `webpack.config.js` from an older release up to date.

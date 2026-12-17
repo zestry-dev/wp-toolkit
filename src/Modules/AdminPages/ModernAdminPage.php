@@ -26,8 +26,8 @@ use Zestry\WPToolkit\Modules\AdminPages\Contracts\RendersCriticalStyles;
  *
  * Everything `AdminPage` offers is unchanged: title, capability, menu
  * placement, nonce-verified POST handling, wiring, and discovery from the same
- * `resources/admin-pages/` directory. Moving an existing page here is a
- * one-word edit to its `extends` clause.
+ * `resources/admin-pages/` directory. To move an existing page here, change
+ * its `extends` clause and the `use` line that imports the class.
  *
  * The difference is a CSS reset, inlined before first paint. The page never
  * renders in the default layout and then jumps.

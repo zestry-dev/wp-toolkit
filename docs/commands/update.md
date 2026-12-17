@@ -57,7 +57,7 @@ Some releases need a change no copy can make:
 - a file the toolkit generated once and now writes differently;
 - behavior your own code relied on.
 
-When your copied files predate such a release, the report lists each change on one line. Each line links to the Upgrading page. A dry run lists them too.
+When your copied files predate such a release, the report lists each change on one line. Each line links to the [Upgrading](../upgrading.md) page. A dry run lists them too.
 
 The changes stop showing once the update has run. A conflicted file you keep still dates from the old release, so they show again until you take it.
 

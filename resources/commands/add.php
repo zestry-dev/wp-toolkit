@@ -70,7 +70,7 @@ return new class() extends AddCommand {
 	 *
 	 * `add assets` writes the `webpack.config.js`, which lets one build produce
 	 * blocks, entries and shared packages. A stock `wp-scripts` setup cannot do
-	 * that. The JavaScript guide says why.
+	 * that. The [JavaScript guide](../javascript.md) says why.
 	 *
 	 * - `--force` replaces this file too, because the module reads the manifest
 	 *   the build writes.

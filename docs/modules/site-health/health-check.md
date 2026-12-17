@@ -92,7 +92,7 @@ return new class() extends HealthCheck {
 		return $this->good( \__( 'Everything looks fine.', 'acme-plugin' ) );
 	}
 
-	// The category this check is filed under, and the colour beside it. The
+	// The category this check is filed under, and the color beside it. The
 	// default is your plugin's name, which groups your checks together. Return one
 	// of WordPress's own categories instead, such as 'Performance'.
 	//
@@ -208,7 +208,7 @@ Defaults to your plugin's name, which groups your checks and tells a reader whos
 
 ### `badge_color()`
 
-The colour of the badge beside the category.
+The color of the badge beside the category.
 
 ```php
 public function badge_color(): BadgeColor

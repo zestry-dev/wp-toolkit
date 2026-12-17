@@ -148,7 +148,7 @@ class RuntimePlugin extends Module {
 	 * webpack output name. A plugin that has not written its entry file yet cannot be asked.
 	 * The directory name is what it will answer once it can.
 	 *
-	 * The text domain is not the slug. It names a translation catalogue and may
+	 * The text domain is not the slug. It names a translation catalog and may
 	 * differ from the slug. A name built from it would not match what `Assets`
 	 * registers at runtime.
 	 *

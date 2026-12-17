@@ -336,7 +336,7 @@ public static function skips_inner_blocks(): bool
 | **Return** | `bool` |
 | **Throws** | — |
 
-False by default, which is WordPress's behaviour: it renders the children and passes them to `render()` as `$content`.
+False by default, which is WordPress's behavior: it renders the children and passes them to `render()` as `$content`.
 
 Return true when the block renders its children itself, for example a loop block that repeats one child per item. WordPress then skips that work. `render_inner_blocks()` produces the children on demand.
 

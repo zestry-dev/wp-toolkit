@@ -9,7 +9,7 @@
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Eight checks, each for a silent mistake. The mistake gives no error at runtime, or an error that does not say what is wrong:
+Nine checks, each for a silent mistake. The mistake gives no error at runtime, or an error that does not say what is wrong:
 
 - `bootstrap.php` declares modules, but the entry file never reached `->bootstrap()->run()`. Nothing built any module. Every hook is unbound and every directory unread.
 - A module is on disk but `bootstrap.php` does not list it. Nothing builds it, so `on_boot()` never runs.

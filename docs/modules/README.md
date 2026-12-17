@@ -13,7 +13,7 @@ A discovered file's name is the thing it registers as: `resources/commands/greet
 
 Whether your plugin slug is prefixed onto that name depends on where the name lands:
 
-- **Prefixed**, when the name goes into something every plugin on the site shares — admin page slugs, cron hooks, AJAX actions, Site Health checks, REST namespaces, WP-CLI commands. Two plugins with a `sync` schedule must not collide, so yours is `your-plugin-sync`. A hyphen joins the two halves wherever the destination takes one; the few that take something else say so — an option name joins with `_`, a REST namespace with `/`, a WP-CLI command with a space.
+- **Prefixed**, when the name goes into something every plugin on the site shares — admin page slugs, cron hooks, AJAX actions, Site Health checks, REST namespaces, WP-CLI commands. Two plugins with a `sync` schedule must not collide, so yours is `your-plugin_sync`. An underscore joins the two halves; the few destinations that take something else say so — a REST namespace joins with `/`, a WP-CLI command with a space.
 - **Not prefixed**, when the name is your own public API and something else constrains it — post types and taxonomies, which WordPress caps at 20 and 32 characters; meta keys, which appear in your REST responses. Prefix these yourself in the filename when you need to.
 
 A block is its own case. The folder is only the second half of its name; the namespace is set in its `block.json`, and it must be exactly your plugin slug, not just a prefix of it. A block namespaced anything else still registers and works in the editor, but its PHP render never runs.

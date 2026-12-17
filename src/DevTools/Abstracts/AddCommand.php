@@ -61,7 +61,7 @@ abstract class AddCommand extends Command {
 	 * The migration `queue` ships, without its `.php` extension.
 	 *
 	 * The name is fixed and not generated at copy time. A second `add` then
-	 * recognises the file it already wrote and does not write another.
+	 * recognizes the file it already wrote and does not write another.
 	 *
 	 * The name is the same in every plugin. The module can point at it by name
 	 * when the table is missing.

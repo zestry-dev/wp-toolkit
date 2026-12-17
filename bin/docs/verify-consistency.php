@@ -755,7 +755,7 @@ function zestry_check_namespace_leaks( array $pages ): array {
  */
 function zestry_check_written_files( string $root, array $pages ): array {
 	$written    = zestry_scaffolded_write_sites( $root );
-	$recognised = zestry_scaffolded_config_names( zestry_devtools_source( $root ) );
+	$recognized = zestry_scaffolded_config_names( zestry_devtools_source( $root ) );
 	$problems   = array();
 	$by_tool    = array();
 
@@ -787,7 +787,7 @@ function zestry_check_written_files( string $root, array $pages ): array {
 		}
 
 		foreach ( zestry_scaffolded_config_names( implode( "\n", $matches[1] ) ) as $name ) {
-			if ( in_array( $name, $recognised, true ) ) {
+			if ( in_array( $name, $recognized, true ) ) {
 				continue;
 			}
 

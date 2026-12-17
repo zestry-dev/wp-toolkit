@@ -243,7 +243,7 @@ public function get_ability_name( string $name ): string
 
 The name is your plugin slug and the filename, joined with `/`. The module reads both as written: `create-order.php` in a plugin slugged `acme-plugin` registers as `acme-plugin/create-order`.
 
-WordPress accepts only lowercase letters, digits and dashes in either half. At discovery the module refuses a file whose name has any other character (see `DiscoveryException::unregistrable_ability_name()`).
+WordPress accepts only lowercase letters, digits and dashes in either half. At discovery the module throws a `DiscoveryException` for a file whose name has any other character. The message names the file.
 
 <br>
 
@@ -317,7 +317,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
 | **Return** | — |
 | **Throws** | — |
 

@@ -84,7 +84,7 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * @example A field
  * ```
- * // resources/fields/post/book/acme_rating.php -- the filename is the meta key
+ * // resources/fields/acme_rating.php -- the filename is the meta key
  * return new class extends Field {
  *
  *     public function subtypes(): array {

@@ -191,7 +191,7 @@ abstract class Module implements PluginAware {
 	 * inside one callback.
 	 *
 	 * @param callable(static $module): void $callback What to run.
-	 * @param int                            $priority WordPress hook priority, honoured only while `init` is still ahead.
+	 * @param int                            $priority WordPress hook priority, honored only while `init` is still ahead.
 	 * @return void
 	 */
 	final public function on_wp_init( callable $callback, int $priority = 10 ): void {

@@ -175,8 +175,8 @@ class AdminPages extends Module implements Bootable {
 	 * the file. An empty local slug (the root index page) gives the bare plugin
 	 * slug.
 	 *
-	 * Discovery refuses a slug that a URL could not carry, and this method does
-	 * not repair it. See {@see DiscoveryException::unsafe_page_slug()}.
+	 * Discovery throws a `DiscoveryException` for a slug that a URL could not
+	 * carry, and this method does not repair it.
 	 *
 	 * @param string $name The page's own name.
 	 * @return string The `{plugin-slug}` or `{plugin-slug}_{page-slug}` identifier.

@@ -1375,7 +1375,7 @@ function zestry_insert_toc( array $page ): array {
 }
 
 /**
- * Write a rendered page, normalising its typography on the way out.
+ * Write a rendered page, normalizing its typography on the way out.
  *
  * The one place a page reaches disk, so a convention applied here is applied
  * everywhere. Docblock prose is written in a PHP comment, where an em dash is

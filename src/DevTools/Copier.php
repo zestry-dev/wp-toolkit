@@ -445,7 +445,7 @@ class Copier extends Module {
 	}
 
 	/**
-	 * The registry, normalised for a caller.
+	 * The registry, normalized for a caller.
 	 *
 	 * `registry.php` is one flat list keyed by name. The commands take a bare name
 	 * (`wp zt add path`), and dependency resolution walks the same keys.

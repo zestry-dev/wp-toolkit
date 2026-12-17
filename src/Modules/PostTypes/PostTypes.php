@@ -66,7 +66,7 @@ class PostTypes extends Module implements Bootable {
 	 * Discovered post type instances, indexed by their registered name.
 	 *
 	 * Null until the directory has been walked. Discovery runs once, so every caller
-	 * receives the same instances and {@see get_post_type_of()} recognises them.
+	 * receives the same instances and {@see get_post_type_of()} recognizes them.
 	 *
 	 * @var array<string, PostType>|null
 	 */

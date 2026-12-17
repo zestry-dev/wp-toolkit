@@ -41,7 +41,7 @@ return new class() extends Command {
 	/**
 	 * Check this plugin's module wiring for silent misconfiguration.
 	 *
-	 * Eight checks, each for a silent mistake. The mistake gives no error at
+	 * Nine checks, each for a silent mistake. The mistake gives no error at
 	 * runtime, or an error that does not say what is wrong:
 	 *
 	 * - `bootstrap.php` declares modules, but the entry file never reached

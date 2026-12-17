@@ -1,5 +1,5 @@
 /**
- * Front-end behaviour for the {{title}} block.
+ * Front-end behavior for the {{title}} block.
  *
  * This is a classic script. WordPress enqueues it on every page where the block
  * appears, and it runs against the markup the block rendered.
@@ -15,7 +15,7 @@ const SELECTOR = '.wp-block-{{slug}}-{{name}}';
 
 function start() {
 	document.querySelectorAll( SELECTOR ).forEach( ( block ) => {
-		// Your block's front-end behaviour. `block` is the element that
+		// Your block's front-end behavior. `block` is the element that
 		// useBlockProps() rendered around your markup.
 		block.addEventListener( 'click', () => {
 			block.classList.toggle( 'is-open' );

@@ -50,7 +50,7 @@ return new class() extends Command {
 	 * - the namespace that the copied source is rewritten to;
 	 * - the text domain that its translation calls are rewritten to.
 	 *
-	 * It then copies the kernel into `{root}/Core/Kernel/`. The kernel holds:
+	 * It then copies the kernel into `lib/Core/Kernel/`. The kernel holds:
 	 *
 	 * - Plugin, Module and ActivationHandler;
 	 * - the Bootable and PluginAware contracts;
@@ -200,7 +200,7 @@ return new class() extends Command {
 	 *     Success: Run `composer update`, `npm install` and `npx playwright install chromium`, then `npm run env:start`, `npm run test:php`, `npm run test:unit` and `npm run test:e2e`.
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *
-	 *     # Unattended, taking every inferred default and setting up everything.
+	 *     # Unattended, once composer.json has the PSR-4 entry (see --yes).
 	 *     $ wp zt init --yes
 	 *     Success: Initialized. Run `wp zt add <name>` to copy in feature modules.
 	 *

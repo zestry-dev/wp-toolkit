@@ -655,7 +655,7 @@ class IconsLibrary extends Module implements Bootable {
 	/**
 	 * Throw for an icon that `wp_kses()` would strip parts from.
 	 *
-	 * `wp_kses()` removes what it does not recognise and keeps the rest. An icon
+	 * `wp_kses()` removes what it does not recognize and keeps the rest. An icon
 	 * with anything outside its short list registers without a warning and renders
 	 * as a fragment of itself.
 	 *

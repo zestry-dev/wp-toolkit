@@ -82,7 +82,19 @@ The npm packages are all dev dependencies. `wp-scripts` maps every `@wordpress/*
 
 ### Making the zip
 
-`wp zt add blocks` also added `npm run plugin-zip`, which wraps `wp-scripts plugin-zip`. It is usable, with one thing to set up first.
+`wp zt init` wrote a `.distignore`, the list of what `wp dist-archive` leaves out: `src/`, the tests and the tooling config. Build first, install without dev dependencies, then archive from the plugin directory:
+
+```bash
+npm run build
+composer install --no-dev
+wp dist-archive .
+```
+
+`vendor/` is not on the list, because your autoloader lives there. Add anything of your own that should not ship. Unzip the archive once and look before you upload it.
+
+#### `npm run plugin-zip` instead
+
+`wp zt add blocks` also added `npm run plugin-zip`, which wraps `wp-scripts plugin-zip`. It works, with one thing to set up first.
 
 Without a `files` field in your `package.json`, it falls back to a fixed list of Plugin Handbook directories — `admin/`, `build/`, `includes/`, `languages/`, `public/`, `{name}.php` and a few root files. **`lib/`, `vendor/` and `bootstrap.php` are not on that list**, so the zip it produces will be missing your entire plugin. Declare what ships:
 
@@ -103,7 +115,7 @@ Without a `files` field in your `package.json`, it falls back to a fixed list of
 
 The archive's root folder is named after `package.json`'s `name`, so keep that equal to your plugin's directory slug — WordPress resolves a plugin by its directory, and a mismatch installs your plugin under the wrong one.
 
-A plugin that never added the `blocks` module has no npm tooling at all, and nothing here needs it: `zip` over a clean build copy does the same job.
+Only `wp zt add blocks` adds this script. `wp zt add assets` writes the build scripts but not this one, and a plugin with neither has no npm tooling at all. `wp dist-archive` needs none.
 
 ## Updating the toolkit in a shipped plugin
 

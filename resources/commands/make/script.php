@@ -64,7 +64,8 @@ return new class() extends MakeCommand {
 	 *
 	 * The `webpack.config.js` that `wp zt add assets` writes builds both kinds,
 	 * so one build produces blocks, entries and shared packages together. A stock
-	 * `@wordpress/scripts` setup cannot do that. The JavaScript guide says why.
+	 * `@wordpress/scripts` setup cannot do that. The
+	 * [JavaScript guide](../javascript.md) says why.
 	 *
 	 * `--kind=module` registers an ES module:
 	 *
@@ -226,7 +227,7 @@ return new class() extends MakeCommand {
 	 * from the same place, and `add assets` writes the build configuration from
 	 * it.
 	 *
-	 * Not the text domain: that names a translation catalogue, and is free to
+	 * Not the text domain: that names a translation catalog, and is free to
 	 * differ from the slug.
 	 *
 	 * @return string

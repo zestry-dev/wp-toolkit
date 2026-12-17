@@ -114,8 +114,8 @@ return new class() extends Command {
 	 * - behavior your own code relied on.
 	 *
 	 * When your copied files predate such a release, the report lists each
-	 * change on one line. Each line links to the Upgrading page. A dry run lists
-	 * them too.
+	 * change on one line. Each line links to the [Upgrading](../upgrading.md)
+	 * page. A dry run lists them too.
 	 *
 	 * The changes stop showing once the update has run. A conflicted file you keep
 	 * still dates from the old release, so they show again until you take it.
@@ -782,7 +782,7 @@ return new class() extends Command {
 	}
 
 	/**
-	 * Colour a diff line the way `git diff` does, when the terminal takes colour.
+	 * Colour a diff line the way `git diff` does, when the terminal takes color.
 	 *
 	 * The line is cleaned of control characters before it gets here. The only
 	 * escape codes in the output are therefore the ones added now. WP-CLI drops

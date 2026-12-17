@@ -183,8 +183,8 @@ return new class() extends MakeCommand {
 
 		return array(
 			// WordPress validates a block name against /^[a-z0-9-]+\/[a-z0-9-]+$/,
-			// which a text domain need not satisfy, so it is normalised the same
-			// way Blocks::get_block_namespace() normalises the plugin slug --
+			// which a text domain need not satisfy, so it is normalized the same
+			// way Blocks::get_block_namespace() normalizes the plugin slug --
 			// otherwise the two would disagree about which blocks are ours.
 			'slug'             => $this->get_block_namespace( $config ),
 			'pascal'           => $pascal,

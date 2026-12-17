@@ -27,7 +27,7 @@ Nothing that imports it bundles a copy. The build compiles it once into `build/s
 - A package name is an npm name, so it takes no capitals or spaces. The command writes any other name as the one npm accepts and says what it wrote.
 - Run `npm install` afterwards. npm links the new directory into `node_modules/`, and until then the import resolves to nothing.
 
-The `webpack.config.js` that `wp zt add assets` writes builds both kinds, so one build produces blocks, entries and shared packages together. A stock `@wordpress/scripts` setup cannot do that. The JavaScript guide says why.
+The `webpack.config.js` that `wp zt add assets` writes builds both kinds, so one build produces blocks, entries and shared packages together. A stock `@wordpress/scripts` setup cannot do that. The [JavaScript guide](../javascript.md) says why.
 
 `--kind=module` registers an ES module:
 

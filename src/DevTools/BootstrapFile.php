@@ -222,7 +222,7 @@ class BootstrapFile extends Module {
 	}
 
 	/**
-	 * That file's path, written the way a reader recognises it.
+	 * That file's path, written the way a reader recognizes it.
 	 *
 	 * The path is relative to the plugin when it is inside the plugin, which is the usual
 	 * case. Otherwise it is absolute, because a path outside the plugin shortened

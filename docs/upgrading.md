@@ -539,7 +539,7 @@ In [`Cookie`](modules/cookie/), `set()` stores any value and `get()` returns an 
 
 If your text domain is not your plugin slug, a block `wp zt make block` wrote before 0.5.0 translates under the slug; change it to your text domain in its `block.json` and editor script.
 
-`wp zt make block` wrote the plugin slug where the text domain belongs, so in a plugin whose text domain differs from its slug, the block's strings are looked up in a catalogue that does not exist and are never translated. Nothing changes where the two are the same. In each block under `src/blocks/`, change:
+`wp zt make block` wrote the plugin slug where the text domain belongs, so in a plugin whose text domain differs from its slug, the block's strings are looked up in a catalog that does not exist and are never translated. Nothing changes where the two are the same. In each block under `src/blocks/`, change:
 
 - **`block.json`:** `"textdomain"` to your text domain.
 - **`edit.js` or `edit.tsx`:** the second argument of each `__()` to your text domain.

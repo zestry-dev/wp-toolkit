@@ -211,7 +211,7 @@ class DB extends Module {
 		/*
 		 * Both scopes: `tables( 'all' )` covers the per-site tables and the
 		 * network-wide ones together, which is the same set this method's
-		 * multisite behaviour depends on.
+		 * multisite behavior depends on.
 		 */
 		$declared = \method_exists( $wpdb, 'tables' ) ? $wpdb->tables( 'all' ) : array();
 

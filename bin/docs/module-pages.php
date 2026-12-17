@@ -1393,10 +1393,9 @@ function zestry_generate_module_pages( string $root ): int {
 		$index[] = '- **Prefixed**, when the name goes into something every plugin on the site'
 			. ' shares — admin page slugs, cron hooks, AJAX actions, Site Health checks,'
 			. ' REST namespaces, WP-CLI commands. Two plugins with a `sync` schedule must'
-			. ' not collide, so yours is `your-plugin-sync`. A hyphen joins the two halves'
-			. ' wherever the destination takes one; the few that take something else say'
-			. ' so — an option name joins with `_`, a REST namespace with `/`, a WP-CLI'
-			. ' command with a space.';
+			. ' not collide, so yours is `your-plugin_sync`. An underscore joins the two'
+			. ' halves; the few destinations that take something else say so — a REST'
+			. ' namespace joins with `/`, a WP-CLI command with a space.';
 		$index[] = '- **Not prefixed**, when the name is your own public API and something else'
 			. ' constrains it — post types and taxonomies, which WordPress caps at 20 and 32'
 			. ' characters; meta keys, which appear in your REST responses. Prefix these'

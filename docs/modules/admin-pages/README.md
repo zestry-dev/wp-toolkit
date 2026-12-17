@@ -143,7 +143,7 @@ public function get_page_slug( string $name ): string
 
 Neither half is rewritten, so the name in the URL is the name you gave the file. An empty local slug (the root index page) gives the bare plugin slug.
 
-Discovery refuses a slug that a URL could not carry, and this method does not repair it. See `DiscoveryException::unsafe_page_slug()`.
+Discovery throws a `DiscoveryException` for a slug that a URL could not carry, and this method does not repair it.
 
 <br>
 
@@ -299,7 +299,7 @@ final public function on_wp_init( callable $callback, int $priority = 10 ): void
 
 |  | Details |
 |---|---|
-| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honoured only while `init` is still ahead |
+| **Parameters** | `$callback` — What to run<br>`$priority` — WordPress hook priority, honored only while `init` is still ahead |
 | **Return** | — |
 | **Throws** | — |
 

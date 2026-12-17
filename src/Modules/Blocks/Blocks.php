@@ -370,7 +370,7 @@ class Blocks extends Module implements Bootable {
 		 * `https://schemas.wp.org/trunk/block.json` sets `additionalProperties: false`
 		 * on the root, so editors that read the `$schema` line flag a top-level
 		 * `{namespace}-php`. `supports` allows extra properties, and WordPress passes
-		 * an entry it does not recognise through untouched.
+		 * an entry it does not recognize through untouched.
 		 */
 		$field    = $this->get_block_namespace() . '-php';
 		$supports = $metadata['supports'] ?? array();

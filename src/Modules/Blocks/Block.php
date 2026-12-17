@@ -285,7 +285,7 @@ abstract class Block implements PluginAware {
 	/**
 	 * Whether the block renders its own children instead of WordPress.
 	 *
-	 * False by default, which is WordPress's behaviour: it renders the children and
+	 * False by default, which is WordPress's behavior: it renders the children and
 	 * passes them to `render()` as `$content`.
 	 *
 	 * Return true when the block renders its children itself, for example a loop block

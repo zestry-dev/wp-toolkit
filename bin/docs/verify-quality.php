@@ -244,8 +244,8 @@ function zestry_check_prose( string $relative, array $lines ): array {
 		// "the consumer", and the reader of every page here is that consumer.
 		'consumer'              => 'address the reader as "you"',
 		'consuming plugin'      => 'address the reader as "your plugin"',
-		'used to be'            => 'a reader did not see the old behaviour; state the current one',
-		'used to return'        => 'a reader did not see the old behaviour; state the current one',
+		'used to be'            => 'a reader did not see the old behavior; state the current one',
+		'used to return'        => 'a reader did not see the old behavior; state the current one',
 		'deliberately does not' => 'say what it does, not what it was decided against',
 		'was removed'           => 'design history; the reader did not see it',
 		'the reasoning is'      => 'design history; say what the reader should do',
@@ -281,7 +281,7 @@ function zestry_check_prose( string $relative, array $lines ): array {
 
 		if ( preg_match( '/(?<=\S) -- (?=\S)/', zestry_strip_code_spans( $line ) ) ) {
 			$problems[] = sprintf(
-				'%s:%d — a literal `--` reached the page; prose is normalised by zestry_write_page()',
+				'%s:%d — a literal `--` reached the page; prose is normalized by zestry_write_page()',
 				$relative,
 				$number + 1
 			);

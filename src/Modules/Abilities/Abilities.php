@@ -332,8 +332,8 @@ class Abilities extends Module implements Bootable {
 	 * registers as `acme-plugin/create-order`.
 	 *
 	 * WordPress accepts only lowercase letters, digits and dashes in either half.
-	 * At discovery the module refuses a file whose name has any other character
-	 * (see {@see DiscoveryException::unregistrable_ability_name()}).
+	 * At discovery the module throws a `DiscoveryException` for a file whose
+	 * name has any other character. The message names the file.
 	 *
 	 * @param string $name The ability's local name, its filename without `.php`.
 	 * @return string

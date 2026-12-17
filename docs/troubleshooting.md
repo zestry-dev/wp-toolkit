@@ -125,7 +125,7 @@ define( 'DISABLE_WP_CRON', true );
 
 **It is not listed.** The module was never built — see [above](#a-module-does-nothing-and-nothing-errors). `cron` implements `Bootable`, so it goes under a heading in `bootstrap.php`, and `init` is the one `wp zt add` writes.
 
-**Something is listed under a name you do not recognise.** The hook is the filename, so renaming `resources/schedules/sync.php` schedules a new event and abandons the old one — WordPress keeps firing it, on time, forever, with nothing listening. `get_orphaned_events()` reports those and `unschedule_orphaned()` clears them; see [`cron`](modules/cron/).
+**Something is listed under a name you do not recognize.** The hook is the filename, so renaming `resources/schedules/sync.php` schedules a new event and abandons the old one — WordPress keeps firing it, on time, forever, with nothing listening. `get_orphaned_events()` reports those and `unschedule_orphaned()` clears them; see [`cron`](modules/cron/).
 
 **It runs, and throws.** A `Schedule::run()` exception is caught and logged rather than propagating, so a failed occurrence leaves no trace on screen. Check `debug.log`, or add the [`log`](modules/log/) module, which `Cron` announces failures to.
 

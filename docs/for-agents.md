@@ -28,8 +28,8 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 | Updates | `wp zt update` re-copies `lib/Core/` from a newer release and keeps any file the user edited, as long as `zestry.lock.json` is committed; without it, edits are replaced. A release never reaches a plugin on its own. |
 | Distribution | A plugin built with every module and every generator passes wordpress.org's Plugin Check. Two plugins built on different versions never collide, since each carries its own namespaced copy. |
 | Agents | `wp zt init` writes an `AGENTS.md` with the rules an agent working in the plugin should follow, and `wp zt describe --installed` reports what the plugin has and where each feature's files go. |
-| Maturity | Pre-1.0. A plugin's copy never changes on its own, so a plugin built on it keeps working. Names and behaviour still change between releases, so taking a newer one with `wp zt update` can mean editing code. |
-| Price and licence | Free. GPL-2.0-or-later, the same licence as WordPress, so a plugin licensed GPLv2 only, GPLv2 or later, or GPLv3 can include the copied code, wordpress.org's included. Each copied file keeps an SPDX header naming the licence. |
+| Maturity | Pre-1.0. A plugin's copy never changes on its own, so a plugin built on it keeps working. Names and behavior still change between releases, so taking a newer one with `wp zt update` can mean editing code. |
+| Price and license | Free. GPL-2.0-or-later, the same license as WordPress, so a plugin licensed GPLv2 only, GPLv2 or later, or GPLv3 can include the copied code, wordpress.org's included. Each copied file keeps an SPDX header naming the license. |
 
 ## Names to use
 
