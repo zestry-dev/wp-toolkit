@@ -7,6 +7,7 @@ namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
+use Zestry\WPToolkit\DevTools\Make\MakeDevTools;
 use Zestry\WPToolkit\DevTools\Make\MakeRoute;
 use Zestry\WPToolkit\DevTools\MakeCommands;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
@@ -49,6 +50,7 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	public function tear_down(): void {
+		ToolsTestMakeReport::$stub = 'module.php.stub';
 		unset( $GLOBALS[ RuntimePlugin::REGISTRY ] );
 		$this->remove_dir( $this->target_dir );
 		parent::tear_down();
@@ -349,12 +351,12 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
-	 * The toolkit's 23 types, each keyed by the word its class gives.
+	 * The toolkit's 24 types, each keyed by the word its class gives.
 	 */
 	public function test_the_toolkit_map_lists_every_make_type_once(): void {
 		$commands = $this->map()->get_make_commands( null );
 
-		$this->assertCount( 23, $commands );
+		$this->assertCount( 24, $commands );
 
 		foreach ( $commands as $type => $class_name ) {
 			$this->assertSame( $type, $class_name::get_type() );
@@ -413,7 +415,7 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$this->assertContains( 'zestry-tools-devtools make route', $names );
 		$this->assertContains( 'zestry-tools-devtools make report', $names );
-		$this->assertCount( 24, $names );
+		$this->assertCount( 25, $names );
 	}
 
 	/**
@@ -424,7 +426,7 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$names = $this->registered_make_commands();
 
-		$this->assertCount( 23, $names );
+		$this->assertCount( 24, $names );
 		$this->assertContains( 'warning', array_column( \WP_CLI::$calls, 0 ) );
 	}
 
@@ -438,6 +440,148 @@ final class ModuleDevToolsTest extends TestCase {
 		$rows = array_column( $this->last_items(), null, 'name' );
 
 		$this->assertSame( 'route', $rows['rest-api']['make'] );
+	}
+
+	/**
+	 * A plugin's own type renders a stub of its own, given by an absolute path.
+	 */
+	public function test_a_plugin_make_type_writes_from_its_own_stub(): void {
+		$this->write( 'dev-tools/stubs/report.php.stub', "<?php\n// {{title}} report in {{namespace}}.\n" );
+		ToolsTestMakeReport::$stub = $this->target_dir . '/dev-tools/stubs/report.php.stub';
+
+		$this->run_make_report( 'weekly-sales' );
+
+		$this->assertSame(
+			"<?php\n// Weekly Sales report in Acme\\Plugin.\n",
+			(string) file_get_contents( $this->target_dir . '/resources/reports/weekly-sales.php' )
+		);
+	}
+
+	public function test_a_missing_stub_stops_before_writing(): void {
+		ToolsTestMakeReport::$stub = $this->target_dir . '/dev-tools/stubs/gone.php.stub';
+
+		$this->run_make_report( 'weekly' );
+
+		$this->assertSame( 'error', $this->last_call()[0] );
+		$this->assertStringContainsString( 'The stub of `make report` is missing', (string) $this->last_call()[1] );
+		$this->assertFileDoesNotExist( $this->target_dir . '/resources/reports/weekly.php' );
+	}
+
+	/**
+	 * The class, its map entry, its autoloading and its place outside the zip.
+	 */
+	public function test_make_devtools_writes_the_class_and_wires_it_up(): void {
+		file_put_contents( $this->target_dir . '/composer.json', "{}\n" );
+		file_put_contents( $this->target_dir . '/.distignore', "/src\n" );
+
+		$this->run_make( new MakeDevTools(), 'Reports' );
+
+		$class = (string) file_get_contents( $this->target_dir . '/dev-tools/ReportsDevTools.php' );
+		$this->assertStringContainsString( "namespace Acme\\Plugin\\DevTools;", $class );
+		$this->assertStringContainsString( 'final class ReportsDevTools extends ModuleDevTools {', $class );
+
+		$composer = json_decode( (string) file_get_contents( $this->target_dir . '/composer.json' ), true );
+		$this->assertSame( 'dev-tools/', $composer['autoload-dev']['psr-4']['Acme\\Plugin\\DevTools\\'] );
+
+		$this->assertSame( "/src\n/dev-tools\n", (string) file_get_contents( $this->target_dir . '/.distignore' ) );
+
+		// The generated class loads, and the map it was written into reads it.
+		require_once $this->target_dir . '/dev-tools/ReportsDevTools.php';
+		$this->assertSame(
+			array( 'Acme\\Plugin\\Modules\\Reports' => 'Acme\\Plugin\\DevTools\\ReportsDevTools' ),
+			$this->map()->get_plugin_map( $this->target_dir )
+		);
+
+		$this->assertStringContainsString( 'No class Acme\\Plugin\\Modules\\Reports is loaded', implode( "\n", $this->logged() ) );
+	}
+
+	/**
+	 * A second module goes into the map that is already there, nested as named.
+	 */
+	public function test_make_devtools_adds_to_an_existing_map(): void {
+		$this->run_make( new MakeDevTools(), 'Reports' );
+		$this->run_make( new MakeDevTools(), 'Services/Mailer' );
+
+		$config = (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE );
+
+		$this->assertStringContainsString( '\\Acme\\Plugin\\Modules\\Reports::class => \\Acme\\Plugin\\DevTools\\ReportsDevTools::class', $config );
+		$this->assertStringContainsString( '\\Acme\\Plugin\\Modules\\Services\\Mailer::class => \\Acme\\Plugin\\DevTools\\Services\\MailerDevTools::class', $config );
+		$this->assertStringContainsString(
+			'namespace Acme\\Plugin\\DevTools\\Services;',
+			(string) file_get_contents( $this->target_dir . '/dev-tools/Services/MailerDevTools.php' )
+		);
+	}
+
+	/**
+	 * A map written another way is the plugin's own: the line to add is printed.
+	 */
+	public function test_make_devtools_leaves_a_map_of_another_shape_alone(): void {
+		$original = "<?php\n\$modules = array();\nreturn array( 'modules' => \$modules );\n";
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, $original );
+
+		$this->run_make( new MakeDevTools(), 'Reports' );
+
+		$this->assertSame( $original, (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE ) );
+		$this->assertStringContainsString( 'Add this line under `modules`', implode( "\n", $this->logged() ) );
+	}
+
+	/**
+	 * `--class` names a module anywhere, such as a toolkit module's copy.
+	 */
+	public function test_make_devtools_takes_any_module_class(): void {
+		$this->run_make( new MakeDevTools(), 'RestApi', array( 'class' => 'Acme\\Plugin\\Core\\Modules\\RestApi\\RestApi' ) );
+
+		$this->assertStringContainsString(
+			'\\Acme\\Plugin\\Core\\Modules\\RestApi\\RestApi::class => \\Acme\\Plugin\\DevTools\\RestApiDevTools::class',
+			(string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE )
+		);
+	}
+
+	/**
+	 * Run a `make` command from the plugin's folder, answering yes.
+	 *
+	 * @param MakeCommand          $command    The command.
+	 * @param string               $name       The name to give it.
+	 * @param array<string, mixed> $assoc_args More flags.
+	 * @return void
+	 */
+	private function run_make( MakeCommand $command, string $name, array $assoc_args = array() ): void {
+		\WP_CLI::reset();
+
+		$assoc_args = array_merge( array( 'yes' => true ), $assoc_args );
+		$this->devtools()->wire( $command );
+
+		$previous_cwd = (string) getcwd();
+		chdir( $this->target_dir );
+
+		try {
+			$command->set_arguments( array( $name ), $assoc_args );
+			$command->handle( array( $name ), $assoc_args );
+		} finally {
+			chdir( $previous_cwd );
+		}
+	}
+
+	/**
+	 * Run `wp zt make report <name>` from the plugin's folder.
+	 *
+	 * @param string $name The report's name.
+	 * @return void
+	 */
+	private function run_make_report( string $name ): void {
+		\WP_CLI::reset();
+
+		$command = $this->devtools()->wire( new ToolsTestMakeReport() );
+
+		$previous_cwd = (string) getcwd();
+		chdir( $this->target_dir );
+
+		try {
+			$command->set_arguments( array( $name ), array( 'yes' => true ) );
+			$command->handle( array( $name ), array( 'yes' => true ) );
+		} finally {
+			chdir( $previous_cwd );
+		}
 	}
 
 	/**
@@ -768,12 +912,19 @@ final class ToolsTestMakeReport extends MakeCommand {
 	}
 
 	/**
+	 * The stub a test points the type at.
+	 *
+	 * @var string
+	 */
+	public static string $stub = 'module.php.stub';
+
+	/**
 	 * The stub.
 	 *
 	 * @return string
 	 */
 	protected function get_stub(): string {
-		return 'module.php.stub';
+		return self::$stub;
 	}
 
 	/**

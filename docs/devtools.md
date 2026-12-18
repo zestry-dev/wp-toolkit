@@ -1,0 +1,129 @@
+# Tooling for your own modules
+
+The `wp zt` commands know the toolkit's modules. [`wp zt describe`](commands/describe.md) lists the routes, pages and schedules a plugin registered. [`wp zt doctor`](commands/doctor.md) reports a cron event whose file is gone.
+
+Your own modules can tell the commands the same things. Each one gets a **DevTools class**, and a map file names it. Neither ships in the release zip.
+
+## What a DevTools class answers
+
+A DevTools class extends `ModuleDevTools` and answers up to three questions. Leave out any it has no answer to.
+
+| Method | Read by | Returns |
+|---|---|---|
+| `get_registrations( $module )` | `wp zt describe registrations` | one row per name the module registered |
+| `get_problems( $module )` | `wp zt doctor` | one row per thing that fails silently on this site |
+| `get_make_commands()` | `wp zt make` | the `make` types the module adds |
+
+`$module` is your plugin's live instance of the module. The commands read it from the running plugin, so run them where the plugin is active.
+
+## Write one
+
+Say the plugin has a `Reports` module, written with [`wp zt make module Reports`](commands/make-module.md). Generate its tooling:
+
+```bash
+wp zt make devtools Reports
+composer dump-autoload
+```
+
+[`wp zt make devtools`](commands/make-devtools.md) writes `dev-tools/ReportsDevTools.php`. It also does three things, each only when missing:
+
+- It maps the module to the class in `.dev-tools.config.php`.
+- It adds `dev-tools/` to `autoload-dev` in `composer.json`.
+- It adds `/dev-tools` to `.distignore`.
+
+Then fill in the methods:
+
+```php
+final class ReportsDevTools extends ModuleDevTools {
+
+	public function get_registrations( object $module ): array {
+		$rows = array();
+
+		foreach ( $module->get_discovered_reports() as $name => $report ) {
+			$rows[] = $this->row( 'report', $name, $report->recurrence(), $this->get_file_of( $report ) );
+		}
+
+		return $rows;
+	}
+
+	public function get_problems( object $module ): array {
+		$problems = array();
+
+		foreach ( $module->get_discovered_reports() as $name => $report ) {
+			if ( array() === $report->recipients() ) {
+				$problems[] = $this->problem( "The report $name has no recipients.", 'It runs and sends nothing. Add one in recipients().' );
+			}
+		}
+
+		return $problems;
+	}
+
+	public function get_make_commands(): array {
+		return array( MakeReport::class );
+	}
+}
+```
+
+Two helpers build the rows:
+
+- `row( $kind, $name, $detail, $file )` is one registration. Pass the file it came from, and `describe` names its [layer](kernel/layers.md).
+- `problem( $title, $detail, $where )` is one problem. The title names what is wrong. The detail says what it causes and what to do.
+
+`get_file_of( $instance )` returns the file a discovered instance was declared in.
+
+## The map
+
+`.dev-tools.config.php` sits at the plugin's root:
+
+```php
+return array(
+	'modules' => array(
+		\Acme\Plugin\Modules\Reports::class => \Acme\Plugin\DevTools\ReportsDevTools::class,
+	),
+);
+```
+
+Key each entry by the module's class, as your plugin names it.
+
+> [!TIP]
+> To replace the tooling of a toolkit module, key the entry by its copied class, such as `\Acme\Plugin\Core\Modules\RestApi\RestApi::class`. Your class then answers instead of the toolkit's, `make` types included.
+
+## A `make` type of your own
+
+A `make` type is a class extending `MakeCommand`. Its `handle()` docblock is what `wp help` prints:
+
+```php
+final class MakeReport extends MakeCommand {
+
+	/**
+	 * Generate a report.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <name>
+	 * : The report's name. Becomes `resources/reports/{name}.php`.
+	 */
+	public function handle( array $args, array $assoc_args ): void {
+		parent::handle( $args, $assoc_args );
+	}
+
+	public static function get_type(): string {
+		return 'report';
+	}
+
+	protected function get_stub(): string {
+		return __DIR__ . '/stubs/report.php.stub';
+	}
+
+	protected function get_default_dir( array $config ): string {
+		return 'resources/reports';
+	}
+}
+```
+
+The stub is the file to write, with `{{namespace}}`, `{{name}}`, `{{title}}` and `{{text_domain}}` filled in. Add placeholders of your own by overriding `get_extra_values()`.
+
+Run `wp zt make` from inside the plugin, and `report` is among its types. `report weekly` writes `resources/reports/weekly.php`. Two types with one word are refused, and the message names both.
+
+> [!NOTE]
+> A broken `.dev-tools.config.php` never stops `wp`. The command warns, and the toolkit's own `make` types stay available.

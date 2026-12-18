@@ -174,9 +174,13 @@ abstract class MakeCommand extends Command {
 		 * each default means. None of that is true of your own abstract class, which
 		 * has already settled those.
 		 */
-		$stub = $this->with( Path::class )->get_plugin_path(
-			'src/DevTools/stubs/' . ( null === $parent ? $this->get_stub() : 'extends.php.stub' )
-		);
+		$stub = null === $parent ? $this->get_stub() : 'extends.php.stub';
+		$stub = \path_is_absolute( $stub ) ? $stub : $this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/' . $stub );
+
+		if ( ! \file_exists( $stub ) ) {
+			$this->error( \sprintf( 'The stub of `make %1$s` is missing: %2$s.', static::get_type(), $stub ) );
+			return;
+		}
 
 		$relative_path = $this->get_destination_path( $dir, $name );
 		$destination   = Str::join_path( $plugin_root, $relative_path );
@@ -398,11 +402,25 @@ abstract class MakeCommand extends Command {
 	}
 
 	/**
-	 * The stub filename, relative to this package's own `src/DevTools/stubs/`.
+	 * The stub: a file, or a folder of files for a type that writes several.
+	 *
+	 * A relative path names one of this package's stubs, in `src/DevTools/stubs/`.
+	 * A type of a plugin's own returns an absolute path to a stub of its own,
+	 * such as `__DIR__ . '/stubs/report.php.stub'`.
+	 *
+	 * A stub is the file to write, with `{{placeholder}}` tokens. Every type
+	 * gets these:
+	 *
+	 * - `{{namespace}}`: the plugin's namespace, from `zestry.json`;
+	 * - `{{copied_namespace}}`: where the toolkit's classes were copied;
+	 * - `{{name}}`: the name given on the command line;
+	 * - `{{title}}`: that name as a label;
+	 * - `{{text_domain}}`: the plugin's text domain.
+	 *
+	 * `get_extra_values()` adds the type's own.
 	 *
 	 * @return string
 	 */
-
 	abstract protected function get_stub(): string;
 
 	/**

@@ -51,6 +51,7 @@ They are not the same list. `build/` and `vendor/` ship but are gitignored, so `
 | `node_modules/` | no | no |
 | `zestry.json`, `zestry.lock.json` | yes | optional — nothing reads them at runtime |
 | `tests/`, `phpcs.xml`, `eslint.config.mjs`, `package.json` | yes | no |
+| `dev-tools/`, `.dev-tools.config.php` | yes | no — [tooling for your modules](devtools.md), read only by `wp zt` |
 
 `init` writes a `.gitignore` covering `build/`, `vendor/`, `node_modules/`, `.DS_Store` and `*.log`, adding only what is missing — an existing `.gitignore` keeps everything already in it. `build/` and `vendor/` are in the zip but not in the repository, because each is reproducible from a build or a lockfile.
 

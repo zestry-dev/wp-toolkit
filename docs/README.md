@@ -181,6 +181,7 @@ The instance is the same every time, so two callers asking for `Options` share i
 - [`validation`](modules/validation/) — how a route, an ability or an action declares what it accepts with `#[Property]` and rules, and what a caller is told.
 - [JavaScript](javascript.md) — sharing code between screens without shipping it twice.
 - [Testing](testing.md) — how to test a plugin built this way.
+- [Tooling for your own modules](devtools.md) — teach `describe`, `doctor` and `make` about a module you wrote.
 - [Troubleshooting](troubleshooting.md) — including [`wp zt doctor`](commands/doctor.md), which finds the wiring mistakes that fail silently.
 - [Shipping](shipping.md) — what to commit, what to build, what to leave out of the zip.
 - [For AI agents](for-agents.md) — a brief an agent reads to judge whether the toolkit fits a plugin.

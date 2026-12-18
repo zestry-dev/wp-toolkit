@@ -1,0 +1,72 @@
+<?php
+
+/**
+ * {{class_name}}: the development tooling of {{module_short}}.
+ */
+
+declare( strict_types=1 );
+
+namespace {{class_namespace}};
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
+use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+
+/**
+ * What the `wp zt` commands ask about {{module_short}}.
+ *
+ * `.dev-tools.config.php` maps the module to this class. Neither ships:
+ * `.distignore` leaves both out of the release zip.
+ *
+ * Each method gets the plugin's live module. Return an empty array for a part
+ * the module has nothing to say about.
+ */
+final class {{class_name}} extends ModuleDevTools {
+
+	/**
+	 * What the module registers, for `wp zt describe registrations`.
+	 *
+	 * One row per name it registered. Pass the file a row came from, and the
+	 * command names its layer:
+	 *
+	 * ```
+	 * $rows[] = $this->row( 'report', $name, 'weekly', $this->get_file_of( $report ) );
+	 * ```
+	 *
+	 * @param \{{module_class}} $module The plugin's live module.
+	 * @return array<int, array{kind: string, name: string, detail: string, file: string}>
+	 */
+	public function get_registrations( object $module ): array {
+		return array();
+	}
+
+	/**
+	 * What is wrong with the module on this site, for `wp zt doctor`.
+	 *
+	 * Report only what fails without an error at runtime:
+	 *
+	 * ```
+	 * $problems[] = $this->problem( 'The report weekly has no recipients.', 'It runs and sends nothing.' );
+	 * ```
+	 *
+	 * @param \{{module_class}} $module The plugin's live module.
+	 * @return array<int, array{title: string, detail: string, where: string}>
+	 */
+	public function get_problems( object $module ): array {
+		return array();
+	}
+
+	/**
+	 * The `wp zt make` types the module adds.
+	 *
+	 * Each is a class extending `MakeCommand`. Its `get_stub()` returns an
+	 * absolute path to a stub of your own, such as
+	 * `__DIR__ . '/stubs/report.php.stub'`.
+	 *
+	 * @return array<int, class-string<\Zestry\WPToolkit\DevTools\Abstracts\MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array();
+	}
+}
