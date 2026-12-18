@@ -318,6 +318,36 @@ final class HelpersArrStrTest extends TestCase {
 	}
 
 	/**
+	 * A digit stays with its word. `_wp_to_kebab_case()` splits it off, which
+	 * turned the slug `cf7-builder` into `cf-7-builder` in every file `wp zt add
+	 * assets` and `wp zt make script --shared` wrote.
+	 *
+	 * @dataProvider data_slug_keeps_a_digit_with_its_word
+	 *
+	 * @param string $given    The name as typed.
+	 * @param string $expected Its slug.
+	 * @return void
+	 */
+	public function test_slug_keeps_a_digit_with_its_word( string $given, string $expected ): void {
+		$this->assertSame( $expected, Str::slug( $given ) );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function data_slug_keeps_a_digit_with_its_word(): array {
+		return array(
+			'a valid slug is unchanged'      => array( 'cf7-builder', 'cf7-builder' ),
+			'digits inside one word'         => array( 'wp2fa', 'wp2fa' ),
+			'a digit mid-word, then a dash'  => array( 'h5p-tools', 'h5p-tools' ),
+			'a capital after a digit splits' => array( 'Acme2Plugin', 'acme2-plugin' ),
+			'a spaced number is its own word' => array( 'My Plugin 2', 'my-plugin-2' ),
+			'an acronym before a digit'      => array( 'HTML5Parser', 'html5-parser' ),
+			'an underscore'                  => array( 'acme_pro2', 'acme-pro2' ),
+		);
+	}
+
+	/**
 	 * Where the two differ: `Str::kebab()` keeps a letter outside ASCII,
 	 * because it is choosing a separator rather than a character set.
 	 *

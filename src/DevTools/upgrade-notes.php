@@ -57,6 +57,13 @@ return array(
 			'body'    => 'An edited `Log.php` is kept by `wp zt update`, so it does not get `add_writer()` or later fixes. A writer receives the level, the message, the context and the `Log` module. `format_line()` returns the line `error_log()` gets. See the Log page for a writer that adds each record to a file.',
 			'modules' => array( 'log' ),
 		),
+		array(
+			'title'   => 'A plugin slug with a digit keeps it in generated files',
+			'summary' => 'If your plugin slug has a digit, such as `cf7-builder`, fix the split `cf-7-builder` in `webpack.config.js` and your shared package names, then rebuild.',
+			'affects' => 'your plugin slug has a digit, and you ran `wp zt add assets` or `wp zt make script --shared`',
+			'do'      => 'Write your slug where the files have it split, such as `cf-7-builder`, then rebuild.',
+			'body'    => "- `webpack.config.js`: set `PLUGIN_SLUG` to your slug, or run `wp zt add assets --force`. Until then, the Assets module refuses the build manifest with a `DiscoveryException`.\n- Each `src/shared/*/package.json`: rename `@cf-7-builder/fields` to `@cf7-builder/fields`, change every import of it, and run `npm install`.\n\nThen run `npm run build`.",
+		),
 	),
 	'0.6.0' => array(
 		array(

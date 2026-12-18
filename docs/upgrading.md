@@ -22,10 +22,18 @@ Each release starts with a table of its changes. The Change column links to the 
 | Change | Affects you if | Do |
 | --- | --- | --- |
 | [Log sends records elsewhere through writers](#log-sends-records-elsewhere-through-writers) | you edited `write()` in your copy of `Log.php` | Move your code from `write()` into `add_writer()`, then replace `Log.php` with `wp zt update --force`. |
+| [A plugin slug with a digit keeps it in generated files](#a-plugin-slug-with-a-digit-keeps-it-in-generated-files) | your plugin slug has a digit, and you ran `wp zt add assets` or `wp zt make script --shared` | Write your slug where the files have it split, such as `cf-7-builder`, then rebuild. |
 
 ### Log sends records elsewhere through writers
 
 An edited `Log.php` is kept by `wp zt update`, so it does not get `add_writer()` or later fixes. A writer receives the level, the message, the context and the `Log` module. `format_line()` returns the line `error_log()` gets. See the Log page for a writer that adds each record to a file.
+
+### A plugin slug with a digit keeps it in generated files
+
+- `webpack.config.js`: set `PLUGIN_SLUG` to your slug, or run `wp zt add assets --force`. Until then, the Assets module refuses the build manifest with a `DiscoveryException`.
+- Each `src/shared/*/package.json`: rename `@cf-7-builder/fields` to `@cf7-builder/fields`, change every import of it, and run `npm install`.
+
+Then run `npm run build`.
 
 ## 0.6.0
 

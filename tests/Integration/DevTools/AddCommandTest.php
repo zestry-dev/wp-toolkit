@@ -208,6 +208,23 @@ final class AddCommandTest extends TestCase {
 		$this->assertSame( $fresh, file_get_contents( $config ) );
 	}
 
+	/**
+	 * The build composes every handle and npm scope from this one constant, so a
+	 * slug with a digit has to arrive whole: `cf7-builder`, not `cf-7-builder`.
+	 */
+	public function test_the_asset_build_config_keeps_a_slug_with_a_digit(): void {
+		$renamed = untrailingslashit( WP_PLUGIN_DIR ) . '/cf7-builder-' . uniqid();
+		rename( $this->target_plugin_dir, $renamed );
+		$this->target_plugin_dir = $renamed;
+
+		$this->run_add( array( 'assets' ) );
+
+		$config = (string) file_get_contents( $this->target_plugin_dir . '/webpack.config.js' );
+
+		$this->assertStringContainsString( "const PLUGIN_SLUG = '" . basename( $renamed ) . "';", $config );
+		$this->assertStringNotContainsString( 'cf-7', $config );
+	}
+
 	public function test_without_force_the_asset_build_config_is_kept(): void {
 		file_put_contents( $this->target_plugin_dir . '/webpack.config.js', '// mine' );
 

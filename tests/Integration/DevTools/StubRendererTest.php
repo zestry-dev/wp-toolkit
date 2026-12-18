@@ -60,4 +60,19 @@ final class StubRendererTest extends TestCase {
 	public function test_to_title_handles_a_single_word(): void {
 		$this->assertSame( 'Cleanup', $this->renderer()->to_title( 'cleanup' ) );
 	}
+
+	/**
+	 * A slug that is already valid comes back unchanged; only capitals, spaces
+	 * and underscores are converted. `cf7-builder` once came back `cf-7-builder`,
+	 * and every file written from it carried the wrong npm scope and handles.
+	 */
+	public function test_to_slug_keeps_a_valid_slug_unchanged(): void {
+		foreach ( array( 'cf7-builder', 'wp2fa', 'h5p-tools', 'acme-plugin' ) as $slug ) {
+			$this->assertSame( $slug, $this->renderer()->to_slug( $slug ) );
+		}
+
+		$this->assertSame( 'acme2-plugin', $this->renderer()->to_slug( 'Acme2Plugin' ) );
+		$this->assertSame( 'my-plugin-2', $this->renderer()->to_slug( 'My Plugin 2' ) );
+		$this->assertSame( 'send-welcome', $this->renderer()->to_slug( 'send_welcome' ) );
+	}
 }

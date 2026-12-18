@@ -124,13 +124,11 @@ final class Str {
 	 * The method works in this order:
 	 *
 	 * 1. It transliterates accents with `remove_accents()`.
-	 * 2. It converts to kebab-case, so `SendInvoice` comes apart into two words.
-	 * 3. It drops everything outside ASCII letters, digits and dashes.
-	 * 4. It collapses runs of dashes and trims dashes from both ends.
+	 * 2. It splits words before a capital, so `SendInvoice` comes apart into two words.
+	 * 3. It lowercases, and turns every run of other characters into one dash.
+	 * 4. It trims dashes from both ends.
 	 *
-	 * `kebab()` alone keeps accented and CJK letters, which an npm package name, a
-	 * block name and an ability name refuse. `slug()` drops CJK letters, so
-	 * `slug( '漢字' )` returns an empty string.
+	 * A valid slug comes back unchanged.
 	 *
 	 * This method loses characters, unlike the other case methods. Use it only for
 	 * names that must be ASCII, such as a block name.
@@ -141,9 +139,13 @@ final class Str {
 	 */
 	public static function slug( string $value, string $separator = '-' ): string {
 		// Transliterate first, so `Café` becomes `cafe` and does not lose its letter.
-		// Then kebab() finds the word boundaries, and the rest outside the set is dropped.
-		$kebab   = self::kebab( \remove_accents( $value ) );
-		$reduced = \trim( (string) \preg_replace( '/-+/', '-', (string) \preg_replace( '/[^a-z0-9-]/', '', $kebab ) ), '-' );
+		$value = \remove_accents( $value );
+
+		// Not kebab(): `_wp_to_kebab_case()` splits a digit from its letters, so a
+		// valid slug such as `cf7-builder` would change. Only a capital starts a
+		// word here: `aB` and `7B` split, and `XMLHttp` splits as `XML-Http`.
+		$value   = (string) \preg_replace( array( '/([a-z0-9])([A-Z])/', '/([A-Z]+)([A-Z][a-z])/' ), '$1-$2', $value );
+		$reduced = \trim( (string) \preg_replace( '/[^a-z0-9]+/', '-', \strtolower( $value ) ), '-' );
 
 		return '-' === $separator ? $reduced : \str_replace( '-', $separator, $reduced );
 	}
