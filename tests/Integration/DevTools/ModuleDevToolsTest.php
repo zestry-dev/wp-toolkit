@@ -8,6 +8,8 @@ use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\Make\MakeDevTools;
+use Zestry\WPToolkit\DevTools\Make\MakeLayer;
+use Zestry\WPToolkit\DevTools\Tooling;
 use Zestry\WPToolkit\DevTools\Make\MakeModule;
 use Zestry\WPToolkit\DevTools\Make\MakeRoute;
 use Zestry\WPToolkit\DevTools\MakeCommands;
@@ -352,12 +354,12 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
-	 * The toolkit's 24 types, each keyed by the word its class gives.
+	 * The toolkit's 25 types, each keyed by the word its class gives.
 	 */
 	public function test_the_toolkit_map_lists_every_make_type_once(): void {
 		$commands = $this->map()->get_make_commands( null );
 
-		$this->assertCount( 24, $commands );
+		$this->assertCount( 25, $commands );
 
 		foreach ( $commands as $type => $class_name ) {
 			$this->assertSame( $type, $class_name::get_type() );
@@ -416,7 +418,7 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$this->assertContains( 'zestry-tools-devtools make route', $names );
 		$this->assertContains( 'zestry-tools-devtools make report', $names );
-		$this->assertCount( 25, $names );
+		$this->assertCount( 26, $names );
 	}
 
 	/**
@@ -427,7 +429,7 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$names = $this->registered_make_commands();
 
-		$this->assertCount( 24, $names );
+		$this->assertCount( 25, $names );
 		$this->assertContains( 'warning', array_column( \WP_CLI::$calls, 0 ) );
 	}
 
@@ -667,7 +669,7 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$names = $this->registered_make_commands();
 
-		$this->assertCount( 24, $names );
+		$this->assertCount( 25, $names );
 		$this->assertStringContainsString( 'cannot be read', (string) \WP_CLI::last( 'warning' )[0] );
 	}
 
@@ -721,6 +723,89 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
+	 * A layer's bootstrap.php loads its autoloader, and its composer.json maps its own namespace.
+	 */
+	public function test_make_layer_writes_the_bootstrap_and_the_autoloading(): void {
+		file_put_contents( $this->target_dir . '/composer.json', "{}\n" );
+
+		$this->run_make( new MakeLayer(), 'extras' );
+
+		$bootstrap = (string) file_get_contents( $this->target_dir . '/extras/bootstrap.php' );
+		$this->assertStringContainsString( "require_once __DIR__ . '/vendor/autoload.php';", $bootstrap );
+		$this->assertStringContainsString( 'return array();', $bootstrap );
+		token_get_all( $bootstrap, TOKEN_PARSE );
+
+		$composer = json_decode( (string) file_get_contents( $this->target_dir . '/extras/composer.json' ), true );
+		$this->assertSame( array( 'Acme\\Plugin\\Extras\\' => 'lib/' ), $composer['autoload']['psr-4'] );
+		$this->assertSame( "{}\n", (string) file_get_contents( $this->target_dir . '/composer.json' ) );
+
+		// A plugin without a JavaScript build gets no layer build either.
+		$this->assertFileDoesNotExist( $this->target_dir . '/extras/package.json' );
+		$this->assertFileDoesNotExist( $this->target_dir . '/extras/webpack.config.js' );
+
+		$logged = implode( "\n", $this->logged() );
+		$this->assertStringContainsString( "->add_layer( 'extras', __DIR__ . '/extras' )", $logged );
+		$this->assertStringNotContainsString( 'eslint.config.mjs', $logged );
+		$this->assertSame( 'Created extras (2 files)', \WP_CLI::last( 'success' )[0] );
+	}
+
+	/**
+	 * With a JavaScript build, the layer builds its own src/ and keeps the plugin's packages external.
+	 */
+	public function test_make_layer_sets_up_a_build_of_its_own(): void {
+		file_put_contents( $this->target_dir . '/webpack.config.js', "// The plugin's build.\n" );
+		file_put_contents( $this->target_dir . '/package.json', (string) json_encode( array( 'workspaces' => array( 'src/shared/*' ) ) ) );
+
+		$this->run_make( new MakeLayer(), 'extras' );
+
+		$this->assertStringContainsString( "const HOST_ROOTS = [ join( __dirname, '..' ) ];", (string) file_get_contents( $this->target_dir . '/extras/webpack.config.js' ) );
+		$this->assertSame( "// The plugin's build.\n", (string) file_get_contents( $this->target_dir . '/webpack.config.js' ) );
+
+		$layer_package = json_decode( (string) file_get_contents( $this->target_dir . '/extras/package.json' ), true );
+		$this->assertTrue( $layer_package['private'] );
+
+		$package = json_decode( (string) file_get_contents( $this->target_dir . '/package.json' ), true );
+		$this->assertSame( array( 'src/shared/*', 'extras/src/shared/*' ), $package['workspaces'] );
+		$this->assertSame( 'cd extras && ' . Tooling::BUILD_SCRIPTS['build'], $package['scripts']['build:extras'] );
+		$this->assertSame( 'cd extras && ' . Tooling::BUILD_SCRIPTS['start'], $package['scripts']['start:extras'] );
+
+		$this->assertStringContainsString( "'**/extras/**'", implode( "\n", $this->logged() ) );
+	}
+
+	public function test_make_layer_run_twice_changes_nothing(): void {
+		file_put_contents( $this->target_dir . '/webpack.config.js', "// The plugin's build.\n" );
+		file_put_contents( $this->target_dir . '/.distignore', "/src\n" );
+		$this->run_make( new MakeLayer(), 'extras' );
+		file_put_contents( $this->target_dir . '/extras/bootstrap.php', "<?php\nreturn array( 'edited' );\n" );
+
+		$before = $this->snapshot();
+		$this->run_make( new MakeLayer(), 'extras' );
+
+		$this->assertSame( $before, $this->snapshot() );
+		$this->assertSame( 'Nothing to write: every file of extras exists.', \WP_CLI::last( 'success' )[0] );
+		$this->assertSame( "/src\n/extras/src\n", (string) file_get_contents( $this->target_dir . '/.distignore' ) );
+	}
+
+	public function test_make_layer_refuses_a_name_add_layer_would_refuse(): void {
+		foreach ( array( 'Extras', 'base', 'extras/admin', 'my_layer', '2fa' ) as $name ) {
+			$this->run_make( new MakeLayer(), $name );
+
+			$this->assertSame( 'error', $this->last_call()[0], $name );
+			$this->assertStringContainsString( 'is not a layer name', (string) $this->last_call()[1] );
+		}
+
+		$this->assertSame( array( '.', '..', 'plugin.php', 'zestry.json' ), scandir( $this->target_dir ) );
+	}
+
+	public function test_make_layer_refuses_a_file_with_the_folders_name(): void {
+		file_put_contents( $this->target_dir . '/extras', 'a file' );
+
+		$this->run_make( new MakeLayer(), 'extras' );
+
+		$this->assertSame( 'error', $this->last_call()[0] );
+	}
+
+	/**
 	 * Run a `make` command from the plugin's folder, answering yes.
 	 *
 	 * @param MakeCommand          $command    The command.
@@ -743,6 +828,24 @@ final class ModuleDevToolsTest extends TestCase {
 		} finally {
 			chdir( $previous_cwd );
 		}
+	}
+
+	/**
+	 * Every file under the plugin's folder, with its contents.
+	 *
+	 * @return array<string, string>
+	 */
+	private function snapshot(): array {
+		$files    = array();
+		$iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $this->target_dir, \FilesystemIterator::SKIP_DOTS ) );
+
+		foreach ( $iterator as $file ) {
+			$files[ substr( (string) $file, strlen( $this->target_dir ) ) ] = (string) file_get_contents( (string) $file );
+		}
+
+		ksort( $files );
+
+		return $files;
 	}
 
 	/**

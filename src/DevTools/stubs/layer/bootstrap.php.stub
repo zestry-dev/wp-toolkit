@@ -1,0 +1,23 @@
+<?php
+
+/**
+ * What the {{name}} layer adds to the plugin, and when each part starts.
+ *
+ * The entries take the shapes of the plugin's own `bootstrap.php`. Name a
+ * module the plugin already lists, with a configurator, and both configurators
+ * run, the plugin's first.
+ *
+ * To replace or remove a part of the plugin, use the config of
+ * `add_layer()` in the entry file.
+ */
+
+declare( strict_types=1 );
+
+// Loaded by the plugin, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
+// The layer's classes in `lib/`, and the packages only it needs.
+// Run `composer install` in this folder to write the autoloader.
+require_once __DIR__ . '/vendor/autoload.php';
+
+return array();

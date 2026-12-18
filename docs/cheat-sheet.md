@@ -177,6 +177,7 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`abstract`](commands/make-abstract.md) | `lib/Abstracts/` | a base your own files share. `--for=<type>`, `--extends=` |
 | [`test`](commands/make-test.md) | `tests/php/`, `tests/js/` | a test mirroring the file you name: PHPUnit for PHP, Jest for a script. A class name gives a PHPUnit test. PHP needs the suite [`wp zt init`](commands/init.md) writes |
 | [`devtools`](commands/make-devtools.md) | `dev-tools/`, mirroring the module's class | what `describe`, `doctor` and `make` know about a module of yours, **mapped in `.dev-tools.config.php`** and left out of the zip |
+| [`layer`](commands/make-layer.md) | `<name>/` | a layer's `bootstrap.php` and `composer.json`, plus its own build when the plugin builds JavaScript. Prints the `add_layer()` line |
 
 `module`, `activation`, `rule` and `abstract` land beside the copied `lib/Core/` tree, never inside it — that tree is what [`wp zt update`](commands/update.md) may replace. Every type writes to one directory, fixed by the module that reads it; a name with a slash nests inside it, so `make command reports/daily` writes `resources/commands/reports/daily.php`.
 

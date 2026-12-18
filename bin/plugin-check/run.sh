@@ -122,6 +122,7 @@ TXT
 	zt make field thing_color --yes
 	zt make health-check cache-ok --yes
 	zt make job send-receipt --yes
+	zt make layer extras --yes
 	zt make meta-box thing-details --yes
 	zt make migration create-things --yes
 	zt make module Reports --yes

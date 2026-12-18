@@ -1,0 +1,4 @@
+{
+	"name": "{{slug}}-{{name}}",
+	"private": true
+}

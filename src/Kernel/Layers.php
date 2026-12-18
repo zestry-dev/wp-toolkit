@@ -55,6 +55,13 @@ final class Layers {
 	public const BASE = 'base';
 
 	/**
+	 * What a layer name may be: lowercase letters and digits, with single dashes.
+	 *
+	 * @var string
+	 */
+	public const NAME_PATTERN = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
+
+	/**
 	 * The plugin these layers belong to.
 	 *
 	 * @var Plugin
@@ -140,7 +147,7 @@ final class Layers {
 	 * @internal
 	 */
 	public function add( string $name, string $dir, ?\Closure $config, ?string $requires, int $priority ): void {
-		if ( ! \preg_match( '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $name ) ) {
+		if ( ! \preg_match( self::NAME_PATTERN, $name ) ) {
 			throw new \InvalidArgumentException(
 				\sprintf(
 					'The layer name "%s" is not valid. Use lowercase letters and digits, with single dashes between them, starting with a letter.',

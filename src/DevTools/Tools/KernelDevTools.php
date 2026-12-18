@@ -19,6 +19,7 @@ use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
 use Zestry\WPToolkit\DevTools\Make\MakeAbstract;
 use Zestry\WPToolkit\DevTools\Make\MakeActivation;
 use Zestry\WPToolkit\DevTools\Make\MakeDevTools;
+use Zestry\WPToolkit\DevTools\Make\MakeLayer;
 use Zestry\WPToolkit\DevTools\Make\MakeModule;
 use Zestry\WPToolkit\DevTools\Make\MakeTest;
 use Zestry\WPToolkit\DevTools\Make\MakeUpdateHandler;
@@ -34,6 +35,6 @@ class KernelDevTools extends ModuleDevTools {
 	 * @return array<int, class-string<\Zestry\WPToolkit\DevTools\Abstracts\MakeCommand>>
 	 */
 	public function get_make_commands(): array {
-		return array( MakeModule::class, MakeAbstract::class, MakeActivation::class, MakeUpdateHandler::class, MakeTest::class, MakeDevTools::class );
+		return array( MakeModule::class, MakeAbstract::class, MakeActivation::class, MakeUpdateHandler::class, MakeTest::class, MakeDevTools::class, MakeLayer::class );
 	}
 }

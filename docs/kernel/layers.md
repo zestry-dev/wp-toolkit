@@ -37,6 +37,14 @@ const BASE = 'base';
 
 The name of the layer that is the plugin's own folder.
 
+### `NAME_PATTERN`
+
+```php
+const NAME_PATTERN = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
+```
+
+What a layer name may be: lowercase letters and digits, with single dashes.
+
 ## Methods
 
 ### `has( $name )`

@@ -236,6 +236,12 @@ abstract class MakeCommand extends Command {
 
 		$this->after_write( $name, $plugin_root, $config );
 
+		// A type that keeps existing files, such as `layer`, may have had nothing left to write.
+		if ( array() === $written ) {
+			$this->success( 'Nothing to write: every file of ' . $relative_path . ' exists.' );
+			return;
+		}
+
 		$this->success(
 			\count( $written ) > 1
 				? \sprintf( 'Created %s (%d files)', $relative_path, \count( $written ) )
