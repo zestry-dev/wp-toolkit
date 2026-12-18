@@ -36,7 +36,8 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * - **An SVG icon that WordPress would change.** WordPress strips part of it, so
  *   it registers and then draws incomplete.
  * - **Two layers have one file.** A layer replaces a file only when its
- *   `paths.override` lists it. A layer that lists a path wrongly throws too.
+ *   `paths.override` lists it, and one listing a path wrongly throws too. An
+ *   add-on outside plugin debug mode does not throw: its file is left out.
  * - **A folder named like a file.** A directory called `reports.php` is handed to
  *   discovery as a file. Only the plugin's debug mode checks for this.
  * - **An icon that draws nothing.** Its file produces no output, or it names an

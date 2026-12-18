@@ -70,6 +70,18 @@ final class ContainerTest extends TestCase {
 		$this->plugin->get( \stdClass::class );
 	}
 
+	/**
+	 * A plugin with no bootstrap.php is still told which file to list the module in.
+	 */
+	public function test_an_undeclared_module_names_a_file_without_a_bootstrap(): void {
+		$plugin = new \Zestry\WPToolkit\Kernel\Plugin( $this->entry_file, 'zestry-no-bootstrap' );
+
+		$this->expectException( ModuleException::class );
+		$this->expectExceptionMessage( 'Add it to `bootstrap.php`, which lists' );
+
+		$plugin->get( Path::class );
+	}
+
 	public function test_container_exceptions_are_catchable_via_base_and_spl(): void {
 		try {
 			$this->plugin->get( 'Zestry\\WPToolkit\\Tests\\Nope\\Missing' );

@@ -75,7 +75,7 @@ final class LayersTest extends TestCase {
 	}
 
 	/**
-	 * A base build leaves `extras/` out. The layer is then neither applied nor reported.
+	 * A zip without `extras/`: the layer is then neither applied nor reported.
 	 */
 	public function test_a_layer_whose_folder_is_missing_is_left_out_quietly(): void {
 		$plugin = $this->make_plugin( 'zestry-base' )->add_layer( 'extras', $this->plugin_dir . '/extras' );
@@ -274,7 +274,7 @@ final class LayersTest extends TestCase {
 	}
 
 	/**
-	 * A extras build and a sideloaded extras add-on on one site: the first `extras` added wins,
+	 * An `extras` folder and an `extras` add-on on one site: the first `extras` added wins,
 	 * and the entry file's layers are added first.
 	 */
 	public function test_a_layer_name_is_added_once(): void {

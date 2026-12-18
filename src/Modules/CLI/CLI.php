@@ -209,8 +209,6 @@ class CLI extends Module implements Bootable {
 	private function load_all( array $files, string $command_prefix ): void {
 		$commands = array();
 
-		$seen = array();
-
 		foreach ( $files as $file => $absolute ) {
 			$file = (string) $file;
 
@@ -222,12 +220,20 @@ class CLI extends Module implements Bootable {
 			$words    = array( $command_prefix, ...$prefixes, \strtolower( \pathinfo( $file, PATHINFO_FILENAME ) ) );
 			$name     = \implode( ' ', $words );
 
-			if ( isset( $seen[ $name ] ) ) {
-				throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $seen[ $name ] ), \esc_html( $file ) );
+			if ( isset( $commands[ $name ] ) ) {
+				// Outside debug, an add-on's command gives way rather than stopping WP-CLI.
+				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $commands[ $name ]['absolute'], $absolute, $name );
+
+				if ( null === $keep ) {
+					throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $commands[ $name ]['file'] ), \esc_html( $file ) );
+				}
+
+				if ( $keep !== $absolute ) {
+					continue;
+				}
 			}
 
-			$seen[ $name ] = $file;
-			$commands[]    = array(
+			$commands[ $name ] = array(
 				'file'     => $file,
 				'absolute' => $absolute,
 				'words'    => $words,

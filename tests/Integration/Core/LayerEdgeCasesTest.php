@@ -106,7 +106,7 @@ final class LayerEdgeCasesTest extends TestCase {
 			'a module both overridden and removed' => array(
 				array(
 					'modules' => array(
-						'override' => array( 'Acme\\Compiler' => 'Acme\\ProCompiler' ),
+						'override' => array( 'Acme\\Compiler' => 'Acme\\ExtendedCompiler' ),
 						'remove'   => array( '\\Acme\\Compiler' ),
 					),
 				),
@@ -155,7 +155,7 @@ final class LayerEdgeCasesTest extends TestCase {
 	}
 
 	/**
-	 * A base build leaves the folder out, so the closure naming extras's classes never runs.
+	 * A zip without the folder: the closure naming the layer's classes never runs.
 	 */
 	public function test_the_config_closure_does_not_run_when_the_folder_is_missing(): void {
 		$GLOBALS['zestry_edge_log'] = array();
@@ -219,7 +219,7 @@ final class LayerEdgeCasesTest extends TestCase {
 	public static function provide_invalid_layer_names(): array {
 		return array(
 			'a capital'          => array( 'Extras' ),
-			'an underscore'      => array( 'pro_x' ),
+			'an underscore'      => array( 'bad_x' ),
 			'a leading digit'    => array( '9pro' ),
 			'a doubled dash'     => array( 'extras--x' ),
 			'a trailing dash'    => array( 'extras-' ),
@@ -1159,6 +1159,22 @@ final class LayerEdgeCasesTest extends TestCase {
 		$this->assertNotNull( $pages->get_page( 'dashboard' ) );
 	}
 
+	/**
+	 * Listing the pages first, as `wp zt describe` does, keeps one instance per page.
+	 */
+	public function test_pages_listed_before_the_menu_are_the_ones_it_shows(): void {
+		$this->be_in_admin();
+		$this->write_page( 'resources/admin-pages/dashboard.php', 'Dashboard' );
+		$this->apply_extras();
+
+		$pages  = $this->plugin->get( AdminPages::class );
+		$listed = $pages->get_discovered_pages();
+
+		do_action( 'admin_menu' );
+
+		$this->assertSame( $listed['zestry-test_dashboard'], $pages->get_page( 'dashboard' ) );
+	}
+
 	public function test_a_layers_command_registers_under_the_plugin_slug(): void {
 		\WP_CLI::reset();
 		$this->write_plugin_file( 'resources/commands/sync.php', $this->command_file() );
@@ -1382,6 +1398,309 @@ final class LayerEdgeCasesTest extends TestCase {
 	}
 
 	// ------------------------------------------------------------------
+	// One spelling per path, and modules two layers both change.
+	// ------------------------------------------------------------------
+
+	/**
+	 * `./` and `//` name the same file, so they meet the same `paths.remove`.
+	 */
+	public function test_a_dot_segment_does_not_reach_a_removed_view(): void {
+		$this->write_plugin_file( 'resources/views/admin/upgrade.php', 'BASE VIEW' );
+		$this->apply_extras( static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/views/admin/upgrade.php' ) ) ) );
+
+		$views = $this->plugin->get( Views::class );
+
+		foreach ( array( 'admin/./upgrade', 'admin//upgrade', './admin/upgrade' ) as $view ) {
+			try {
+				$views->get( $view );
+				$this->fail( $view . ' reached a removed view.' );
+			} catch ( \InvalidArgumentException $exception ) {
+				$this->assertStringContainsString( 'View file does not exist', $exception->getMessage() );
+			}
+		}
+	}
+
+	/**
+	 * Two layers naming the same override is one override, not a class replacing itself.
+	 */
+	public function test_two_layers_with_one_module_override_build_it(): void {
+		mkdir( $this->plugin_dir . '/agency' );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		$override = static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) );
+
+		$this->plugin
+			->declare( LayerCompiler::class )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $override )
+			->add_layer( 'agency', $this->plugin_dir . '/agency', $override, null, 20 )
+			->run();
+
+		$this->assertInstanceOf( LayerExtendedCompiler::class, $this->plugin->get( LayerCompiler::class ) );
+	}
+
+	/**
+	 * Removing the class an override points at would leave the overridden one pointing at nothing.
+	 */
+	public function test_removing_one_side_of_an_earlier_override_throws(): void {
+		mkdir( $this->plugin_dir . '/agency' );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+
+		$this->plugin
+			->declare( LayerCompiler::class )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ) )
+			->add_layer( 'agency', $this->plugin_dir . '/agency', static fn (): array => array( 'modules' => array( 'remove' => array( LayerExtendedCompiler::class ) ) ), null, 20 );
+
+		$this->expectException( ModuleException::class );
+		$this->expectExceptionMessage( 'List both under `modules.remove`, or neither.' );
+
+		$this->plugin->run();
+	}
+
+	/**
+	 * Removing both sides removes the module, and the override with it.
+	 */
+	public function test_removing_both_sides_of_an_override_removes_the_module(): void {
+		mkdir( $this->plugin_dir . '/agency' );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		$both = array( LayerCompiler::class, LayerExtendedCompiler::class );
+
+		$this->plugin
+			->declare( LayerCompiler::class )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ) )
+			->add_layer( 'agency', $this->plugin_dir . '/agency', static fn (): array => array( 'modules' => array( 'remove' => $both ) ), null, 20 )
+			->run();
+
+		$this->expectException( ModuleException::class );
+		$this->expectExceptionMessage( LayerCompiler::class . ' is not declared' );
+
+		$this->plugin->get( LayerCompiler::class );
+	}
+
+	/**
+	 * A module asked for before `run()` is already handed out, so a layer cannot take it back.
+	 */
+	public function test_removing_a_module_built_before_run_is_refused(): void {
+		$this->plugin->declare( LayerCompiler::class );
+		$this->plugin->get( LayerCompiler::class );
+
+		$this->expectException( ModuleException::class );
+		$this->expectExceptionMessage( 'which is already built' );
+
+		$this->apply_extras( static fn (): array => array( 'modules' => array( 'remove' => array( LayerCompiler::class ) ) ) );
+	}
+
+	public function test_overriding_a_module_built_before_run_is_refused(): void {
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		$this->plugin->declare( LayerCompiler::class );
+		$this->plugin->get( LayerCompiler::class );
+
+		$this->expectException( ModuleException::class );
+		$this->expectExceptionMessage( 'which is already built' );
+
+		$this->apply_extras( static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ) );
+	}
+
+	/**
+	 * Off debug an add-on is skipped, not fatal, and the module it would remove stays.
+	 */
+	public function test_an_add_on_removing_a_built_module_is_skipped(): void {
+		$this->plugin->declare( LayerCompiler::class );
+		$built = $this->plugin->get( LayerCompiler::class );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'addon', $this->make_outside_dir(), static fn (): array => array( 'modules' => array( 'remove' => array( LayerCompiler::class ) ) ) )
+			->run();
+
+		$this->assertSame( $built, $this->plugin->get( LayerCompiler::class ) );
+		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+	}
+
+	// ------------------------------------------------------------------
+	// An add-on's conflict, outside plugin debug mode: its part gives way.
+	// The site keeps running, and the conflict is reported.
+	// ------------------------------------------------------------------
+
+	public function test_an_add_on_file_the_plugin_also_has_gives_way(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/x/a.php', '<?php' );
+		$this->write_file( $addon . '/resources/x/b.php', '<?php' );
+
+		$layers = $this->apply_addon( $addon );
+
+		$this->assertSame(
+			array(
+				'a.php' => $this->plugin_dir . '/resources/x/a.php',
+				'b.php' => $addon . '/resources/x/b.php',
+			),
+			$layers->find_files( 'resources/x' )
+		);
+		$this->assertStringContainsString( 'Its file resources/x/a.php is also in the plugin', $layers->get_conflicts()['addon'][0] );
+		$this->assertNotFalse( has_action( 'admin_notices' ) );
+	}
+
+	public function test_of_two_add_ons_with_one_file_the_later_gives_way(): void {
+		$first  = $this->make_outside_dir();
+		$second = $this->make_outside_dir();
+		$this->write_file( $first . '/resources/x/a.php', '<?php' );
+		$this->write_file( $second . '/resources/x/a.php', '<?php' );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'first', $first )->add_layer( 'second', $second )->run();
+		$layers = $this->plugin->get_layers();
+
+		$this->assertSame( $first . '/resources/x/a.php', $layers->locate( 'resources/x/a.php' ) );
+		$this->assertSame( array( 'second' ), array_keys( $layers->get_conflicts() ) );
+	}
+
+	/**
+	 * An add-on ordered before a layer of the plugin still loses the file to it.
+	 */
+	public function test_an_add_on_file_gives_way_to_a_later_layer_of_the_plugin(): void {
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon, null, null, 5 )->add_layer( 'extras', $this->plugin_dir . '/extras' )->run();
+		$layers = $this->plugin->get_layers();
+
+		$this->assertSame( $this->plugin_dir . '/extras/resources/x/a.php', $layers->locate( 'resources/x/a.php' ) );
+		$this->assertSame( array( 'addon' ), array_keys( $layers->get_conflicts() ) );
+	}
+
+	public function test_an_add_on_conflict_throws_in_plugin_debug_mode(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/x/a.php', '<?php' );
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'Two layers have the file resources/x/a.php' );
+
+		$this->plugin->get_layers()->find_files( 'resources/x' );
+	}
+
+	/**
+	 * Two layers of the plugin's own still throw: the release carries the mistake.
+	 */
+	public function test_two_layers_of_the_plugin_collide_outside_debug_too(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
+		$this->turn_off_plugin_debug();
+		$layers = $this->apply_extras();
+
+		$this->expectException( DiscoveryException::class );
+
+		$layers->find_files( 'resources/x' );
+	}
+
+	public function test_an_add_on_removing_a_file_it_ships_changes_nothing_there(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/x/a.php', '<?php' );
+
+		$layers = $this->apply_addon( $addon, static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ) );
+
+		$this->assertSame( $this->plugin_dir . '/resources/x/a.php', $layers->locate( 'resources/x/a.php' ) );
+		$this->assertArrayHasKey( 'addon', $layers->get_conflicts() );
+	}
+
+	public function test_an_add_on_overriding_a_file_it_lacks_keeps_the_plugins(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+
+		$layers = $this->apply_addon( $this->make_outside_dir(), static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x/a.php' ) ) ) );
+
+		$this->assertSame( $this->plugin_dir . '/resources/x/a.php', $layers->locate( 'resources/x/a.php' ) );
+		$this->assertStringContainsString( 'but has no file there', $layers->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_removing_what_nothing_has_is_reported(): void {
+		$this->write_plugin_file( 'resources/x/b.php', '<?php' );
+
+		$layers = $this->apply_addon( $this->make_outside_dir(), static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ) );
+
+		$this->assertSame( array( 'b.php' ), array_keys( $layers->find_files( 'resources/x' ) ) );
+		$this->assertStringContainsString( 'no earlier layer has that file', $layers->get_conflicts()['addon'][0] );
+	}
+
+	/**
+	 * An add-on removing what the plugin's own layer lists would make that layer throw, so it is not applied.
+	 */
+	public function test_an_add_on_removing_what_a_later_layer_lists_is_skipped(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'addon', $this->make_outside_dir(), static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x' ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x/a.php' ) ) ) )
+			->run();
+		$layers = $this->plugin->get_layers();
+
+		$this->assertSame( array( 'addon' ), array_column( $layers->get_skipped(), 'name' ) );
+		$this->assertStringContainsString( 'which the layer `extras` of the plugin itself lists after it', $layers->get_skipped()[0]['reason'] );
+		$this->assertSame( $this->plugin_dir . '/extras/resources/x/a.php', $layers->locate( 'resources/x/a.php' ) );
+	}
+
+	public function test_an_add_on_removing_what_a_later_layer_lists_throws_in_debug(): void {
+		mkdir( $this->plugin_dir . '/extras' );
+
+		$this->plugin
+			->add_layer( 'addon', $this->make_outside_dir(), static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ) );
+
+		$this->expectException( ModuleException::class );
+		$this->expectExceptionMessage( 'It removes resources/x/a.php' );
+
+		$this->plugin->run();
+	}
+
+	/**
+	 * Two files reaching one name, in a module that reads them as the plugin starts.
+	 */
+	public function test_an_add_on_icon_named_like_the_plugins_gives_way(): void {
+		$this->write_plugin_file( 'resources/svg-icons/compass.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1"/></svg>' );
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/svg-icons/compass.php', '<?php' );
+
+		$this->apply_addon( $addon );
+
+		$this->assertSame( array( 'compass' => $this->plugin_dir . '/resources/svg-icons/compass.svg' ), $this->plugin->get( IconsLibrary::class )->get_discovered_icons() );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	public function test_an_add_on_page_reaching_the_plugins_page_gives_way(): void {
+		$this->be_in_admin();
+		$this->write_page( 'resources/admin-pages/reports.php', 'Reports' );
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/admin-pages/reports/index.php', (string) file_get_contents( $this->plugin_dir . '/resources/admin-pages/reports.php' ) );
+		$this->write_page( 'resources/admin-pages/tour.php', 'Tour' );
+		rename( $this->plugin_dir . '/resources/admin-pages/tour.php', $addon . '/resources/admin-pages/tour.php' );
+
+		$this->apply_addon( $addon );
+		do_action( 'admin_menu' );
+
+		$pages = $this->plugin->get( AdminPages::class );
+		$this->assertSame( array( 'zestry-test_reports', 'zestry-test_tour' ), array_keys( $pages->get_discovered_pages() ) );
+		$this->assertSame( 'Reports', $pages->get_page( 'reports' )->title() );
+	}
+
+	public function test_an_add_on_command_reaching_the_plugins_name_gives_way(): void {
+		\WP_CLI::reset();
+		$this->write_plugin_file( 'resources/commands/sync.php', $this->command_file() );
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/commands/Sync.php', $this->command_file() );
+
+		$this->apply_addon( $addon );
+		$this->plugin->get( CLI::class )->register_commands();
+
+		$names = array_column( array_filter( \WP_CLI::$calls, static fn ( array $call ): bool => 'add_command' === $call[0] ), 1 );
+		$this->assertSame( array( 'zestry-test sync' ), $names );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	// ------------------------------------------------------------------
 	// Helpers.
 	// ------------------------------------------------------------------
 
@@ -1397,6 +1716,20 @@ final class LayerEdgeCasesTest extends TestCase {
 		}
 
 		$this->plugin->add_layer( 'extras', $this->plugin_dir . '/extras', $config )->run();
+
+		return $this->plugin->get_layers();
+	}
+
+	/**
+	 * Adds an add-on with the config, outside plugin debug mode, runs the plugin and returns its layers.
+	 *
+	 * @param string        $dir    The add-on's folder, outside the plugin.
+	 * @param \Closure|null $config The config closure.
+	 * @return Layers
+	 */
+	private function apply_addon( string $dir, ?\Closure $config = null ): Layers {
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $dir, $config )->run();
 
 		return $this->plugin->get_layers();
 	}

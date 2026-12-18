@@ -222,7 +222,10 @@ class ModulesRepository {
 		$this->validate_module_class( $name );
 
 		if ( ! isset( $this->declared[ $name ] ) ) {
-			throw ModuleException::not_declared( \esc_html( $name ), \esc_html( $this->plugin->get_bootstrap_file() ) );
+			// esc_html( null ) is '', which would leave the message naming no file.
+			$file = $this->plugin->get_bootstrap_file();
+
+			throw ModuleException::not_declared( \esc_html( $name ), null === $file ? null : \esc_html( $file ) );
 		}
 
 		/*
@@ -341,7 +344,33 @@ class ModulesRepository {
 	}
 
 	/**
-	 * Drops a module's declaration, so nothing builds it.
+	 * Returns each redirected class with the class it redirects to.
+	 *
+	 * @return array<class-string, class-string>
+	 *
+	 * @internal
+	 */
+	public function get_redirects(): array {
+		return $this->redirects;
+	}
+
+	/**
+	 * Returns whether a class has been built and shared.
+	 *
+	 * Layers ask before they remove or override a module, since an instance
+	 * already handed out cannot be taken back.
+	 *
+	 * @param class-string $name The class name.
+	 * @return bool
+	 *
+	 * @internal
+	 */
+	public function is_built( string $name ): bool {
+		return isset( $this->built[ $name ] );
+	}
+
+	/**
+	 * Drops a module's declaration, and every redirect to or from it, so nothing builds it.
 	 *
 	 * @param class-string $name The declared class name.
 	 * @return void
@@ -354,7 +383,15 @@ class ModulesRepository {
 			throw new \LogicException( \sprintf( '%s is already built, so it cannot be removed.', \esc_html( $name ) ) );
 		}
 
-		unset( $this->declared[ $name ], $this->boot_hooks[ $name ], $this->configurators[ $name ] );
+		unset( $this->declared[ $name ], $this->boot_hooks[ $name ], $this->configurators[ $name ], $this->redirects[ $name ] );
+
+		$this->redirects         = \array_filter(
+			$this->redirects,
+			static function ( string $to ) use ( $name ): bool {
+				return $to !== $name;
+			}
+		);
+		$this->checked_redirects = array();
 	}
 
 	/**
@@ -386,6 +423,8 @@ class ModulesRepository {
 	 *
 	 * The redirect starts where the class resolves today, so a second layer builds
 	 * on the first. Redirecting `X` to `Y`, then `X` to `Z`, resolves both to `Z`.
+	 *
+	 * Redirecting `X` to `Y` twice changes nothing the second time.
 	 * The chain is checked when the class is first asked for: each class must extend
 	 * the one before it.
 	 *
@@ -396,8 +435,15 @@ class ModulesRepository {
 	 * @internal
 	 */
 	public function redirect( string $from, string $to ): void {
-		$this->redirects[ $this->resolve( $from ) ] = $to;
-		$this->checked_redirects                    = array();
+		$current = $this->resolve( $from );
+
+		// Two layers can name one override. The second then has nothing left to do.
+		if ( $current === $to ) {
+			return;
+		}
+
+		$this->redirects[ $current ] = $to;
+		$this->checked_redirects     = array();
 	}
 
 	/**
@@ -485,10 +531,13 @@ class ModulesRepository {
 			return;
 		}
 
+		// esc_html( null ) is '', which would leave the message naming no file.
+		$file = $this->plugin->get_bootstrap_file();
+
 		throw ModuleException::boot_timing_undeclared(
 			\esc_html( $name ),
 			\esc_html( $this->plugin->get_loaded_hook() ),
-			\esc_html( $this->plugin->get_bootstrap_file() )
+			null === $file ? null : \esc_html( $file )
 		);
 	}
 

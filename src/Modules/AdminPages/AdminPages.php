@@ -322,7 +322,16 @@ class AdminPages extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_pages(): void {
-		$this->discover_pages();
+		// The pages are read once per request. A page listed earlier, such as by
+		// get_discovered_pages(), is then the instance its menu entry renders.
+		if ( ! $this->is_discovered ) {
+			$this->discover_pages();
+		}
+
+		// register_pages() is a hook callback and can be called again. Starting the
+		// menu state over stops add_menu_page() running twice for one page.
+		$this->registered = array();
+		$this->top_level  = array();
 
 		// Every page is discovered, so render() and get_slug_of() can find any of
 		// them. Only the pages of the menu being built are added to it.
@@ -633,14 +642,8 @@ class AdminPages extends Module implements Bootable {
 	 * @throws DiscoveryException When a file returns the wrong value.
 	 */
 	private function discover_pages(): void {
-		// Reset before walking, like PostTypes: each call is a new discovery pass.
-		// register_pages() is a hook callback and can be called again, and without
-		// the reset it would re-run add_menu_page() and add_submenu_page() for every
-		// page already found. Building a module only once does not guard a callback.
 		$this->pages         = array();
-		$this->registered    = array();
 		$this->folder_parent = array();
-		$this->top_level     = array();
 
 		// Every layer's pages in one list, so a layer's page nests and sorts among the plugin's own.
 		// A folder no layer has gives none, which is not an error.
@@ -689,10 +692,19 @@ class AdminPages extends Module implements Bootable {
 			// one slug. `dashboard.php` and `dashboard/index.php` both mean the
 			// dashboard page, and only one of them can be it.
 			if ( isset( $seen[ $full ] ) ) {
-				throw DiscoveryException::name_collision( 'admin pages', \esc_html( $full ), \esc_html( $seen[ $full ] ), \esc_html( $file ) );
+				// Outside debug, an add-on's page gives way rather than taking the site down.
+				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $seen[ $full ][1], $page_file, $full );
+
+				if ( null === $keep ) {
+					throw DiscoveryException::name_collision( 'admin pages', \esc_html( $full ), \esc_html( $seen[ $full ][0] ), \esc_html( $file ) );
+				}
+
+				if ( $keep !== $page_file ) {
+					continue;
+				}
 			}
 
-			$seen[ $full ]                = $file;
+			$seen[ $full ]                = array( $file, $page_file );
 			$this->pages[ $full ]         = $instance;
 			$this->folder_parent[ $full ] = $this->get_folder_parent_from_path( $path );
 		}

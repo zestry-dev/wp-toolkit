@@ -89,6 +89,24 @@ public function get_skipped(): array
 
 <br>
 
+### `get_conflicts()`
+
+Returns what each applied add-on lost to a conflict, by layer name.
+
+```php
+public function get_conflicts(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The reasons, by layer name |
+| **Throws** | — |
+
+Outside plugin debug mode, an add-on's file is left out when it conflicts with the plugin or an earlier add-on. The rest of the add-on still loads. In plugin debug mode, the conflict throws.
+
+<br>
+
 ### `get_paths( $path )`
 
 Returns where a path sits in each layer, keyed by layer name.
@@ -198,3 +216,23 @@ public function choose_layer( string $path, array $copies ): ?string
 | **Throws** | `DiscoveryException` — When two layers have it and no override lists it, or a layer lists it but cannot override or remove it |
 
 Use it for something that is not a file of its own, such as a row of a build manifest. `Assets` asks it about `build/shared/{name}`, once for each package that two layers build.
+
+<br>
+
+### `settle_name_clash( $kept, $other, $name )`
+
+Picks the file to keep when two files of different layers reach one name.
+
+```php
+public function settle_name_clash( string $kept, string $other, string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$kept` — The file found first, absolute<br>`$other` — The file reaching the same name, absolute<br>`$name` — The name both reach, for the warning |
+| **Return** | The file to keep, or null when the module should throw |
+| **Throws** | — |
+
+A module asks this before it throws for two files with one name. One example is `reports.php` and `reports/index.php` for one admin page.
+
+Outside plugin debug mode, an add-on's file gives way to the plugin's, and a later add-on's to an earlier one's. The add-on's other files still load.

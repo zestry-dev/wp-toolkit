@@ -298,12 +298,19 @@ class IconsLibrary extends Module implements Bootable {
 			// The only way two icon files can collide: `arrow.php` and
 			// `arrow.svg` are one name, and only one of them can be it.
 			if ( isset( $this->discovered[ $name ] ) ) {
-				throw DiscoveryException::name_collision(
-					'icons',
-					\esc_html( $name ),
-					\esc_html( \basename( $this->discovered[ $name ] ) ),
-					\esc_html( $file )
-				);
+				// Outside debug, an add-on's icon gives way rather than taking the site down.
+				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $this->discovered[ $name ], $found, $name );
+
+				if ( null === $keep ) {
+					throw DiscoveryException::name_collision(
+						'icons',
+						\esc_html( $name ),
+						\esc_html( \basename( $this->discovered[ $name ] ) ),
+						\esc_html( $file )
+					);
+				}
+
+				$found = $keep;
 			}
 
 			$this->discovered[ $name ] = $found;
@@ -514,8 +521,7 @@ class IconsLibrary extends Module implements Bootable {
 	 * @throws DiscoveryException When discovery fails, an icon renders nothing, or two reach one name.
 	 */
 	private function read_icons(): array {
-		$icons   = array();
-		$claimed = array();
+		$icons = array();
 
 		foreach ( $this->get_discovered_icons() as $file_name => $path ) {
 			$file     = \basename( $path );
@@ -544,13 +550,19 @@ class IconsLibrary extends Module implements Bootable {
 
 			$key = $collection . '/' . $name;
 
-			if ( isset( $claimed[ $key ] ) ) {
-				throw DiscoveryException::name_collision( 'icons', \esc_html( $key ), \esc_html( $claimed[ $key ] ), \esc_html( $file ) );
+			if ( isset( $icons[ $key ] ) ) {
+				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $icons[ $key ]['path'], $path, $key );
+
+				if ( null === $keep ) {
+					throw DiscoveryException::name_collision( 'icons', \esc_html( $key ), \esc_html( $icons[ $key ]['file'] ), \esc_html( $file ) );
+				}
+
+				if ( $keep !== $path ) {
+					continue;
+				}
 			}
 
-			$claimed[ $key ] = $file;
-
-			$icons[] = array(
+			$icons[ $key ] = array(
 				'file'       => $file,
 				'path'       => $path,
 				'name'       => $name,
@@ -560,7 +572,7 @@ class IconsLibrary extends Module implements Bootable {
 			);
 		}
 
-		return $icons;
+		return \array_values( $icons );
 	}
 
 	/**

@@ -255,7 +255,7 @@ const { Fill: SettingsExtra } = createSlotFill( HOOKS.settingsExtra );
 
 registerPlugin( 'acme-plugin-video-settings', {
 	scope: 'acme-plugin',
-	render: () => <SettingsExtra><ProSettings /></SettingsExtra>,
+	render: () => <SettingsExtra><VideoSettings /></SettingsExtra>,
 } );
 ```
 
@@ -278,9 +278,9 @@ The other script builds on your hook names, the arguments you pass and the props
 - **When the other script lives in your repository,** build and test with it and without it on every change.
 - **When another plugin uses your hooks,** keep the old name working for at least one release before you remove it.
 
-### Code that some builds leave out
+### Keep an optional folder out of the rest of your code
 
-Keep it in its own folder, such as `extras/`, and stop the rest of your code from importing it. A build without the folder then still compiles. Add this to your `eslint.config.mjs`:
+Code the rest of your scripts must not depend on goes in its own folder, such as `extras/`. Stop the rest of your code from importing it, and it compiles with the folder or without it. Add this to your `eslint.config.mjs`:
 
 ```js
 {

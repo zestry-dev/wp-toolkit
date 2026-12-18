@@ -573,7 +573,7 @@ class Plugin {
 	 * The layers apply when the plugin starts, in priority order, lower first:
 	 *
 	 * - Layers with the same priority keep the order they were added in.
-	 * - A layer whose folder does not exist is skipped, such as one a build leaves out.
+	 * - A layer whose folder does not exist is skipped, such as one not deployed.
 	 * - A name is added once. A second layer with that name is skipped.
 	 * - The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as
 	 *   `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
@@ -581,6 +581,14 @@ class Plugin {
 	 * **A layer that cannot apply throws, or is skipped.** A layer inside the
 	 * plugin's folder throws a {@see ModuleException}. A layer outside it is skipped
 	 * with an admin notice, and throws in plugin debug mode.
+	 *
+	 * **An add-on's file that conflicts gives way.** Some conflicts show only when
+	 * a module reads its folder, such as a file the plugin also has.
+	 *
+	 * - Outside plugin debug mode, the file is left out with an admin notice. The
+	 *   rest of the add-on loads.
+	 * - In plugin debug mode, the conflict throws.
+	 * - In a layer inside the plugin, it always throws.
 	 *
 	 * @param string        $name     The layer's name: lowercase letters and digits, with single dashes. `base` is the plugin's own folder.
 	 * @param string        $dir      The layer's folder, absolute.
@@ -626,7 +634,7 @@ class Plugin {
 	 *
 	 * `get_applied()` lists the layers that apply, and `get_skipped()` the ones
 	 * that do not, with the reason. A layer whose folder does not exist is in
-	 * neither list. That is a build leaving it out.
+	 * neither list, as it was not deployed with the plugin.
 	 *
 	 * @return Layers
 	 */
