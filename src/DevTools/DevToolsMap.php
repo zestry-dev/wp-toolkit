@@ -72,7 +72,10 @@ class DevToolsMap extends Module {
 		}
 
 		foreach ( $this->get_plugin_map( $plugin_root ) as $class_name => $tools ) {
-			$module = $this->get_built( $running, $class_name );
+			// A key naming this package's class means the plugin's copy of it.
+			$module = Copier::get_relative_class( $class_name ) === $class_name
+				? $this->get_built( $running, $class_name )
+				: $this->with( RuntimePlugin::class )->get_module( $plugin_root, $class_name );
 
 			if ( null === $module ) {
 				continue;
@@ -101,7 +104,7 @@ class DevToolsMap extends Module {
 	 *
 	 * @param string|null $plugin_root Absolute path to the plugin's root, or null outside a plugin.
 	 * @return array<string, class-string<MakeCommand>>
-	 * @throws \RuntimeException When a listed class is not a `MakeCommand`, or two types share a word.
+	 * @throws \RuntimeException When a tooling class cannot list its types, a listed class is not a `MakeCommand`, or two types share a word.
 	 */
 	public function get_make_commands( ?string $plugin_root ): array {
 		$tools = array();
@@ -111,14 +114,24 @@ class DevToolsMap extends Module {
 		}
 
 		foreach ( null === $plugin_root ? array() : $this->get_plugin_map( $plugin_root ) as $class_name => $class_tools ) {
-			$tools[ $class_name ] = $class_tools;
+			$tools[ $this->get_plugin_class_name( $plugin_root, $class_name ) ] = $class_tools;
 		}
 
 		$types  = array();
 		$owners = array();
 
 		foreach ( $tools as $class_tools ) {
-			foreach ( ( new $class_tools() )->get_make_commands() as $command ) {
+			try {
+				$commands = ( new $class_tools() )->get_make_commands();
+			} catch ( \Throwable $exception ) {
+				throw new \RuntimeException(
+					\sprintf( '%1$s cannot list its `make` types: %2$s', \esc_html( $class_tools ), \esc_html( $exception->getMessage() ) ),
+					0,
+					$exception // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, not output.
+				);
+			}
+
+			foreach ( $commands as $command ) {
 				if ( ! \is_string( $command ) || ! \is_subclass_of( $command, MakeCommand::class ) ) {
 					throw new \RuntimeException(
 						\sprintf(
@@ -158,7 +171,7 @@ class DevToolsMap extends Module {
 	 *
 	 * @param string $plugin_root Absolute path to the plugin's root.
 	 * @return array<string, class-string<ModuleDevTools>> Module class => tooling class.
-	 * @throws \RuntimeException When the file returns no `modules` array, or names a class that is not tooling.
+	 * @throws \RuntimeException When the file cannot be read, returns no `modules` array, or names a class that is not tooling or does not load.
 	 */
 	public function get_plugin_map( string $plugin_root ): array {
 		$file = \rtrim( $plugin_root, '/\\' ) . '/' . self::CONFIG_FILE;
@@ -167,7 +180,16 @@ class DevToolsMap extends Module {
 			return array();
 		}
 
-		$config = require $file;
+		// A parse error here would end every `wp` command run in the plugin.
+		try {
+			$config = require $file;
+		} catch ( \Throwable $exception ) {
+			throw new \RuntimeException(
+				\sprintf( '%1$s cannot be read: %2$s', \esc_html( self::CONFIG_FILE ), \esc_html( $exception->getMessage() ) ),
+				0,
+				$exception // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, not output.
+			);
+		}
 
 		if ( ! \is_array( $config ) || ! \is_array( $config['modules'] ?? array() ) ) {
 			throw new \RuntimeException(
@@ -175,7 +197,16 @@ class DevToolsMap extends Module {
 			);
 		}
 
-		return $this->check_map( $config['modules'] ?? array(), self::CONFIG_FILE );
+		// Checking each entry loads its class, and a class that does not parse is an Error.
+		try {
+			return $this->check_map( $config['modules'] ?? array(), self::CONFIG_FILE );
+		} catch ( \Error $exception ) {
+			throw new \RuntimeException(
+				\sprintf( 'A class %1$s maps cannot be loaded: %2$s', \esc_html( self::CONFIG_FILE ), \esc_html( $exception->getMessage() ) ),
+				0,
+				$exception // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, not output.
+			);
+		}
 	}
 
 	/**
@@ -191,12 +222,16 @@ class DevToolsMap extends Module {
 	/**
 	 * The name a plugin gives a toolkit class: its copy's, when it has a `zestry.json`.
 	 *
+	 * A class outside this package is the plugin's own and keeps its name.
+	 *
 	 * @param string|null $plugin_root Absolute path to the plugin's root, or null.
 	 * @param string      $class_name  This package's name for the class.
 	 * @return string
 	 */
 	private function get_plugin_class_name( ?string $plugin_root, string $class_name ): string {
-		if ( null === $plugin_root || ! $this->with( ZestryConfig::class )->exists( $plugin_root ) ) {
+		$is_own = Copier::get_relative_class( $class_name ) === $class_name;
+
+		if ( $is_own || null === $plugin_root || ! $this->with( ZestryConfig::class )->exists( $plugin_root ) ) {
 			return $class_name;
 		}
 

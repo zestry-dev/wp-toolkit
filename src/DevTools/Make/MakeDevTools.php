@@ -92,6 +92,22 @@ final class MakeDevTools extends MakeCommand {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
+		// The name becomes a class name in the map, which every `wp` command in
+		// the plugin reads. One that is not a class name would break all of them.
+		$given = \trim( (string) \preg_replace( '/\.php$/', '', (string) ( $args[0] ?? '' ) ), '/\\' );
+
+		foreach ( '' === $given ? array() : (array) \preg_split( '#[/\\\\]#', $given ) as $segment ) {
+			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', (string) $segment ) ) {
+				$this->error(
+					\sprintf(
+						'"%s" is not a class name. Use letters, digits and _, and start each part with a letter.',
+						$this->plain( (string) $segment )
+					)
+				);
+				return;
+			}
+		}
+
 		parent::handle( $args, $assoc_args );
 	}
 
@@ -211,7 +227,13 @@ final class MakeDevTools extends MakeCommand {
 					. "declare( strict_types=1 );\n\nreturn array(\n\t'modules' => array(\n" . $entry . "\t),\n);\n"
 			);
 		} else {
-			$config = require $file;
+			try {
+				$config = require $file;
+			} catch ( \Throwable $exception ) {
+				$this->warning( \sprintf( '%1$s cannot be read (%2$s). Fix it, then add this line under `modules`: %3$s', DevToolsMap::CONFIG_FILE, $exception->getMessage(), \trim( $entry ) ) );
+				return;
+			}
+
 			$mapped = \is_array( $config ) && \is_array( $config['modules'] ?? null ) ? $config['modules'] : array();
 			$before = isset( $mapped[ $module ] ) ? \ltrim( (string) $mapped[ $module ], '\\' ) : null;
 
@@ -291,15 +313,23 @@ final class MakeDevTools extends MakeCommand {
 		}
 
 		$lines = \array_map( 'trim', (array) \file( $file ) );
+		$added = array();
 
-		if ( \in_array( '/' . self::DEVTOOLS_DIR, $lines, true ) || \in_array( self::DEVTOOLS_DIR, $lines, true ) ) {
+		// A plugin set up before the map existed has no line for it.
+		foreach ( array( self::DEVTOOLS_DIR, DevToolsMap::CONFIG_FILE ) as $entry ) {
+			if ( ! \in_array( '/' . $entry, $lines, true ) && ! \in_array( $entry, $lines, true ) ) {
+				$added[] = '/' . $entry;
+			}
+		}
+
+		if ( array() === $added ) {
 			return;
 		}
 
 		$source = (string) \file_get_contents( $file );
 
-		\file_put_contents( $file, \rtrim( $source, "\n" ) . "\n/" . self::DEVTOOLS_DIR . "\n" );
-		$this->log( 'Added /' . self::DEVTOOLS_DIR . ' to .distignore.' );
+		\file_put_contents( $file, \rtrim( $source, "\n" ) . "\n" . \implode( "\n", $added ) . "\n" );
+		$this->log( 'Added ' . \implode( ' and ', $added ) . ' to .distignore.' );
 	}
 
 	/**

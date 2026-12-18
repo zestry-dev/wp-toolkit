@@ -50,10 +50,7 @@ The command writes the module to your own `lib/Modules/` directory, which `wp zt
   The module then boots after every other module the plugin has. Leave the flag off for a module that your code calls itself.
 
 - **`[--with-devtools]`**  
-  Also write the module's development tooling, as
-
-- **`[`wp zt make devtools`](make-devtools.md) does for the same name.`**  
-  
+  Also write the module's development tooling, the way `wp zt make devtools` does for the same name.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.

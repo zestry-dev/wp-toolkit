@@ -100,8 +100,8 @@ final class MakeModule extends MakeCommand {
 	 * flag off for a module that your code calls itself.
 	 *
 	 * [--with-devtools]
-	 * : Also write the module's development tooling, as
-	 * [`wp zt make devtools`](make-devtools.md) does for the same name.
+	 * : Also write the module's development tooling, the way `wp zt make devtools`
+	 * does for the same name.
 	 *
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
@@ -218,7 +218,7 @@ final class MakeModule extends MakeCommand {
 			return;
 		}
 
-		// The same command `make devtools` is, so the two cannot write different tooling.
+		// `make devtools` itself writes it, so the two cannot write different tooling.
 		$devtools = $this->get_plugin()->wire( new MakeDevTools() );
 		$flags    = \array_filter( $this->devtools_flags );
 

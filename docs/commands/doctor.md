@@ -20,7 +20,15 @@ These checks each look for a silent mistake. The mistake gives no error at runti
 - A module needs a newer WordPress than the plugin promises. On an older site it registers against an API that is not there.
 - `zestry.lock.json` cannot be read. `wp zt update` stops on it and does not guess which copied files you changed.
 - A folder in a module's directory is named like a file the module loads, such as `resources/routes/reports.php/`. The module takes it for that file. Loading it fails with a PHP error that does not say it is a folder.
-- A module reports a problem of its own on this site. A cron event whose schedule file is gone still fires, and nothing answers it. A queued job whose file is gone is never claimed.
+- A module reports a problem of its own on this site:
+  - A cron event whose schedule file is gone still fires, and nothing
+
+```php
+answers it.
+```
+
+- A queued job whose file is gone is never claimed.
+  - A declared queue whose table is missing runs no job.
 
 Needs an initialized plugin. With no `zestry.json` in the current directory, the command exits non-zero and tells you to run `wp zt init`. It stops the same way when `bootstrap.php` does not parse.
 

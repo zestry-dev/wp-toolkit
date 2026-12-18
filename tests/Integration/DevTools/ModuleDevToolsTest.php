@@ -484,7 +484,7 @@ final class ModuleDevToolsTest extends TestCase {
 		$composer = json_decode( (string) file_get_contents( $this->target_dir . '/composer.json' ), true );
 		$this->assertSame( 'dev-tools/', $composer['autoload-dev']['psr-4']['Acme\\Plugin\\DevTools\\'] );
 
-		$this->assertSame( "/src\n/dev-tools\n", (string) file_get_contents( $this->target_dir . '/.distignore' ) );
+		$this->assertSame( "/src\n/dev-tools\n/.dev-tools.config.php\n", (string) file_get_contents( $this->target_dir . '/.distignore' ) );
 
 		// The generated class loads, and the map it was written into reads it.
 		require_once $this->target_dir . '/dev-tools/Modules/ReportsDevTools.php';
@@ -616,6 +616,108 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$this->assertFileExists( $this->target_dir . '/lib/Modules/Reports.php' );
 		$this->assertDirectoryDoesNotExist( $this->target_dir . '/dev-tools' );
+	}
+
+	/**
+	 * A name that is not a class would write a map no `wp` command can read.
+	 */
+	public function test_make_devtools_refuses_a_name_that_is_not_a_class(): void {
+		foreach ( array( 'reports-list', 'Installs/2fa' ) as $name ) {
+			$this->run_make( new MakeDevTools(), $name );
+
+			$this->assertSame( 'error', $this->last_call()[0], $name );
+			$this->assertStringContainsString( 'is not a class name', (string) $this->last_call()[1] );
+		}
+
+		$this->assertFileDoesNotExist( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE );
+		$this->assertDirectoryDoesNotExist( $this->target_dir . '/dev-tools' );
+	}
+
+	public function test_make_module_with_devtools_refuses_a_name_that_is_not_a_class(): void {
+		$this->run_make( new MakeModule(), 'reports-list', array( 'yes' => false, 'with-devtools' => true ) );
+
+		$this->assertFileDoesNotExist( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE );
+	}
+
+	/**
+	 * A plugin set up before the map existed gets both lines; one set up since gets the folder.
+	 */
+	public function test_make_devtools_adds_only_the_missing_distignore_lines(): void {
+		file_put_contents( $this->target_dir . '/.distignore', "/src\n.dev-tools.config.php\n" );
+
+		$this->run_make( new MakeDevTools(), 'Reports' );
+
+		$this->assertSame( "/src\n.dev-tools.config.php\n/dev-tools\n", (string) file_get_contents( $this->target_dir . '/.distignore' ) );
+	}
+
+	public function test_make_devtools_warns_when_the_map_does_not_parse(): void {
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, "<?php\nreturn array(\n" );
+
+		$this->run_make( new MakeDevTools(), 'Reports' );
+
+		$this->assertStringContainsString( 'cannot be read', implode( "\n", $this->logged() ) );
+		$this->assertFileExists( $this->target_dir . '/dev-tools/Modules/ReportsDevTools.php' );
+	}
+
+	/**
+	 * A map that does not parse is a RuntimeException, which every caller reports.
+	 */
+	public function test_a_map_that_does_not_parse_still_registers_the_toolkit_types(): void {
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, "<?php\nreturn array(\n" );
+
+		$names = $this->registered_make_commands();
+
+		$this->assertCount( 24, $names );
+		$this->assertStringContainsString( 'cannot be read', (string) \WP_CLI::last( 'warning' )[0] );
+	}
+
+	public function test_doctor_reports_a_map_that_does_not_parse(): void {
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, "<?php\nreturn array(\n" );
+		$this->start();
+
+		$this->doctor();
+
+		$this->assertStringContainsString( 'The DevTools map cannot be read.', implode( "\n", $this->logged() ) );
+	}
+
+	public function test_describe_warns_when_the_map_does_not_parse(): void {
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, "<?php\nreturn array(\n" );
+		$this->start();
+
+		$this->describe( array( 'registrations' ), array( 'format' => 'json' ) );
+
+		$this->assertSame( array(), $this->last_items() );
+		$this->assertStringContainsString( 'cannot be read', (string) \WP_CLI::last( 'warning' )[0] );
+	}
+
+	/**
+	 * Keyed by this package's class, an entry means the plugin's copy, as in the toolkit map.
+	 */
+	public function test_a_package_class_key_replaces_the_copys_make_types(): void {
+		$this->write_config( '\\' . \Zestry\WPToolkit\Modules\RestApi\RestApi::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+
+		$commands = $this->map()->get_make_commands( $this->target_dir );
+
+		$this->assertArrayNotHasKey( 'route', $commands );
+		$this->assertSame( ToolsTestMakeReport::class, $commands['report'] );
+	}
+
+	/**
+	 * Tooling newer than the module it reads reports itself; the others still run.
+	 */
+	public function test_tooling_that_fails_is_reported_and_the_rest_still_run(): void {
+		$this->write_route( 'resources/routes/a.php', 'get', '/a' );
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestFailingDevTools::class . '::class' );
+		$this->start( false, array(), null, array( ToolsTestReports::class ) );
+
+		$this->describe( array( 'registrations' ), array( 'format' => 'json' ) );
+
+		$this->assertContains( 'rest-api', array_column( $this->last_items(), 'module' ) );
+		$this->assertStringContainsString( 'cannot be listed', (string) \WP_CLI::last( 'warning' )[0] );
+
+		$this->doctor();
+
+		$this->assertStringContainsString( 'cannot run', implode( "\n", $this->logged() ) );
 	}
 
 	/**
@@ -1048,5 +1150,31 @@ final class ToolsTestBrokenDevTools extends ModuleDevTools {
 	 */
 	public function get_make_commands(): array {
 		return array( ToolsTestReports::class );
+	}
+}
+
+/**
+ * Tooling calling a method its module does not have, as with an older copy.
+ */
+final class ToolsTestFailingDevTools extends ModuleDevTools {
+
+	/**
+	 * Calls what the module lacks.
+	 *
+	 * @param object $module The module.
+	 * @return array<int, array<string, string>>
+	 */
+	public function get_registrations( object $module ): array {
+		return $module->get_discovered_reports();
+	}
+
+	/**
+	 * Calls what the module lacks.
+	 *
+	 * @param object $module The module.
+	 * @return array<int, array<string, string>>
+	 */
+	public function get_problems( object $module ): array {
+		return $module->get_discovered_reports();
 	}
 }

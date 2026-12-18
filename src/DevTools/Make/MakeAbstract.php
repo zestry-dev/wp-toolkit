@@ -215,7 +215,12 @@ final class MakeAbstract extends MakeCommand {
 	 * @return string|null The class name, or null once the reason has been reported.
 	 */
 	private function get_base_of_type( string $type, string $root ): ?string {
-		$commands = $this->with( DevToolsMap::class )->get_make_commands( $this->with( ConsumerPlugin::class )->get_plugin_root() );
+		try {
+			$commands = $this->with( DevToolsMap::class )->get_make_commands( $this->with( ConsumerPlugin::class )->get_plugin_root() );
+		} catch ( \RuntimeException $exception ) {
+			$this->warning( $exception->getMessage() . ' Only the toolkit\'s own `make` types are read.' );
+			$commands = $this->with( DevToolsMap::class )->get_make_commands( null );
+		}
 
 		if ( ! isset( $commands[ $type ] ) ) {
 			$this->error( \sprintf( 'There is no `make %s`, so it has no base class to extend.', $type ) );

@@ -508,14 +508,29 @@ return new class() extends Command {
 
 		$rows = array();
 
-		foreach ( $this->with( DevToolsMap::class )->get_live_tools( $plugin_root ) as $class_name => $live ) {
+		try {
+			$tools = $this->with( DevToolsMap::class )->get_live_tools( $plugin_root );
+		} catch ( \RuntimeException $exception ) {
+			$this->warning( $exception->getMessage() );
+			return $rows;
+		}
+
+		foreach ( $tools as $class_name => $live ) {
 			$module = $this->get_module_name( $class_name, $config );
 
 			if ( '' !== $only_module && $only_module !== $module ) {
 				continue;
 			}
 
-			foreach ( $live['tools']->get_registrations( $live['module'] ) as $row ) {
+			// A module copied before its tooling was written may lack what the tooling calls.
+			try {
+				$registrations = $live['tools']->get_registrations( $live['module'] );
+			} catch ( \Throwable $exception ) {
+				$this->warning( sprintf( 'The registrations of %1$s cannot be listed: %2$s', $module, $exception->getMessage() ) );
+				continue;
+			}
+
+			foreach ( $registrations as $row ) {
 				[ $layer, $file ] = $this->get_layer_of( $plugin_root, $dirs, $row['file'] );
 
 				$rows[] = array(
@@ -575,7 +590,14 @@ return new class() extends Command {
 	 * @return bool
 	 */
 	private function is_own_module( string $plugin_root, array $config, string $name ): bool {
-		foreach ( array_keys( $this->with( DevToolsMap::class )->get_plugin_map( $plugin_root ) ) as $class_name ) {
+		try {
+			$map = $this->with( DevToolsMap::class )->get_plugin_map( $plugin_root );
+		} catch ( \RuntimeException $exception ) {
+			unset( $exception );
+			return false;
+		}
+
+		foreach ( array_keys( $map ) as $class_name ) {
 			if ( $this->get_module_name( $class_name, $config ) === $name ) {
 				return true;
 			}

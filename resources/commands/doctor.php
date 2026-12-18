@@ -64,9 +64,11 @@ return new class() extends Command {
 	 * - A folder in a module's directory is named like a file the module loads,
 	 *   such as `resources/routes/reports.php/`. The module takes it for that
 	 *   file. Loading it fails with a PHP error that does not say it is a folder.
-	 * - A module reports a problem of its own on this site. A cron event whose
-	 *   schedule file is gone still fires, and nothing answers it. A queued job
-	 *   whose file is gone is never claimed.
+	 * - A module reports a problem of its own on this site:
+	 *   - A cron event whose schedule file is gone still fires, and nothing
+	 *     answers it.
+	 *   - A queued job whose file is gone is never claimed.
+	 *   - A declared queue whose table is missing runs no job.
 	 *
 	 * Needs an initialized plugin. With no `zestry.json` in the current directory,
 	 * the command exits non-zero and tells you to run `wp zt init`. It stops the
@@ -824,8 +826,19 @@ return new class() extends Command {
 			return;
 		}
 
-		foreach ( $live as $tools ) {
-			foreach ( $tools['tools']->get_problems( $tools['module'] ) as $problem ) {
+		foreach ( $live as $class_name => $tools ) {
+			// A module copied before its tooling was written may lack what the tooling calls.
+			try {
+				$problems = $tools['tools']->get_problems( $tools['module'] );
+			} catch ( \Throwable $exception ) {
+				$this->add_problem(
+					sprintf( 'The checks of %s cannot run.', $class_name ),
+					$exception->getMessage() . ' Run `wp zt update` to bring the module up to date.'
+				);
+				continue;
+			}
+
+			foreach ( $problems as $problem ) {
 				$this->add_problem( $problem['title'], $problem['detail'], '' === $problem['where'] ? null : $problem['where'] );
 			}
 		}
