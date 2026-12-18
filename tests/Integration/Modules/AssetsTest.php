@@ -455,6 +455,82 @@ final class AssetsTest extends TestCase {
 	}
 
 	/**
+	 * A block editor's canvas is an iframe and takes CSS as text, so a page
+	 * running its own editor needs the built file's path and contents.
+	 */
+	public function test_an_entrys_built_css_is_found_by_its_name(): void {
+		$this->write_manifest(
+			array(
+				'zestry-test_canvas' => array(
+					'css' => 'entries/style-canvas.css',
+					'rtl' => 'entries/style-canvas-rtl.css',
+				),
+			)
+		);
+		$this->write_plugin_file( 'build/entries/style-canvas.css', '.canvas{color:red}' );
+		$this->write_plugin_file( 'build/entries/style-canvas-rtl.css', '.canvas{color:blue}' );
+
+		$assets = $this->boot_assets();
+
+		$this->assertSame( $this->plugin_dir . '/build/entries/style-canvas.css', $assets->get_entry_css_path( 'canvas' ) );
+		$this->assertStringEndsWith( '/build/entries/style-canvas.css', (string) $assets->get_entry_css_url( 'canvas' ) );
+		$this->assertSame( '.canvas{color:red}', $assets->get_entry_css( 'canvas' ) );
+	}
+
+	public function test_an_entrys_css_is_the_right_to_left_file_on_such_a_site(): void {
+		$this->write_manifest(
+			array(
+				'zestry-test_canvas' => array(
+					'css' => 'entries/style-canvas.css',
+					'rtl' => 'entries/style-canvas-rtl.css',
+				),
+			)
+		);
+		$this->write_plugin_file( 'build/entries/style-canvas.css', '.canvas{color:red}' );
+		$this->write_plugin_file( 'build/entries/style-canvas-rtl.css', '.canvas{color:blue}' );
+
+		$assets    = $this->boot_assets();
+		$direction = $GLOBALS['wp_locale']->text_direction;
+
+		$GLOBALS['wp_locale']->text_direction = 'rtl';
+
+		try {
+			$this->assertSame( '.canvas{color:blue}', $assets->get_entry_css( 'canvas' ) );
+			$this->assertStringEndsWith( '/style-canvas-rtl.css', (string) $assets->get_entry_css_url( 'canvas' ) );
+		} finally {
+			$GLOBALS['wp_locale']->text_direction = $direction;
+		}
+	}
+
+	public function test_an_entry_without_css_has_no_path_and_empty_css(): void {
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
+
+		$assets = $this->boot_assets();
+
+		$this->assertNull( $assets->get_entry_css_path( 'settings' ) );
+		$this->assertNull( $assets->get_entry_css_url( 'settings' ) );
+		$this->assertSame( '', $assets->get_entry_css( 'settings' ) );
+	}
+
+	public function test_the_css_of_an_entry_that_was_not_built_throws(): void {
+		$this->write_manifest( array( 'zestry-test_settings' => array() ) );
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'No built entry named "canvas". Built: settings' );
+
+		$this->boot_assets()->get_entry_css( 'canvas' );
+	}
+
+	public function test_css_the_manifest_names_but_the_disk_lacks_throws(): void {
+		$this->write_manifest( array( 'zestry-test_canvas' => array( 'css' => 'entries/style-canvas.css' ) ) );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'Could not read file' );
+
+		$this->boot_assets()->get_entry_css( 'canvas' );
+	}
+
+	/**
 	 * Before there was a manifest, the stylesheet was found by looking for
 	 * `{entry}.css`. A build that writes no manifest still gets that.
 	 */

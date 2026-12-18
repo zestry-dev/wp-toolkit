@@ -401,6 +401,64 @@ A classic script and an ES module are separate WordPress registries with separat
 
 <br>
 
+### `get_entry_css_path( $name )`
+
+The absolute path of the stylesheet an entry built.
+
+```php
+public function get_entry_css_path( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The path, or null when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built |
+
+On a right-to-left site it is the `-rtl` file, when the build wrote one. The stylesheets of shared packages the entry imports are not included.
+
+<br>
+
+### `get_entry_css_url( $name )`
+
+The URL of the file `get_entry_css_path()` returns, unversioned.
+
+```php
+public function get_entry_css_url( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The URL, or null when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built |
+
+To load the stylesheet on a page, use `enqueue_entry()`.
+
+<br>
+
+### `get_entry_css( $name )`
+
+The CSS of the file `get_entry_css_path()` returns, read from disk.
+
+```php
+public function get_entry_css( string $name ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The CSS, or an empty string when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built<br>`RuntimeException` — When the manifest names a stylesheet that cannot be read |
+
+Use it where WordPress takes CSS as text, such as a block editor's `styles` setting. Enqueued stylesheets do not reach the editor's canvas iframe.
+
+```php
+$settings['styles'][] = array( 'css' => $assets->get_entry_css( 'form' ) );
+```
+
+<br>
+
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*

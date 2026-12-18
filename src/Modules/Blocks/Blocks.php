@@ -65,6 +65,41 @@ use WP_Block_Type_Registry;
  * | WordPress's own `render` field | leaves the render alone |
  * | neither | registers a static block |
  *
+ * @example Your own block editor screen
+ * Your entry's JavaScript renders a `BlockEditorProvider` on your admin page.
+ * The page's PHP gives it the blocks, their scripts and the settings:
+ *
+ * ```
+ * // resources/admin-pages/report.php
+ * public function enqueue_assets(): void {
+ *     $blocks  = $this->with( Blocks::class );
+ *     $assets  = $this->with( Assets::class );
+ *     $context = new WP_Block_Editor_Context( array( 'name' => 'acme-plugin/report' ) );
+ *
+ *     $settings = get_block_editor_settings(
+ *         array( 'allowedBlockTypes' => $blocks->get_block_names() ),
+ *         $context
+ *     );
+ *
+ *     // The canvas is an iframe: it gets CSS as text, not as a handle.
+ *     $settings['styles'][] = array( 'css' => $assets->get_entry_css( 'report-canvas' ) );
+ *
+ *     wp_add_inline_script(
+ *         'wp-blocks',
+ *         sprintf( 'wp.blocks.setCategories( %s );', wp_json_encode( get_block_categories( $context ) ) ),
+ *         'after'
+ *     );
+ *
+ *     $blocks->enqueue_editor_assets();
+ *     wp_enqueue_style( 'wp-edit-blocks' );
+ *
+ *     $handle = $assets->enqueue_entry( 'report-editor' );
+ *     wp_add_inline_script( $handle, 'acmeReportEditor.initialize( ' . wp_json_encode( $settings ) . ' );', 'after' );
+ * }
+ * ```
+ *
+ * To keep these blocks out of the post editor, see `limit_to_editor()`.
+ *
  * @optional-files
  * @setup-hook init
  * @setup Group them in the inserter
@@ -112,6 +147,13 @@ class Blocks extends Module implements Bootable {
 	 * @var array<int, array{slug: string, title: string, icon: string|null}>
 	 */
 	private array $categories = array();
+
+	/**
+	 * The editor context this plugin's blocks are limited to, or null for every editor.
+	 *
+	 * @var string|null
+	 */
+	private ?string $editor_context = null;
 
 	/**
 	 * Block names already prepared this request.
@@ -218,6 +260,120 @@ class Blocks extends Module implements Bootable {
 				'icon'  => $is_config ? ( $category['icon'] ?? null ) : null,
 			);
 		}
+	}
+
+	/**
+	 * The names of this plugin's registered blocks: every block in your slug's namespace.
+	 *
+	 * Call it on `init` or later. Before `init`, the list is empty.
+	 *
+	 * @return string[] Block names, such as `acme-plugin/sales`.
+	 */
+	public function get_block_names(): array {
+		$names = \array_keys( WP_Block_Type_Registry::get_instance()->get_all_registered() );
+
+		return \array_values(
+			\array_filter(
+				$names,
+				function ( string $name ): bool {
+					return $this->owns( $name );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Enqueue the editor scripts and styles of every block of this plugin.
+	 *
+	 * The post editor does this by itself. A block editor on your own admin page
+	 * calls it from `enqueue_assets()`. A block's `viewScript` is left out.
+	 *
+	 * @return void
+	 */
+	public function enqueue_editor_assets(): void {
+		$registry = WP_Block_Type_Registry::get_instance();
+
+		foreach ( $this->get_block_names() as $name ) {
+			$type = $registry->get_registered( $name );
+
+			if ( null === $type ) {
+				continue;
+			}
+
+			foreach ( \array_merge( $type->editor_script_handles, $type->script_handles ) as $handle ) {
+				\wp_enqueue_script( $handle );
+			}
+
+			foreach ( \array_merge( $type->editor_style_handles, $type->style_handles ) as $handle ) {
+				\wp_enqueue_style( $handle );
+			}
+		}
+	}
+
+	/**
+	 * Offer this plugin's blocks only in the editor whose context has this name.
+	 *
+	 * Every other editor, the post editor included, leaves them out of its
+	 * inserter. Call it from the module's entry in `bootstrap.php`:
+	 *
+	 * ```
+	 * Blocks::class => static function ( Blocks $blocks ): void {
+	 *     $blocks->limit_to_editor( 'acme-plugin/report' );
+	 * },
+	 * ```
+	 *
+	 * Pass the same name to `new WP_Block_Editor_Context()` on your editor screen.
+	 *
+	 * @param string $context_name The editor context's name.
+	 * @return void
+	 */
+	public function limit_to_editor( string $context_name ): void {
+		$this->editor_context = $context_name;
+
+		if ( false === \has_filter( 'allowed_block_types_all', array( $this, 'filter_allowed_block_types' ) ) ) {
+			\add_filter( 'allowed_block_types_all', array( $this, 'filter_allowed_block_types' ), 10, 2 );
+		}
+	}
+
+	/**
+	 * The editor context set by {@see limit_to_editor()}.
+	 *
+	 * @return string|null The context's name, or null when every editor offers the blocks.
+	 */
+	public function get_editor_context(): ?string {
+		return $this->editor_context;
+	}
+
+	/**
+	 * Remove this plugin's blocks from every editor but the one they are limited to.
+	 *
+	 * @param bool|string[]                 $allowed The block names the editor allows, or a bool for all or none.
+	 * @param \WP_Block_Editor_Context|null $context The editor asking.
+	 * @return bool|string[]
+	 *
+	 * @internal
+	 */
+	public function filter_allowed_block_types( $allowed, $context ) {
+		if ( null === $this->editor_context || false === $allowed ) {
+			return $allowed;
+		}
+
+		if ( $context instanceof \WP_Block_Editor_Context && $this->editor_context === $context->name ) {
+			return $allowed;
+		}
+
+		$names = true === $allowed
+			? \array_keys( WP_Block_Type_Registry::get_instance()->get_all_registered() )
+			: (array) $allowed;
+
+		return \array_values(
+			\array_filter(
+				$names,
+				function ( $name ): bool {
+					return ! $this->owns( (string) $name );
+				}
+			)
+		);
 	}
 
 	/**

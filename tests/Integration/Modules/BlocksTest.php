@@ -21,7 +21,7 @@ final class BlocksTest extends TestCase {
 	public function tear_down(): void {
 		$registry = WP_Block_Type_Registry::get_instance();
 
-		foreach ( array( 'zestry-test/hero', 'zestry-test/notice', 'zestry-test/echoing' ) as $name ) {
+		foreach ( array( 'zestry-test/hero', 'zestry-test/notice', 'zestry-test/echoing', 'other-plugin/thing' ) as $name ) {
 			if ( $registry->is_registered( $name ) ) {
 				$registry->unregister( $name );
 			}
@@ -973,5 +973,115 @@ final class BlocksTest extends TestCase {
 			array_keys( $blocks->get_discovered_blocks() ),
 			'A hyphen-prefixed directory must be pruned, as it is in every other module.'
 		);
+	}
+
+	public function test_block_names_are_this_plugins_registered_blocks_only(): void {
+		$this->write_block( 'notice', 'zestry-test/notice' );
+		$this->write_block( 'hero', 'zestry-test/hero' );
+		register_block_type( 'other-plugin/thing' );
+
+		$blocks = $this->boot_blocks_with_root( 'build/blocks' );
+		$names  = $blocks->get_block_names();
+
+		// Earlier tests in this class leave other `zestry-test/*` blocks registered.
+		$this->assertContains( 'zestry-test/hero', $names );
+		$this->assertContains( 'zestry-test/notice', $names );
+		$this->assertNotContains( 'other-plugin/thing', $names );
+		$this->assertNotContains( 'core/paragraph', $names );
+	}
+
+	/**
+	 * A block editor on your own page loads no block's editor script by
+	 * itself, so the blocks would be missing from its inserter.
+	 */
+	public function test_editor_assets_of_this_plugins_blocks_are_enqueued(): void {
+		foreach ( array( 'zt-editor', 'zt-shared', 'zt-view', 'zt-other' ) as $handle ) {
+			wp_register_script( $handle, 'https://example.org/' . $handle . '.js', array(), '1' );
+		}
+
+		foreach ( array( 'zt-editor-style', 'zt-style' ) as $handle ) {
+			wp_register_style( $handle, 'https://example.org/' . $handle . '.css', array(), '1' );
+		}
+
+		$this->write_block(
+			'notice',
+			'zestry-test/notice',
+			null,
+			array(
+				'editorScript' => 'zt-editor',
+				'script'       => 'zt-shared',
+				'viewScript'   => 'zt-view',
+				'editorStyle'  => 'zt-editor-style',
+				'style'        => 'zt-style',
+			)
+		);
+		register_block_type( 'other-plugin/thing', array( 'editor_script_handles' => array( 'zt-other' ) ) );
+
+		$this->boot_blocks_with_root( 'build/blocks' )->enqueue_editor_assets();
+
+		$this->assertTrue( wp_script_is( 'zt-editor' ), 'The editorScript is enqueued.' );
+		$this->assertTrue( wp_script_is( 'zt-shared' ), 'The script is enqueued.' );
+		$this->assertTrue( wp_style_is( 'zt-editor-style' ), 'The editorStyle is enqueued.' );
+		$this->assertTrue( wp_style_is( 'zt-style' ), 'The style is enqueued.' );
+		$this->assertFalse( wp_script_is( 'zt-view' ), 'The viewScript runs on the front end only.' );
+		$this->assertFalse( wp_script_is( 'zt-other' ), 'Another namespace is not this plugin\'s.' );
+
+		foreach ( array( 'zt-editor', 'zt-shared', 'zt-view', 'zt-other' ) as $handle ) {
+			wp_deregister_script( $handle );
+		}
+
+		foreach ( array( 'zt-editor-style', 'zt-style' ) as $handle ) {
+			wp_deregister_style( $handle );
+		}
+	}
+
+	public function test_limited_blocks_are_left_out_of_every_other_editor(): void {
+		$this->write_block( 'notice', 'zestry-test/notice' );
+		register_block_type( 'other-plugin/thing' );
+
+		$blocks = $this->boot_blocks_with_root(
+			'build/blocks',
+			static function ( Blocks $blocks ): void {
+				$blocks->limit_to_editor( 'zestry-test/report' );
+			}
+		);
+
+		$post_editor = get_allowed_block_types( new \WP_Block_Editor_Context( array( 'name' => 'core/edit-post' ) ) );
+
+		$this->assertIsArray( $post_editor );
+		$this->assertNotContains( 'zestry-test/notice', $post_editor );
+		$this->assertContains( 'other-plugin/thing', $post_editor );
+		$this->assertContains( 'core/paragraph', $post_editor );
+
+		$this->assertTrue(
+			get_allowed_block_types( new \WP_Block_Editor_Context( array( 'name' => 'zestry-test/report' ) ) ),
+			'The editor the blocks are limited to keeps what it allowed.'
+		);
+
+		$this->assertSame( 'zestry-test/report', $blocks->get_editor_context() );
+	}
+
+	public function test_limiting_keeps_an_editors_own_list_minus_this_plugins_blocks(): void {
+		$this->write_block( 'notice', 'zestry-test/notice' );
+
+		$blocks = $this->boot_blocks_with_root( 'build/blocks' );
+		$blocks->limit_to_editor( 'zestry-test/report' );
+
+		$context = new \WP_Block_Editor_Context( array( 'name' => 'core/edit-site' ) );
+
+		$this->assertSame(
+			array( 'core/paragraph' ),
+			$blocks->filter_allowed_block_types( array( 'core/paragraph', 'zestry-test/notice' ), $context )
+		);
+		$this->assertFalse( $blocks->filter_allowed_block_types( false, $context ), 'An editor allowing nothing still allows nothing.' );
+	}
+
+	public function test_without_a_limit_every_editor_offers_the_blocks(): void {
+		$this->write_block( 'notice', 'zestry-test/notice' );
+
+		$blocks = $this->boot_blocks_with_root( 'build/blocks' );
+
+		$this->assertNull( $blocks->get_editor_context() );
+		$this->assertTrue( get_allowed_block_types( new \WP_Block_Editor_Context( array( 'name' => 'core/edit-post' ) ) ) );
 	}
 }

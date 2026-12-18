@@ -488,6 +488,58 @@ class Assets extends Module implements Bootable {
 	}
 
 	/**
+	 * The absolute path of the stylesheet an entry built.
+	 *
+	 * On a right-to-left site it is the `-rtl` file, when the build wrote one.
+	 * The stylesheets of shared packages the entry imports are not included.
+	 *
+	 * @param string $name The entry's local name, e.g. `form`.
+	 * @return string|null The path, or null when the entry built no stylesheet.
+	 * @throws \InvalidArgumentException When no entry of that name was built.
+	 */
+	public function get_entry_css_path( string $name ): ?string {
+		$file = $this->get_entry_css_file( $name );
+
+		return null === $file ? null : $this->with( Path::class )->get_plugin_path( self::BUILD_ROOT . '/' . $file );
+	}
+
+	/**
+	 * The URL of the file {@see get_entry_css_path()} returns, unversioned.
+	 *
+	 * To load the stylesheet on a page, use `enqueue_entry()`.
+	 *
+	 * @param string $name The entry's local name, e.g. `form`.
+	 * @return string|null The URL, or null when the entry built no stylesheet.
+	 * @throws \InvalidArgumentException When no entry of that name was built.
+	 */
+	public function get_entry_css_url( string $name ): ?string {
+		$file = $this->get_entry_css_file( $name );
+
+		return null === $file ? null : $this->get_build_url( $file );
+	}
+
+	/**
+	 * The CSS of the file {@see get_entry_css_path()} returns, read from disk.
+	 *
+	 * Use it where WordPress takes CSS as text, such as a block editor's `styles`
+	 * setting. Enqueued stylesheets do not reach the editor's canvas iframe.
+	 *
+	 * ```
+	 * $settings['styles'][] = array( 'css' => $assets->get_entry_css( 'form' ) );
+	 * ```
+	 *
+	 * @param string $name The entry's local name, e.g. `form`.
+	 * @return string The CSS, or an empty string when the entry built no stylesheet.
+	 * @throws \InvalidArgumentException When no entry of that name was built.
+	 * @throws \RuntimeException When the manifest names a stylesheet that cannot be read.
+	 */
+	public function get_entry_css( string $name ): string {
+		$path = $this->get_entry_css_path( $name );
+
+		return null === $path ? '' : $this->with( Path::class )->read_file( $path );
+	}
+
+	/**
 	 * Register everything the build produced, on every request.
 	 *
 	 * Runs under the `init` hook key in `bootstrap.php`. `init` is the first point at
@@ -572,6 +624,20 @@ class Assets extends Module implements Bootable {
 		}
 
 		return $built[ $name ]['handle'];
+	}
+
+	/**
+	 * The build-root-relative stylesheet of an entry, right-to-left on such a site.
+	 *
+	 * @param string $name The entry's local name.
+	 * @return string|null The file, or null when the entry built no stylesheet.
+	 * @throws \InvalidArgumentException When no entry of that name was built.
+	 */
+	private function get_entry_css_file( string $name ): ?string {
+		$fields = $this->get_build_manifest()[ $this->get_built_handle( 'entry', $name ) ];
+		$file   = \is_rtl() && isset( $fields['rtl'] ) ? $fields['rtl'] : ( $fields['css'] ?? null );
+
+		return \is_string( $file ) && '' !== $file ? \ltrim( $file, '/\\' ) : null;
 	}
 
 	/**
