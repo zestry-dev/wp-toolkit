@@ -82,7 +82,6 @@
 	<rule ref="SlevomatCodingStandard.Namespaces.FullyQualifiedGlobalFunctions" />
 	<rule ref="SlevomatCodingStandard.Functions.DisallowTrailingCommaInCall" />
 	<rule ref="SlevomatCodingStandard.Functions.DisallowTrailingCommaInDeclaration" />
-	<rule ref="SlevomatCodingStandard.Functions.DisallowArrowFunction" />
 
 	<!-- declare(strict_types=1) in every file, so native signatures are
 	enforced at call time rather than silently coerced. -->
