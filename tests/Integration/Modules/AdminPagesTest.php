@@ -899,6 +899,56 @@ final class AdminPagesTest extends TestCase {
 		delete_option( 'zestry_form_submitted' );
 	}
 
+	public function test_a_page_is_found_by_the_name_of_its_file(): void {
+		$this->write_page( 'builder', $this->top_level_page( 'Builder' ) );
+		$this->write_page( 'reports/index', $this->top_level_page( 'Reports' ) );
+		$this->write_page( 'reports/monthly', $this->top_level_page( 'Monthly' ) );
+		$pages = $this->admin_pages();
+
+		$this->assertNull( $pages->get_page( 'builder' ), 'Pages are discovered on admin_menu, not before.' );
+
+		do_action( 'admin_menu' );
+
+		$this->assertSame( 'Builder Title', $pages->get_page( 'builder' )?->title() );
+		$this->assertSame( 'Monthly Title', $pages->get_page( 'reports-monthly' )?->title() );
+		$this->assertSame( $pages->get_pages()['zestry-test_reports'], $pages->get_page( 'reports' ) );
+		$this->assertNull( $pages->get_page( 'nope' ) );
+	}
+
+	/**
+	 * A form on another screen posts to the page with what get_form_target()
+	 * returns, and the page's handle_submit() runs.
+	 */
+	public function test_a_form_built_from_the_form_target_reaches_handle_submit(): void {
+		$this->write_page(
+			'builder',
+			"public function title(): string { return 'Builder'; }\n"
+				. "public function capability(): string { return 'manage_options'; }\n"
+				. "public function handle_submit(): void { update_option( 'zestry_builder_submitted', 'yes' ); }\n"
+				. "public function render(): void {}"
+		);
+		$pages = $this->admin_pages();
+		do_action( 'admin_menu' );
+
+		$target = $pages->get_page( 'builder' )->get_form_target();
+
+		$this->assertSame( array( 'action', 'nonce_name', 'nonce_value' ), array_keys( $target ) );
+		$this->assertSame( 'zestry-test_page_nonce', $target['nonce_name'] );
+
+		// What the browser sends: a POST to the action URL, carrying the nonce field.
+		wp_parse_str( (string) wp_parse_url( $target['action'], PHP_URL_QUERY ), $query );
+		$_GET['page']                     = $query['page'];
+		$_POST                            = array( $target['nonce_name'] => $target['nonce_value'] );
+		$_REQUEST[ $target['nonce_name'] ] = $target['nonce_value'];
+
+		$pages->handle_submit();
+
+		$this->assertSame( 'zestry-test_builder', $_GET['page'] );
+		$this->assertSame( 'yes', get_option( 'zestry_builder_submitted' ) );
+
+		delete_option( 'zestry_builder_submitted' );
+	}
+
 	public function test_page_url_builds_a_query_for_a_registered_page(): void {
 		$this->write_page( 'linked', $this->top_level_page( 'Linked' ) );
 		$pages = $this->admin_pages();

@@ -17,7 +17,7 @@ The pages directory holds PHP files named after the page, such as `resources/adm
 
 When the page is viewed, the module checks the page capability and then calls the page's render(). `handle_submit()` runs before any output, so a page can still redirect after saving.
 
-[Adding it](#adding-it) &nbsp;·&nbsp; [A minimal page file](#a-minimal-page-file) &nbsp;·&nbsp; [Where the markup goes](#where-the-markup-goes) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an AdminPage](#writing-an-adminpage) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
+[Adding it](#adding-it) &nbsp;·&nbsp; [A minimal page file](#a-minimal-page-file) &nbsp;·&nbsp; [Where the markup goes](#where-the-markup-goes) &nbsp;·&nbsp; [A form on another screen that posts to your page](#a-form-on-another-screen-that-posts-to-your-page) &nbsp;·&nbsp; [Changing the defaults](#changing-the-defaults) &nbsp;·&nbsp; [Writing an AdminPage](#writing-an-adminpage) &nbsp;·&nbsp; [Related classes](#related-classes) &nbsp;·&nbsp; [Constants](#constants) &nbsp;·&nbsp; [Methods](#methods) &nbsp;·&nbsp; [See also](#see-also)
 
 ## Adding it
 
@@ -96,6 +96,28 @@ Only the keys you pass in the `render()` call are available in the template.
 ```
 
 To use a new name in the template, add a key to the `render()` call above. Inside a template, `$this->render()` renders another template.
+
+## A form on another screen that posts to your page
+
+The form's POST runs the page's `handle_submit()`, after the module checks the nonce and the capability. `get_form_target()` gives the form what it needs:
+
+```php
+$report = $this->with( AdminPages::class )->get_page( 'report' );
+
+if ( null !== $report && current_user_can( $report->capability() ) ) {
+    $target = $report->get_form_target();
+
+    printf(
+        '<form method="post" action="%s"><input type="hidden" name="%s" value="%s"><button>%s</button></form>',
+        esc_url( $target['action'] ),
+        esc_attr( $target['nonce_name'] ),
+        esc_attr( $target['nonce_value'] ),
+        esc_html__( 'New report', 'acme-plugin' )
+    );
+}
+```
+
+Print the form on `admin_notices` or later: before `admin_menu`, `get_page()` returns null.
 
 ## Changing the defaults
 
@@ -196,6 +218,26 @@ public function get_pages(): array
 | **Parameters** | — |
 | **Return** | `array` |
 | **Throws** | — |
+
+<br>
+
+### `get_page( $name )`
+
+One of this plugin's pages, by the name of its file.
+
+```php
+public function get_page( string $name ): ?AdminPage
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The page's own name |
+| **Return** | The page, or null when no page of that name was discovered |
+| **Throws** | — |
+
+`settings` for `settings.php`, `dashboard-settings` for `dashboard/settings.php`, `''` for the root `index.php`.
+
+Pages are discovered on `admin_menu`, on admin requests only. Before that, and on other requests, it returns null.
 
 <br>
 

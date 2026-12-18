@@ -100,6 +100,29 @@ use Zestry\WPToolkit\Modules\Path;
  *
  * To use a new name in the template, add a key to the `render()` call above.
  * Inside a template, `$this->render()` renders another template.
+ *
+ * @example A form on another screen that posts to your page
+ * The form's POST runs the page's `handle_submit()`, after the module checks the
+ * nonce and the capability. `get_form_target()` gives the form what it needs:
+ *
+ * ```
+ * $report = $this->with( AdminPages::class )->get_page( 'report' );
+ *
+ * if ( null !== $report && current_user_can( $report->capability() ) ) {
+ *     $target = $report->get_form_target();
+ *
+ *     printf(
+ *         '<form method="post" action="%s"><input type="hidden" name="%s" value="%s"><button>%s</button></form>',
+ *         esc_url( $target['action'] ),
+ *         esc_attr( $target['nonce_name'] ),
+ *         esc_attr( $target['nonce_value'] ),
+ *         esc_html__( 'New report', 'acme-plugin' )
+ *     );
+ * }
+ * ```
+ *
+ * Print the form on `admin_notices` or later: before `admin_menu`, `get_page()`
+ * returns null.
  */
 class AdminPages extends Module implements Bootable {
 
@@ -235,6 +258,22 @@ class AdminPages extends Module implements Bootable {
 	 */
 	public function get_pages(): array {
 		return $this->pages;
+	}
+
+	/**
+	 * One of this plugin's pages, by the name of its file.
+	 *
+	 * `settings` for `settings.php`, `dashboard-settings` for
+	 * `dashboard/settings.php`, `''` for the root `index.php`.
+	 *
+	 * Pages are discovered on `admin_menu`, on admin requests only. Before that,
+	 * and on other requests, it returns null.
+	 *
+	 * @param string $name The page's own name.
+	 * @return AdminPage|null The page, or null when no page of that name was discovered.
+	 */
+	public function get_page( string $name ): ?AdminPage {
+		return $this->pages[ $this->get_page_slug( $name ) ] ?? null;
 	}
 
 	/**

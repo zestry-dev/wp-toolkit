@@ -391,6 +391,22 @@ abstract class AdminPage implements PluginAware {
 	}
 
 	/**
+	 * What a form on another screen needs to post to this page.
+	 *
+	 * `action` is the page's URL; `nonce_name` and `nonce_value` are the hidden
+	 * nonce field, for the current user. The AdminPages page has an example.
+	 *
+	 * @return array{action: string, nonce_name: string, nonce_value: string}
+	 */
+	final public function get_form_target(): array {
+		return array(
+			'action'      => $this->get_page_url(),
+			'nonce_name'  => $this->get_nonce_field_name(),
+			'nonce_value' => \wp_create_nonce( $this->get_nonce_action() ),
+		);
+	}
+
+	/**
 	 * Output a hidden nonce field for this page's forms.
 	 *
 	 * @return void
