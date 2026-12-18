@@ -118,6 +118,27 @@ class ModuleException extends \RuntimeException {
 	}
 
 	/**
+	 * Returns the exception for a module asked for before the plugin starts.
+	 *
+	 * `run()` builds the modules on `plugins_loaded`. Code that runs earlier, such
+	 * as another plugin's file as it loads, finds no module yet.
+	 *
+	 * @param string $module      The module class asked for.
+	 * @param string $loaded_hook The plugin's loaded action, which fires once every module is built.
+	 * @return self
+	 */
+	public static function not_started_yet( string $module, string $loaded_hook ): self {
+		return new self(
+			\sprintf(
+				'%1$s was asked for before the plugin started, which happens on `plugins_loaded`. Ask for it from'
+					. ' `%2$s` or later.',
+				$module,
+				$loaded_hook
+			)
+		);
+	}
+
+	/**
 	 * Returns the exception for a Bootable module whose entry gives no boot hook.
 	 *
 	 * The message names the two hook keys that cover almost every module. The

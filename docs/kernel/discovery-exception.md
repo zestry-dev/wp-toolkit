@@ -40,3 +40,21 @@ public static function name_collision( string $label, string $name, string $firs
 | **Parameters** | `$label` — What the module discovers, e.g. `commands`<br>`$name` — The name both files resolved to<br>`$first` — The file that claimed it<br>`$other` — The file that collided with it |
 | **Return** | `self` |
 | **Throws** | — |
+
+<br>
+
+### `not_started_yet( $module, $loaded_hook )`
+
+Returns the exception for a module asked for before the plugin starts.
+
+```php
+public static function not_started_yet( string $module, string $loaded_hook ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$module` — The module class asked for<br>`$loaded_hook` — The plugin's loaded action, which fires once every module is built |
+| **Return** | `self` |
+| **Throws** | — |
+
+`run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.

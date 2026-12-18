@@ -221,7 +221,7 @@ $plugin->declare( Update::class, 'admin_init|cli_init' );  // whichever fires fi
 
 A `Bootable` module must name a hook, or it throws. Its `on_boot()` runs when that hook fires.
 
-`get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires while the plugin file loads when your entry file calls `run()` there. List a module under `'init'` when WordPress does not accept its work that early.
+`get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires on `plugins_loaded`, after every plugin's file has loaded. List a module under `'init'` when WordPress does not accept its work that early.
 
 Declare every module before `run()`. A declaration after it throws, because `run()` has already scheduled every module it knows.
 
@@ -364,7 +364,7 @@ public function get( string $name ): object
 |---|---|
 | **Parameters** | `$name` — The class name to get |
 | **Return** | The shared instance |
-| **Throws** | `ModuleException` — If the class was never declared, or has not reached the hook it is listed under<br>`ModuleNotFoundException` — If the class does not exist or does not extend Module<br>`CircularDependencyException` — If the dependency graph re-enters itself |
+| **Throws** | `ModuleException` — If the class was never declared, has not reached the hook it is listed under, or the plugin has not started<br>`ModuleNotFoundException` — If the class does not exist or does not extend Module<br>`CircularDependencyException` — If the dependency graph re-enters itself |
 
 Use `get()` from an entry file, a template or anywhere else that holds the plugin. Inside a module, `$this->with( X::class )` is shorter. Asking for a module that is not declared throws.
 
@@ -676,7 +676,7 @@ The method works the answer out once per request.
 
 ### `run()`
 
-Builds every declared module, then fires `get_loaded_hook()`.
+Starts the plugin on `plugins_loaded`, or at once when that has already fired.
 
 ```php
 public function run(): self
@@ -688,9 +688,22 @@ public function run(): self
 | **Return** | `self` |
 | **Throws** | `ModuleException` — When a declared class cannot be built, or a discovery module cannot read its root<br>`LogicException` — When the plugin has already been run<br>`Throwable` — Whatever a module's own `on_boot()` raises, unchanged |
 
-Call it from your entry file after you declare the modules. It runs synchronously, so you control the timing. Each declared class is built and booted as it goes, unless the class is listed under a hook.
+Call it from your entry file, as the file loads, after you declare the modules. It waits for `plugins_loaded` at priority 0, so every other plugin has loaded when your modules are built. It then does this, in order:
 
-Call it as the entry file loads if you use an `ActivationHandler`. WordPress fires `activate_{plugin}` right after the entry file loads. A later `run()` is too late to register the activation callback.
+1. fires `get_before_run_hook()`, with this plugin;
+2. builds every declared module that no hook key holds back;
+3. fires `get_loaded_hook()`.
+
+**It does the work at once in two cases:**
+
+- `plugins_loaded` has already fired.
+- WordPress is including the file to activate it (`WP_SANDBOX_SCRAPING`).
+
+An `ActivationHandler` then registers its callback before `activate_{plugin}` fires.
+
+Do not hook `run()` to `plugins_loaded` yourself. On the activation request that hook has passed, and `activate()` never runs.
+
+Until the plugin starts, `get()` throws. Ask for a module from `get_loaded_hook()` or later.
 
 **Modules boot in the order they are listed.**
 
@@ -702,7 +715,7 @@ Call it as the entry file loads if you use an `ActivationHandler`. WordPress fir
 
 ### `get_loaded_hook()`
 
-Returns the action that this plugin fires at the end of `run()`.
+Returns the action that this plugin fires once every module is built.
 
 ```php
 public function get_loaded_hook(): string
@@ -731,9 +744,31 @@ add_action( 'acme-plugin_loaded', function ( $plugin ) {
 ),
 ```
 
-The hook fires wherever `run()` is called, so it can fire before `init`. List a module whose work WordPress does not accept that early under `'init'`.
+The hook fires on `plugins_loaded`, before `init`. List a module whose work WordPress does not accept that early under `'init'`.
 
 `get_namespaced_name()` builds the name, like every other hook the plugin fires. The slug keeps its dashes.
+
+<br>
+
+### `get_before_run_hook()`
+
+Returns the action that this plugin fires when it starts, before any module is built.
+
+```php
+public function get_before_run_hook(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The action name |
+| **Throws** | — |
+
+The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it passes this plugin.
+
+It fires on `plugins_loaded`, after every plugin's file has loaded. A listener added by any plugin is therefore in place.
+
+Modules are not built yet, so `get()` throws inside a listener.
 
 <br>
 

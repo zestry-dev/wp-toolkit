@@ -13,7 +13,8 @@ Extend it for installation and cleanup work: creating tables, seeding options, f
 
 **Your entry file must call `run()` as it loads.** To activate a plugin, WordPress includes its file and fires `activate_{plugin}` right after. That request has already passed `plugins_loaded` and `init`.
 
-- If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()` never runs, and nothing warns you. The last example shows the working shape.
+- `run()` waits for `plugins_loaded` by itself. On the activation request that hook has passed, so `run()` builds the modules at once, in time.
+- If your entry file hooks `run()` to `plugins_loaded` or `init` itself, `activate()` never runs, and nothing warns you. The last example shows the working shape.
 - Deactivation still works, because that hook fires on a later request.
 
 **On a network, activation sets up the site it runs on. Every other site sets itself up on its first request afterwards.** No loop runs over the sites, so a network of any size activates without a timeout.

@@ -58,12 +58,11 @@ final class RuntimePluginTest extends TestCase {
 	 * autoload, before the plugin runs, exactly as it is in a real `wp` run.
 	 */
 	public function test_a_plugin_publishes_itself_when_the_constant_is_defined(): void {
-		// `run()` announces the plugin on its own action as its last act, and
-		// this subprocess has no WordPress to announce it with -- so it gets the
-		// one function that reaches, which is also all this test is watching.
+		// This subprocess has no WordPress, so it gets the two functions `run()` reaches.
+		// did_action() answers that plugins_loaded has fired, so run() starts at once.
 		$script = sprintf(
 			'define( "ABSPATH", "/" ); define( "ZESTRY_DEVTOOL", true );'
-				. ' function do_action( $hook, ...$args ) {}'
+				. ' function do_action( $hook, ...$args ) {} function did_action( $hook ) { return 1; }'
 				. ' require %1$s; $p = new \Zestry\WPToolkit\Kernel\Plugin( %2$s, "acme" ); $p->run();'
 				. ' echo isset( $GLOBALS["zestry_runtime_plugins"][ dirname( %2$s ) ] )'
 				. ' && $GLOBALS["zestry_runtime_plugins"][ dirname( %2$s ) ] === $p ? "published" : "missing";',

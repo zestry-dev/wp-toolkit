@@ -21,8 +21,21 @@ Each release starts with a table of its changes. The Change column links to the 
 
 | Change | Affects you if | Do |
 | --- | --- | --- |
+| [The plugin starts on plugins loaded](#the-plugin-starts-on-plugins-loaded) | code calls `get()` on your plugin before `plugins_loaded`, such as right after `run()` in the entry file | Move that code into a callback on your plugin's loaded action. |
 | [Log sends records elsewhere through writers](#log-sends-records-elsewhere-through-writers) | you edited `write()` in your copy of `Log.php` | Move your code from `write()` into `add_writer()`, then replace `Log.php` with `wp zt update --force`. |
 | [A plugin slug with a digit keeps it in generated files](#a-plugin-slug-with-a-digit-keeps-it-in-generated-files) | your plugin slug has a digit, and you ran `wp zt add assets` or `wp zt make script --shared` | Write your slug where the files have it split, such as `cf-7-builder`, then rebuild. |
+
+### The plugin starts on plugins loaded
+
+Keep `run()` in your entry file. It now builds the modules on `plugins_loaded`, at priority 0, then fires `{slug}_loaded`. On the activation request it builds them at once, as before.
+
+Between `run()` and `plugins_loaded`, `get()` throws a `ModuleException`. Move such a call into a callback:
+
+```php
+add_action( 'acme-plugin_loaded', static function ( Plugin $plugin ): void {
+	$plugin->get( Options::class );
+} );
+```
 
 ### Log sends records elsewhere through writers
 

@@ -50,6 +50,13 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'0.7.0' => array(
 		array(
+			'title'   => 'The plugin starts on plugins loaded',
+			'summary' => 'If code calls `get()` on your plugin while plugin files load, move it into a `{slug}_loaded` callback: `run()` now builds the modules on `plugins_loaded`.',
+			'affects' => 'code calls `get()` on your plugin before `plugins_loaded`, such as right after `run()` in the entry file',
+			'do'      => 'Move that code into a callback on your plugin\'s loaded action.',
+			'body'    => "Keep `run()` in your entry file. It now builds the modules on `plugins_loaded`, at priority 0, then fires `{slug}_loaded`. On the activation request it builds them at once, as before.\n\nBetween `run()` and `plugins_loaded`, `get()` throws a `ModuleException`. Move such a call into a callback:\n\n```php\nadd_action( 'acme-plugin_loaded', static function ( Plugin \$plugin ): void {\n\t\$plugin->get( Options::class );\n} );\n```",
+		),
+		array(
 			'title'   => 'Log sends records elsewhere through writers',
 			'summary' => 'If you edited `Log::write()` to send records elsewhere, move that code into `$log->add_writer()` in `bootstrap.php`, then run `wp zt update --force` for `Log.php`.',
 			'affects' => 'you edited `write()` in your copy of `Log.php`',

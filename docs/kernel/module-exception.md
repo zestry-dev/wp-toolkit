@@ -20,3 +20,21 @@ Catch this to handle any error while declaring, building or booting a module, wi
 - A `Bootable` module is listed with no hook key above it, so nothing would call its `on_boot()`. See `Bootable`.
 
 Building a module throws the subclasses `ModuleNotFoundException` and `CircularDependencyException`. File-discovery modules throw `DiscoveryException`.
+
+## Methods
+
+### `not_started_yet( $module, $loaded_hook )`
+
+Returns the exception for a module asked for before the plugin starts.
+
+```php
+public static function not_started_yet( string $module, string $loaded_hook ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$module` — The module class asked for<br>`$loaded_hook` — The plugin's loaded action, which fires once every module is built |
+| **Return** | `self` |
+| **Throws** | — |
+
+`run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.

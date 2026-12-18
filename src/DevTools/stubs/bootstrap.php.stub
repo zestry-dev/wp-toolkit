@@ -42,10 +42,10 @@
  *
  * `{{loaded_hook}}` is this plugin's own action:
  *
- * - It fires at the end of `run()`, after every module is built.
- * - It fires while the plugin file loads, since the entry file calls `run()`
- *   then. That is before `init`, except on the activation request.
- * - No user is known yet, and no translation is loaded.
+ * - It fires after every module is built.
+ * - It fires on `plugins_loaded`, after every plugin has loaded. That is before
+ *   `init`.
+ * - No translation is loaded yet.
  *
  * List a module under `init` when WordPress refuses its work before then.
  * Registering a post type, a block or a meta key is an example.

@@ -204,6 +204,13 @@ class Plugin {
 	private bool $has_run = false;
 
 	/**
+	 * Whether the work {@see run()} schedules has started building modules.
+	 *
+	 * @var bool
+	 */
+	private bool $has_started = false;
+
+	/**
 	 * Plugin identifier used to namespace settings, hooks, and debug constants.
 	 *
 	 * @var string
@@ -369,9 +376,8 @@ class Plugin {
 	 * `on_boot()` runs when that hook fires.
 	 *
 	 * {@see get_loaded_hook()} is the earliest hook that has the whole plugin behind
-	 * it. It fires while the plugin file loads when your entry file calls `run()`
-	 * there. List a module under `'init'` when WordPress does not accept its work
-	 * that early.
+	 * it. It fires on `plugins_loaded`, after every plugin's file has loaded. List a
+	 * module under `'init'` when WordPress does not accept its work that early.
 	 *
 	 * Declare every module before {@see run()}. A declaration after it throws,
 	 * because `run()` has already scheduled every module it knows.
@@ -583,11 +589,16 @@ class Plugin {
 	 * @template T of object
 	 * @param class-string<T> $name The class name to get.
 	 * @return T The shared instance.
-	 * @throws ModuleException If the class was never declared, or has not reached the hook it is listed under.
+	 * @throws ModuleException If the class was never declared, has not reached the hook it is listed under, or the plugin has not started.
 	 * @throws ModuleNotFoundException If the class does not exist or does not extend Module.
 	 * @throws CircularDependencyException If the dependency graph re-enters itself.
 	 */
 	public function get( string $name ): object {
+		// Between run() and the start it schedules, a module built on request would skip its hook.
+		if ( $this->has_run && ! $this->has_started ) {
+			throw ModuleException::not_started_yet( \esc_html( $name ), \esc_html( $this->get_loaded_hook() ) );
+		}
+
 		return $this->modules->get( $name );
 	}
 
@@ -882,16 +893,29 @@ class Plugin {
 	}
 
 	/**
-	 * Builds every declared module, then fires {@see get_loaded_hook()}.
+	 * Starts the plugin on `plugins_loaded`, or at once when that has already fired.
 	 *
-	 * Call it from your entry file after you declare the modules. It runs
-	 * synchronously, so you control the timing. Each declared class is built and
-	 * booted as it goes, unless the class is listed under a hook.
+	 * Call it from your entry file, as the file loads, after you declare the
+	 * modules. It waits for `plugins_loaded` at priority 0, so every other plugin
+	 * has loaded when your modules are built. It then does this, in order:
 	 *
-	 * Call it as the entry file loads if you use an
-	 * {@see \Zestry\WPToolkit\Kernel\Abstracts\ActivationHandler}. WordPress fires
-	 * `activate_{plugin}` right after the entry file loads. A later `run()` is too
-	 * late to register the activation callback.
+	 * 1. fires {@see get_before_run_hook()}, with this plugin;
+	 * 2. builds every declared module that no hook key holds back;
+	 * 3. fires {@see get_loaded_hook()}.
+	 *
+	 * **It does the work at once in two cases:**
+	 *
+	 * - `plugins_loaded` has already fired.
+	 * - WordPress is including the file to activate it (`WP_SANDBOX_SCRAPING`).
+	 *
+	 * An {@see \Zestry\WPToolkit\Kernel\Abstracts\ActivationHandler} then registers
+	 * its callback before `activate_{plugin}` fires.
+	 *
+	 * Do not hook `run()` to `plugins_loaded` yourself. On the activation request
+	 * that hook has passed, and `activate()` never runs.
+	 *
+	 * Until the plugin starts, {@see get()} throws. Ask for a module from
+	 * {@see get_loaded_hook()} or later.
 	 *
 	 * **Modules boot in the order they are listed.**
 	 *
@@ -917,22 +941,20 @@ class Plugin {
 		}
 
 		$this->has_run = true;
-		$this->modules->run();
 
-		// Expose the plugin before the announcement, so a listener that resolves it from the devtool registry finds it.
-		$this->expose_to_devtool();
-
-		/*
-		 * Fire this last, after every module is built. Anything that should run once everything is up
-		 * listens to this hook, whether it belongs to this plugin or to another plugin.
-		 */
-		\do_action( $this->get_loaded_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
+		// WordPress includes a plugin it activates after plugins_loaded, or defines WP_SANDBOX_SCRAPING first
+		// when activation comes earlier. Starting at once in both cases registers the activation callback in time.
+		if ( \did_action( 'plugins_loaded' ) || \defined( 'WP_SANDBOX_SCRAPING' ) ) {
+			$this->start();
+		} else {
+			\add_action( 'plugins_loaded', $this->start( ... ), 0 );
+		}
 
 		return $this;
 	}
 
 	/**
-	 * Returns the action that this plugin fires at the end of {@see run()}.
+	 * Returns the action that this plugin fires once every module is built.
 	 *
 	 * The action is `{slug}_loaded`, such as `acme-plugin_loaded` for a plugin
 	 * slugged `acme-plugin`. It passes this plugin and fires once every declared
@@ -955,8 +977,8 @@ class Plugin {
 	 * ),
 	 * ```
 	 *
-	 * The hook fires wherever `run()` is called, so it can fire before `init`. List
-	 * a module whose work WordPress does not accept that early under `'init'`.
+	 * The hook fires on `plugins_loaded`, before `init`. List a module whose work
+	 * WordPress does not accept that early under `'init'`.
 	 *
 	 * {@see get_namespaced_name()} builds the name, like every other hook the
 	 * plugin fires. The slug keeps its dashes.
@@ -965,6 +987,45 @@ class Plugin {
 	 */
 	public function get_loaded_hook(): string {
 		return $this->get_namespaced_name( 'loaded' );
+	}
+
+	/**
+	 * Returns the action that this plugin fires when it starts, before any module is built.
+	 *
+	 * The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it
+	 * passes this plugin.
+	 *
+	 * It fires on `plugins_loaded`, after every plugin's file has loaded. A listener
+	 * added by any plugin is therefore in place.
+	 *
+	 * Modules are not built yet, so {@see get()} throws inside a listener.
+	 *
+	 * @return string The action name.
+	 */
+	public function get_before_run_hook(): string {
+		return $this->get_namespaced_name( 'before_run' );
+	}
+
+	/**
+	 * Builds the modules and announces the plugin: the work {@see run()} schedules.
+	 *
+	 * @return void
+	 */
+	private function start(): void {
+		// Fired before the modules can be reached, so get() inside a listener throws like any early call.
+		\do_action( $this->get_before_run_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
+
+		$this->has_started = true;
+		$this->modules->run();
+
+		// Expose the plugin before the announcement, so a listener that resolves it from the devtool registry finds it.
+		$this->expose_to_devtool();
+
+		/*
+		 * Fire this last, after every module is built. Anything that should run once everything is up
+		 * listens to this hook, whether it belongs to this plugin or to another plugin.
+		 */
+		\do_action( $this->get_loaded_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
 	}
 
 	/**
