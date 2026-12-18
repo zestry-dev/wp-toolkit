@@ -1,0 +1,609 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\Tests\Integration\DevTools;
+
+use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+use Zestry\WPToolkit\DevTools\DevToolsMap;
+use Zestry\WPToolkit\DevTools\RuntimePlugin;
+use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Kernel\Plugin;
+use Zestry\WPToolkit\Modules\Cron\Cron;
+use Zestry\WPToolkit\Modules\CLI\Command;
+use Zestry\WPToolkit\Tests\Support\TestCase;
+
+/**
+ * The DevTools map: each module's tooling, and the two commands that ask it.
+ *
+ * Every test runs a real plugin under WP_PLUGIN_DIR, published where the
+ * commands look for a running one, with files in its own folder and in a layer.
+ *
+ * @covers \Zestry\WPToolkit\DevTools\DevToolsMap
+ * @covers \Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools
+ */
+final class ModuleDevToolsTest extends TestCase {
+
+	private string $target_dir = '';
+
+	public function set_up(): void {
+		parent::set_up();
+
+		$this->target_dir = untrailingslashit( WP_PLUGIN_DIR ) . '/zestry-tools-test-' . uniqid();
+		mkdir( $this->target_dir, 0777, true );
+
+		file_put_contents( $this->target_dir . '/plugin.php', "<?php\n/**\n * Plugin Name: Tools Test\n * Version: 1.0.0\n */\n" );
+		file_put_contents(
+			$this->target_dir . '/zestry.json',
+			(string) json_encode(
+				array(
+					'namespace'   => 'Acme\\Plugin',
+					'root'        => 'lib',
+					'text_domain' => 'acme-plugin',
+				)
+			)
+		);
+	}
+
+	public function tear_down(): void {
+		unset( $GLOBALS[ RuntimePlugin::REGISTRY ] );
+		$this->remove_dir( $this->target_dir );
+		parent::tear_down();
+	}
+
+	public function test_lists_each_route_with_its_method_and_full_path(): void {
+		$this->write_route( 'resources/routes/get-widgets.php', 'get', '/widgets' );
+		$this->start();
+
+		$rows = $this->registrations( 'rest-api' );
+
+		$this->assertSame( array( 'GET /zestry-test/v1/widgets' ), array_column( $rows, 'name' ) );
+		$this->assertSame( 'resources/routes/get-widgets.php', $rows[0]['file'] );
+		$this->assertSame( 'base', $rows[0]['layer'] );
+	}
+
+	/**
+	 * The layer is worked out from the file, so a describer never deals in layers.
+	 */
+	public function test_names_the_layer_a_registration_came_from(): void {
+		$this->write_route( 'resources/routes/get-widgets.php', 'get', '/widgets' );
+		$this->write_route( 'extras/resources/routes/save-widget.php', 'post', '/widgets' );
+		$this->start( true );
+
+		$rows = array_column( $this->registrations( 'rest-api' ), null, 'name' );
+
+		$this->assertSame( 'extras', $rows['POST /zestry-test/v1/widgets']['layer'] );
+		$this->assertSame( 'extras/resources/routes/save-widget.php', $rows['POST /zestry-test/v1/widgets']['file'] );
+		$this->assertSame( 'base', $rows['GET /zestry-test/v1/widgets']['layer'] );
+	}
+
+	/**
+	 * Pages are added to the menu on `admin_menu`, which WP-CLI never fires.
+	 */
+	public function test_lists_admin_pages_without_building_the_menu(): void {
+		$this->write_page( 'resources/admin-pages/settings.php', 'Settings' );
+		$this->start();
+
+		$rows = $this->registrations( 'admin-pages' );
+
+		$this->assertSame( array( 'zestry-test_settings' ), array_column( $rows, 'name' ) );
+		$this->assertStringContainsString( '"Settings", manage_options', $rows[0]['detail'] );
+		$this->assertSame( 'resources/admin-pages/settings.php', $rows[0]['file'] );
+	}
+
+	public function test_lists_schedules_actions_post_types_and_jobs(): void {
+		$this->write_schedule( 'resources/schedules/sync.php' );
+		$this->write(
+			'resources/actions/save.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Ajax\\AjaxAction;\nreturn new class extends AjaxAction {\n"
+				. "public function permission_check(): bool { return true; }\n"
+				. "public function handle(): mixed { return null; }\n};\n"
+		);
+		$this->write(
+			'resources/post-types/book.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\PostTypes\\PostType;\nreturn new class extends PostType {\n"
+				. "public function singular_name(): string { return 'Book'; }\n"
+				. "public function plural_name(): string { return 'Books'; }\n};\n"
+		);
+		$plugin = $this->start();
+
+		$this->assertSame( array( 'zestry-test_sync' ), array_column( $this->registrations( 'cron' ), 'name' ) );
+		$this->assertSame( 'daily, not scheduled', $this->registrations( 'cron' )[0]['detail'] );
+
+		$plugin->get( Cron::class )->schedule( 'sync' );
+		$this->assertStringStartsWith( 'daily, next ', $this->registrations( 'cron' )[0]['detail'] );
+		wp_clear_scheduled_hook( 'zestry-test_sync' );
+
+		$this->assertSame( array( 'zestry-test_save' ), array_column( $this->registrations( 'ajax' ), 'name' ) );
+		$this->assertSame( array( 'book' ), array_column( $this->registrations( 'post-types' ), 'name' ) );
+	}
+
+	/**
+	 * Every module's tooling runs on a plugin with nothing in its folders.
+	 */
+	public function test_every_tool_runs_on_a_plugin_with_no_files(): void {
+		$this->start();
+
+		$this->describe( array( 'registrations' ), array( 'format' => 'json' ) );
+
+		$this->assertSame( array(), $this->last_items() );
+	}
+
+	public function test_lists_fields_and_jobs(): void {
+		$this->write(
+			'resources/fields/_acme_secret.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Fields\\Field;\nreturn new class extends Field {};\n"
+		);
+		$this->write(
+			'resources/jobs/send-receipt.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Queue\\Job;\nreturn new class extends Job {\n"
+				. "public function handle( array \$payload ): bool|\\WP_Error { return true; }\n};\n"
+		);
+		$this->start();
+
+		$fields = $this->registrations( 'fields' );
+		$this->assertSame( array( '_acme_secret' ), array_column( $fields, 'name' ) );
+		$this->assertSame( 'post meta, string', $fields[0]['detail'] );
+
+		$jobs = $this->registrations( 'queue' );
+		$this->assertSame( array( 'send-receipt' ), array_column( $jobs, 'name' ) );
+		$this->assertSame( 'resources/jobs/send-receipt.php', $jobs[0]['file'] );
+	}
+
+	public function test_lists_migrations_as_ran_or_pending(): void {
+		$this->write( 'resources/migrations/20260101000000-first.php', "<?php\nuse Zestry\\WPToolkit\\Modules\\Migrations\\Migration;\nreturn new class extends Migration { public function up(): void {} };\n" );
+		$this->start();
+
+		$rows = $this->registrations( 'migrations' );
+
+		$this->assertSame( array( '20260101000000-first' ), array_column( $rows, 'name' ) );
+		$this->assertSame( 'pending', $rows[0]['detail'] );
+		$this->assertSame( 'resources/migrations/20260101000000-first.php', $rows[0]['file'] );
+	}
+
+	public function test_the_report_groups_registrations_by_module(): void {
+		$this->write_route( 'resources/routes/get-widgets.php', 'get', '/widgets' );
+		$this->write_route( 'extras/resources/routes/save-widget.php', 'post', '/widgets' );
+		$this->start( true );
+
+		$this->describe( array( 'registrations' ) );
+
+		$log = implode( "\n", $this->logged() );
+
+		$this->assertStringContainsString( "REGISTRATIONS\n  rest-api\n    route", $log );
+		$this->assertMatchesRegularExpression( '#POST /zestry-test/v1/widgets\s+extras/resources/routes/save-widget\.php  \(extras\)#', $log );
+	}
+
+	public function test_lists_the_layers_with_what_each_changes(): void {
+		$this->write_route( 'resources/routes/a.php', 'get', '/a' );
+		$this->write_route( 'extras/resources/routes/a.php', 'get', '/a' );
+		$this->start( true, array( 'override' => array( 'resources/routes/a.php' ) ) );
+
+		$this->describe( array( 'layers' ), array( 'format' => 'json' ) );
+		$rows = array_column( $this->last_items(), null, 'name' );
+
+		$this->assertSame( array( 'base', 'extras' ), array_keys( $rows ) );
+		$this->assertSame( 'extras', $rows['extras']['dir'] );
+		$this->assertSame( 'resources/routes/a.php', $rows['extras']['override_paths'] );
+		$this->assertFalse( $rows['extras']['add_on'] );
+
+		$this->describe( array( 'layers' ) );
+		$this->assertContains( '  extras         extras           priority 10, overrides 1 path', $this->logged() );
+	}
+
+	/**
+	 * Only an add-on is skipped, and only with debug mode off. Inside the plugin
+	 * a layer that cannot apply throws.
+	 */
+	public function test_a_skipped_layer_is_listed_with_its_reason(): void {
+		$addon = $this->target_dir . '-addon';
+		mkdir( $addon );
+
+		try {
+			$plugin = ( new Plugin( $this->target_dir . '/plugin.php', 'zestry-test' ) )->declare_multiple( $this->get_toolkit_modules() );
+			( new \ReflectionProperty( Plugin::class, 'is_development_site' ) )->setValue( $plugin, false );
+			$plugin->add_layer( 'extras', $addon, null, '99.0' )->run();
+			$GLOBALS[ RuntimePlugin::REGISTRY ][ $this->target_dir ] = $plugin;
+
+			$this->describe( array( 'layers' ), array( 'format' => 'json' ) );
+		} finally {
+			$this->remove_dir( $addon );
+		}
+
+		$this->describe( array( 'layers' ), array( 'format' => 'json' ) );
+		$rows = array_column( $this->last_items(), null, 'name' );
+
+		$this->assertFalse( $rows['extras']['applied'] );
+		$this->assertStringContainsString( 'requires version 99.0', $rows['extras']['reason'] );
+	}
+
+	public function test_a_plugin_that_is_not_running_has_unknown_layers_and_registrations(): void {
+		$this->describe();
+
+		$log = $this->logged();
+
+		$this->assertContains( '  Unknown: the plugin is not running. Activate it to see its layers.', $log );
+		$this->assertContains( '  Unknown: the plugin is not running. Activate it to see what it registers.', $log );
+
+		$this->describe( array( 'registrations' ), array( 'format' => 'json' ) );
+		$this->assertSame( 'error', $this->last_call()[0] );
+	}
+
+	public function test_an_unknown_module_name_is_refused(): void {
+		$this->start();
+
+		$this->describe( array( 'registrations' ), array( 'module' => 'nope' ) );
+
+		$this->assertSame( 'error', $this->last_call()[0] );
+		$this->assertStringContainsString( '"nope"', (string) $this->last_call()[1] );
+	}
+
+	/**
+	 * The machine format with no section is the module list it always was.
+	 */
+	public function test_a_machine_format_without_a_section_keeps_the_module_rows(): void {
+		$this->start();
+
+		$this->describe( array(), array( 'format' => 'json' ) );
+
+		$this->assertArrayHasKey( 'reads', $this->last_items()[0] );
+	}
+
+	public function test_a_plugin_map_adds_tooling_for_its_own_module(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+		$this->start( false, array(), null, array( ToolsTestReports::class ) );
+
+		$this->assertSame(
+			array(
+				array(
+					'module' => 'tools-test-reports',
+					'kind'   => 'report',
+					'name'   => 'weekly',
+					'detail' => '',
+					'layer'  => '',
+					'file'   => '',
+				),
+			),
+			$this->registrations( 'tools-test-reports' )
+		);
+	}
+
+	/**
+	 * Keyed by the plugin's own class, an entry replaces the toolkit's tooling.
+	 */
+	public function test_a_plugin_map_replaces_a_toolkit_entry(): void {
+		$this->write_route( 'resources/routes/a.php', 'get', '/a' );
+		$this->write_config( '\\' . \Zestry\WPToolkit\Modules\RestApi\RestApi::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+		$this->start();
+
+		$this->assertSame( array( 'weekly' ), array_column( $this->registrations( 'rest-api' ), 'name' ) );
+	}
+
+	public function test_a_map_naming_something_that_is_not_tooling_throws(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestReports::class . '::class' );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'which is not a class extending' );
+
+		$this->map()->get_plugin_map( $this->target_dir );
+	}
+
+	public function test_a_config_without_a_modules_array_throws(): void {
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, "<?php\nreturn array( 'modules' => 'nope' );\n" );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'the map under `modules`' );
+
+		$this->map()->get_plugin_map( $this->target_dir );
+	}
+
+	public function test_doctor_reports_a_broken_map_as_a_problem(): void {
+		$this->write_config( "'Nope' => 'Nothing'" );
+		$this->start();
+
+		$this->doctor();
+
+		$this->assertStringContainsString( 'The DevTools map cannot be read.', implode( "\n", $this->logged() ) );
+	}
+
+	/**
+	 * A cron event whose file is gone still fires, and nothing answers it.
+	 */
+	public function test_doctor_reports_a_scheduled_event_whose_file_is_gone(): void {
+		$this->write_schedule( 'resources/schedules/sync.php' );
+		$this->start()->get( Cron::class )->schedule( 'sync' );
+
+		unlink( $this->target_dir . '/resources/schedules/sync.php' );
+		$this->start();
+
+		$this->doctor();
+
+		$this->assertStringContainsString( 'The event zestry-test_sync is scheduled, but no schedule file runs it.', implode( "\n", $this->logged() ) );
+
+		$this->plugin_for_cleanup()?->get( Cron::class )->unschedule_orphaned();
+	}
+
+	/**
+	 * Every entry point of a declared queue throws until its table exists.
+	 */
+	public function test_doctor_reports_a_queue_without_its_table(): void {
+		$this->start();
+
+		$this->doctor();
+
+		$this->assertStringContainsString( "The queue cannot be read.\n  The queue table", implode( "\n", $this->logged() ) );
+	}
+
+	public function test_doctor_is_quiet_when_every_event_has_its_file(): void {
+		$this->write_schedule( 'resources/schedules/sync.php' );
+		$this->start()->get( Cron::class )->schedule( 'sync' );
+
+		$this->doctor();
+
+		$this->assertStringNotContainsString( 'no schedule file runs it', implode( "\n", $this->logged() ) );
+
+		wp_clear_scheduled_hook( 'zestry-test_sync' );
+	}
+
+	/**
+	 * Build the plugin, start it and publish it as the running one.
+	 *
+	 * @param bool                    $extras   Whether to add the `extras` layer.
+	 * @param array<string, string[]> $paths    The layer's `paths` config.
+	 * @param string|null             $requires The layer's `requires`.
+	 * @param string[]                $own      The plugin's own modules to declare.
+	 * @return Plugin
+	 */
+	private function start( bool $extras = false, array $paths = array(), ?string $requires = null, array $own = array() ): Plugin {
+		$modules = $this->get_toolkit_modules();
+
+		foreach ( $own as $class_name ) {
+			$modules[] = $class_name;
+		}
+
+		$plugin = ( new Plugin( $this->target_dir . '/plugin.php', 'zestry-test' ) )->declare_multiple( $modules );
+
+		if ( $extras ) {
+			if ( ! is_dir( $this->target_dir . '/extras' ) ) {
+				mkdir( $this->target_dir . '/extras' );
+			}
+
+			$plugin->add_layer( 'extras', $this->target_dir . '/extras', static fn (): array => array( 'paths' => $paths ), $requires );
+		}
+
+		$plugin->run();
+
+		$GLOBALS[ RuntimePlugin::REGISTRY ][ $this->target_dir ] = $plugin;
+
+		return $plugin;
+	}
+
+	/**
+	 * The running plugin, if there is one.
+	 *
+	 * @return Plugin|null
+	 */
+	private function plugin_for_cleanup(): ?Plugin {
+		return $GLOBALS[ RuntimePlugin::REGISTRY ][ $this->target_dir ] ?? null;
+	}
+
+	/**
+	 * One module's registrations, as `describe registrations --format=json` gives them.
+	 *
+	 * @param string $module The module's name.
+	 * @return array<int, array<string, string>>
+	 */
+	private function registrations( string $module ): array {
+		$this->describe( array( 'registrations' ), array( 'format' => 'json', 'module' => $module ) );
+
+		return $this->last_items();
+	}
+
+	/**
+	 * Run `wp zt describe` from the plugin's folder.
+	 *
+	 * @param string[]             $args       Positional arguments.
+	 * @param array<string, mixed> $assoc_args Flags.
+	 * @return void
+	 */
+	private function describe( array $args = array(), array $assoc_args = array() ): void {
+		$this->run_command( 'describe', $args, $assoc_args );
+	}
+
+	/**
+	 * Run `wp zt doctor` from the plugin's folder.
+	 *
+	 * @return void
+	 */
+	private function doctor(): void {
+		$this->run_command( 'doctor', array(), array() );
+	}
+
+	/**
+	 * Wire and run one of the package's commands from the plugin's folder.
+	 *
+	 * @param string               $name       The command file's name.
+	 * @param string[]             $args       Positional arguments.
+	 * @param array<string, mixed> $assoc_args Flags.
+	 * @return void
+	 */
+	private function run_command( string $name, array $args, array $assoc_args ): void {
+		\WP_CLI::reset();
+
+		/** @var Command $command */
+		$command = require dirname( __DIR__, 3 ) . '/resources/commands/' . $name . '.php';
+		$this->devtools()->wire( $command );
+
+		$previous_cwd = (string) getcwd();
+		chdir( $this->target_dir );
+
+		try {
+			$command->handle( $args, $assoc_args );
+		} finally {
+			chdir( $previous_cwd );
+		}
+	}
+
+	/**
+	 * A DevTools plugin like the one `devtool.php` builds.
+	 *
+	 * @return Plugin
+	 */
+	private function devtools(): Plugin {
+		return ( new Plugin( dirname( __DIR__, 3 ) . '/plugin.php', 'zestry-tools-devtools' ) )->declare_multiple( $this->get_toolkit_modules() );
+	}
+
+	/**
+	 * The DevTools map, wired.
+	 *
+	 * @return DevToolsMap
+	 */
+	private function map(): DevToolsMap {
+		return $this->devtools()->get( DevToolsMap::class );
+	}
+
+	/**
+	 * Write a `.dev-tools.config.php` with one map entry.
+	 *
+	 * @param string $entry The entry, as PHP source.
+	 * @return void
+	 */
+	private function write_config( string $entry ): void {
+		file_put_contents(
+			$this->target_dir . '/' . DevToolsMap::CONFIG_FILE,
+			"<?php\nreturn array( 'modules' => array( {$entry} ) );\n"
+		);
+	}
+
+	/**
+	 * Write a file into the plugin's folder.
+	 *
+	 * @param string $file     The file, relative to the plugin.
+	 * @param string $contents Its contents.
+	 * @return void
+	 */
+	private function write( string $file, string $contents ): void {
+		$absolute = $this->target_dir . '/' . $file;
+
+		if ( ! is_dir( dirname( $absolute ) ) ) {
+			mkdir( dirname( $absolute ), 0777, true );
+		}
+
+		file_put_contents( $absolute, $contents );
+	}
+
+	/**
+	 * Write a route file.
+	 *
+	 * @param string $file    The file, relative to the plugin.
+	 * @param string $method  The HTTP method.
+	 * @param string $pattern The URL pattern.
+	 * @return void
+	 */
+	private function write_route( string $file, string $method, string $pattern ): void {
+		$this->write(
+			$file,
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\RestApi\\Route;\nuse Zestry\\WPToolkit\\Modules\\RestApi\\RestRoute;\n"
+				. "return Route::{$method}( 'v1', '{$pattern}', new class extends RestRoute {\n"
+				. "public function permission_check( \\WP_REST_Request \$request ): bool|\\WP_Error { return true; }\n"
+				. "public function handle( \\WP_REST_Request \$request ): mixed { return null; }\n} );\n"
+		);
+	}
+
+	/**
+	 * Write an admin page file.
+	 *
+	 * @param string $file  The file, relative to the plugin.
+	 * @param string $title The page's title.
+	 * @return void
+	 */
+	private function write_page( string $file, string $title ): void {
+		$this->write(
+			$file,
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\AdminPages\\AdminPage;\nreturn new class extends AdminPage {\n"
+				. "public function title(): string { return '{$title}'; }\n"
+				. "public function capability(): string { return 'manage_options'; }\n"
+				. "public function render(): void {}\n};\n"
+		);
+	}
+
+	/**
+	 * Write a daily schedule file.
+	 *
+	 * @param string $file The file, relative to the plugin.
+	 * @return void
+	 */
+	private function write_schedule( string $file ): void {
+		$this->write(
+			$file,
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Cron\\Schedule;\nreturn new class extends Schedule {\n"
+				. "public function recurrence(): string { return 'daily'; }\n"
+				. "public function run(): void {}\n};\n"
+		);
+	}
+
+	/**
+	 * The lines the last command logged.
+	 *
+	 * @return string[]
+	 */
+	private function logged(): array {
+		$messages = array();
+
+		foreach ( \WP_CLI::$calls as $call ) {
+			if ( in_array( $call[0], array( 'log', 'warning', 'error' ), true ) ) {
+				$messages[] = (string) $call[1];
+			}
+		}
+
+		return $messages;
+	}
+
+	/**
+	 * The last WP-CLI call.
+	 *
+	 * @return array<int, mixed>
+	 */
+	private function last_call(): array {
+		$calls = \WP_CLI::$calls;
+
+		return $calls[ count( $calls ) - 1 ];
+	}
+
+	/**
+	 * The rows the last `format_items()` call printed.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function last_items(): array {
+		$call = $this->last_call();
+
+		$this->assertSame( 'format_items', $call[0], 'The command printed no rows: ' . implode( ' | ', $this->logged() ) );
+
+		return array_values( (array) $call[2] );
+	}
+}
+
+/**
+ * A plugin's own module, for the plugin map.
+ */
+final class ToolsTestReports extends Module {
+}
+
+/**
+ * The tooling of {@see ToolsTestReports}.
+ */
+final class ToolsTestReportsDevTools extends ModuleDevTools {
+
+	/**
+	 * One report row.
+	 *
+	 * @param object $module The module.
+	 * @return array<int, array{kind: string, name: string, detail: string, file: string}>
+	 */
+	public function get_registrations( object $module ): array {
+		unset( $module );
+
+		return array( $this->row( 'report', 'weekly' ) );
+	}
+}

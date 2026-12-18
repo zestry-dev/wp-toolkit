@@ -717,6 +717,7 @@ return new class() extends Command {
 					'/src',
 					'/tests',
 					'/artifacts',
+					'.dev-tools.config.php',
 					'.distignore',
 					'.gitignore',
 					'.prettierignore',

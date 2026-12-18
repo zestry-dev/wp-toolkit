@@ -136,6 +136,21 @@ class CLI extends Module implements Bootable {
 	}
 
 	/**
+	 * Every command this plugin registered, with what registered it.
+	 *
+	 * A name is the full command, slug included, such as `acme sync`. What
+	 * registered it is the command file, or the class of the module that
+	 * registered it in PHP.
+	 *
+	 * Commands register only under WP-CLI, so the list is empty anywhere else.
+	 *
+	 * @return array<string, string> Full command name => file or class.
+	 */
+	public function get_registered_commands(): array {
+		return self::$claimed_names[ $this->get_plugin() ] ?? array();
+	}
+
+	/**
 	 * Find the commands root and register every command file beneath it.
 	 *
 	 * The method reads the folder in every layer. Discovery finds your commands

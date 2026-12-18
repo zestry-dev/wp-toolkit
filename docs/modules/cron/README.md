@@ -250,6 +250,22 @@ public function get_slug_of( Schedule $schedule ): string
 
 <br>
 
+### `get_discovered_schedules()`
+
+Every schedule file, wired, keyed by its local name.
+
+```php
+public function get_discovered_schedules(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Wired instances keyed by local schedule name |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+<br>
+
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*

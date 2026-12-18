@@ -207,6 +207,13 @@ class RestApi extends Module implements Bootable {
 	private ?\WeakMap $validated_for = null;
 
 	/**
+	 * Every enabled route, keyed by the file it came from, once discovered.
+	 *
+	 * @var array<string, Route>|null
+	 */
+	private ?array $discovered = null;
+
+	/**
 	 * Discover route files, wire them, and register each with WordPress.
 	 *
 	 * Runs on `rest_api_init`. WordPress collects every route on that hook, before
@@ -223,32 +230,10 @@ class RestApi extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_routes(): void {
-		// Every layer's routes. A folder no layer has gives none, which is not an error.
-		$files  = $this->get_plugin()->get_layers()->find_files( self::ROUTES_ROOT, array( 'php' ), 0 );
 		$routes = array();
 
-		foreach ( $files as $route_file ) {
-			$definition = require $route_file;
-
-			if ( ! $definition instanceof Route ) {
-				throw new DiscoveryException(
-					\sprintf(
-						'The file "%s" must return an instance of %s. Got: %s',
-						\esc_html( $route_file ),
-						Route::class,
-						\esc_html( \is_object( $definition ) ? $definition::class : \gettype( $definition ) )
-					)
-				);
-			}
-
+		foreach ( $this->get_discovered_routes() as $route_file => $definition ) {
 			$instance = $definition->route;
-			$this->get_plugin()->wire( $instance );
-
-			// Discovered but switched off: wired first, so is_enabled() can reach a
-			// module with `with()`, then nothing about it is registered.
-			if ( ! $instance->is_enabled() ) {
-				continue;
-			}
 
 			$rest_namespace = $this->get_rest_namespace( $definition->version );
 			$placeholders   = $this->get_placeholders( $definition->pattern );
@@ -299,6 +284,54 @@ class RestApi extends Module implements Bootable {
 			// `register_rest_route()` makes calls `_doing_it_wrong()` first.
 			\register_rest_route( $rest_namespace, $pattern, $options );
 		}
+	}
+
+	/**
+	 * Every route the plugin's files declare, keyed by the file each came from.
+	 *
+	 * The routes folder of every layer is read once. A route whose
+	 * `is_enabled()` returns false is not here.
+	 *
+	 * Each `Route` says its method, version and pattern. Its `route` property is
+	 * the wired instance that answers the request.
+	 *
+	 * @return array<string, Route> Routes keyed by absolute file path.
+	 * @throws DiscoveryException When a file returns the wrong value.
+	 */
+	public function get_discovered_routes(): array {
+		if ( null !== $this->discovered ) {
+			return $this->discovered;
+		}
+
+		$routes = array();
+
+		// Every layer's routes. A folder no layer has gives none, which is not an error.
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::ROUTES_ROOT, array( 'php' ), 0 ) as $route_file ) {
+			$definition = require $route_file;
+
+			if ( ! $definition instanceof Route ) {
+				throw new DiscoveryException(
+					\sprintf(
+						'The file "%s" must return an instance of %s. Got: %s',
+						\esc_html( $route_file ),
+						Route::class,
+						\esc_html( \is_object( $definition ) ? $definition::class : \gettype( $definition ) )
+					)
+				);
+			}
+
+			$this->get_plugin()->wire( $definition->route );
+
+			// Discovered but switched off: wired first, so is_enabled() can reach a
+			// module with `with()`, then nothing about it is registered.
+			if ( $definition->route->is_enabled() ) {
+				$routes[ $route_file ] = $definition;
+			}
+		}
+
+		$this->discovered = $routes;
+
+		return $this->discovered;
 	}
 
 	/**

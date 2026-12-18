@@ -393,27 +393,12 @@ class Cron extends Module implements Bootable {
 	}
 
 	/**
-	 * Return WordPress's cron store, keyed by timestamp.
-	 *
-	 * `_get_cron_array()` is core's only way to list what is scheduled, because
-	 * every public alternative needs a hook name. It strips the store's
-	 * `version` key and is otherwise a plain read.
-	 *
-	 * @return array<int, array<string, mixed>> Timestamp => hooks due then.
-	 */
-	private function get_cron_events(): array {
-		$events = \_get_cron_array();
-
-		return \is_array( $events ) ? $events : array();
-	}
-
-	/**
-	 * Discover every schedule file and wire an instance for each.
+	 * Every schedule file, wired, keyed by its local name.
 	 *
 	 * @return array<string, Schedule> Wired instances keyed by local schedule name.
 	 * @throws DiscoveryException When a file returns the wrong value.
 	 */
-	private function get_discovered_schedules(): array {
+	public function get_discovered_schedules(): array {
 		if ( null !== $this->discovered ) {
 			return $this->discovered;
 		}
@@ -437,6 +422,21 @@ class Cron extends Module implements Bootable {
 		$this->discovered = $instances;
 
 		return $this->discovered;
+	}
+
+	/**
+	 * Return WordPress's cron store, keyed by timestamp.
+	 *
+	 * `_get_cron_array()` is core's only way to list what is scheduled, because
+	 * every public alternative needs a hook name. It strips the store's
+	 * `version` key and is otherwise a plain read.
+	 *
+	 * @return array<int, array<string, mixed>> Timestamp => hooks due then.
+	 */
+	private function get_cron_events(): array {
+		$events = \_get_cron_array();
+
+		return \is_array( $events ) ? $events : array();
 	}
 
 	/**

@@ -117,6 +117,26 @@ This method wraps `register_command_for()`. From another module, prefer the stat
 
 <br>
 
+### `get_registered_commands()`
+
+Every command this plugin registered, with what registered it.
+
+```php
+public function get_registered_commands(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Full command name => file or class |
+| **Throws** | — |
+
+A name is the full command, slug included, such as `acme sync`. What registered it is the command file, or the class of the module that registered it in PHP.
+
+Commands register only under WP-CLI, so the list is empty anywhere else.
+
+<br>
+
 ### `register_command_for( $plugin, $name, $instance )`
 
 Wire and register a command instance without a CLI instance.

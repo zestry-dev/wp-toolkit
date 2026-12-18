@@ -16,6 +16,7 @@ use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\DevTools\Copier;
+use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
@@ -41,7 +42,7 @@ return new class() extends Command {
 	/**
 	 * Check this plugin's module wiring for silent misconfiguration.
 	 *
-	 * Nine checks, each for a silent mistake. The mistake gives no error at
+	 * These checks each look for a silent mistake. The mistake gives no error at
 	 * runtime, or an error that does not say what is wrong:
 	 *
 	 * - `bootstrap.php` declares modules, but the entry file never reached
@@ -63,6 +64,9 @@ return new class() extends Command {
 	 * - A folder in a module's directory is named like a file the module loads,
 	 *   such as `resources/routes/reports.php/`. The module takes it for that
 	 *   file. Loading it fails with a PHP error that does not say it is a folder.
+	 * - A module reports a problem of its own on this site. A cron event whose
+	 *   schedule file is gone still fires, and nothing answers it. A queued job
+	 *   whose file is gone is never claimed.
 	 *
 	 * Needs an initialized plugin. With no `zestry.json` in the current directory,
 	 * the command exits non-zero and tells you to run `wp zt init`. It stops the
@@ -184,6 +188,7 @@ return new class() extends Command {
 		$this->check_wordpress_version( $plugin_root, $config );
 		$this->check_copied_core( $plugin_root, $config );
 		$this->check_folders_named_like_files( $plugin_root, $declarations );
+		$this->check_module_problems( $plugin_root );
 
 		$this->report_problems( $format );
 	}
@@ -798,6 +803,30 @@ return new class() extends Command {
 					'The module reading this directory takes it for a file and fails to load it. Rename the folder so its name does not end in a file extension.',
 					$relative
 				);
+			}
+		}
+	}
+
+	/**
+	 * Ask each built module's tooling for the problems it sees on this site.
+	 *
+	 * Only a running plugin has built modules, so a plugin that is not running
+	 * has none to ask.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @return void
+	 */
+	private function check_module_problems( string $plugin_root ): void {
+		try {
+			$live = $this->with( DevToolsMap::class )->get_live_tools( $plugin_root );
+		} catch ( \RuntimeException $exception ) {
+			$this->add_problem( 'The DevTools map cannot be read.', $exception->getMessage(), DevToolsMap::CONFIG_FILE );
+			return;
+		}
+
+		foreach ( $live as $tools ) {
+			foreach ( $tools['tools']->get_problems( $tools['module'] ) as $problem ) {
+				$this->add_problem( $problem['title'], $problem['detail'], '' === $problem['where'] ? null : $problem['where'] );
 			}
 		}
 	}

@@ -22,11 +22,28 @@ The command derives all of it from your `zestry.json`, your `bootstrap.php` and 
 
 The command edits no file and builds no module.
 
+The layers and the registrations come from the running plugin. Run the command where the plugin is active. Otherwise those two parts say they are unknown.
+
+A registration in a layer names the layer.
+
+A module built later than WP-CLI starts, such as on `admin_init`, has none to list.
+
 ## What it cannot tell you
 
 A module marked `configured` has setup code in `bootstrap.php`, a function after the class name. The command does not run it, so it cannot say what the code changes. The report says where to look.
 
 ## Options
+
+- **`[<section>]`**  
+  Only one part of the report. Without it, the report has all three, and the other formats print `modules`:
+
+  - `modules`: what is installed, and where each module looks;
+  - `layers`: the plugin's layers;
+  - `registrations`: what each module registered, such as routes and pages.  
+  Accepts `modules`, `layers`, `registrations`.
+
+- **`[--module=<name>]`**  
+  With `registrations`, only this module's, such as `rest-api`.
 
 - **`[--format=<format>]`**  
   Render output in a particular format. `report` is the default, for a person. The other formats print the same rows for a script.  
@@ -56,6 +73,22 @@ MODULES
   views          resources/views/
 
 · = installable, not added. `wp zt add <name>` to add one.
+
+LAYERS
+  base           the plugin folder
+  extras         extras/          priority 10, overrides 1 path
+
+REGISTRATIONS
+  rest-api
+    route        GET /acme-plugin/v1/widgets       resources/routes/get-widgets.php
+    route        POST /acme-plugin/v1/widgets      extras/resources/routes/save.php  (extras)
+  admin-pages
+    page         acme-plugin_settings              "Settings", manage_options
+
+# Only the REST routes.
+$ wp zt describe registrations --module=rest-api --format=csv
+module,kind,name,detail,layer,file
+rest-api,route,"GET /acme-plugin/v1/widgets",,base,resources/routes/get-widgets.php
 
 # For a script, or an agent.
 $ wp zt describe --format=json --installed

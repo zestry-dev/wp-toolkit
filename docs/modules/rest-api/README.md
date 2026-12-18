@@ -178,6 +178,26 @@ The plugin-relative directory of route files.
 
 ## Methods
 
+### `get_discovered_routes()`
+
+Every route the plugin's files declare, keyed by the file each came from.
+
+```php
+public function get_discovered_routes(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Routes keyed by absolute file path |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+The routes folder of every layer is read once. A route whose `is_enabled()` returns false is not here.
+
+Each `Route` says its method, version and pattern. Its `route` property is the wired instance that answers the request.
+
+<br>
+
 ### `get_rest_namespace( $version )`
 
 Build the REST namespace for a version, namespaced under the plugin slug.

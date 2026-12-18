@@ -14,9 +14,11 @@ use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\Copier;
+use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Kernel\Layers;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\Path;
 
@@ -40,6 +42,15 @@ return new class() extends Command {
 	 *
 	 * The command edits no file and builds no module.
 	 *
+	 * The layers and the registrations come from the running plugin. Run the
+	 * command where the plugin is active. Otherwise those two parts say they are
+	 * unknown.
+	 *
+	 * A registration in a layer names the layer.
+	 *
+	 * A module built later than WP-CLI starts, such as on `admin_init`, has
+	 * none to list.
+	 *
 	 * ## WHAT IT CANNOT TELL YOU
 	 *
 	 * A module marked `configured` has setup code in `bootstrap.php`, a function
@@ -47,6 +58,23 @@ return new class() extends Command {
 	 * code changes. The report says where to look.
 	 *
 	 * ## OPTIONS
+	 *
+	 * [<section>]
+	 * : Only one part of the report. Without it, the report has all three, and
+	 * the other formats print `modules`:
+	 *
+	 * - `modules`: what is installed, and where each module looks;
+	 * - `layers`: the plugin's layers;
+	 * - `registrations`: what each module registered, such as routes and pages.
+	 * ---
+	 * options:
+	 *   - modules
+	 *   - layers
+	 *   - registrations
+	 * ---
+	 *
+	 * [--module=<name>]
+	 * : With `registrations`, only this module's, such as `rest-api`.
 	 *
 	 * [--format=<format>]
 	 * : Render output in a particular format. `report` is the default, for a
@@ -86,6 +114,22 @@ return new class() extends Command {
 	 *
 	 *     · = installable, not added. `wp zt add <name>` to add one.
 	 *
+	 *     LAYERS
+	 *       base           the plugin folder
+	 *       extras         extras/          priority 10, overrides 1 path
+	 *
+	 *     REGISTRATIONS
+	 *       rest-api
+	 *         route        GET /acme-plugin/v1/widgets       resources/routes/get-widgets.php
+	 *         route        POST /acme-plugin/v1/widgets      extras/resources/routes/save.php  (extras)
+	 *       admin-pages
+	 *         page         acme-plugin_settings              "Settings", manage_options
+	 *
+	 *     # Only the REST routes.
+	 *     $ wp zt describe registrations --module=rest-api --format=csv
+	 *     module,kind,name,detail,layer,file
+	 *     rest-api,route,"GET /acme-plugin/v1/widgets",,base,resources/routes/get-widgets.php
+	 *
 	 *     # For a script, or an agent.
 	 *     $ wp zt describe --format=json --installed
 	 *     [{"name":"ajax","installed":true,"declared":true,
@@ -99,6 +143,8 @@ return new class() extends Command {
 	public function handle( array $args, array $assoc_args ): void {
 		$format      = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'report' );
 		$only_added  = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'installed', false );
+		$section     = (string) ( $args[0] ?? '' );
+		$only_module = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'module', '' );
 		$plugin_root = $this->with( ConsumerPlugin::class )->get_plugin_root();
 
 		if ( ! $this->with( ZestryConfig::class )->exists( $plugin_root ) ) {
@@ -128,8 +174,44 @@ return new class() extends Command {
 			);
 		}
 
+		if ( '' !== $only_module && ! isset( array_column( $entries, 'name', 'name' )[ $only_module ] ) && ! $this->is_own_module( $plugin_root, $only_module ) ) {
+			$this->error( sprintf( 'No module is named "%s". `wp zt describe modules` lists them.', $only_module ) );
+			return;
+		}
+
 		if ( 'report' === $format ) {
-			$this->report( $config, $entries, $this->get_slug( $plugin_root ) );
+			if ( '' === $section || 'modules' === $section ) {
+				$this->report( $config, $entries, $this->get_slug( $plugin_root ) );
+			}
+
+			if ( '' === $section || 'layers' === $section ) {
+				$this->report_layers( $plugin_root );
+			}
+
+			if ( '' === $section || 'registrations' === $section ) {
+				$this->report_registrations( $plugin_root, $config, $only_module );
+			}
+
+			return;
+		}
+
+		if ( 'layers' === $section || 'registrations' === $section ) {
+			if ( null === $this->get_running_layers( $plugin_root ) ) {
+				$this->error( sprintf( 'The plugin is not running, so its %s are unknown. Activate it, then run this again.', $section ) );
+				return;
+			}
+
+			$rows = 'layers' === $section
+				? $this->get_layer_rows( $plugin_root )
+				: $this->get_registration_rows( $plugin_root, $config, $only_module );
+
+			\WP_CLI\Utils\format_items(
+				$format,
+				$rows,
+				'layers' === $section
+					? array( 'name', 'applied', 'dir', 'priority', 'add_on', 'requires', 'override_paths', 'remove_paths', 'override_modules', 'remove_modules', 'reason' )
+					: array( 'module', 'kind', 'name', 'detail', 'layer', 'file' )
+			);
 			return;
 		}
 
@@ -264,6 +346,311 @@ return new class() extends Command {
 
 		$this->log( '' );
 		$this->log( '· = installable, not added. `wp zt add <name>` to add one.' );
+	}
+
+	/**
+	 * Print the plugin's layers, applied and skipped.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @return void
+	 */
+	private function report_layers( string $plugin_root ): void {
+		$this->log( '' );
+		$this->log( 'LAYERS' );
+
+		if ( null === $this->get_running_layers( $plugin_root ) ) {
+			$this->log( '  Unknown: the plugin is not running. Activate it to see its layers.' );
+			return;
+		}
+
+		foreach ( $this->get_layer_rows( $plugin_root ) as $row ) {
+			if ( ! $row['applied'] ) {
+				$this->log( sprintf( '  %-14s %-16s skipped: %s', $row['name'], $row['dir'], $row['reason'] ) );
+				continue;
+			}
+
+			$changes = array_filter(
+				array(
+					'priority ' . $row['priority'],
+					$row['add_on'] ? 'add-on' : '',
+					'' === $row['requires'] ? '' : 'requires ' . $row['requires'],
+					$this->count_of( 'overrides', $row['override_paths'], 'path' ),
+					$this->count_of( 'removes', $row['remove_paths'], 'path' ),
+					$this->count_of( 'overrides', $row['override_modules'], 'module' ),
+					$this->count_of( 'removes', $row['remove_modules'], 'module' ),
+				)
+			);
+
+			$this->log(
+				Layers::BASE === $row['name']
+					? sprintf( '  %-14s the plugin folder', $row['name'] )
+					: sprintf( '  %-14s %-16s %s', $row['name'], $row['dir'], implode( ', ', $changes ) )
+			);
+		}
+	}
+
+	/**
+	 * Print what each module registered, grouped by module.
+	 *
+	 * @param string                                 $plugin_root Absolute path to the plugin root.
+	 * @param array{namespace: string, root: string} $config      The project's zestry.json.
+	 * @param string                                 $only_module A module's name, or empty for all.
+	 * @return void
+	 */
+	private function report_registrations( string $plugin_root, array $config, string $only_module ): void {
+		$this->log( '' );
+		$this->log( 'REGISTRATIONS' );
+
+		if ( null === $this->get_running_layers( $plugin_root ) ) {
+			$this->log( '  Unknown: the plugin is not running. Activate it to see what it registers.' );
+			return;
+		}
+
+		$rows = $this->get_registration_rows( $plugin_root, $config, $only_module );
+
+		if ( array() === $rows ) {
+			$this->log( '  Nothing yet.' );
+			return;
+		}
+
+		$module = null;
+
+		foreach ( $rows as $row ) {
+			if ( $row['module'] !== $module ) {
+				$module = $row['module'];
+				$this->log( '  ' . $module );
+			}
+
+			$this->log(
+				rtrim(
+					sprintf(
+						'    %-14s %-34s %-28s %s%s',
+						$row['kind'],
+						$row['name'],
+						$row['detail'],
+						$row['file'],
+						Layers::BASE === $row['layer'] || '' === $row['layer'] ? '' : '  (' . $row['layer'] . ')'
+					)
+				)
+			);
+		}
+	}
+
+	/**
+	 * One row per layer, applied first in layer order, then the skipped ones.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @return array<int, array<string, string|int|bool>>
+	 */
+	private function get_layer_rows( string $plugin_root ): array {
+		$layers = $this->get_running_layers( $plugin_root );
+		$rows   = array();
+
+		foreach ( $layers->get_applied() as $name => $layer ) {
+			$rows[] = array(
+				'name'             => (string) $name,
+				'applied'          => true,
+				'dir'              => $this->get_shown_dir( $plugin_root, $layer->get_dir() ),
+				'priority'         => $layer->get_priority(),
+				'add_on'           => ! $layer->is_inside(),
+				'requires'         => (string) $layer->get_requires(),
+				'override_paths'   => implode( ', ', $layer->get_overridden_paths() ),
+				'remove_paths'     => implode( ', ', $layer->get_removed_paths() ),
+				'override_modules' => implode( ', ', $layer->get_overridden_modules() ),
+				'remove_modules'   => implode( ', ', $layer->get_removed_modules() ),
+				'reason'           => '',
+			);
+		}
+
+		foreach ( $layers->get_skipped() as $skipped ) {
+			$rows[] = array(
+				'name'             => $skipped['name'],
+				'applied'          => false,
+				'dir'              => $this->get_shown_dir( $plugin_root, $skipped['dir'] ),
+				'priority'         => '',
+				'add_on'           => '',
+				'requires'         => '',
+				'override_paths'   => '',
+				'remove_paths'     => '',
+				'override_modules' => '',
+				'remove_modules'   => '',
+				'reason'           => $skipped['reason'],
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * One row per name a module registered, grouped by module.
+	 *
+	 * Each module's tooling lists its own. This method adds the module's name,
+	 * and turns each file into its layer and a path relative to the plugin.
+	 *
+	 * @param string                                 $plugin_root Absolute path to the plugin root.
+	 * @param array{namespace: string, root: string} $config      The project's zestry.json.
+	 * @param string                                 $only_module A module's name, or empty for all.
+	 * @return array<int, array{module: string, kind: string, name: string, detail: string, layer: string, file: string}>
+	 */
+	private function get_registration_rows( string $plugin_root, array $config, string $only_module ): array {
+		$dirs = array();
+
+		foreach ( $this->get_running_layers( $plugin_root )->get_applied() as $name => $layer ) {
+			$dirs[ (string) $name ] = rtrim( wp_normalize_path( $layer->get_dir() ), '/' ) . '/';
+		}
+
+		// Longest first, so a layer inside the plugin folder wins over the plugin.
+		uasort(
+			$dirs,
+			static function ( string $a, string $b ): int {
+				return strlen( $b ) <=> strlen( $a );
+			}
+		);
+
+		$rows = array();
+
+		foreach ( $this->with( DevToolsMap::class )->get_live_tools( $plugin_root ) as $class_name => $live ) {
+			$module = $this->get_module_name( $class_name, $config );
+
+			if ( '' !== $only_module && $only_module !== $module ) {
+				continue;
+			}
+
+			foreach ( $live['tools']->get_registrations( $live['module'] ) as $row ) {
+				[ $layer, $file ] = $this->get_layer_of( $plugin_root, $dirs, $row['file'] );
+
+				$rows[] = array(
+					'module' => $module,
+					'kind'   => $row['kind'],
+					'name'   => $row['name'],
+					'detail' => $row['detail'],
+					'layer'  => $layer,
+					'file'   => $file,
+				);
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * The name the commands use for a module: its registry name, or its own.
+	 *
+	 * @param string                                 $class_name The plugin's class name for the module.
+	 * @param array{namespace: string, root: string} $config     The project's zestry.json.
+	 * @return string Such as `rest-api`, or `reports` for the plugin's own `Reports`.
+	 */
+	private function get_module_name( string $class_name, array $config ): string {
+		$copied = Copier::get_target_namespace( $config['namespace'] ) . '\\';
+
+		foreach ( $this->get_registry() as $name => $entry ) {
+			$relative = Copier::get_relative_class( $entry['source'] );
+
+			if ( $class_name === $entry['source'] || $class_name === $copied . $relative ) {
+				return (string) $name;
+			}
+		}
+
+		$separator = strrpos( $class_name, '\\' );
+
+		return Str::kebab( false === $separator ? $class_name : substr( $class_name, $separator + 1 ) );
+	}
+
+	/**
+	 * Whether a name is one of the plugin's own modules with tooling.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @param string $name        The name asked for.
+	 * @return bool
+	 */
+	private function is_own_module( string $plugin_root, string $name ): bool {
+		foreach ( array_keys( $this->with( DevToolsMap::class )->get_plugin_map( $plugin_root ) ) as $class_name ) {
+			$separator = strrpos( $class_name, '\\' );
+
+			if ( Str::kebab( false === $separator ? $class_name : substr( $class_name, $separator + 1 ) ) === $name ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The layer a file is in, and its path relative to the plugin.
+	 *
+	 * A file in an add-on keeps its absolute path, as it is not in the plugin.
+	 *
+	 * @param string                $plugin_root Absolute path to the plugin root.
+	 * @param array<string, string> $dirs        Each layer's folder, longest first.
+	 * @param string                $file        An absolute path, or empty.
+	 * @return array{0: string, 1: string} The layer, or empty, and the path.
+	 */
+	private function get_layer_of( string $plugin_root, array $dirs, string $file ): array {
+		if ( '' === $file ) {
+			return array( '', '' );
+		}
+
+		$file = wp_normalize_path( $file );
+
+		foreach ( $dirs as $layer => $dir ) {
+			if ( str_starts_with( $file, $dir ) ) {
+				return array( $layer, $this->get_shown_dir( $plugin_root, $file ) );
+			}
+		}
+
+		return array( '', $this->get_shown_dir( $plugin_root, $file ) );
+	}
+
+	/**
+	 * A path as the report shows it: relative inside the plugin, absolute outside.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @param string $path        An absolute path.
+	 * @return string
+	 */
+	private function get_shown_dir( string $plugin_root, string $path ): string {
+		$root = rtrim( wp_normalize_path( $plugin_root ), '/' ) . '/';
+		$path = wp_normalize_path( $path );
+
+		return str_starts_with( $path . '/', $root ) ? (string) substr( $path, strlen( $root ) ) : $path;
+	}
+
+	/**
+	 * A count for the layer summary, such as `overrides 2 paths`, or empty.
+	 *
+	 * @param string $verb  What the layer does.
+	 * @param string $joined The entries, joined by commas.
+	 * @param string $noun  What an entry is.
+	 * @return string
+	 */
+	private function count_of( string $verb, string $joined, string $noun ): string {
+		$count = '' === $joined ? 0 : count( explode( ', ', $joined ) );
+
+		return 0 === $count ? '' : sprintf( '%s %d %s%s', $verb, $count, $noun, 1 === $count ? '' : 's' );
+	}
+
+	/**
+	 * The running plugin's layers, or null when there are none to read.
+	 *
+	 * A plugin copied before layers existed has no `get_layers()`. It is
+	 * reported as not running, as nothing live can be read from it.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @return object|null The plugin's `Layers`.
+	 */
+	private function get_running_layers( string $plugin_root ): ?object {
+		$running = $this->with( RuntimePlugin::class )->get( $plugin_root );
+
+		return null !== $running && method_exists( $running, 'get_layers' ) ? $running->get_layers() : null;
+	}
+
+	/**
+	 * The toolkit's registry, normalized.
+	 *
+	 * @return array<string, array{source: string, depends: string[], requires: string|null}>
+	 */
+	private function get_registry(): array {
+		return Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
 	}
 
 	/**

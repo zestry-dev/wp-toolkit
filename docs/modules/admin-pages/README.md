@@ -277,6 +277,24 @@ This is not WordPress's `_wpnonce`, because a `WP_List_Table` on the page posts 
 
 <br>
 
+### `get_discovered_pages()`
+
+Every enabled page, keyed by its full slug, without touching the menu.
+
+```php
+public function get_discovered_pages(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+The pages folder of every layer is read the first time a request needs it. On an admin screen that is when the menu is built. Anywhere else, such as WP-CLI, it is the first call to this method.
+
+<br>
+
 ### `get_flash( $fallback )`
 
 What the request before this one flashed.

@@ -137,6 +137,13 @@ class AdminPages extends Module implements Bootable {
 	private array $pages = array();
 
 	/**
+	 * Whether the pages folders have been read into {@see $pages}.
+	 *
+	 * @var bool
+	 */
+	private bool $is_discovered = false;
+
+	/**
 	 * Pages successfully added to the menu, indexed by full plugin page slug.
 	 *
 	 * @var array<string, AdminPage>
@@ -315,69 +322,7 @@ class AdminPages extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_pages(): void {
-		// Reset before walking, like PostTypes: each call is a new discovery pass.
-		// register_pages() is a hook callback and can be called again, and without
-		// the reset it would re-run add_menu_page() and add_submenu_page() for every
-		// page already found. Building a module only once does not guard a callback.
-		$this->pages         = array();
-		$this->registered    = array();
-		$this->folder_parent = array();
-		$this->top_level     = array();
-
-		// Every layer's pages in one list, so a layer's page nests and sorts among the plugin's own.
-		// A folder no layer has gives none, which is not an error.
-		$files = $this->get_plugin()->get_layers()->find_files( self::PAGES_ROOT, array( 'php' ), 0 );
-		$seen  = array();
-
-		foreach ( $files as $file => $page_file ) {
-			$file     = (string) $file;
-			$instance = require $page_file;
-
-			if ( ! $instance instanceof AdminPage ) {
-				throw new DiscoveryException(
-					\sprintf(
-						'The file "%s" must return an instance of %s. Got: %s',
-						\esc_html( $page_file ),
-						AdminPage::class,
-						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
-					)
-				);
-			}
-
-			$this->get_plugin()->wire( $instance );
-
-			// A page that is switched off is wired first, so is_enabled() can read a
-			// module reached with `with()`. Nothing else about it is registered.
-			if ( ! $instance->is_enabled() ) {
-				continue;
-			}
-
-			// Derive the slug from the file's path within the pages directory (see
-			// get_slug_from_path()), then add the plugin prefix. Neither half is
-			// rewritten.
-			$path = $file;
-			$full = $this->get_page_slug( $this->get_slug_from_path( $path ) );
-
-			// The slug goes into `?page=` and onto a hook name, so a character a URL
-			// must encode would break the page without an error. The check uses
-			// rawurlencode() and not sanitize_key(): a capital letter and a dot both
-			// survive in a query argument, and refusing them would be stricter than
-			// the destination.
-			if ( \rawurlencode( $full ) !== $full ) {
-				throw DiscoveryException::unsafe_page_slug( \esc_html( $file ), \esc_html( $full ) );
-			}
-
-			// The check is on the slug and not the path, because two paths can give
-			// one slug. `dashboard.php` and `dashboard/index.php` both mean the
-			// dashboard page, and only one of them can be it.
-			if ( isset( $seen[ $full ] ) ) {
-				throw DiscoveryException::name_collision( 'admin pages', \esc_html( $full ), \esc_html( $seen[ $full ] ), \esc_html( $file ) );
-			}
-
-			$seen[ $full ]                = $file;
-			$this->pages[ $full ]         = $instance;
-			$this->folder_parent[ $full ] = $this->get_folder_parent_from_path( $path );
-		}
+		$this->discover_pages();
 
 		// Every page is discovered, so render() and get_slug_of() can find any of
 		// them. Only the pages of the menu being built are added to it.
@@ -391,6 +336,24 @@ class AdminPages extends Module implements Bootable {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Every enabled page, keyed by its full slug, without touching the menu.
+	 *
+	 * The pages folder of every layer is read the first time a request needs
+	 * it. On an admin screen that is when the menu is built. Anywhere else,
+	 * such as WP-CLI, it is the first call to this method.
+	 *
+	 * @return array<string, AdminPage>
+	 * @throws DiscoveryException When a file returns the wrong value.
+	 */
+	public function get_discovered_pages(): array {
+		if ( ! $this->is_discovered ) {
+			$this->discover_pages();
+		}
+
+		return $this->pages;
 	}
 
 	/**
@@ -661,6 +624,80 @@ class AdminPages extends Module implements Bootable {
 				$this->get_page_css_classname( $page ),
 			)
 		);
+	}
+
+	/**
+	 * Read every layer's pages folder into the page list, from scratch.
+	 *
+	 * @return void
+	 * @throws DiscoveryException When a file returns the wrong value.
+	 */
+	private function discover_pages(): void {
+		// Reset before walking, like PostTypes: each call is a new discovery pass.
+		// register_pages() is a hook callback and can be called again, and without
+		// the reset it would re-run add_menu_page() and add_submenu_page() for every
+		// page already found. Building a module only once does not guard a callback.
+		$this->pages         = array();
+		$this->registered    = array();
+		$this->folder_parent = array();
+		$this->top_level     = array();
+
+		// Every layer's pages in one list, so a layer's page nests and sorts among the plugin's own.
+		// A folder no layer has gives none, which is not an error.
+		$files = $this->get_plugin()->get_layers()->find_files( self::PAGES_ROOT, array( 'php' ), 0 );
+		$seen  = array();
+
+		foreach ( $files as $file => $page_file ) {
+			$file     = (string) $file;
+			$instance = require $page_file;
+
+			if ( ! $instance instanceof AdminPage ) {
+				throw new DiscoveryException(
+					\sprintf(
+						'The file "%s" must return an instance of %s. Got: %s',
+						\esc_html( $page_file ),
+						AdminPage::class,
+						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
+					)
+				);
+			}
+
+			$this->get_plugin()->wire( $instance );
+
+			// A page that is switched off is wired first, so is_enabled() can read a
+			// module reached with `with()`. Nothing else about it is registered.
+			if ( ! $instance->is_enabled() ) {
+				continue;
+			}
+
+			// Derive the slug from the file's path within the pages directory (see
+			// get_slug_from_path()), then add the plugin prefix. Neither half is
+			// rewritten.
+			$path = $file;
+			$full = $this->get_page_slug( $this->get_slug_from_path( $path ) );
+
+			// The slug goes into `?page=` and onto a hook name, so a character a URL
+			// must encode would break the page without an error. The check uses
+			// rawurlencode() and not sanitize_key(): a capital letter and a dot both
+			// survive in a query argument, and refusing them would be stricter than
+			// the destination.
+			if ( \rawurlencode( $full ) !== $full ) {
+				throw DiscoveryException::unsafe_page_slug( \esc_html( $file ), \esc_html( $full ) );
+			}
+
+			// The check is on the slug and not the path, because two paths can give
+			// one slug. `dashboard.php` and `dashboard/index.php` both mean the
+			// dashboard page, and only one of them can be it.
+			if ( isset( $seen[ $full ] ) ) {
+				throw DiscoveryException::name_collision( 'admin pages', \esc_html( $full ), \esc_html( $seen[ $full ] ), \esc_html( $file ) );
+			}
+
+			$seen[ $full ]                = $file;
+			$this->pages[ $full ]         = $instance;
+			$this->folder_parent[ $full ] = $this->get_folder_parent_from_path( $path );
+		}
+
+		$this->is_discovered = true;
 	}
 
 	/**
