@@ -1,17 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make command <name>`.
+ * DevTools command: `wp zt make command`
  *
- * Generates a new WP-CLI command stub into a project already set up with
- * `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make command <name>`: generates a WP-CLI command.
+ */
+final class MakeCliCommand extends MakeCommand {
 
 	/**
 	 * Generate a new WP-CLI command.
@@ -99,24 +108,24 @@ return new class() extends MakeCommand {
 		// A leaf command file already claims one of the destination's namespace
 		// segments: "test-1/test-2.php" while "test-1.php" is a command. The loop
 		// stops at the plugin root, since nothing above it is in the command tree.
-		$root      = rtrim( $plugin_root, '/\\' );
-		$directory = dirname( $destination );
-		while ( str_starts_with( $directory, $root ) && $directory !== $root ) {
+		$root      = \rtrim( $plugin_root, '/\\' );
+		$directory = \dirname( $destination );
+		while ( \str_starts_with( $directory, $root ) && $directory !== $root ) {
 			$leaf_sibling = $directory . '.php';
-			if ( is_file( $leaf_sibling ) ) {
+			if ( \is_file( $leaf_sibling ) ) {
 				throw new \InvalidArgumentException(
 					'Cannot create "' . \esc_html( $relative_path ) . '": "' . \esc_html( $leaf_sibling ) . '" is already registered as a command '
 						. 'and cannot also be used as a command namespace.'
 				);
 			}
 
-			$directory = dirname( $directory );
+			$directory = \dirname( $directory );
 		}
 
 		// The destination itself is already a namespace: "test-1.php" while
 		// "test-1/" holds command files.
-		$namespace_sibling = substr( $destination, 0, -strlen( '.php' ) );
-		if ( is_dir( $namespace_sibling ) ) {
+		$namespace_sibling = \substr( $destination, 0, -\strlen( '.php' ) );
+		if ( \is_dir( $namespace_sibling ) ) {
 			throw new \InvalidArgumentException(
 				'Cannot create "' . \esc_html( $relative_path ) . '": "' . \esc_html( $namespace_sibling ) . '" already exists as a command '
 					. 'namespace and cannot also be used as a command name.'
@@ -124,7 +133,7 @@ return new class() extends MakeCommand {
 		}
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'command';
 	}
-};
+}

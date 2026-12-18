@@ -23,21 +23,20 @@ declare( strict_types=1 );
  * @return string
  */
 function zestry_generate_prompting_generators( string $root ): string {
-	$files  = glob( $root . '/resources/commands/make/*.php' );
+	$files  = zestry_make_command_files( $root );
 	$asking = array();
 
-	foreach ( false === $files ? array() : $files as $file ) {
+	foreach ( $files as $type => $file ) {
 		if ( ! preg_match( '/\$this->(ask|confirm)\(/', (string) file_get_contents( $file ) ) ) {
 			continue;
 		}
 
-		$type     = basename( $file, '.php' );
 		$asking[] = sprintf( '[`%s`](commands/make-%s.md)', $type, $type );
 	}
 
 	sort( $asking );
 
-	$total = false === $files ? 0 : count( $files );
+	$total = count( $files );
 
 	return sprintf(
 		'**%d of the %d generators ask for what you leave out** — %s. Give every option and none of'

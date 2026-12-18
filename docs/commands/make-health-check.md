@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/health-check.php.
+    Generated from src/DevTools/Make/MakeHealthCheck.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

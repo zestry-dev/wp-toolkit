@@ -16,6 +16,8 @@ namespace Zestry\WPToolkit\DevTools\Tools;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+use Zestry\WPToolkit\DevTools\Make\MakeDebugSection;
+use Zestry\WPToolkit\DevTools\Make\MakeHealthCheck;
 
 /**
  * The development tooling of the `site-health` module.
@@ -40,5 +42,14 @@ class SiteHealthDevTools extends ModuleDevTools {
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * The `wp zt make` types that write this module's files.
+	 *
+	 * @return array<int, class-string<\Zestry\WPToolkit\DevTools\Abstracts\MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array( MakeHealthCheck::class, MakeDebugSection::class );
 	}
 }

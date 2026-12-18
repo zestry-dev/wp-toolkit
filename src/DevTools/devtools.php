@@ -22,12 +22,16 @@ use Zestry\WPToolkit\DevTools\Tools\CLIDevTools;
 use Zestry\WPToolkit\DevTools\Tools\CronDevTools;
 use Zestry\WPToolkit\DevTools\Tools\FieldsDevTools;
 use Zestry\WPToolkit\DevTools\Tools\IconsLibraryDevTools;
+use Zestry\WPToolkit\DevTools\Tools\KernelDevTools;
 use Zestry\WPToolkit\DevTools\Tools\MetaBoxesDevTools;
 use Zestry\WPToolkit\DevTools\Tools\MigrationsDevTools;
 use Zestry\WPToolkit\DevTools\Tools\PostTypesDevTools;
 use Zestry\WPToolkit\DevTools\Tools\QueueDevTools;
 use Zestry\WPToolkit\DevTools\Tools\RestApiDevTools;
 use Zestry\WPToolkit\DevTools\Tools\SiteHealthDevTools;
+use Zestry\WPToolkit\DevTools\Tools\ValidationDevTools;
+use Zestry\WPToolkit\DevTools\Tools\ViewsDevTools;
+use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\Modules\Abilities\Abilities;
 use Zestry\WPToolkit\Modules\AdminPages\AdminPages;
 use Zestry\WPToolkit\Modules\Ajax\Ajax;
@@ -43,12 +47,15 @@ use Zestry\WPToolkit\Modules\PostTypes\PostTypes;
 use Zestry\WPToolkit\Modules\Queue\Queue;
 use Zestry\WPToolkit\Modules\RestApi\RestApi;
 use Zestry\WPToolkit\Modules\SiteHealth\SiteHealth;
+use Zestry\WPToolkit\Modules\Validation\Validation;
+use Zestry\WPToolkit\Modules\Views;
 
 /**
  * Each module's development tooling: module class => its `ModuleDevTools` class.
  *
  * The `wp zt` commands ask every class here for its part. A module absent from
- * the map has no tooling, and the commands skip it.
+ * the map has no tooling, and the commands skip it. `Plugin` stands for the
+ * kernel, which owns the `make` types no module does.
  *
  * A plugin's own `.dev-tools.config.php` has the same shape. Its entries add to
  * this map, or replace an entry for the same module.
@@ -59,6 +66,7 @@ use Zestry\WPToolkit\Modules\SiteHealth\SiteHealth;
  * never copies.
  */
 return array(
+	Plugin::class       => KernelDevTools::class,
 	Abilities::class    => AbilitiesDevTools::class,
 	AdminPages::class   => AdminPagesDevTools::class,
 	Ajax::class         => AjaxDevTools::class,
@@ -74,4 +82,6 @@ return array(
 	Queue::class        => QueueDevTools::class,
 	RestApi::class      => RestApiDevTools::class,
 	SiteHealth::class   => SiteHealthDevTools::class,
+	Validation::class   => ValidationDevTools::class,
+	Views::class        => ViewsDevTools::class,
 );

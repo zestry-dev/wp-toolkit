@@ -38,6 +38,7 @@ use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\Diff;
 use Zestry\WPToolkit\DevTools\Formatter;
 use Zestry\WPToolkit\DevTools\GitIgnore;
+use Zestry\WPToolkit\DevTools\MakeCommands;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ParentClass;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
@@ -86,6 +87,7 @@ if ( ! function_exists( 'zestry_devtool' ) ) {
 						// ready to be given commands.
 						'init' => array(
 							CLI::class,
+							MakeCommands::class,
 						),
 					)
 				);

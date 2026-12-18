@@ -1,24 +1,31 @@
 <?php
 
 /**
- * Devtool command: `wp zt make abstract <name>`.
+ * DevTools command: `wp zt make abstract`
  *
- * Generates the intermediate abstract a plugin grows once it has more than a
- * handful of files of one kind -- the class holding what every one of them
- * shares. `wp zt make <type> --extends=` is what then points a generated
- * file at it.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\Copier;
+use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\ParentClass;
-use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make abstract <name>`: generates an abstract class that files of one kind extend.
+ */
+final class MakeAbstract extends MakeCommand {
 
 	/**
 	 * Generate an intermediate abstract of your own.
@@ -103,14 +110,14 @@ return new class() extends MakeCommand {
 		$segments = $this->get_name_segments( $name );
 
 		$values = array(
-			'class_name'      => (string) array_pop( $segments ),
+			'class_name'      => (string) \array_pop( $segments ),
 			'class_namespace' => $this->get_abstract_namespace( $segments ),
 			'type'            => (string) $this->get_flag( $assoc_args, 'for', '<type>' ),
 			'parent_import'   => '',
 			'extends'         => '',
 		);
 
-		return array_merge( $values, $this->get_inheritance( $assoc_args ) );
+		return \array_merge( $values, $this->get_inheritance( $assoc_args ) );
 	}
 
 	protected function get_stub(): string {
@@ -127,7 +134,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	protected function get_default_dir( array $config ): string {
-		return trim( $config['root'], '/\\' ) . '/Abstracts';
+		return \trim( $config['root'], '/\\' ) . '/Abstracts';
 	}
 
 	/**
@@ -154,7 +161,7 @@ return new class() extends MakeCommand {
 	 */
 	protected function after_write( string $name, string $plugin_root, array $config ): void {
 		$this->log(
-			sprintf( 'Point a file at it with `wp zt make <type> <name> --extends=%s`.', basename( str_replace( '\\', '/', $name ) ) )
+			\sprintf( 'Point a file at it with `wp zt make <type> <name> --extends=%s`.', \basename( \str_replace( '\\', '/', $name ) ) )
 		);
 	}
 
@@ -184,7 +191,7 @@ return new class() extends MakeCommand {
 			return array();
 		}
 
-		$root = rtrim( $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() )['namespace'], '\\' );
+		$root = \rtrim( $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() )['namespace'], '\\' );
 
 		$parent = null !== $for
 			? $this->get_base_of_type( $for, $root )
@@ -196,7 +203,7 @@ return new class() extends MakeCommand {
 
 		return array(
 			'parent_import' => "\nuse " . $parent . ";\n",
-			'extends'       => ' extends ' . substr( (string) strrchr( '\\' . $parent, '\\' ), 1 ),
+			'extends'       => ' extends ' . \substr( (string) \strrchr( '\\' . $parent, '\\' ), 1 ),
 		);
 	}
 
@@ -208,20 +215,19 @@ return new class() extends MakeCommand {
 	 * @return string|null The class name, or null once the reason has been reported.
 	 */
 	private function get_base_of_type( string $type, string $root ): ?string {
-		$file = $this->with( Path::class )->get_plugin_path( 'resources/commands/make/' . $type . '.php' );
+		$commands = $this->with( DevToolsMap::class )->get_make_commands( $this->with( ConsumerPlugin::class )->get_plugin_root() );
 
-		if ( ! is_file( $file ) ) {
-			$this->error( sprintf( 'There is no `make %s`, so it has no base class to extend.', $type ) );
+		if ( ! isset( $commands[ $type ] ) ) {
+			$this->error( \sprintf( 'There is no `make %s`, so it has no base class to extend.', $type ) );
 
 			return null;
 		}
 
-		$command = require $file;
-		$base    = $command instanceof MakeCommand ? $command->get_base_class() : null;
+		$base = ( new $commands[ $type ]() )->get_base_class();
 
 		if ( null === $base ) {
 			$this->error(
-				sprintf( '`make %s` does not generate a class that extends anything, so there is nothing to extend.', $type )
+				\sprintf( '`make %s` does not generate a class that extends anything, so there is nothing to extend.', $type )
 			);
 
 			return null;
@@ -261,12 +267,12 @@ return new class() extends MakeCommand {
 	 */
 	private function get_abstract_namespace( array $segments ): string {
 		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
-		$namespace = rtrim( $config['namespace'], '\\' ) . '\\Abstracts';
+		$namespace = \rtrim( $config['namespace'], '\\' ) . '\\Abstracts';
 
 		foreach ( $segments as $segment ) {
-			if ( 1 !== preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {
+			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {
 				$this->error(
-					sprintf( '"%s" is not a valid namespace segment, so PSR-4 cannot map it to a directory.', $segment )
+					\sprintf( '"%s" is not a valid namespace segment, so PSR-4 cannot map it to a directory.', $segment )
 				);
 			}
 
@@ -276,7 +282,7 @@ return new class() extends MakeCommand {
 		return $namespace;
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'abstract';
 	}
-};
+}

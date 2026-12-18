@@ -16,6 +16,7 @@ namespace Zestry\WPToolkit\DevTools\Tools;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+use Zestry\WPToolkit\DevTools\Make\MakeRoute;
 
 /**
  * The development tooling of the `rest-api` module.
@@ -41,5 +42,14 @@ class RestApiDevTools extends ModuleDevTools {
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * The `wp zt make` types that write this module's files.
+	 *
+	 * @return array<int, class-string<\Zestry\WPToolkit\DevTools\Abstracts\MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array( MakeRoute::class );
 	}
 }

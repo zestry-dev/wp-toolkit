@@ -316,7 +316,7 @@ function zestry_check_cheat_sheet_flags( string $root, array $pages ): array {
 		}
 	}
 
-	foreach ( zestry_command_files( $root ) as $file ) {
+	foreach ( zestry_command_files( $root ) as $command => $file ) {
 		$source = (string) file_get_contents( $file );
 		$flags  = array();
 
@@ -326,8 +326,8 @@ function zestry_check_cheat_sheet_flags( string $root, array $pages ): array {
 
 		$relative = substr( $file, strlen( $root ) + 1 );
 
-		// `resources/commands/add/module.php` documents `docs/commands/add-module.md`.
-		$page = str_replace( '/', '-', substr( $relative, strlen( 'resources/commands/' ), -strlen( '.php' ) ) ) . '.md';
+		// `make route` documents `docs/commands/make-route.md`.
+		$page = str_replace( ' ', '-', $command ) . '.md';
 
 		/*
 		 * A command with no row at all is the failure this guard exists to
@@ -387,14 +387,20 @@ function zestry_check_cheat_sheet_flags( string $root, array $pages ): array {
  * synopsis and its own row on the cheat sheet.
  *
  * @param string $root Absolute path to the repository root.
- * @return string[] Absolute paths.
+ * @return array<string, string> Command after `wp zt`, such as `make route` => absolute path.
  */
 function zestry_command_files( string $root ): array {
-	return array_merge(
-		glob( $root . '/resources/commands/*.php' ) ?: array(),
-		glob( $root . '/resources/commands/make/*.php' ) ?: array(),
-		glob( $root . '/resources/commands/migrations/*.php' ) ?: array()
-	);
+	$files = array();
+
+	foreach ( array_merge( glob( $root . '/resources/commands/*.php' ) ?: array(), glob( $root . '/resources/commands/migrations/*.php' ) ?: array() ) as $file ) {
+		$files[ str_replace( '/', ' ', substr( $file, strlen( $root . '/resources/commands/' ), -strlen( '.php' ) ) ) ] = $file;
+	}
+
+	foreach ( zestry_make_command_files( $root ) as $type => $file ) {
+		$files[ 'make ' . $type ] = $file;
+	}
+
+	return $files;
 }
 
 /**
@@ -622,13 +628,7 @@ function zestry_check_block_php_field( array $pages ): array {
  * @return string[] Problems found.
  */
 function zestry_check_make_types( string $root, array $pages ): array {
-	$types = array();
-
-	foreach ( glob( $root . '/resources/commands/make/*.php' ) ?: array() as $file ) {
-		$types[] = basename( $file, '.php' );
-	}
-
-	sort( $types );
+	$types = array_keys( zestry_make_command_files( $root ) );
 
 	$problems = array();
 	$indexes  = array( 'docs/cheat-sheet.md', 'docs/commands/README.md' );
@@ -652,9 +652,8 @@ function zestry_check_make_types( string $root, array $pages ): array {
 			}
 
 			$problems[] = sprintf(
-				'%s — documents `wp zt make %s`, which does not exist (no commands/make/%s.php)',
+				'%s — documents `wp zt make %s`, which does not exist (no class in src/DevTools/Make/ returns it from get_type())',
 				$relative,
-				$type,
 				$type
 			);
 		}

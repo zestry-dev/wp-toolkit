@@ -16,6 +16,7 @@ namespace Zestry\WPToolkit\DevTools\Tools;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+use Zestry\WPToolkit\DevTools\Make\MakeAction;
 
 /**
  * The development tooling of the `ajax` module.
@@ -41,5 +42,14 @@ class AjaxDevTools extends ModuleDevTools {
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * The `wp zt make` types that write this module's files.
+	 *
+	 * @return array<int, class-string<\Zestry\WPToolkit\DevTools\Abstracts\MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array( MakeAction::class );
 	}
 }

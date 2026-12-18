@@ -177,16 +177,21 @@ function zestry_generate_command_pages( string $root ): int {
 
 	foreach ( $directory as $file ) {
 		if ( $file->isFile() && 'php' === $file->getExtension() ) {
-			$files[] = $file->getPathname();
+			$files[ substr( $file->getPathname(), strlen( $commands_dir ) + 1 ) ] = $file->getPathname();
 		}
 	}
 
-	sort( $files );
+	// The `make` types are classes the DevTools map lists, not files here.
+	// Each is placed as though it were `make/{type}.php`, which is its page and its group.
+	foreach ( zestry_make_command_files( $root ) as $type => $path ) {
+		$files[ 'make/' . $type . '.php' ] = $path;
+	}
+
+	ksort( $files );
 
 	$index = array();
 
-	foreach ( $files as $path ) {
-		$relative = substr( $path, strlen( $commands_dir ) + 1 );
+	foreach ( $files as $relative => $path ) {
 		$source   = (string) file_get_contents( $path );
 		$docblock = zestry_docblock_before( $source, 'public function handle\(' );
 
@@ -199,7 +204,7 @@ function zestry_generate_command_pages( string $root ): int {
 		$sections = zestry_parse_command_sections( $docblock );
 		$slug     = str_replace( '/', '-', substr( $relative, 0, -4 ) );
 
-		$page = zestry_generated_banner( 'resources/commands/' . $relative );
+		$page = zestry_generated_banner( substr( $path, strlen( $root ) + 1 ) );
 
 		$page[] = '# ' . $command;
 		$page[] = '';

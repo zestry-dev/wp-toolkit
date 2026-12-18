@@ -1,17 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make migration <name>`.
+ * DevTools command: `wp zt make migration`
  *
- * Generates a new, timestamp-prefixed database migration stub into a project
- * already set up with `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make migration <name>`: generates a database migration, named with a timestamp.
+ */
+final class MakeMigration extends MakeCommand {
 
 	/**
 	 * Generate a new database migration.
@@ -77,7 +86,7 @@ return new class() extends MakeCommand {
 	 * @return string The plugin-relative path, e.g. `resources/migrations/20260115120000-create-books-table.php`.
 	 */
 	protected function get_destination_path( string $dir, string $name ): string {
-		return trim( $dir, '/\\' ) . '/' . gmdate( 'YmdHis' ) . '-' . $name . '.php';
+		return \trim( $dir, '/\\' ) . '/' . \gmdate( 'YmdHis' ) . '-' . $name . '.php';
 	}
 
 	protected function get_stub(): string {
@@ -88,7 +97,7 @@ return new class() extends MakeCommand {
 		return 'resources/migrations';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'migration';
 	}
-};
+}

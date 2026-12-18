@@ -10,7 +10,6 @@
 declare( strict_types=1 );
 
 use Zestry\WPToolkit\Kernel\Helpers\Str;
-use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\Copier;
@@ -234,7 +233,7 @@ return new class() extends Command {
 		$registry  = Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
 		$namespace = Copier::get_target_namespace( $config['namespace'] );
 		$root      = Str::join_path( $plugin_root, trim( $config['root'], '/\\' ) );
-		$makers    = $this->get_make_types( $config );
+		$makers    = $this->get_make_types( $plugin_root, $config );
 
 		$entries = array();
 
@@ -675,39 +674,28 @@ return new class() extends Command {
 	/**
 	 * Each `wp zt make` type, keyed by the directory it writes into.
 	 *
-	 * The method reads each type off its generator. Every type is one file in
-	 * `resources/commands/make/`, and each knows its own word and destination.
+	 * The types are the ones the DevTools map lists, so a type a plugin adds
+	 * shows here too. Each knows its own destination.
 	 *
-	 * The method requires the files itself and does not use what the CLI module
-	 * loaded. Each file returns `new class() extends MakeCommand`. Requiring one
-	 * twice makes a second instance and no redeclaration.
-	 *
-	 * The cost is one extra object, and the method depends on nothing having run
-	 * first.
-	 *
-	 * @param array{namespace: string, root: string} $config The project's zestry.json.
+	 * @param string                                 $plugin_root Absolute path to the plugin root.
+	 * @param array{namespace: string, root: string} $config      The project's zestry.json.
 	 * @return array<string, string> Directory => the `make` word writing into it.
 	 */
-	private function get_make_types( array $config ): array {
-		$files = glob( $this->with( Path::class )->get_plugin_path( 'resources/commands/make' ) . '/*.php' );
+	private function get_make_types( string $plugin_root, array $config ): array {
+		try {
+			$commands = $this->with( DevToolsMap::class )->get_make_commands( $plugin_root );
+		} catch ( \RuntimeException $exception ) {
+			$this->warning( $exception->getMessage() );
+			$commands = $this->with( DevToolsMap::class )->get_make_commands( null );
+		}
+
 		$types = array();
 
-		foreach ( false === $files ? array() : $files as $file ) {
-			$command = require $file;
-
-			if ( ! $command instanceof MakeCommand ) {
-				continue;
-			}
-
-			$reflection = new \ReflectionObject( $command );
-
-			$word = $reflection->getMethod( 'get_type' );
-			$dir  = $reflection->getMethod( 'get_default_dir' );
-
-			$word->setAccessible( true );
+		foreach ( $commands as $type => $class_name ) {
+			$dir = new \ReflectionMethod( $class_name, 'get_default_dir' );
 			$dir->setAccessible( true );
 
-			$types[ trim( (string) $dir->invoke( $command, $config ), '/\\' ) ] = (string) $word->invoke( null );
+			$types[ trim( (string) $dir->invoke( new $class_name(), $config ), '/\\' ) ] = $type;
 		}
 
 		return $types;

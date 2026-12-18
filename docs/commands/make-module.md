@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/module.php.
+    Generated from src/DevTools/Make/MakeModule.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

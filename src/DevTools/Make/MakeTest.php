@@ -1,14 +1,19 @@
 <?php
 
 /**
- * Devtool command: `wp zt make test <name>`.
+ * DevTools command: `wp zt make test`
  *
- * Generates one test: a PHPUnit class extending the suite `wp zt init` writes,
- * or a Jest test for a script. Given a source file, the test lands at the path
- * that mirrors it.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
@@ -16,7 +21,10 @@ use Zestry\WPToolkit\DevTools\TestMirror;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make test <name>`: generates a PHPUnit or Jest test.
+ */
+final class MakeTest extends MakeCommand {
 
 	/**
 	 * Where the suite's base test case sits, relative to the plugin root.
@@ -265,7 +273,7 @@ return new class() extends MakeCommand {
 		return \is_array( $data ) && isset( $data['scripts']['test:unit'] );
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'test';
 	}
-};
+}

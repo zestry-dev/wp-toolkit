@@ -1,17 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make job <name>`.
+ * DevTools command: `wp zt make job`
  *
- * Generates a new background job stub into a project already set up with
- * `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make job <name>`: generates a background job for the queue.
+ */
+final class MakeJob extends MakeCommand {
 
 	/**
 	 * Generate a new background job.
@@ -88,7 +97,7 @@ return new class() extends MakeCommand {
 		return 'resources/jobs';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'job';
 	}
-};
+}

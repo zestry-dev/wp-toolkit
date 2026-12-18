@@ -1,14 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make meta-box <name>`.
+ * DevTools command: `wp zt make meta-box`
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make meta-box <name>`: generates a meta box.
+ */
+final class MakeMetaBox extends MakeCommand {
 
 	/**
 	 * Generate a meta box for the post or comment edit screen.
@@ -61,7 +73,7 @@ return new class() extends MakeCommand {
 		return 'resources/meta-boxes';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'meta-box';
 	}
-};
+}

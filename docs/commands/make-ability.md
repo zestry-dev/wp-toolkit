@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/ability.php.
+    Generated from src/DevTools/Make/MakeAbility.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

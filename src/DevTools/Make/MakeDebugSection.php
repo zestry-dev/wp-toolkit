@@ -1,14 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make debug-section <name>`.
+ * DevTools command: `wp zt make debug-section`
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make debug-section <name>`: generates a section on the Site Health Info tab.
+ */
+final class MakeDebugSection extends MakeCommand {
 
 	/**
 	 * Generate a Site Health debug section.
@@ -62,7 +74,7 @@ return new class() extends MakeCommand {
 		return 'resources/debug-sections';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'debug-section';
 	}
-};
+}

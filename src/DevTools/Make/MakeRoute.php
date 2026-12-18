@@ -1,16 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make route <name>`.
+ * DevTools command: `wp zt make route`
  *
- * Generates a new REST route stub into a project already set up with `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make route <name>`: generates a REST route.
+ */
+final class MakeRoute extends MakeCommand {
 
 	/**
 	 * Generate a new REST route.
@@ -77,10 +87,10 @@ return new class() extends MakeCommand {
 		$valid_methods = array( 'get', 'post', 'put', 'patch', 'delete' );
 
 		$method = $this->get_flag( $assoc_args, 'method', null )
-			?? $this->ask( 'HTTP method (' . implode( ', ', $valid_methods ) . '):', 'get' );
-		$method = strtolower( $method );
+			?? $this->ask( 'HTTP method (' . \implode( ', ', $valid_methods ) . '):', 'get' );
+		$method = \strtolower( $method );
 
-		if ( ! in_array( $method, $valid_methods, true ) ) {
+		if ( ! \in_array( $method, $valid_methods, true ) ) {
 			$this->warning( 'Invalid method "' . $method . '", defaulting to "get".' );
 			$method = 'get';
 		}
@@ -93,7 +103,7 @@ return new class() extends MakeCommand {
 
 		return array(
 			'method'       => $method,
-			'method_upper' => strtoupper( $method ),
+			'method_upper' => \strtoupper( $method ),
 			'version'      => $version,
 			'pattern'      => $pattern,
 		);
@@ -107,7 +117,7 @@ return new class() extends MakeCommand {
 		return 'resources/routes';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'route';
 	}
-};
+}

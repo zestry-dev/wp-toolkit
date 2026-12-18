@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/post-type.php.
+    Generated from src/DevTools/Make/MakePostType.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

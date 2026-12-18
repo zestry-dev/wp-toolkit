@@ -32,8 +32,9 @@ use Zestry\WPToolkit\Modules\Path;
 /**
  * MakeCommand class.
  *
- * The flow shared by every `wp zt make <type> <name>` subcommand (see the
- * concrete classes under `resources/commands/make/`).
+ * The flow shared by every `wp zt make <type> <name>` subcommand. The
+ * toolkit's own are in `src/DevTools/Make/`. A module's DevTools class lists
+ * the ones it adds, in `get_make_commands()`.
  *
  * The command does these steps:
  *
@@ -508,7 +509,7 @@ abstract class MakeCommand extends Command {
 	 * rendered. An override can prompt with `$this->ask()` only when the
 	 * matching flag was not given.
 	 *
-	 * By default it adds nothing. See `resources/commands/make/route.php`.
+	 * By default it adds nothing. See `MakeRoute`.
 	 *
 	 * @param string $name       The local name given on the command line.
 	 * @param array  $assoc_args WP-CLI's named arguments.
@@ -592,8 +593,9 @@ abstract class MakeCommand extends Command {
 	 *
 	 * A subcommand with more naming rules overrides this and checks them. It then
 	 * calls the parent implementation.
-	 * resources/commands/make/command.php adds the leaf/namespace rule for command
-	 * names. {@see \Zestry\WPToolkit\Modules\CLI\CLI} enforces that rule.
+	 *
+	 * `MakeCliCommand` adds the leaf/namespace rule for command names.
+	 * {@see \Zestry\WPToolkit\Modules\CLI\CLI} enforces that rule.
 	 *
 	 * @param string $plugin_root   Absolute path to the consuming plugin's root.
 	 * @param string $relative_path The plugin-relative destination path, for error messages.
@@ -886,13 +888,12 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The `wp zt make <type>` word this subcommand registers under.
 	 *
-	 * The method only composes the usage message when no name is given. The word itself
-	 * comes from the subcommand's filename under `resources/commands/make/`
-	 * (see {@see \Zestry\WPToolkit\Modules\CLI\CLI}).
+	 * The DevTools register the subcommand as `wp zt make` followed by this word.
+	 * Two types with one word are refused.
 	 *
 	 * @return string
 	 */
-	abstract protected static function get_type(): string;
+	abstract public static function get_type(): string;
 
 	/**
 	 * The text domain a generated file's translatable strings carry.

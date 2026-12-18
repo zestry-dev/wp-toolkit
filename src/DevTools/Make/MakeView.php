@@ -1,14 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make view <name>`.
+ * DevTools command: `wp zt make view`
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make view <name>`: generates a view template.
+ */
+final class MakeView extends MakeCommand {
 
 	/**
 	 * Generate a view template.
@@ -55,7 +67,7 @@ return new class() extends MakeCommand {
 		return 'resources/views';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'view';
 	}
-};
+}

@@ -26,7 +26,7 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * and `doctor` collects every module's problems. A module without tooling is
  * skipped.
  *
- * Every method has an empty default, so a class overrides only the parts it has.
+ * Every part has an empty default, so a class overrides only the parts it has.
  *
  * The module passed in is the plugin's live instance. It is usually the plugin's
  * copy of the toolkit class, so `instanceof` against this package's class is
@@ -74,6 +74,18 @@ abstract class ModuleDevTools implements PluginAware {
 	public function get_problems( object $module ): array {
 		unset( $module );
 
+		return array();
+	}
+
+	/**
+	 * The `wp zt make` types this module adds, each a `MakeCommand` subclass.
+	 *
+	 * Each class registers as `wp zt make <type>`, where the type is its
+	 * `get_type()`. Its `handle()` docblock is what `wp help` prints.
+	 *
+	 * @return array<int, class-string<MakeCommand>>
+	 */
+	public function get_make_commands(): array {
 		return array();
 	}
 

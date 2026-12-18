@@ -1,15 +1,19 @@
 <?php
 
 /**
- * Devtool command: `wp zt make module <name>`.
+ * DevTools command: `wp zt make module`
  *
- * Generates a new, plain consumer Module -- one you write yourself (in the
- * spirit of Options/Log/Assets), not one of the file-based discovery
- * conventions (action/page/command/schedule/route/post-type/taxonomy) the
- * other `make` types generate.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
@@ -17,7 +21,10 @@ use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make module <name>`: generates a module of the plugin's own.
+ */
+final class MakeModule extends MakeCommand {
 
 	/**
 	 * Whether `--bootable` was given, read by {@see after_write()}.
@@ -130,7 +137,7 @@ return new class() extends MakeCommand {
 		$this->bootable = $bootable;
 
 		return array(
-			'class_name'      => (string) array_pop( $segments ),
+			'class_name'      => (string) \array_pop( $segments ),
 			'class_namespace' => $this->get_generated_namespace( $segments ),
 			'bootable_import' => $bootable ? 'use ' . $this->get_copied_namespace() . "\\Kernel\\Contracts\\Bootable;\n" : '',
 			'bootable_clause' => $bootable ? ' implements Bootable' : '',
@@ -158,7 +165,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	protected function get_default_dir( array $config ): string {
-		return trim( $config['root'], '/\\' ) . '/Modules';
+		return \trim( $config['root'], '/\\' ) . '/Modules';
 	}
 
 	/**
@@ -200,7 +207,7 @@ return new class() extends MakeCommand {
 	private function get_copied_namespace(): string {
 		$config = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
 
-		return Copier::get_target_namespace( rtrim( $config['namespace'], '\\' ) );
+		return Copier::get_target_namespace( \rtrim( $config['namespace'], '\\' ) );
 	}
 
 	/**
@@ -209,7 +216,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	private function get_boot_method(): string {
-		return implode(
+		return \implode(
 			"\n",
 			array(
 				"\t/**",
@@ -228,7 +235,7 @@ return new class() extends MakeCommand {
 		);
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'module';
 	}
-};
+}

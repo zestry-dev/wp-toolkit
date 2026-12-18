@@ -1,17 +1,29 @@
 <?php
 
 /**
- * Devtool command: `wp zt make script <name>`.
+ * DevTools command: `wp zt make script`
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\DevTools\StubRenderer;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make script <name>`: generates a script entry or a shared package.
+ */
+final class MakeScript extends MakeCommand {
 
 	/**
 	 * Whether this run writes a shared package rather than an entry.
@@ -160,11 +172,11 @@ return new class() extends MakeCommand {
 		 * handle into every importer's `.asset.php`. A second copy here could
 		 * disagree with the one that counts.
 		 */
-		$wordpress = sprintf( "{\n\t\t\"kind\": \"%s\"\n\t}", $kind );
+		$wordpress = \sprintf( "{\n\t\t\"kind\": \"%s\"\n\t}", $kind );
 
 		$loading = 'script' === $kind
-			? sprintf( 'WordPress loads it as the `%s_shared-%s` script handle.', $slug, $name )
-			: sprintf( 'WordPress loads it as the `@%s/%s` module.', $slug, $name );
+			? \sprintf( 'WordPress loads it as the `%s_shared-%s` script handle.', $slug, $name )
+			: \sprintf( 'WordPress loads it as the `@%s/%s` module.', $slug, $name );
 
 		return array(
 			'slug'            => $slug,
@@ -199,7 +211,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	protected function get_destination_path( string $dir, string $name ): string {
-		return trim( $dir, '/\\' ) . '/' . $name;
+		return \trim( $dir, '/\\' ) . '/' . $name;
 	}
 
 	protected function get_stub(): string {
@@ -284,7 +296,7 @@ return new class() extends MakeCommand {
 		return $this->kind;
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'script';
 	}
-};
+}

@@ -5,7 +5,10 @@ declare( strict_types=1 );
 namespace Zestry\WPToolkit\Tests\Integration\DevTools;
 
 use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
+use Zestry\WPToolkit\DevTools\Make\MakeRoute;
+use Zestry\WPToolkit\DevTools\MakeCommands;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Plugin;
@@ -346,6 +349,128 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
+	 * The toolkit's 23 types, each keyed by the word its class gives.
+	 */
+	public function test_the_toolkit_map_lists_every_make_type_once(): void {
+		$commands = $this->map()->get_make_commands( null );
+
+		$this->assertCount( 23, $commands );
+
+		foreach ( $commands as $type => $class_name ) {
+			$this->assertSame( $type, $class_name::get_type() );
+		}
+
+		$this->assertSame( MakeRoute::class, $commands['route'] );
+		$this->assertSame( \Zestry\WPToolkit\DevTools\Make\MakeModule::class, $commands['module'] );
+	}
+
+	public function test_a_plugin_map_adds_its_own_make_type(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+
+		$commands = $this->map()->get_make_commands( $this->target_dir );
+
+		$this->assertSame( ToolsTestMakeReport::class, $commands['report'] );
+		$this->assertArrayHasKey( 'route', $commands );
+	}
+
+	/**
+	 * Replacing a module's tooling replaces the types it listed.
+	 */
+	public function test_replacing_a_modules_tooling_replaces_its_make_types(): void {
+		$this->write_config( "'Acme\\\\Plugin\\\\Core\\\\Modules\\\\RestApi\\\\RestApi' => \\" . ToolsTestReportsDevTools::class . '::class' );
+
+		$commands = $this->map()->get_make_commands( $this->target_dir );
+
+		$this->assertArrayNotHasKey( 'route', $commands );
+		$this->assertArrayHasKey( 'report', $commands );
+	}
+
+	public function test_two_make_types_with_one_word_throw(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestDuplicateDevTools::class . '::class' );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'Two `make` types are named "route"' );
+
+		$this->map()->get_make_commands( $this->target_dir );
+	}
+
+	public function test_a_make_type_that_is_not_a_make_command_throws(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestBrokenDevTools::class . '::class' );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'which is not a class extending' );
+
+		$this->map()->get_make_commands( $this->target_dir );
+	}
+
+	/**
+	 * `wp zt make <type>` is registered from the map, the plugin's own types included.
+	 */
+	public function test_each_make_type_is_registered_as_a_command(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+
+		$names = $this->registered_make_commands();
+
+		$this->assertContains( 'zestry-tools-devtools make route', $names );
+		$this->assertContains( 'zestry-tools-devtools make report', $names );
+		$this->assertCount( 24, $names );
+	}
+
+	/**
+	 * A broken plugin map must not stop every `wp` command.
+	 */
+	public function test_a_broken_plugin_map_still_registers_the_toolkit_types(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestDuplicateDevTools::class . '::class' );
+
+		$names = $this->registered_make_commands();
+
+		$this->assertCount( 23, $names );
+		$this->assertContains( 'warning', array_column( \WP_CLI::$calls, 0 ) );
+	}
+
+	/**
+	 * The `make` column of `describe` comes from the map.
+	 */
+	public function test_describe_reads_each_folders_make_type_from_the_map(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+
+		$this->describe( array(), array( 'format' => 'json' ) );
+		$rows = array_column( $this->last_items(), null, 'name' );
+
+		$this->assertSame( 'route', $rows['rest-api']['make'] );
+	}
+
+	/**
+	 * Register the make commands from the plugin's folder, as WP-CLI would.
+	 *
+	 * @return string[] The command names registered.
+	 */
+	private function registered_make_commands(): array {
+		\WP_CLI::reset();
+
+		$devtools = $this->devtools();
+
+		$previous_cwd = (string) getcwd();
+		chdir( $this->target_dir );
+
+		try {
+			$devtools->get( MakeCommands::class )->register_make_commands();
+		} finally {
+			chdir( $previous_cwd );
+		}
+
+		$names = array();
+
+		foreach ( \WP_CLI::$calls as $call ) {
+			if ( 'add_command' === $call[0] && str_contains( (string) $call[1], ' make ' ) ) {
+				$names[] = (string) $call[1];
+			}
+		}
+
+		return $names;
+	}
+
+	/**
 	 * Build the plugin, start it and publish it as the running one.
 	 *
 	 * @param bool                    $extras   Whether to add the `extras` layer.
@@ -605,5 +730,91 @@ final class ToolsTestReportsDevTools extends ModuleDevTools {
 		unset( $module );
 
 		return array( $this->row( 'report', 'weekly' ) );
+	}
+
+	/**
+	 * One make type of its own.
+	 *
+	 * @return array<int, class-string<MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array( ToolsTestMakeReport::class );
+	}
+}
+
+/**
+ * A `make` type a plugin adds.
+ */
+final class ToolsTestMakeReport extends MakeCommand {
+
+	/**
+	 * Generate a report.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Flags.
+	 * @return void
+	 */
+	public function handle( array $args, array $assoc_args ): void {
+		parent::handle( $args, $assoc_args );
+	}
+
+	/**
+	 * The word after `make`.
+	 *
+	 * @return string
+	 */
+	public static function get_type(): string {
+		return 'report';
+	}
+
+	/**
+	 * The stub.
+	 *
+	 * @return string
+	 */
+	protected function get_stub(): string {
+		return 'module.php.stub';
+	}
+
+	/**
+	 * Where reports go.
+	 *
+	 * @param array $config The project's zestry.json.
+	 * @return string
+	 */
+	protected function get_default_dir( array $config ): string {
+		unset( $config );
+
+		return 'resources/reports';
+	}
+}
+
+/**
+ * Tooling listing a type whose word the toolkit already uses.
+ */
+final class ToolsTestDuplicateDevTools extends ModuleDevTools {
+
+	/**
+	 * A second `route`.
+	 *
+	 * @return array<int, class-string<MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array( MakeRoute::class );
+	}
+}
+
+/**
+ * Tooling listing a class that is not a `make` type.
+ */
+final class ToolsTestBrokenDevTools extends ModuleDevTools {
+
+	/**
+	 * Not a MakeCommand.
+	 *
+	 * @return array<int, string>
+	 */
+	public function get_make_commands(): array {
+		return array( ToolsTestReports::class );
 	}
 }

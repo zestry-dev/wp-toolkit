@@ -1,15 +1,19 @@
 <?php
 
 /**
- * Devtool command: `wp zt make block <name>`.
+ * DevTools command: `wp zt make block`
  *
- * Generates a new editor block into a project already set up with `wp zt init`.
- * Unlike every other `make` type this writes a directory rather than a single
- * file, since a block is a `block.json` plus the scripts, styles and optional
- * PHP it points at.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
@@ -17,7 +21,10 @@ use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\StubRenderer;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make block <name>`: generates an editor block, as a folder of files.
+ */
+final class MakeBlock extends MakeCommand {
 
 	/**
 	 * Whether the block renders in PHP, once resolved.
@@ -176,7 +183,7 @@ return new class() extends MakeCommand {
 		$dynamic = $this->resolve_dynamic( $assoc_args );
 		$view    = $this->resolve_view( $assoc_args );
 
-		$pascal = str_replace( ' ', '', $this->with( StubRenderer::class )->to_title( $name ) );
+		$pascal = \str_replace( ' ', '', $this->with( StubRenderer::class )->to_title( $name ) );
 
 		return array(
 			// WordPress validates a block name against /^[a-z0-9-]+\/[a-z0-9-]+$/,
@@ -191,7 +198,7 @@ return new class() extends MakeCommand {
 			'script_extension' => $this->uses_typescript( $assoc_args ) ? 'ts' : 'js',
 			'extra_supports'   => $this->get_extra_supports( $dynamic, $view ),
 			'extra_metadata'   => $this->get_extra_metadata( $dynamic, $view, $assoc_args ),
-			'save_import'      => sprintf(
+			'save_import'      => \sprintf(
 				"import { %s } from '@wordpress/block-editor';\n",
 				$dynamic ? 'InnerBlocks' : 'useBlockProps'
 			),
@@ -282,7 +289,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	protected function get_destination_path( string $dir, string $name ): string {
-		return trim( $dir, '/\\' ) . '/' . $name;
+		return \trim( $dir, '/\\' ) . '/' . $name;
 	}
 
 	protected function get_stub(): string {
@@ -329,10 +336,10 @@ return new class() extends MakeCommand {
 	private function get_block_namespace( array $config ): string {
 		$slug = $this->with( RuntimePlugin::class )->get_slug_or_default( $this->with( ConsumerPlugin::class )->get_plugin_root() );
 
-		return (string) preg_replace(
+		return (string) \preg_replace(
 			'/[^a-z0-9-]/',
 			'',
-			str_replace( '_', '-', strtolower( $slug ) )
+			\str_replace( '_', '-', \strtolower( $slug ) )
 		);
 	}
 
@@ -396,7 +403,7 @@ return new class() extends MakeCommand {
 				: 'none';
 		}
 
-		if ( ! in_array( $view, array( 'none', 'script', 'module' ), true ) ) {
+		if ( ! \in_array( $view, array( 'none', 'script', 'module' ), true ) ) {
 			$this->warning( 'Unknown --view value "' . $view . '", defaulting to "none".' );
 			$view = 'none';
 		}
@@ -454,7 +461,7 @@ return new class() extends MakeCommand {
 			$entries[] = "\t\t\"" . $this->get_php_field() . '": "file:./block.php"';
 		}
 
-		return array() === $entries ? '' : ",\n" . implode( ",\n", $entries );
+		return array() === $entries ? '' : ",\n" . \implode( ",\n", $entries );
 	}
 
 	/**
@@ -482,7 +489,7 @@ return new class() extends MakeCommand {
 			$fields[] = "\t\"viewScript\": \"file:./view." . $extension . '"';
 		}
 
-		return array() === $fields ? '' : ",\n" . implode( ",\n", $fields );
+		return array() === $fields ? '' : ",\n" . \implode( ",\n", $fields );
 	}
 
 	/**
@@ -519,7 +526,7 @@ return new class() extends MakeCommand {
 			. "\t),";
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'block';
 	}
-};
+}

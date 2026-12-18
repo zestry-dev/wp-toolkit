@@ -1,17 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make schedule <name>`.
+ * DevTools command: `wp zt make schedule`
  *
- * Generates a new cron schedule stub into a project already set up with
- * `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make schedule <name>`: generates a cron schedule.
+ */
+final class MakeSchedule extends MakeCommand {
 
 	/**
 	 * Generate a new cron schedule.
@@ -82,7 +91,7 @@ return new class() extends MakeCommand {
 		return 'resources/schedules';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'schedule';
 	}
-};
+}

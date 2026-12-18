@@ -1,19 +1,28 @@
 <?php
 
 /**
- * Devtool command: `wp zt make rule <name>`.
+ * DevTools command: `wp zt make rule`
  *
- * Generates a validation rule of the plugin's own -- an attribute that narrows
- * a property, used on any route, ability, action or class that declares one.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make rule <name>`: generates a validation rule of the plugin's own.
+ */
+final class MakeRule extends MakeCommand {
 
 	/**
 	 * Generate a validation rule of your own.
@@ -74,7 +83,7 @@ return new class() extends MakeCommand {
 		$segments = $this->get_name_segments( $name );
 
 		return array(
-			'class_name'      => (string) array_pop( $segments ),
+			'class_name'      => (string) \array_pop( $segments ),
 			'class_namespace' => $this->get_rule_namespace( $segments ),
 		);
 	}
@@ -90,7 +99,7 @@ return new class() extends MakeCommand {
 	 * @return string
 	 */
 	protected function get_default_dir( array $config ): string {
-		return trim( $config['root'], '/\\' ) . '/Rules';
+		return \trim( $config['root'], '/\\' ) . '/Rules';
 	}
 
 	/**
@@ -103,7 +112,7 @@ return new class() extends MakeCommand {
 	 */
 	protected function after_write( string $name, string $plugin_root, array $config ): void {
 		$this->log(
-			sprintf( 'Use it on a property as `#[%s]`.', basename( str_replace( '\\', '/', $name ) ) )
+			\sprintf( 'Use it on a property as `#[%s]`.', \basename( \str_replace( '\\', '/', $name ) ) )
 		);
 	}
 
@@ -115,12 +124,12 @@ return new class() extends MakeCommand {
 	 */
 	private function get_rule_namespace( array $segments ): string {
 		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
-		$namespace = rtrim( $config['namespace'], '\\' ) . '\\Rules';
+		$namespace = \rtrim( $config['namespace'], '\\' ) . '\\Rules';
 
 		foreach ( $segments as $segment ) {
-			if ( 1 !== preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {
+			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {
 				$this->error(
-					sprintf( '"%s" is not a valid namespace segment, so PSR-4 cannot map it to a directory.', $segment )
+					\sprintf( '"%s" is not a valid namespace segment, so PSR-4 cannot map it to a directory.', $segment )
 				);
 			}
 
@@ -130,7 +139,7 @@ return new class() extends MakeCommand {
 		return $namespace;
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'rule';
 	}
-};
+}

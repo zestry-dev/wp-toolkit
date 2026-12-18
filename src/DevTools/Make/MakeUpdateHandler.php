@@ -1,14 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make update-handler <name>`.
+ * DevTools command: `wp zt make update-handler`
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make update-handler <name>`: generates the plugin's update handler.
+ */
+final class MakeUpdateHandler extends MakeCommand {
 
 	/**
 	 * Generate an update handler.
@@ -83,7 +95,7 @@ return new class() extends MakeCommand {
 		$segments = $this->get_name_segments( $name );
 
 		return array(
-			'class_name'      => (string) array_pop( $segments ),
+			'class_name'      => (string) \array_pop( $segments ),
 			'class_namespace' => $this->get_generated_namespace( $segments ),
 		);
 	}
@@ -93,10 +105,10 @@ return new class() extends MakeCommand {
 	}
 
 	protected function get_default_dir( array $config ): string {
-		return trim( $config['root'], '/\\' ) . '/Modules';
+		return \trim( $config['root'], '/\\' ) . '/Modules';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'update-handler';
 	}
-};
+}

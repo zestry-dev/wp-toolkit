@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/debug-section.php.
+    Generated from src/DevTools/Make/MakeDebugSection.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

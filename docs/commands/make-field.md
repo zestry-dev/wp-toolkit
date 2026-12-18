@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/field.php.
+    Generated from src/DevTools/Make/MakeField.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

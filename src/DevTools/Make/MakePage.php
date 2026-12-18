@@ -1,12 +1,19 @@
 <?php
 
 /**
- * Devtool command: `wp zt make page <name>`.
+ * DevTools command: `wp zt make page`
  *
- * Generates a new admin page stub into a project already set up with `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\Copier;
@@ -14,7 +21,10 @@ use Zestry\WPToolkit\DevTools\Formatter;
 use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\DevTools\StubRenderer;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make page <name>`: generates an admin page and its template.
+ */
+final class MakePage extends MakeCommand {
 
 	/**
 	 * Whether a template is being written alongside the page class.
@@ -124,18 +134,18 @@ return new class() extends MakeCommand {
 			return;
 		}
 
-		$root     = rtrim( $plugin_root, '/\\' );
+		$root     = \rtrim( $plugin_root, '/\\' );
 		$relative = $this->views_dir . '/admin-pages/' . $name . '.php';
 		$target   = $root . '/' . $relative;
 
-		if ( file_exists( $target ) ) {
+		if ( \file_exists( $target ) ) {
 			$this->log( $relative . ' already exists -- left as it is.' );
 
 			return;
 		}
 
-		if ( ! is_dir( dirname( $target ) ) ) {
-			wp_mkdir_p( dirname( $target ) );
+		if ( ! \is_dir( \dirname( $target ) ) ) {
+			\wp_mkdir_p( \dirname( $target ) );
 		}
 
 		$contents = $this->with( StubRenderer::class )->render(
@@ -151,7 +161,7 @@ return new class() extends MakeCommand {
 			)
 		);
 
-		if ( false === file_put_contents( $target, $contents ) ) {
+		if ( false === \file_put_contents( $target, $contents ) ) {
 			$this->warning( 'Failed to write ' . $relative );
 
 			return;
@@ -177,7 +187,7 @@ return new class() extends MakeCommand {
 	protected function get_extra_values( string $name, array $assoc_args ): array {
 		// WP-CLI negates a declared `[--view]` flag to exactly false.
 		$this->write_view = false !== ( $assoc_args['view'] ?? null );
-		$this->views_dir  = trim( (string) $this->get_flag( $assoc_args, 'views-dir', 'resources/views' ), '/\\' );
+		$this->views_dir  = \trim( (string) $this->get_flag( $assoc_args, 'views-dir', 'resources/views' ), '/\\' );
 
 		return array(
 			'render_note' => $this->get_render_note( $name ),
@@ -217,7 +227,7 @@ return new class() extends MakeCommand {
 	 */
 	private function get_render_note( string $name ): string {
 		if ( ! $this->write_view ) {
-			return implode(
+			return \implode(
 				"\n",
 				array(
 					"\t// No template: --no-view was given, so this method echoes its own markup.",
@@ -229,7 +239,7 @@ return new class() extends MakeCommand {
 			);
 		}
 
-		return implode(
+		return \implode(
 			"\n",
 			array(
 				"\t// The markup lives in resources/views/admin-pages/" . $name . '.php, generated beside',
@@ -255,7 +265,7 @@ return new class() extends MakeCommand {
 	 */
 	private function get_render_body( string $name ): string {
 		if ( ! $this->write_view ) {
-			return implode(
+			return \implode(
 				"\n",
 				array(
 					"\t\tprintf(",
@@ -266,7 +276,7 @@ return new class() extends MakeCommand {
 			);
 		}
 
-		return implode(
+		return \implode(
 			"\n",
 			array(
 				"\t\t\$this->view(",
@@ -286,7 +296,7 @@ return new class() extends MakeCommand {
 		);
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'page';
 	}
-};
+}

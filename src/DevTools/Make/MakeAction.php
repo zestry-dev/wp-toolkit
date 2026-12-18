@@ -1,17 +1,26 @@
 <?php
 
 /**
- * Devtool command: `wp zt make action <name>`.
+ * DevTools command: `wp zt make action`
  *
- * Generates a new AJAX action stub into a project already set up with
- * `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make action <name>`: generates an AJAX action.
+ */
+final class MakeAction extends MakeCommand {
 
 	/**
 	 * Generate a new AJAX action.
@@ -70,7 +79,7 @@ return new class() extends MakeCommand {
 		return 'resources/actions';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'action';
 	}
-};
+}

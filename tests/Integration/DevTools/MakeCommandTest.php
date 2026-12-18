@@ -14,7 +14,7 @@ use Zestry\WPToolkit\Tests\Support\TestCase;
  * collision guards, and the overwrite prompt.
  *
  * Exercised through a concrete anonymous MakeCommand subclass rather than one
- * of the real commands/make/*.php files, so these tests do not depend on
+ * of the real `src/DevTools/Make/` classes, so these tests do not depend on
  * their get_extra_values() prompts. Path resolves stub files against this
  * package's own real src/DevTools/stubs/ (this repository doubles as the
  * zestry-dev/wp-toolkit package root), while ConsumerPlugin's target plugin root
@@ -1875,8 +1875,8 @@ final class MakeCommandTest extends TestCase {
 	 * @param string $stub Stub filename identifying which type to exercise:
 	 *                     'action.php.stub' (default) uses an anonymous
 	 *                     action-like subclass; any stub named in
-	 *                     STUB_TO_MAKE_FILE requires the real commands/make/*.php
-	 *                     file instead, to exercise its own get_extra_values()
+	 *                     STUB_TO_MAKE_FILE builds the real `src/DevTools/Make/`
+	 *                     class instead, to exercise its own get_extra_values()
 	 *                     prompts and/or collision override.
 	 * @return MakeCommand The invoked command, for callers that need it.
 	 */
@@ -1886,25 +1886,25 @@ final class MakeCommandTest extends TestCase {
 		$package_plugin = ( new Plugin( dirname( __DIR__, 3 ) . '/plugin.php', 'zestry-make-test' ) )->declare_multiple( $this->get_toolkit_modules() );
 
 		$stub_to_make_file = array(
-			'command.php.stub'        => 'command.php',
-			'post-type.php.stub'      => 'post-type.php',
-			'taxonomy.php.stub'       => 'taxonomy.php',
-			'route.php.stub'          => 'route.php',
-			'module.php.stub'         => 'module.php',
-			'block'                   => 'block.php',
-			'page'                    => 'page.php',
-			'view'                    => 'view.php',
-			'script'                  => 'script.php',
-			'field'                   => 'field.php',
-			'ability'                 => 'ability.php',
-			'abstract'                => 'abstract.php',
-			'rule'                    => 'rule.php',
-			'test.php.stub'           => 'test.php',
-			'update-handler.php.stub' => 'update-handler.php',
+			'command.php.stub'        => \Zestry\WPToolkit\DevTools\Make\MakeCliCommand::class,
+			'post-type.php.stub'      => \Zestry\WPToolkit\DevTools\Make\MakePostType::class,
+			'taxonomy.php.stub'       => \Zestry\WPToolkit\DevTools\Make\MakeTaxonomy::class,
+			'route.php.stub'          => \Zestry\WPToolkit\DevTools\Make\MakeRoute::class,
+			'module.php.stub'         => \Zestry\WPToolkit\DevTools\Make\MakeModule::class,
+			'block'                   => \Zestry\WPToolkit\DevTools\Make\MakeBlock::class,
+			'page'                    => \Zestry\WPToolkit\DevTools\Make\MakePage::class,
+			'view'                    => \Zestry\WPToolkit\DevTools\Make\MakeView::class,
+			'script'                  => \Zestry\WPToolkit\DevTools\Make\MakeScript::class,
+			'field'                   => \Zestry\WPToolkit\DevTools\Make\MakeField::class,
+			'ability'                 => \Zestry\WPToolkit\DevTools\Make\MakeAbility::class,
+			'abstract'                => \Zestry\WPToolkit\DevTools\Make\MakeAbstract::class,
+			'rule'                    => \Zestry\WPToolkit\DevTools\Make\MakeRule::class,
+			'test.php.stub'           => \Zestry\WPToolkit\DevTools\Make\MakeTest::class,
+			'update-handler.php.stub' => \Zestry\WPToolkit\DevTools\Make\MakeUpdateHandler::class,
 		);
 
 		$command = isset( $stub_to_make_file[ $stub ] )
-			? require dirname( __DIR__, 3 ) . '/resources/commands/make/' . $stub_to_make_file[ $stub ]
+			? new $stub_to_make_file[ $stub ]()
 			: new class extends MakeCommand {
 				public function handle( array $args, array $assoc_args ): void {
 					parent::handle( $args, $assoc_args );
@@ -1918,7 +1918,7 @@ final class MakeCommandTest extends TestCase {
 					return 'resources/actions';
 				}
 
-				protected static function get_type(): string {
+				public static function get_type(): string {
 					return 'action';
 				}
 			};

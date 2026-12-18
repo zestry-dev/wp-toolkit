@@ -1,18 +1,27 @@
 <?php
 
 /**
- * Devtool command: `wp zt make taxonomy <name>`.
+ * DevTools command: `wp zt make taxonomy`
  *
- * Generates a new custom taxonomy stub into a project already set up with
- * `wp zt init`.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\StubRenderer;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make taxonomy <name>`: generates a custom taxonomy.
+ */
+final class MakeTaxonomy extends MakeCommand {
 
 	/**
 	 * Generate a new custom taxonomy.
@@ -113,7 +122,7 @@ return new class() extends MakeCommand {
 		return 'resources/taxonomies';
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'taxonomy';
 	}
-};
+}

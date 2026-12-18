@@ -15,9 +15,9 @@ namespace Zestry\WPToolkit\DevTools;
 // Loaded by WordPress, never requested directly.
 \defined( 'ABSPATH' ) || exit;
 
+use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Finds the development tooling of each module a running plugin has built.
@@ -94,6 +94,66 @@ class DevToolsMap extends Module {
 	}
 
 	/**
+	 * Every `wp zt make` type, keyed by the word after `make`.
+	 *
+	 * The toolkit's types come first, then the plugin's own. A plugin entry that
+	 * replaces a toolkit module's tooling replaces that module's types too.
+	 *
+	 * @param string|null $plugin_root Absolute path to the plugin's root, or null outside a plugin.
+	 * @return array<string, class-string<MakeCommand>>
+	 * @throws \RuntimeException When a listed class is not a `MakeCommand`, or two types share a word.
+	 */
+	public function get_make_commands( ?string $plugin_root ): array {
+		$tools = array();
+
+		foreach ( $this->get_toolkit_map() as $class_name => $class_tools ) {
+			$tools[ $this->get_plugin_class_name( $plugin_root, $class_name ) ] = $class_tools;
+		}
+
+		foreach ( null === $plugin_root ? array() : $this->get_plugin_map( $plugin_root ) as $class_name => $class_tools ) {
+			$tools[ $class_name ] = $class_tools;
+		}
+
+		$types  = array();
+		$owners = array();
+
+		foreach ( $tools as $class_tools ) {
+			foreach ( ( new $class_tools() )->get_make_commands() as $command ) {
+				if ( ! \is_string( $command ) || ! \is_subclass_of( $command, MakeCommand::class ) ) {
+					throw new \RuntimeException(
+						\sprintf(
+							'%1$s lists %2$s as a `make` type, which is not a class extending %3$s.',
+							\esc_html( $class_tools ),
+							\esc_html( \is_string( $command ) ? $command : \gettype( $command ) ),
+							MakeCommand::class
+						)
+					);
+				}
+
+				$type = $command::get_type();
+
+				if ( isset( $types[ $type ] ) ) {
+					throw new \RuntimeException(
+						\sprintf(
+							'Two `make` types are named "%1$s": %2$s, listed by %3$s, and %4$s, listed by %5$s. Rename one.',
+							\esc_html( $type ),
+							\esc_html( $types[ $type ] ),
+							\esc_html( $owners[ $type ] ),
+							\esc_html( $command ),
+							\esc_html( $class_tools )
+						)
+					);
+				}
+
+				$types[ $type ]  = $command;
+				$owners[ $type ] = $class_tools;
+			}
+		}
+
+		return $types;
+	}
+
+	/**
 	 * The plugin's own map, from its `.dev-tools.config.php`.
 	 *
 	 * @param string $plugin_root Absolute path to the plugin's root.
@@ -124,7 +184,25 @@ class DevToolsMap extends Module {
 	 * @return array<string, class-string<ModuleDevTools>> Module class => tooling class.
 	 */
 	private function get_toolkit_map(): array {
-		return $this->check_map( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/devtools.php' ), 'src/DevTools/devtools.php' );
+		// Beside this class, whichever plugin built it: the map belongs to the package.
+		return $this->check_map( require __DIR__ . '/devtools.php', 'src/DevTools/devtools.php' );
+	}
+
+	/**
+	 * The name a plugin gives a toolkit class: its copy's, when it has a `zestry.json`.
+	 *
+	 * @param string|null $plugin_root Absolute path to the plugin's root, or null.
+	 * @param string      $class_name  This package's name for the class.
+	 * @return string
+	 */
+	private function get_plugin_class_name( ?string $plugin_root, string $class_name ): string {
+		if ( null === $plugin_root || ! $this->with( ZestryConfig::class )->exists( $plugin_root ) ) {
+			return $class_name;
+		}
+
+		$namespace = $this->with( ZestryConfig::class )->read( $plugin_root )['namespace'];
+
+		return Copier::get_target_namespace( $namespace ) . '\\' . Copier::get_relative_class( $class_name );
 	}
 
 	/**

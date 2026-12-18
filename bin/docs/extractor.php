@@ -380,6 +380,29 @@ function zestry_description( string $body ): string {
 }
 
 /**
+ * Every `wp zt make` type the toolkit ships, keyed by its word.
+ *
+ * The types are classes in `src/DevTools/Make/`, each naming its word in
+ * `get_type()`. That literal return is read, so nothing loads a class.
+ *
+ * @param string $root Absolute path to the repository root.
+ * @return array<string, string> Type => absolute path of its class file, sorted by type.
+ */
+function zestry_make_command_files( string $root ): array {
+	$types = array();
+
+	foreach ( glob( $root . '/src/DevTools/Make/*.php' ) ?: array() as $file ) {
+		if ( preg_match( "/function get_type\\(\\): string \\{\\s*return '([a-z][a-z-]*)';/", (string) file_get_contents( $file ), $match ) ) {
+			$types[ $match[1] ] = $file;
+		}
+	}
+
+	ksort( $types );
+
+	return $types;
+}
+
+/**
  * The banner every generated page carries.
  *
  * @param string $source_path Repo-relative path the page was generated from.

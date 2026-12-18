@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/meta-box.php.
+    Generated from src/DevTools/Make/MakeMetaBox.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 

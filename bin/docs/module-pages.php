@@ -270,9 +270,9 @@ function zestry_pair_roots_to_bases( array $names, array $roots, array $bases ):
  * @return string|null The plugin-relative directory, or null when it is computed.
  */
 function zestry_make_destination( string $root, string $type ): ?string {
-	$file = $root . '/resources/commands/make/' . $type . '.php';
+	$file = zestry_make_command_files( $root )[ $type ] ?? null;
 
-	if ( ! is_file( $file ) ) {
+	if ( null === $file ) {
 		return null;
 	}
 
@@ -802,7 +802,7 @@ function zestry_stub_values( string $root, string $type ): array {
  * of `block` wants the metadata and the PHP side by side. The caption titles
  * each one; without it the filename does.
  *
- * This used to be inferred instead -- scan every `resources/commands/make/*.php` for a
+ * This used to be inferred instead -- scan every `make` command file for a
  * quoted `*.php.stub`, then match the stub's `extends` against the class name.
  * Both halves guessed wrong. `make block` names a stub *directory*, so no
  * quoted filename matched and Block got no example at all; and `route.php.stub`

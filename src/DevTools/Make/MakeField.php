@@ -1,15 +1,27 @@
 <?php
 
 /**
- * Devtool command: `wp zt make field <name>`.
+ * DevTools command: `wp zt make field`
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) Zestry
+ * Part of Zestry WP Toolkit: https://github.com/zestry-dev/wp-toolkit
  */
 
 declare( strict_types=1 );
 
+namespace Zestry\WPToolkit\DevTools\Make;
+
+// Loaded by WordPress, never requested directly.
+\defined( 'ABSPATH' ) || exit;
+
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\Modules\Fields\MetaType;
 
-return new class() extends MakeCommand {
+/**
+ * `wp zt make field <name>`: generates a registered meta field.
+ */
+final class MakeField extends MakeCommand {
 
 	/**
 	 * The object type the generated field is stored against.
@@ -290,7 +302,7 @@ return new class() extends MakeCommand {
 		}
 	}
 
-	protected static function get_type(): string {
+	public static function get_type(): string {
 		return 'field';
 	}
-};
+}

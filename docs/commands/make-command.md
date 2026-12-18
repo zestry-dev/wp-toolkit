@@ -1,5 +1,5 @@
 <!--
-    Generated from resources/commands/make/command.php.
+    Generated from src/DevTools/Make/MakeCliCommand.php.
     Do not edit by hand: run `composer docs` after changing the source.
 -->
 
