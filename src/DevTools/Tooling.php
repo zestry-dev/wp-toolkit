@@ -17,6 +17,7 @@ namespace Zestry\WPToolkit\DevTools;
 
 use Zestry\WPToolkit\Kernel\Helpers\Str;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Sets a consuming plugin up with the linters the toolkit itself is written to.
@@ -511,6 +512,63 @@ class Tooling extends Module {
 		$this->write_json( $plugin_root, 'package.json', $package_json );
 
 		return $added;
+	}
+
+	/**
+	 * Add a folder's own workspace pattern to package.json's list.
+	 *
+	 * Use this for a pattern under a folder the command itself has created,
+	 * such as a layer's `extras/src/shared/*`. Nothing outside that folder joins
+	 * the install, so appending to your list adds only what you asked for.
+	 *
+	 * A list that is not a plain array, such as npm's object form, is left
+	 * alone.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string $pattern     The glob to add, e.g. `extras/src/shared/*`.
+	 * @return bool|null True when added, false when already there, null when the list could not be read.
+	 * @throws \RuntimeException When package.json cannot be written.
+	 */
+	public function add_npm_workspace_pattern( string $plugin_root, string $pattern ): ?bool {
+		$package_json = $this->read_package_json( $plugin_root );
+		$workspaces   = $package_json['workspaces'] ?? array();
+
+		if ( ! \is_array( $workspaces ) || ! \array_is_list( $workspaces ) ) {
+			return null;
+		}
+
+		if ( \in_array( $pattern, $workspaces, true ) ) {
+			return false;
+		}
+
+		$workspaces[]               = $pattern;
+		$package_json['workspaces'] = $workspaces;
+
+		$this->write_json( $plugin_root, 'package.json', $package_json );
+
+		return true;
+	}
+
+	/**
+	 * Render the build configuration for the plugin, or for one of its layers.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string $host_roots  The JavaScript for `HOST_ROOTS`: `[]` for the plugin's own build.
+	 * @return string The contents of a `webpack.config.js`.
+	 */
+	public function render_webpack_config( string $plugin_root, string $host_roots = '[]' ): string {
+		$renderer = $this->with( StubRenderer::class );
+		$slug     = $renderer->to_slug( $this->with( RuntimePlugin::class )->get_slug_or_default( $plugin_root ) );
+
+		return $renderer->render(
+			$this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/webpack.config.js.stub' ),
+			array(
+				'title'      => $renderer->to_title( $slug ),
+				'slug'       => $slug,
+				'slug_camel' => $renderer->to_camel( $slug ),
+				'host_roots' => $host_roots,
+			)
+		);
 	}
 
 	/**

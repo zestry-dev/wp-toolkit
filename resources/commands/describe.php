@@ -173,7 +173,7 @@ return new class() extends Command {
 			);
 		}
 
-		if ( '' !== $only_module && ! isset( array_column( $entries, 'name', 'name' )[ $only_module ] ) && ! $this->is_own_module( $plugin_root, $only_module ) ) {
+		if ( '' !== $only_module && ! isset( array_column( $entries, 'name', 'name' )[ $only_module ] ) && ! $this->is_own_module( $plugin_root, $config, $only_module ) ) {
 			$this->error( sprintf( 'No module is named "%s". `wp zt describe modules` lists them.', $only_module ) );
 			return;
 		}
@@ -537,7 +537,7 @@ return new class() extends Command {
 	 *
 	 * @param string                                 $class_name The plugin's class name for the module.
 	 * @param array{namespace: string, root: string} $config     The project's zestry.json.
-	 * @return string Such as `rest-api`, or `reports` for the plugin's own `Reports`.
+	 * @return string Such as `rest-api`, or `installs/reports` for the plugin's own `Modules\Installs\Reports`.
 	 */
 	private function get_module_name( string $class_name, array $config ): string {
 		$copied = Copier::get_target_namespace( $config['namespace'] ) . '\\';
@@ -550,23 +550,33 @@ return new class() extends Command {
 			}
 		}
 
-		$separator = strrpos( $class_name, '\\' );
+		/*
+		 * A module of the plugin's own is named by its path under the plugin's
+		 * namespace, less a leading `Modules`. Two modules sharing a short name,
+		 * such as `Installs\Reports` and `Activation\Reports`, stay apart.
+		 */
+		$namespace = rtrim( $config['namespace'], '\\' ) . '\\';
+		$relative  = str_starts_with( $class_name, $namespace ) ? substr( $class_name, strlen( $namespace ) ) : $class_name;
+		$segments  = explode( '\\', (string) preg_replace( '/^Modules\\\\/', '', $relative ) );
 
-		return Str::kebab( false === $separator ? $class_name : substr( $class_name, $separator + 1 ) );
+		if ( ! str_starts_with( $class_name, $namespace ) ) {
+			$segments = array( (string) end( $segments ) );
+		}
+
+		return implode( '/', array_map( array( Str::class, 'kebab' ), $segments ) );
 	}
 
 	/**
 	 * Whether a name is one of the plugin's own modules with tooling.
 	 *
-	 * @param string $plugin_root Absolute path to the plugin root.
-	 * @param string $name        The name asked for.
+	 * @param string                                 $plugin_root Absolute path to the plugin root.
+	 * @param array{namespace: string, root: string} $config      The project's zestry.json.
+	 * @param string                                 $name        The name asked for.
 	 * @return bool
 	 */
-	private function is_own_module( string $plugin_root, string $name ): bool {
+	private function is_own_module( string $plugin_root, array $config, string $name ): bool {
 		foreach ( array_keys( $this->with( DevToolsMap::class )->get_plugin_map( $plugin_root ) ) as $class_name ) {
-			$separator = strrpos( $class_name, '\\' );
-
-			if ( Str::kebab( false === $separator ? $class_name : substr( $class_name, $separator + 1 ) ) === $name ) {
+			if ( $this->get_module_name( $class_name, $config ) === $name ) {
 				return true;
 			}
 		}

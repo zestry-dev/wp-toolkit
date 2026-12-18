@@ -170,13 +170,13 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`job`](commands/make-job.md) | `resources/jobs/` | a background job. `--queue=` |
 | [`block`](commands/make-block.md) | `src/blocks/` | a block. `--dynamic`, `--view=none\|script\|module`, `--js` |
 | [`script`](commands/make-script.md) | `src/entries/`, or `src/shared/` with `--shared` | your own script, or a package your scripts share. `--shared`, `--kind=script\|module` |
-| [`module`](commands/make-module.md) | `lib/Modules/` | your own module, **declared in `bootstrap.php`**. `--bootable` |
+| [`module`](commands/make-module.md) | `lib/Modules/` | your own module, **declared in `bootstrap.php`**. `--bootable`, `--with-devtools` |
 | [`activation`](commands/make-activation.md) | `lib/Modules/` | an activation handler, **declared** too |
 | [`update-handler`](commands/make-update-handler.md) | `lib/Modules/` | an update handler, **declared** too |
 | [`rule`](commands/make-rule.md) | `lib/Rules/` | a validation rule, used as `#[Name]` on a property |
 | [`abstract`](commands/make-abstract.md) | `lib/Abstracts/` | a base your own files share. `--for=<type>`, `--extends=` |
 | [`test`](commands/make-test.md) | `tests/php/`, `tests/js/` | a test mirroring the file you name: PHPUnit for PHP, Jest for a script. A class name gives a PHPUnit test. PHP needs the suite [`wp zt init`](commands/init.md) writes |
-| [`devtools`](commands/make-devtools.md) | `dev-tools/` | what `describe`, `doctor` and `make` know about a module of yours, **mapped in `.dev-tools.config.php`** and left out of the zip. `--class=` |
+| [`devtools`](commands/make-devtools.md) | `dev-tools/`, mirroring the module's class | what `describe`, `doctor` and `make` know about a module of yours, **mapped in `.dev-tools.config.php`** and left out of the zip |
 
 `module`, `activation`, `rule` and `abstract` land beside the copied `lib/Core/` tree, never inside it — that tree is what [`wp zt update`](commands/update.md) may replace. Every type writes to one directory, fixed by the module that reads it; a name with a slash nests inside it, so `make command reports/daily` writes `resources/commands/reports/daily.php`.
 

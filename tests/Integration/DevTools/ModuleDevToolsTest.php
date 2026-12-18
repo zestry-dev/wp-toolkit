@@ -8,6 +8,7 @@ use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\Make\MakeDevTools;
+use Zestry\WPToolkit\DevTools\Make\MakeModule;
 use Zestry\WPToolkit\DevTools\Make\MakeRoute;
 use Zestry\WPToolkit\DevTools\MakeCommands;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
@@ -476,8 +477,8 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$this->run_make( new MakeDevTools(), 'Reports' );
 
-		$class = (string) file_get_contents( $this->target_dir . '/dev-tools/ReportsDevTools.php' );
-		$this->assertStringContainsString( "namespace Acme\\Plugin\\DevTools;", $class );
+		$class = (string) file_get_contents( $this->target_dir . '/dev-tools/Modules/ReportsDevTools.php' );
+		$this->assertStringContainsString( "namespace Acme\\Plugin\\DevTools\\Modules;", $class );
 		$this->assertStringContainsString( 'final class ReportsDevTools extends ModuleDevTools {', $class );
 
 		$composer = json_decode( (string) file_get_contents( $this->target_dir . '/composer.json' ), true );
@@ -486,9 +487,9 @@ final class ModuleDevToolsTest extends TestCase {
 		$this->assertSame( "/src\n/dev-tools\n", (string) file_get_contents( $this->target_dir . '/.distignore' ) );
 
 		// The generated class loads, and the map it was written into reads it.
-		require_once $this->target_dir . '/dev-tools/ReportsDevTools.php';
+		require_once $this->target_dir . '/dev-tools/Modules/ReportsDevTools.php';
 		$this->assertSame(
-			array( 'Acme\\Plugin\\Modules\\Reports' => 'Acme\\Plugin\\DevTools\\ReportsDevTools' ),
+			array( 'Acme\\Plugin\\Modules\\Reports' => 'Acme\\Plugin\\DevTools\\Modules\\ReportsDevTools' ),
 			$this->map()->get_plugin_map( $this->target_dir )
 		);
 
@@ -504,11 +505,11 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$config = (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE );
 
-		$this->assertStringContainsString( '\\Acme\\Plugin\\Modules\\Reports::class => \\Acme\\Plugin\\DevTools\\ReportsDevTools::class', $config );
-		$this->assertStringContainsString( '\\Acme\\Plugin\\Modules\\Services\\Mailer::class => \\Acme\\Plugin\\DevTools\\Services\\MailerDevTools::class', $config );
+		$this->assertStringContainsString( '\\Acme\\Plugin\\Modules\\Reports::class => \\Acme\\Plugin\\DevTools\\Modules\\ReportsDevTools::class', $config );
+		$this->assertStringContainsString( '\\Acme\\Plugin\\Modules\\Services\\Mailer::class => \\Acme\\Plugin\\DevTools\\Modules\\Services\\MailerDevTools::class', $config );
 		$this->assertStringContainsString(
-			'namespace Acme\\Plugin\\DevTools\\Services;',
-			(string) file_get_contents( $this->target_dir . '/dev-tools/Services/MailerDevTools.php' )
+			'namespace Acme\\Plugin\\DevTools\\Modules\\Services;',
+			(string) file_get_contents( $this->target_dir . '/dev-tools/Modules/Services/MailerDevTools.php' )
 		);
 	}
 
@@ -526,15 +527,95 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
-	 * `--class` names a module anywhere, such as a toolkit module's copy.
+	 * A full class names a module anywhere, such as a toolkit module's copy.
 	 */
 	public function test_make_devtools_takes_any_module_class(): void {
-		$this->run_make( new MakeDevTools(), 'RestApi', array( 'class' => 'Acme\\Plugin\\Core\\Modules\\RestApi\\RestApi' ) );
+		$this->run_make( new MakeDevTools(), 'Acme\\Plugin\\Core\\Modules\\RestApi\\RestApi' );
 
 		$this->assertStringContainsString(
-			'\\Acme\\Plugin\\Core\\Modules\\RestApi\\RestApi::class => \\Acme\\Plugin\\DevTools\\RestApiDevTools::class',
+			'\\Acme\\Plugin\\Core\\Modules\\RestApi\\RestApi::class => \\Acme\\Plugin\\DevTools\\Core\\Modules\\RestApi\\RestApiDevTools::class',
 			(string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE )
 		);
+	}
+
+	/**
+	 * Two modules sharing a short name get a tooling class each.
+	 */
+	public function test_make_devtools_keeps_modules_with_one_short_name_apart(): void {
+		$this->run_make( new MakeDevTools(), 'Installs/Reports' );
+		$this->run_make( new MakeDevTools(), 'Activation/Reports' );
+
+		$this->assertFileExists( $this->target_dir . '/dev-tools/Modules/Installs/ReportsDevTools.php' );
+		$this->assertFileExists( $this->target_dir . '/dev-tools/Modules/Activation/ReportsDevTools.php' );
+
+		$config = (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE );
+		$this->assertStringContainsString( 'Modules\\Installs\\Reports::class => \\Acme\\Plugin\\DevTools\\Modules\\Installs\\ReportsDevTools::class', $config );
+		$this->assertStringContainsString( 'Modules\\Activation\\Reports::class => \\Acme\\Plugin\\DevTools\\Modules\\Activation\\ReportsDevTools::class', $config );
+	}
+
+	/**
+	 * A module the map already gives another class keeps it, and the command says so.
+	 */
+	public function test_make_devtools_leaves_another_mapping_of_the_module_alone(): void {
+		$original = "<?php\nreturn array(\n\t'modules' => array(\n\t\t'Acme\\\\Plugin\\\\Modules\\\\Reports' => 'Acme\\\\Plugin\\\\DevTools\\\\Mine',\n\t),\n);\n";
+		file_put_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE, $original );
+
+		$this->run_make( new MakeDevTools(), 'Reports' );
+
+		$this->assertSame( $original, (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE ) );
+		$this->assertStringContainsString(
+			'already maps Acme\\Plugin\\Modules\\Reports to Acme\\Plugin\\DevTools\\Mine, so the new class is not used.',
+			implode( "\n", $this->logged() )
+		);
+	}
+
+	/**
+	 * A `DevTools` prefix already loading from another folder would never find the class.
+	 */
+	public function test_make_devtools_warns_when_the_prefix_loads_from_elsewhere(): void {
+		file_put_contents( $this->target_dir . '/composer.json', '{"autoload-dev":{"psr-4":{"Acme\\\\Plugin\\\\DevTools\\\\":"tools/"}}}' );
+
+		$this->run_make( new MakeDevTools(), 'Reports' );
+
+		$this->assertStringContainsString( 'composer.json loads Acme\\Plugin\\DevTools\\ from tools/', implode( "\n", $this->logged() ) );
+	}
+
+	/**
+	 * `describe` names a plugin's module by its path, so two `Reports` stay apart.
+	 */
+	public function test_describe_names_modules_with_one_short_name_apart(): void {
+		if ( ! class_exists( 'Acme\\Plugin\\Modules\\Installs\\Reports', false ) ) {
+			eval( 'namespace Acme\\Plugin\\Modules\\Installs; final class Reports extends \\' . Module::class . ' {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+			eval( 'namespace Acme\\Plugin\\Modules\\Activation; final class Reports extends \\' . Module::class . ' {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+		}
+
+		$tools = '\\' . ToolsTestReportsDevTools::class . '::class';
+		$this->write_config( "'Acme\\\\Plugin\\\\Modules\\\\Installs\\\\Reports' => {$tools}, 'Acme\\\\Plugin\\\\Modules\\\\Activation\\\\Reports' => {$tools}" );
+		$this->start( false, array(), null, array( 'Acme\\Plugin\\Modules\\Installs\\Reports', 'Acme\\Plugin\\Modules\\Activation\\Reports' ) );
+
+		$this->assertSame( array( 'weekly' ), array_column( $this->registrations( 'installs/reports' ), 'name' ) );
+		$this->assertSame( array( 'installs/reports', 'activation/reports' ), array_column( $this->registrations( '' ), 'module' ) );
+	}
+
+	/**
+	 * `make module --with-devtools` writes both, mapped to each other.
+	 */
+	public function test_make_module_with_devtools_writes_the_tooling_too(): void {
+		$this->run_make( new MakeModule(), 'Installs/Reports', array( 'yes' => false, 'with-devtools' => true ) );
+
+		$this->assertFileExists( $this->target_dir . '/lib/Modules/Installs/Reports.php' );
+		$this->assertFileExists( $this->target_dir . '/dev-tools/Modules/Installs/ReportsDevTools.php' );
+		$this->assertStringContainsString(
+			'\\Acme\\Plugin\\Modules\\Installs\\Reports::class => \\Acme\\Plugin\\DevTools\\Modules\\Installs\\ReportsDevTools::class',
+			(string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE )
+		);
+	}
+
+	public function test_make_module_without_the_flag_writes_no_tooling(): void {
+		$this->run_make( new MakeModule(), 'Reports', array( 'yes' => false ) );
+
+		$this->assertFileExists( $this->target_dir . '/lib/Modules/Reports.php' );
+		$this->assertDirectoryDoesNotExist( $this->target_dir . '/dev-tools' );
 	}
 
 	/**

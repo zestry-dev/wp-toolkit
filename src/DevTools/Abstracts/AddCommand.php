@@ -500,21 +500,10 @@ abstract class AddCommand extends Command {
 	 */
 	protected function set_up_asset_build( string $plugin_root, bool $force = false ): void {
 		$root = \rtrim( $plugin_root, '/\\' );
-		$slug = $this->with( StubRenderer::class )->to_slug(
-			$this->with( RuntimePlugin::class )->get_slug_or_default( $plugin_root )
-		);
 
-		$config   = $root . '/webpack.config.js';
-		$contents = $this->with( StubRenderer::class )->render(
-			$this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/webpack.config.js.stub' ),
-			array(
-				'title'      => $this->with( StubRenderer::class )->to_title( $slug ),
-				'slug'       => $slug,
-				'slug_camel' => $this->with( StubRenderer::class )->to_camel( $slug ),
-				// The plugin's own build is no layer, so it externalises no other folder's packages.
-				'host_roots' => '[]',
-			)
-		);
+		$config = $root . '/webpack.config.js';
+		// The plugin's own build is no layer, so it externalises no other folder's packages.
+		$contents = $this->with( Tooling::class )->render_webpack_config( $plugin_root );
 
 		$replaced = $force && \is_file( $config );
 

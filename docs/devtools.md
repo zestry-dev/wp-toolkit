@@ -16,6 +16,8 @@ A DevTools class extends `ModuleDevTools` and answers up to three questions. Lea
 
 `$module` is your plugin's live instance of the module. The commands read it from the running plugin, so run them where the plugin is active.
 
+`describe` names your module by its path under your namespace: `Modules\Installs\Reports` is `installs/reports`. Pass that to `--module`.
+
 ## Write one
 
 Say the plugin has a `Reports` module, written with [`wp zt make module Reports`](commands/make-module.md). Generate its tooling:
@@ -25,7 +27,9 @@ wp zt make devtools Reports
 composer dump-autoload
 ```
 
-[`wp zt make devtools`](commands/make-devtools.md) writes `dev-tools/ReportsDevTools.php`. It also does three things, each only when missing:
+For a new module, `wp zt make module Reports --with-devtools` writes both at once.
+
+[`wp zt make devtools`](commands/make-devtools.md) writes `dev-tools/Modules/ReportsDevTools.php`. The tooling mirrors the module's class, so `Modules\Installs\Reports` and `Modules\Activation\Reports` each get their own. The command also does three things, each only when missing:
 
 - It maps the module to the class in `.dev-tools.config.php`.
 - It adds `dev-tools/` to `autoload-dev` in `composer.json`.
@@ -78,15 +82,15 @@ Two helpers build the rows:
 ```php
 return array(
 	'modules' => array(
-		\Acme\Plugin\Modules\Reports::class => \Acme\Plugin\DevTools\ReportsDevTools::class,
+		\Acme\Plugin\Modules\Reports::class => \Acme\Plugin\DevTools\Modules\ReportsDevTools::class,
 	),
 );
 ```
 
-Key each entry by the module's class, as your plugin names it.
+Key each entry by the module's class, as your plugin names it. `make devtools` never changes an entry that is already there. If the module maps to another class, it warns and leaves the entry.
 
 > [!TIP]
-> To replace the tooling of a toolkit module, key the entry by its copied class, such as `\Acme\Plugin\Core\Modules\RestApi\RestApi::class`. Your class then answers instead of the toolkit's, `make` types included.
+> To replace the tooling of a toolkit module, give its copied class in full: `wp zt make devtools 'Acme\Plugin\Core\Modules\RestApi\RestApi'`. Your class then answers instead of the toolkit's, `make` types included.
 
 ## A `make` type of your own
 

@@ -13,7 +13,15 @@ The `wp zt` commands ask each module's tooling class about it:
 - `wp zt doctor` reports what is wrong with it on this site.
 - `wp zt make` gains the types the module adds.
 
-The toolkit's modules have theirs. This command writes one for a module of your own, at `dev-tools/{name}DevTools.php`. Each method returns an empty array until you write it.
+The toolkit's modules have theirs. This command writes one for a module of your own. Each method returns an empty array until you write it.
+
+The tooling mirrors the module's class under `DevTools`, so two modules never share one file:
+
+| Module | Tooling |
+| --- | --- |
+| `Acme\Plugin\Modules\Reports` | `dev-tools/Modules/ReportsDevTools.php` |
+| `Acme\Plugin\Modules\Admin\Reports` | `dev-tools/Modules/Admin/ReportsDevTools.php` |
+| `Acme\Plugin\Extras\Modules\Reports` | `dev-tools/Extras/Modules/ReportsDevTools.php` |
 
 The command also does three things, each only when it is missing:
 
@@ -21,13 +29,12 @@ The command also does three things, each only when it is missing:
 - It adds `dev-tools/` to `autoload-dev` in `composer.json`. Run `composer dump-autoload` afterwards.
 - It adds `/dev-tools` to `.distignore`, so no release zip carries it.
 
+A module the map already gives another class keeps it, with a warning.
+
 ## Options
 
 - **`<name>`**  
-  The module's class name, as `wp zt make module` took it, e.g. `Reports`. The class is `Modules\Reports` in your namespace.
-
-- **`[--class=<class>]`**  
-  The module's full class name, for a module outside `lib/Modules/`. Name a toolkit module's copied class to replace its tooling.
+  The module. `Reports` and `Admin/Reports` mean a class under `Modules` in your namespace, as `wp zt make module` takes them. Give any other module's class in full, such as a layer's, or a toolkit module's copy to replace its tooling.
 
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.
@@ -40,5 +47,9 @@ $ wp zt make devtools Reports
 Mapped Acme\Plugin\Modules\Reports in .dev-tools.config.php.
 Added autoload-dev: Acme\Plugin\DevTools\ => dev-tools/
 Added /dev-tools to .distignore.
-Success: Created dev-tools/ReportsDevTools.php
+Success: Created dev-tools/Modules/ReportsDevTools.php
+
+# Tooling for a layer's own Reports module.
+$ wp zt make devtools 'Acme\Plugin\Extras\Modules\Reports'
+Success: Created dev-tools/Extras/Modules/ReportsDevTools.php
 ```

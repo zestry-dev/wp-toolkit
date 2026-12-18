@@ -34,6 +34,13 @@ final class MakeModule extends MakeCommand {
 	private bool $bootable = false;
 
 	/**
+	 * The flags `make devtools` is run with, or null without `--with-devtools`.
+	 *
+	 * @var array<string, bool>|null
+	 */
+	private ?array $devtools_flags = null;
+
+	/**
 	 * Generate a new plain Module subclass.
 	 *
 	 * Every other `make` type writes into a directory that a module already
@@ -92,6 +99,10 @@ final class MakeModule extends MakeCommand {
 	 * The module then boots after every other module the plugin has. Leave the
 	 * flag off for a module that your code calls itself.
 	 *
+	 * [--with-devtools]
+	 * : Also write the module's development tooling, as
+	 * [`wp zt make devtools`](make-devtools.md) does for the same name.
+	 *
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
@@ -112,6 +123,12 @@ final class MakeModule extends MakeCommand {
 	 *     $ wp zt make module Shortcodes --bootable
 	 *     Declared in bootstrap.php under `acme-plugin_loaded`.
 	 *     Success: Created lib/Modules/Shortcodes.php
+	 *
+	 *     # With its tooling, for describe, doctor and make.
+	 *     $ wp zt make module Reports --with-devtools
+	 *     Declared in bootstrap.php, so the plugin builds it.
+	 *     Success: Created dev-tools/Modules/ReportsDevTools.php
+	 *     Success: Created lib/Modules/Reports.php
 	 *
 	 * @param array $args
 	 * @param array $assoc_args
@@ -134,7 +151,10 @@ final class MakeModule extends MakeCommand {
 
 		// Remembered for after_write(), which decides the bootstrap.php entry
 		// and is handed no flags of its own.
-		$this->bootable = $bootable;
+		$this->bootable       = $bootable;
+		$this->devtools_flags = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'with-devtools', false )
+			? array( 'yes' => (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'yes', false ) )
+			: null;
 
 		return array(
 			'class_name'      => (string) \array_pop( $segments ),
@@ -193,6 +213,17 @@ final class MakeModule extends MakeCommand {
 			: null;
 
 		$this->declare_generated_module( $name, $plugin_root, $hook );
+
+		if ( null === $this->devtools_flags ) {
+			return;
+		}
+
+		// The same command `make devtools` is, so the two cannot write different tooling.
+		$devtools = $this->get_plugin()->wire( new MakeDevTools() );
+		$flags    = \array_filter( $this->devtools_flags );
+
+		$devtools->set_arguments( array( $name ), $flags );
+		$devtools->handle( array( $name ), $flags );
 	}
 
 	/**
