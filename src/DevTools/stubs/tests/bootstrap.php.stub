@@ -7,6 +7,9 @@
  *
  * The plugin's entry file is not loaded here. Loading it would build and run
  * the real Plugin. Each test builds its own throwaway Plugin instead.
+ *
+ * The plugins named in the entry file's `Requires Plugins:` header are loaded,
+ * when they are installed. Their activation hooks do not run.
  */
 
 declare( strict_types=1 );
@@ -36,4 +39,31 @@ require dirname( __DIR__, 2 ) . '/vendor/autoload.php';
 require __DIR__ . '/Support/wp-cli-stubs.php';
 
 require $_tests_dir . '/includes/functions.php';
+
+/*
+ * Load the plugins this plugin requires, before WordPress fires plugins_loaded.
+ * The entry file's `Requires Plugins:` header names them. A required plugin
+ * missing from the plugins directory is skipped, with a line on the console.
+ */
+tests_add_filter(
+	'muplugins_loaded',
+	static function (): void {
+		$header = get_file_data( dirname( __DIR__, 2 ) . '/{{entry_file}}', array( 'requires' => 'Requires Plugins' ) );
+
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		foreach ( array_filter( array_map( 'trim', explode( ',', $header['requires'] ) ) ) as $slug ) {
+			$files = array_keys( get_plugins( '/' . $slug ) );
+
+			if ( array() === $files ) {
+				echo 'The required plugin "' . $slug . '" is not installed, so tests that use it fail.' . "\n";
+				echo 'Add it to "plugins" in .wp-env.test.json, then run `npm run env:start`.' . "\n";
+				continue;
+			}
+
+			require_once WP_PLUGIN_DIR . '/' . $slug . '/' . $files[0];
+		}
+	}
+);
+
 require $_tests_dir . '/includes/bootstrap.php';

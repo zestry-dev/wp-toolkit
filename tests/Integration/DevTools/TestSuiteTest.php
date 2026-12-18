@@ -376,6 +376,44 @@ final class TestSuiteTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A plugin that requires another gets it in its tests: the bootstrap loads
+	 * each plugin the entry file's `Requires Plugins:` header names, and says
+	 * which one is missing.
+	 */
+	public function test_the_bootstrap_loads_the_plugins_the_entry_file_requires(): void {
+		$required = 'zt-required-' . uniqid();
+		$constant = 'ZT_REQUIRED_' . strtoupper( substr( $required, 12 ) );
+		$folder   = untrailingslashit( WP_PLUGIN_DIR ) . '/' . $required;
+
+		mkdir( $folder, 0777, true );
+		file_put_contents( $folder . '/main.php', "<?php\n/* Plugin Name: Required */\ndefine( '{$constant}', true );\n" );
+
+		$this->write_target_file(
+			'zestry-tests-demo.php',
+			"<?php\n/**\n * Plugin Name: Demo\n * Requires Plugins: {$required}, zt-missing-plugin\n */\n"
+		);
+
+		try {
+			$this->run_tests();
+			$output = $this->run_generated_bootstrap();
+		} finally {
+			$this->remove_dir( $folder );
+		}
+
+		$this->assertTrue( defined( $constant ), 'The installed required plugin is loaded.' );
+		$this->assertStringContainsString( 'The required plugin "zt-missing-plugin" is not installed', $output );
+		$this->assertStringNotContainsString( $required, $output );
+	}
+
+	public function test_the_bootstrap_loads_nothing_for_a_plugin_that_requires_none(): void {
+		$this->write_target_file( 'zestry-tests-demo.php', "<?php\n/* Plugin Name: Demo */\n" );
+
+		$this->run_tests();
+
+		$this->assertSame( '', $this->run_generated_bootstrap() );
+	}
+
 	public function test_it_adds_the_javascript_runners_and_their_scripts(): void {
 		$this->run_tests();
 
@@ -535,6 +573,43 @@ final class TestSuiteTest extends TestCase {
 	 */
 	private function install_module( string $relative_class_path ): void {
 		$this->write_target_file( 'lib/Core/' . $relative_class_path, "<?php\n" );
+	}
+
+	/**
+	 * Run the generated `tests/php/bootstrap.php` and the callback it hooks to `muplugins_loaded`.
+	 *
+	 * WordPress's test suite is already loaded here, so an empty suite stands in
+	 * for it, and so does an empty autoloader. The callback runs alone, not
+	 * through `do_action()`, which would run every other callback again.
+	 *
+	 * @return string What the bootstrap printed.
+	 */
+	private function run_generated_bootstrap(): string {
+		$this->write_target_file( 'vendor/autoload.php', '<?php' );
+		$this->write_plugin_file( 'wp-tests/includes/functions.php', '<?php' );
+		$this->write_plugin_file( 'wp-tests/includes/bootstrap.php', '<?php' );
+
+		$hook     = $GLOBALS['wp_filter']['muplugins_loaded'] ?? null;
+		$before   = null === $hook ? array() : array_keys( $hook->callbacks[10] ?? array() );
+		$previous = getenv( 'WP_TESTS_DIR' );
+
+		putenv( 'WP_TESTS_DIR=' . $this->plugin_dir . '/wp-tests' );
+		ob_start();
+
+		try {
+			require $this->target_plugin_dir . '/tests/php/bootstrap.php';
+
+			foreach ( $GLOBALS['wp_filter']['muplugins_loaded']->callbacks[10] as $id => $callback ) {
+				if ( ! in_array( $id, $before, true ) ) {
+					call_user_func( $callback['function'] );
+				}
+			}
+		} finally {
+			$output = (string) ob_get_clean();
+			putenv( false === $previous ? 'WP_TESTS_DIR' : 'WP_TESTS_DIR=' . $previous );
+		}
+
+		return $output;
 	}
 
 	/**
