@@ -17,6 +17,7 @@ Catch this to handle a malformed discovery layout in any module that reads files
   - an ability name outside `[a-z0-9-]`
   - an icon name outside `[a-z0-9_-]`, or one that starts or ends with `-` or `_`
 - **An SVG icon that WordPress would change.** WordPress strips part of it, so it registers and then draws incomplete.
+- **Two layers have one file.** A layer replaces a file only when its `paths.override` lists it. A layer that lists a path wrongly throws too.
 - **A folder named like a file.** A directory called `reports.php` is handed to discovery as a file. Only the plugin's debug mode checks for this.
 - **An icon that draws nothing.** Its file produces no output, or it names an icon collection that nothing has registered.
 - **WordPress refused the registration.** The `register_*` call returned `false`, `null` or a `WP_Error` and did not throw.
@@ -58,3 +59,39 @@ public static function not_started_yet( string $module, string $loaded_hook ): s
 | **Throws** | — |
 
 `run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.
+
+<br>
+
+### `layer_refused( $layer, $reason )`
+
+Returns the exception for a layer whose config or `bootstrap.php` cannot apply.
+
+```php
+public static function layer_refused( string $layer, string $reason ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name<br>`$reason` — What is wrong, as one or more sentences |
+| **Return** | `self` |
+| **Throws** | — |
+
+A layer inside the plugin's folder throws it, because a release carries the mistake. A layer from another plugin is skipped instead, and throws it only in plugin debug mode.
+
+<br>
+
+### `override_not_subclass( $override, $current )`
+
+Returns the exception for a layer's module override that does not extend what it replaces.
+
+```php
+public static function override_not_subclass( string $override, string $current ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$override` — The class a layer redirects to<br>`$current` — The class it replaces |
+| **Return** | `self` |
+| **Throws** | — |
+
+Code that asks for the replaced class relies on its methods. Only a subclass can stand in for it.

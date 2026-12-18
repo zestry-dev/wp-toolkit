@@ -511,6 +511,8 @@ abstract class AddCommand extends Command {
 				'title'      => $this->with( StubRenderer::class )->to_title( $slug ),
 				'slug'       => $slug,
 				'slug_camel' => $this->with( StubRenderer::class )->to_camel( $slug ),
+				// The plugin's own build is no layer, so it externalises no other folder's packages.
+				'host_roots' => '[]',
 			)
 		);
 

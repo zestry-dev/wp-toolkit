@@ -18,10 +18,8 @@ namespace Zestry\WPToolkit\Modules\MetaBoxes;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\Fields\Fields;
 use Zestry\WPToolkit\Modules\Fields\MetaType;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Puts panels on the post and comment edit screens, and owns the save.
@@ -86,8 +84,6 @@ use Zestry\WPToolkit\Modules\Path;
  */
 class MetaBoxes extends Module implements Bootable {
 
-	use WithFolderWalker;
-
 	/**
 	 * Where boxes are discovered, relative to the plugin root.
 	 */
@@ -125,19 +121,10 @@ class MetaBoxes extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::BOXES_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$instances = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
-			$box = $this->wire_box_file( $root_dir . '/' . $file );
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::BOXES_ROOT, array( 'php' ), 1 ) as $file => $found ) {
+			$box = $this->wire_box_file( $found );
 
 			// Wired first, so is_enabled() can reach a module with `with()`.
 			if ( ! $box->is_enabled() ) {

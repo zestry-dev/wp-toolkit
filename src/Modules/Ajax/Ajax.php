@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\Ajax;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Modules\Request\Request;
 use Zestry\WPToolkit\Modules\Validation\Validation;
 
@@ -65,8 +63,6 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  * @setup-hook init
  */
 class Ajax extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * The `WP_Error` code of the module's own refusals.
@@ -252,13 +248,15 @@ class Ajax extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_actions(): void {
-		$name = $this->get_requested_name();
+		$requested = $this->get_requested_action();
 
-		if ( null === $name ) {
+		if ( null === $requested ) {
 			return;
 		}
 
-		$instance = $this->load_action( $name );
+		list( $name, $action_file ) = $requested;
+
+		$instance = $this->load_action( $name, $action_file );
 
 		if ( null !== $instance ) {
 			$this->register_action( $name, $instance );
@@ -298,19 +296,11 @@ class Ajax extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::ACTIONS_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$instances = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
-			$name     = \basename( $file, '.php' );
-			$instance = $this->load_action( $name );
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::ACTIONS_ROOT, array( 'php' ), 1 ) as $file => $action_file ) {
+			$name     = \basename( (string) $file, '.php' );
+			$instance = $this->load_action( $name, $action_file );
 
 			if ( null !== $instance ) {
 				$instances[ $name ] = $instance;
@@ -519,18 +509,18 @@ class Ajax extends Module implements Bootable {
 	}
 
 	/**
-	 * The local name of this plugin's action the request asks for, or null.
+	 * The local name and file of this plugin's action the request asks for, or null.
 	 *
 	 * The method reads `$_REQUEST['action']` as a scalar, as `admin-ajax.php`
 	 * does, so it compares the name that WordPress dispatches on. It returns null
 	 * for another plugin's action and for a name that no file in the root carries.
 	 *
-	 * The folder walk decides which files are actions. A name that reaches outside
-	 * the root, or names a private file, never matches.
+	 * The folder walk decides which files are actions, in every layer. A name
+	 * that reaches outside the root, or names a private file, never matches.
 	 *
-	 * @return string|null The action's local name.
+	 * @return array{0: string, 1: string}|null The action's local name and its file.
 	 */
-	private function get_requested_name(): ?string {
+	private function get_requested_action(): ?array {
 		// Routing on the name is not acting on the request: the handler this
 		// selects checks the capability and the nonce before anything runs. Not
 		// sanitized, since it is only ever compared against the filenames.
@@ -542,14 +532,15 @@ class Ajax extends Module implements Bootable {
 			return null;
 		}
 
-		$name     = \substr( $requested, \strlen( $prefix ) );
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::ACTIONS_ROOT );
+		$name  = \substr( $requested, \strlen( $prefix ) );
+		$files = $this->get_plugin()->get_layers()->find_files( self::ACTIONS_ROOT, array( 'php' ), 1 );
 
-		if ( ! \is_dir( $root_dir ) || ! \in_array( $name . '.php', $this->walk_folder( $root_dir, array( 'php' ), 1 ), true ) ) {
+		// Only a name the walk finds, so a request never names a path of its own.
+		if ( ! isset( $files[ $name . '.php' ] ) ) {
 			return null;
 		}
 
-		return $name;
+		return array( $name, $files[ $name . '.php' ] );
 	}
 
 	/**
@@ -559,14 +550,14 @@ class Ajax extends Module implements Bootable {
 	 * the same action found by {@see get_discovered_actions()} are one instance.
 	 * That is what {@see get_name_of()} compares.
 	 *
-	 * @param string $name The action's local name; its file is `{name}.php` in the root.
+	 * @param string $name        The action's local name.
+	 * @param string $action_file The file the walk found for it.
 	 * @return AjaxAction|null The wired action, or null when it is not enabled.
 	 * @throws DiscoveryException When the file returns the wrong value.
 	 */
-	private function load_action( string $name ): ?AjaxAction {
+	private function load_action( string $name, string $action_file ): ?AjaxAction {
 		if ( ! \array_key_exists( $name, $this->loaded ) ) {
-			$action_file = $this->with( Path::class )->get_plugin_path( self::ACTIONS_ROOT ) . '/' . $name . '.php';
-			$instance    = require $action_file;
+			$instance = require $action_file;
 
 			if ( ! $instance instanceof AjaxAction ) {
 				// Loading arbitrary files would hide configuration errors until dispatch.

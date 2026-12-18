@@ -35,6 +35,8 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  *   - an icon name outside `[a-z0-9_-]`, or one that starts or ends with `-` or `_`
  * - **An SVG icon that WordPress would change.** WordPress strips part of it, so
  *   it registers and then draws incomplete.
+ * - **Two layers have one file.** A layer replaces a file only when its
+ *   `paths.override` lists it. A layer that lists a path wrongly throws too.
  * - **A folder named like a file.** A directory called `reports.php` is handed to
  *   discovery as a file. Only the plugin's debug mode checks for this.
  * - **An icon that draws nothing.** Its file produces no output, or it names an
@@ -289,6 +291,68 @@ class DiscoveryException extends ModuleException {
 				\implode( ', ', $lost ),
 				$file
 			)
+		);
+	}
+
+	/**
+	 * Returns the exception for a file that two layers have, with no override.
+	 *
+	 * @param string $path  The file, relative to the plugin.
+	 * @param string $first The earlier layer's copy.
+	 * @param string $other The later layer's copy.
+	 * @param string $layer The later layer's name.
+	 * @return self
+	 *
+	 * @internal
+	 */
+	public static function layer_collision( string $path, string $first, string $other, string $layer ): self {
+		return new self(
+			\sprintf(
+				'Two layers have the file %1$s: %2$s and %3$s. To use the second, list %1$s under'
+					. ' `paths.override` in the layer `%4$s`. Otherwise, rename one of them.',
+				$path,
+				$first,
+				$other,
+				$layer
+			)
+		);
+	}
+
+	/**
+	 * Returns the exception for one entry that two layers build.
+	 *
+	 * @param string $name  The entry's local name.
+	 * @param string $first The earlier layer's build manifest.
+	 * @param string $other The later layer's build manifest.
+	 * @return self
+	 *
+	 * @internal
+	 */
+	public static function layer_entry_collision( string $name, string $first, string $other ): self {
+		return new self(
+			\sprintf(
+				'Two layers build the entry "%1$s": %2$s and %3$s list it. An entry cannot be replaced, so rename one of them.',
+				$name,
+				$first,
+				$other
+			)
+		);
+	}
+
+	/**
+	 * Returns the exception for a path a layer lists, but cannot override or remove.
+	 *
+	 * @param string $layer  The layer's name.
+	 * @param string $intent `override` or `remove`.
+	 * @param string $path   The path as the layer lists it.
+	 * @param string $reason Why the entry cannot apply, as a sentence.
+	 * @return self
+	 *
+	 * @internal
+	 */
+	public static function layer_path_refused( string $layer, string $intent, string $path, string $reason ): self {
+		return new self(
+			\sprintf( 'The layer `%1$s` lists %2$s under `paths.%3$s`, but %4$s', $layer, $path, $intent, $reason )
 		);
 	}
 }

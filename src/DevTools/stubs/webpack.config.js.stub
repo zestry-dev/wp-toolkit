@@ -112,6 +112,16 @@ const PLUGIN_SLUG = '{{slug}}';
 const PLUGIN_GLOBAL = '{{slug_camel}}';
 
 /**
+ * The folders of the plugin this build adds to, when this folder is a layer.
+ *
+ * A layer builds its own `src/` into its own `build/`. The shared packages of
+ * each folder listed here are external to it: an import of one becomes a
+ * dependency on that package's handle and is never bundled, so a page loads one
+ * copy. A plugin's own build lists nothing.
+ */
+const HOST_ROOTS = {{host_roots}};
+
+/**
  * A kebab-case name as a camelCase property name.
  *
  * @param {string} name A directory name.
@@ -190,7 +200,7 @@ function assertDistinctHandles( packages, entries ) {
 }
 
 /**
- * Every workspace package whose `package.json` has a `wordpress` block.
+ * Every workspace package in a folder whose `package.json` has a `wordpress` block.
  *
  * A package without that block is bundled into each importer.
  *
@@ -199,17 +209,18 @@ function assertDistinctHandles( packages, entries ) {
  *   `[ '{{slug_camel}}', '<dir>' ]`, and a module package has no global.
  * - The handle is derived, not declared.
  *
+ * @param {string} dir The folder holding the packages.
  * @return {Object} Package name => how to build and register it.
  */
-function readShared() {
-	if ( ! existsSync( SHARED_DIR ) ) {
+function readShared( dir = SHARED_DIR ) {
+	if ( ! existsSync( dir ) ) {
 		return {};
 	}
 
-	return readdirSync( SHARED_DIR, { withFileTypes: true } )
+	return readdirSync( dir, { withFileTypes: true } )
 		.filter( ( entry ) => entry.isDirectory() )
 		.reduce( ( found, entry ) => {
-			const manifest = join( SHARED_DIR, entry.name, 'package.json' );
+			const manifest = join( dir, entry.name, 'package.json' );
 
 			if ( ! existsSync( manifest ) ) {
 				return found;
@@ -227,7 +238,7 @@ function readShared() {
 			const pkg = {
 				kind: wordpress.kind || 'script',
 				dir: entry.name,
-				entry: join( SHARED_DIR, entry.name, main || 'index.ts' ),
+				entry: join( dir, entry.name, main || 'index.ts' ),
 			};
 
 			return {
@@ -290,6 +301,17 @@ function readEntries() {
 
 const shared = readShared();
 const ownEntries = readEntries();
+
+// The plugin's packages, for a layer: imported by name, never built here.
+const hostShared = Object.assign(
+	{},
+	...HOST_ROOTS.map( ( root ) =>
+		readShared( join( root, 'src', SHARED_SEGMENT ) )
+	)
+);
+
+// Every package an import may name. A layer's own package wins over the plugin's.
+const external = { ...hostShared, ...shared };
 
 assertDistinctHandles( shared, ownEntries );
 
@@ -645,7 +667,8 @@ function withShared( config ) {
 	);
 
 	// A build with no shared packages still needs the manifest for its entries.
-	if ( mine.length === 0 ) {
+	// A layer's build always takes the branch below, which externalises the plugin's packages.
+	if ( mine.length === 0 && Object.keys( hostShared ).length === 0 ) {
 		return {
 			...config,
 			entry: ( ...args ) => ( {
@@ -714,18 +737,18 @@ function withShared( config ) {
 				kind === 'script'
 					? {
 							requestToExternal: ( request ) =>
-								shared[ request ]?.global,
+								external[ request ]?.global,
 							// This is the manifest key, from the same function, so an
 							// importer's dependency matches the registered handle.
 							requestToHandle: ( request ) =>
-								shared[ request ]?.id,
+								external[ request ]?.id,
 					  }
 					: {
 							// Return undefined for any other request. The plugin's defaults
 							// then externalize `@wordpress/interactivity`, and throw for
 							// a WordPress script.
 							requestToExternalModule: ( request ) =>
-								shared[ request ] ? request : undefined,
+								external[ request ] ? request : undefined,
 					  }
 			),
 		],

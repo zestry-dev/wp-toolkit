@@ -135,7 +135,7 @@ An identifier is the filename without `.php`, such as `20260115120000-create-boo
 
 ### `get_discovered_migrations()`
 
-Return every migration identifier in the migrations directory, in filename order.
+Return every migration identifier in the migrations folder of every layer, in filename order.
 
 ```php
 public function get_discovered_migrations(): array

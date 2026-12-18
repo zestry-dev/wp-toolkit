@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\SiteHealth;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Puts your plugin on WordPress's Site Health screen.
@@ -78,8 +76,6 @@ use Zestry\WPToolkit\Modules\Path;
  *
  */
 class SiteHealth extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * Where checks are discovered, relative to the plugin root.
@@ -290,18 +286,11 @@ class SiteHealth extends Module implements Bootable {
 	 * @throws DiscoveryException When a file returns the wrong value.
 	 */
 	private function get_discovered( string $root, string $expected, string $label ): array {
-		$root_dir = $this->with( Path::class )->get_plugin_path( $root );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			return array();
-		}
-
 		$instances = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( $root, array( 'php' ), 1 ) as $file => $path ) {
 			$name = \basename( $file, '.php' );
 			$id   = $this->get_prefixed_id( $name );
-			$path = $root_dir . '/' . $file;
 
 			$instance = require $path;
 

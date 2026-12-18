@@ -98,6 +98,20 @@ class ModulesRepository {
 	private array $deferred = array();
 
 	/**
+	 * Module classes a layer redirects, each to the class replacing it.
+	 *
+	 * @var array<class-string, class-string>
+	 */
+	private array $redirects = array();
+
+	/**
+	 * Redirected classes whose chain has been checked, so the check runs once.
+	 *
+	 * @var array<class-string, true>
+	 */
+	private array $checked_redirects = array();
+
+	/**
 	 * Constructs the repository for a single plugin.
 	 *
 	 * @param Plugin $plugin The plugin this repository builds modules for.
@@ -197,6 +211,8 @@ class ModulesRepository {
 	 * @throws CircularDependencyException If the dependency graph re-enters itself.
 	 */
 	public function get( string $name ): object {
+		$name = $this->resolve_redirect( $name );
+
 		if ( isset( $this->built[ $name ] ) ) {
 			return $this->built[ $name ];
 		}
@@ -240,7 +256,7 @@ class ModulesRepository {
 	 * @throws CircularDependencyException If the dependency graph re-enters itself.
 	 */
 	public function make( string $name, ?callable $configurator = null ): object {
-		return $this->build( $name, $configurator, false );
+		return $this->build( $this->resolve_redirect( $name ), $configurator, false );
 	}
 
 	/**
@@ -270,6 +286,11 @@ class ModulesRepository {
 	 */
 	public function run(): void {
 		foreach ( \array_keys( $this->declared ) as $name ) {
+			// A redirected class is never built. The class it points to is declared under the same hook key.
+			if ( isset( $this->redirects[ $name ] ) ) {
+				continue;
+			}
+
 			$this->assert_boot_timing_declared( $name );
 
 			$hooks = $this->boot_hooks[ $name ] ?? array();
@@ -298,6 +319,135 @@ class ModulesRepository {
 				);
 			}
 		}
+	}
+
+	/**
+	 * Returns each declared module with the hooks it is built on.
+	 *
+	 * A module declared at the top level has an empty list.
+	 *
+	 * @return array<class-string, array<int, array{0: string, 1: int}>>
+	 *
+	 * @internal
+	 */
+	public function get_declarations(): array {
+		$declarations = array();
+
+		foreach ( \array_keys( $this->declared ) as $name ) {
+			$declarations[ $name ] = $this->boot_hooks[ $name ] ?? array();
+		}
+
+		return $declarations;
+	}
+
+	/**
+	 * Drops a module's declaration, so nothing builds it.
+	 *
+	 * @param class-string $name The declared class name.
+	 * @return void
+	 * @throws \LogicException When the module is already built.
+	 *
+	 * @internal
+	 */
+	public function remove_module( string $name ): void {
+		if ( isset( $this->built[ $name ] ) ) {
+			throw new \LogicException( \sprintf( '%s is already built, so it cannot be removed.', \esc_html( $name ) ) );
+		}
+
+		unset( $this->declared[ $name ], $this->boot_hooks[ $name ], $this->configurators[ $name ] );
+	}
+
+	/**
+	 * Adds a configurator that runs after the module's existing one.
+	 *
+	 * A layer's `bootstrap.php` configures a module the plugin already declared this
+	 * way. The plugin's own configurator runs first.
+	 *
+	 * @param class-string $name         The declared class name.
+	 * @param callable     $configurator The configurator to add.
+	 * @return void
+	 *
+	 * @internal
+	 */
+	public function add_configurator( string $name, callable $configurator ): void {
+		$existing = $this->configurators[ $name ] ?? null;
+
+		$this->configure(
+			$name,
+			null === $existing ? $configurator : static function ( object $instance, Plugin $plugin ) use ( $existing, $configurator ): void {
+				$existing( $instance, $plugin );
+				$configurator( $instance, $plugin );
+			}
+		);
+	}
+
+	/**
+	 * Makes a module class resolve to another, from now on.
+	 *
+	 * The redirect starts where the class resolves today, so a second layer builds
+	 * on the first. Redirecting `X` to `Y`, then `X` to `Z`, resolves both to `Z`.
+	 * The chain is checked when the class is first asked for: each class must extend
+	 * the one before it.
+	 *
+	 * @param class-string $from The class asked for.
+	 * @param class-string $to   The class to build instead.
+	 * @return void
+	 *
+	 * @internal
+	 */
+	public function redirect( string $from, string $to ): void {
+		$this->redirects[ $this->resolve( $from ) ] = $to;
+		$this->checked_redirects                    = array();
+	}
+
+	/**
+	 * Returns the class a module class resolves to, after every redirect.
+	 *
+	 * @param class-string $name The class asked for.
+	 * @return class-string
+	 *
+	 * @internal
+	 */
+	public function resolve( string $name ): string {
+		$seen = array();
+
+		while ( isset( $this->redirects[ $name ] ) && ! isset( $seen[ $name ] ) ) {
+			$seen[ $name ] = true;
+			$name          = $this->redirects[ $name ];
+		}
+
+		return $name;
+	}
+
+	/**
+	 * Resolves a redirected class, and checks the chain the first time.
+	 *
+	 * @param class-string $name The class asked for.
+	 * @return class-string The class to build.
+	 * @throws ModuleException When a class in the chain does not extend the one it replaces.
+	 */
+	private function resolve_redirect( string $name ): string {
+		if ( ! isset( $this->redirects[ $name ] ) ) {
+			return $name;
+		}
+
+		if ( ! isset( $this->checked_redirects[ $name ] ) ) {
+			$current = $name;
+
+			while ( isset( $this->redirects[ $current ] ) ) {
+				$next = $this->redirects[ $current ];
+
+				if ( ! \is_subclass_of( $next, $current ) ) {
+					throw ModuleException::override_not_subclass( \esc_html( $next ), \esc_html( $current ) );
+				}
+
+				$current = $next;
+			}
+
+			$this->checked_redirects[ $name ] = true;
+		}
+
+		return $this->resolve( $name );
 	}
 
 	/**
@@ -451,6 +601,67 @@ class ModulesRepository {
 		}
 
 		return $instance;
+	}
+
+	/**
+	 * Reads the entries of a `bootstrap.php` into one list, without declaring them.
+	 *
+	 * {@see Plugin::declare_multiple()} describes the entry shapes.
+	 *
+	 * @param array<array-key, mixed> $entries The entries.
+	 * @param string|null             $hook    The hook key the entries are listed under.
+	 * @return array<int, array{0: string, 1: string|null, 2: callable|null}> Class name, hook key, configurator.
+	 * @throws ModuleException When an entry names no class, or has a shape the file does not accept.
+	 *
+	 * @internal
+	 */
+	public static function parse_entries( array $entries, ?string $hook = null ): array {
+		$parsed = array();
+
+		foreach ( $entries as $key => $value ) {
+			// A hook key looks like `'init' => array( ... )`. A hook name never contains a backslash,
+			// and a class name written `Foo::class` always does, so the two cannot be confused.
+			if ( \is_string( $key ) && \is_array( $value ) && ! \str_contains( $key, '\\' ) ) {
+				\array_push( $parsed, ...self::parse_entries( $value, $key ) );
+
+				continue;
+			}
+
+			$name         = \is_string( $key ) ? $key : $value;
+			$configurator = \is_string( $key ) ? $value : null;
+
+			if ( ! \is_string( $name ) || '' === $name ) {
+				throw new ModuleException( 'Bootstrap entries must name a class.' );
+			}
+
+			if ( null !== $configurator && ! \is_callable( $configurator ) ) {
+				throw ModuleException::bootstrap_entry_shape( \esc_html( $name ), \esc_html( \get_debug_type( $configurator ) ) );
+			}
+
+			$parsed[] = array( $name, $hook, $configurator );
+		}
+
+		return $parsed;
+	}
+
+	/**
+	 * Returns the hooks a hook key names, each with its priority.
+	 *
+	 * @param string|null $hook     The hook key: `hook`, `hook:priority`, or several joined by `|`. Null for the top level.
+	 * @param int         $priority The priority to use when a hook does not carry one.
+	 * @return array<int, array{0: string, 1: int}> An empty list for the top level.
+	 *
+	 * @internal
+	 */
+	public static function parse_hook_key( ?string $hook, int $priority = 10 ): array {
+		if ( null === $hook ) {
+			return array();
+		}
+
+		return \array_map(
+			static fn ( string $alternative ): array => self::parse_hook( \trim( $alternative ), $priority ),
+			\explode( '|', $hook )
+		);
 	}
 
 	/**

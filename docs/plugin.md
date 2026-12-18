@@ -322,6 +322,92 @@ A missing file is not an error: the method returns the plugin unchanged. You can
 
 <br>
 
+### `add_layer( $name, $dir, $config, $requires, $priority )`
+
+Adds a layer: a folder that adds, replaces or removes modules of the plugin.
+
+```php
+public function add_layer( string $name, string $dir, ?\Closure $config = null, ?string $requires = null, int $priority = 10 ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name: lowercase letters and digits, with single dashes. `base` is the plugin's own folder<br>`$dir` — The layer's folder, absolute<br>`$config` — A closure returning the layer's config<br>`$requires` — The oldest version of this plugin the layer works with. Older, and the layer does not apply<br>`$priority` — The layer's place among the others. Lower comes first |
+| **Return** | `self` |
+| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action<br>`InvalidArgumentException` — When the name is not a valid layer name |
+
+A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares more modules, with the same entry shapes as the plugin's own file. A folder inside the plugin can be a layer, and an add-on adds one from its own folder.
+
+```php
+$plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
+    ->add_layer(
+        'extras',
+        __DIR__ . '/extras',
+        static fn (): array => array(
+            'modules' => array(
+                'override' => array( CssCompiler::class => ExtendedCssCompiler::class ),
+                'remove'   => array( WelcomeNotices::class ),
+            ),
+        )
+    )
+    ->bootstrap()
+    ->run();
+```
+
+The config closure returns what the layer changes in the plugin:
+
+- `modules.override` maps a declared class to a class the layer declares under the same hook key. Asking for the first class returns the second, which must extend it.
+- `modules.remove` lists declared classes the layer drops, so nothing builds them.
+
+**Call it in the entry file before `run()`, or on `get_before_run_hook()`.** Another plugin adds its layer from that action. A call anywhere else throws.
+
+The layers apply when the plugin starts, in priority order, lower first:
+
+- Layers with the same priority keep the order they were added in.
+- A layer whose folder does not exist is skipped, such as one a build leaves out.
+- A name is added once. A second layer with that name is skipped.
+- The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
+
+**A layer that cannot apply throws, or is skipped.** A layer inside the plugin's folder throws a `ModuleException`. A layer outside it is skipped with an admin notice, and throws in plugin debug mode.
+
+<br>
+
+### `has_layer( $name )`
+
+Returns whether a layer is applied.
+
+```php
+public function has_layer( string $name ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name |
+| **Return** | `bool` |
+| **Throws** | — |
+
+The plugin's own folder is the layer `base`, so `has_layer( 'base' )` is always true. Inside a layer's config closure, it is true for every layer about to be applied.
+
+<br>
+
+### `get_layers()`
+
+Returns the plugin's layers, to find files across them.
+
+```php
+public function get_layers(): Layers
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `Layers` |
+| **Throws** | — |
+
+`get_applied()` lists the layers that apply, and `get_skipped()` the ones that do not, with the reason. A layer whose folder does not exist is in neither list. That is a build leaving it out.
+
+<br>
+
 ### `set_languages_path( $path )`
 
 Tells WordPress where this plugin keeps its own translations.
@@ -789,6 +875,24 @@ public static function get_debug_constant( string $slug ): string
 The name is `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores. A plugin slugged `acme-crm` reads `ACME_CRM_DEBUG`. `is_plugin_debug()` asks whether the constant is set.
 
 The method is static and takes the slug. Tooling can name the constant for a plugin that is not running. `wp zt debug` writes this name into `wp-config.php`.
+
+<br>
+
+### `get_skip_layers_constant( $slug )`
+
+Returns the name of the constant that switches a plugin's layers off by name.
+
+```php
+public static function get_skip_layers_constant( string $slug ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$slug` — The plugin slug |
+| **Return** | `string` |
+| **Throws** | — |
+
+The name is `{SLUG}_SKIP_LAYERS`, upper-cased with dashes turned into underscores. Its value is a comma-separated list of layer names: `define( 'ACME_CRM_SKIP_LAYERS', 'extras' );`.
 
 <br>
 

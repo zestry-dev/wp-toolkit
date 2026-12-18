@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\Abilities;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Modules\Validation\Validation;
 
 /**
@@ -160,8 +158,6 @@ use Zestry\WPToolkit\Modules\Validation\Validation;
  */
 class Abilities extends Module implements Bootable {
 
-	use WithFolderWalker;
-
 	/**
 	 * Where abilities are discovered, relative to the plugin root.
 	 */
@@ -286,20 +282,11 @@ class Abilities extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::ABILITIES_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$instances = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 0 ) as $file ) {
-			$name = \basename( $file, '.php' );
-			$path = $root_dir . '/' . $file;
+		// Every layer's abilities. A folder no layer has gives none, which is not an error.
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::ABILITIES_ROOT, array( 'php' ), 0 ) as $file => $path ) {
+			$name = \basename( (string) $file, '.php' );
 
 			$instance = require $path;
 

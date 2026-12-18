@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\Cron;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Discovers plugin WP-Cron schedules and keeps them registered.
@@ -66,8 +64,6 @@ use Zestry\WPToolkit\Modules\Path;
  * @setup-hook init
  */
 class Cron extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * The plugin-relative directory of schedule files.
@@ -220,12 +216,8 @@ class Cron extends Module implements Bootable {
 	 * @return void
 	 */
 	public function unschedule_all(): void {
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::SCHEDULES_ROOT );
-
-		if ( \is_dir( $root_dir ) ) {
-			foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
-				\wp_clear_scheduled_hook( $this->get_schedule_slug( \basename( $file, '.php' ) ) );
-			}
+		foreach ( \array_keys( $this->get_plugin()->get_layers()->find_files( self::SCHEDULES_ROOT, array( 'php' ), 1 ) ) as $file ) {
+			\wp_clear_scheduled_hook( $this->get_schedule_slug( \basename( (string) $file, '.php' ) ) );
 		}
 
 		// And every event it ever scheduled, including one whose file is gone.
@@ -426,20 +418,12 @@ class Cron extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::SCHEDULES_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$instances = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
-			$name     = \basename( $file, '.php' );
-			$instance = $this->wire_schedule_file( $root_dir . '/' . $file );
+		// Every layer's schedules. A folder no layer has gives none, which is not an error.
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::SCHEDULES_ROOT, array( 'php' ), 1 ) as $file => $path ) {
+			$name     = \basename( (string) $file, '.php' );
+			$instance = $this->wire_schedule_file( $path );
 
 			// Wired first, so is_enabled() can reach a module with `with()`. A schedule
 			// switched off is never registered, so nothing schedules its event.
@@ -463,12 +447,11 @@ class Cron extends Module implements Bootable {
 	 * @throws \InvalidArgumentException When no schedule file matches $name.
 	 */
 	private function load_schedule( string $name ): Schedule {
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::SCHEDULES_ROOT );
-		$file     = $root_dir . '/' . $name . '.php';
+		$file = $this->get_plugin()->get_layers()->locate( self::SCHEDULES_ROOT . '/' . $name . '.php' );
 
-		if ( ! \is_file( $file ) ) {
+		if ( null === $file ) {
 			throw new \InvalidArgumentException(
-				\sprintf( 'No schedule file found for "%s": %s does not exist.', \esc_html( $name ), \esc_html( $file ) )
+				\sprintf( 'No schedule file found for "%s": no layer has %s.', \esc_html( $name ), \esc_html( self::SCHEDULES_ROOT . '/' . $name . '.php' ) )
 			);
 		}
 

@@ -18,7 +18,6 @@ namespace Zestry\WPToolkit\Modules\Queue;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\CLI\CLI;
 use Zestry\WPToolkit\Modules\DB;
 use Zestry\WPToolkit\Modules\Path;
@@ -154,8 +153,6 @@ use Zestry\WPToolkit\Modules\Path;
  * ```
  */
 class Queue extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * The plugin-relative directory of job files.
@@ -841,20 +838,11 @@ class Queue extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::JOBS_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$instances = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::JOBS_ROOT, array( 'php' ), 1 ) as $file => $found ) {
 			$name     = \basename( $file, '.php' );
-			$instance = $this->wire_job_file( $root_dir . '/' . $file );
+			$instance = $this->wire_job_file( $found );
 
 			// Wire first, so is_enabled() can reach a module with `with()`. A job
 			// switched off is never claimed, and rows dispatched under its name wait.

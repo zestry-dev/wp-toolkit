@@ -19,10 +19,11 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
 
 /**
- * Finds the files under a module's folder.
+ * Finds the files under one folder.
  *
- * Discovery modules use it, so you write no list of files. Drop a file in the
- * folder and the module finds it.
+ * Discovery modules read their folder through {@see \Zestry\WPToolkit\Kernel\Layers::find_files()},
+ * which walks it in every layer with this trait. Drop a file in the folder and
+ * the module finds it.
  *
  * **A file or directory whose name begins with `.` or `-` is private.** The walk
  * skips it. Ship a folder such as `-partials/` or `.disabled/` and no module
@@ -72,8 +73,7 @@ trait WithFolderWalker {
 			$suffixes[] = '.' . $extension;
 		}
 
-		// Only a module has a plugin to ask; the devtools walk their own stubs.
-		$debugging = $this instanceof Module && $this->get_plugin()->is_plugin_debug();
+		$debugging = $this->is_checking_walked_names();
 
 		$this->scan_folder( \rtrim( $root_dir, '/\\' ), '', $suffixes, $depth, $debugging, $result );
 
@@ -83,6 +83,18 @@ trait WithFolderWalker {
 		\sort( $result );
 
 		return $result;
+	}
+
+	/**
+	 * Returns whether the walk checks that each name taken for a file is one.
+	 *
+	 * @return bool True in plugin debug mode, for a module.
+	 *
+	 * @internal
+	 */
+	protected function is_checking_walked_names(): bool {
+		// Only a module has a plugin to ask; the devtools walk their own stubs.
+		return $this instanceof Module && $this->get_plugin()->is_plugin_debug();
 	}
 
 	/**

@@ -411,6 +411,74 @@ function zestry_check_externalised( array $manifest ): array {
 	);
 }
 
+/**
+ * Build a layer of the fixture and return the problems in what it produced.
+ *
+ * @param string $root   This repository's root.
+ * @param string $target The fixture plugin, already built.
+ * @param string $binary The `wp-scripts` binary.
+ * @return string[] One sentence per problem.
+ */
+function zestry_check_layer_build( string $root, string $target, string $binary ): array {
+	$layer = $target . '/extras';
+
+	zestry_build_write(
+		$layer . '/webpack.config.js',
+		strtr(
+			(string) file_get_contents( $root . '/src/DevTools/stubs/webpack.config.js.stub' ),
+			array( '{{host_roots}}' => "[ join( __dirname, '..' ) ]" ) + zestry_stub_values( $root, 'assets' )
+		)
+	);
+	zestry_build_write( $layer . '/package.json', "{\n\t\"name\": \"acme-plugin-extras\",\n\t\"private\": true\n}\n" );
+	zestry_build_write(
+		$layer . '/src/entries/reports/index.ts',
+		"import { greet } from '@acme-plugin/formatting';\n\nexport const label = greet( 'reports' );\n"
+	);
+
+	exec(
+		sprintf(
+			'cd %s && %s 2>&1',
+			escapeshellarg( $layer ),
+			str_replace( 'wp-scripts', escapeshellarg( $binary ), ZESTRY_BUILD_COMMAND )
+		),
+		$output,
+		$status
+	);
+
+	if ( 0 !== $status ) {
+		return array( "The layer's build failed:\n" . implode( "\n", $output ) );
+	}
+
+	$path = $layer . '/build/assets-manifest.php';
+
+	if ( ! is_file( $path ) ) {
+		return array( "The layer's build wrote no assets-manifest.php." );
+	}
+
+	$manifest = require $path;
+	$row      = is_array( $manifest ) ? ( $manifest['acme-plugin_reports'] ?? null ) : null;
+
+	if ( ! is_array( $row ) ) {
+		return array( 'extras/build/assets-manifest.php: no row for "acme-plugin_reports", the handle the plugin composes for the entry.' );
+	}
+
+	$problems = array();
+
+	if ( ! in_array( 'acme-plugin_shared-formatting', (array) ( $row['dependencies'] ?? array() ), true ) ) {
+		$problems[] = 'extras: "acme-plugin_reports" imports the plugin\'s @acme-plugin/formatting but does not depend on its handle.';
+	}
+
+	// The package imports its own stylesheet, so a bundled copy shows in the layer's CSS. The minifier folds its JavaScript away.
+	foreach ( (array) glob( $layer . '/build/entries/*.css' ) as $stylesheet ) {
+		if ( str_contains( (string) file_get_contents( (string) $stylesheet ), 'acme-formatting' ) ) {
+			$problems[] = 'extras: the plugin\'s @acme-plugin/formatting was bundled into the layer\'s entry, so a page would load two copies.';
+			break;
+		}
+	}
+
+	return $problems;
+}
+
 $target = $root . '/' . ZESTRY_BUILD_FIXTURE;
 
 zestry_build_remove( $target );
@@ -493,6 +561,16 @@ if ( isset( $manifests['assets-manifest.php'] ) ) {
 		zestry_check_externalised( $manifests['assets-manifest.php'] ),
 		zestry_check_globals( $target, array( 'shared/formatting.js' => 'acmePlugin.formatting' ) )
 	);
+}
+
+/*
+ * A layer: `extras/` builds its own `src/` into its own `build/`, from the same
+ * stub with the plugin's folder in `HOST_ROOTS`. It has no shared package of its
+ * own, which is the case that kept the default extraction plugin and bundled the
+ * plugin's packages into the layer's entries.
+ */
+if ( array() === $problems ) {
+	$problems = array_merge( $problems, zestry_check_layer_build( $root, $target, $binary ) );
 }
 
 if ( array() === $problems ) {

@@ -19,7 +19,6 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\Path;
 
 /**
@@ -154,8 +153,6 @@ use Zestry\WPToolkit\Modules\Path;
  * and the default is 10.
  */
 class IconsLibrary extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * Where icons are discovered, relative to the plugin root.
@@ -293,18 +290,9 @@ class IconsLibrary extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::SVG_ICONS_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$this->discovered = array();
 
-		foreach ( $this->walk_folder( $root_dir, array( 'php', 'svg' ), 1 ) as $file ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::SVG_ICONS_ROOT, array( 'php', 'svg' ), 1 ) as $file => $found ) {
 			$name = \pathinfo( $file, PATHINFO_FILENAME );
 
 			// The only way two icon files can collide: `arrow.php` and
@@ -318,7 +306,7 @@ class IconsLibrary extends Module implements Bootable {
 				);
 			}
 
-			$this->discovered[ $name ] = Str::join_path( $root_dir, $file );
+			$this->discovered[ $name ] = $found;
 		}
 
 		return $this->discovered;

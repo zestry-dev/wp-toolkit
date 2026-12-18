@@ -20,8 +20,6 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
 use Zestry\WPToolkit\Kernel\Plugin;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Discovers plugin WP-CLI commands and registers them with WP-CLI.
@@ -98,8 +96,6 @@ use Zestry\WPToolkit\Modules\Path;
  */
 class CLI extends Module implements Bootable {
 
-	use WithFolderWalker;
-
 	/**
 	 * The plugin-relative directory of command files.
 	 */
@@ -142,24 +138,19 @@ class CLI extends Module implements Bootable {
 	/**
 	 * Find the commands root and register every command file beneath it.
 	 *
-	 * The method resolves the directory through the Path module, so discovery finds
-	 * your commands from whatever directory you invoke WP-CLI.
+	 * The method reads the folder in every layer. Discovery finds your commands
+	 * from whatever directory you invoke WP-CLI.
 	 *
 	 * @return void
 	 *
 	 * @internal
 	 */
 	public function register_commands(): void {
-		// Resolve from the plugin root, so discovery does not depend on the CWD.
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::COMMANDS_ROOT );
+		// Every layer's commands, resolved from each layer's folder, so discovery does not depend on the CWD.
+		// A folder no layer has means no commands yet.
+		$files = $this->get_plugin()->get_layers()->find_files( self::COMMANDS_ROOT, array( 'php' ), 0 );
 
-		if ( ! \is_dir( $root_dir ) ) {
-			// No directory means no commands yet.
-			return;
-		}
-
-		$command_prefix = $this->get_plugin()->get_slug();
-		$this->walk_and_load( $root_dir, $command_prefix );
+		$this->load_all( $files, $this->get_plugin()->get_slug() );
 	}
 
 	/**
@@ -182,8 +173,8 @@ class CLI extends Module implements Bootable {
 	/**
 	 * Discover all command files and translate their directories into namespaces.
 	 *
-	 * Walks `$root_dir` recursively, so nested directories become nested command
-	 * namespaces (see the class docblock for the `cache/clear.php` example).
+	 * The files come from every layer, and nested directories become nested
+	 * command namespaces (see the class docblock for `cache/clear.php`).
 	 * `dirname()` returns `'.'` for a file directly in the command root. That is not
 	 * a namespace segment, so the method turns it into an empty prefix list.
 	 *
@@ -193,21 +184,21 @@ class CLI extends Module implements Bootable {
 	 * - A colliding layout fails naming both files.
 	 * - Without debug mode you get WP-CLI's own "can't have subcommands" error.
 	 *
-	 * @param string $root_dir       Absolute command directory.
-	 * @param string $command_prefix First word of each registered command.
+	 * @param array<string, string> $files          Absolute command files, by path relative to the commands folder.
+	 * @param string                $command_prefix First word of each registered command.
 	 * @return void
 	 * @throws DiscoveryException When two files resolve to one command name.
 	 * @throws \InvalidArgumentException When a command name is also used as a subdirectory,
 	 *                                    since WP-CLI cannot attach subcommands to a leaf command.
 	 */
-	private function walk_and_load( string $root_dir, string $command_prefix ): void {
-		$files = $this->walk_folder( $root_dir, array( 'php' ), 0 );
-
+	private function load_all( array $files, string $command_prefix ): void {
 		$commands = array();
 
 		$seen = array();
 
-		foreach ( $files as $file ) {
+		foreach ( $files as $file => $absolute ) {
+			$file = (string) $file;
+
 			// The path's segments: a directory is a namespace and the filename is the
 			// command. The name is only lowercased, because WP-CLI dispatches on a
 			// lowercase name. It is not respelled, so the file still says what it is.
@@ -222,8 +213,9 @@ class CLI extends Module implements Bootable {
 
 			$seen[ $name ] = $file;
 			$commands[]    = array(
-				'file'  => $file,
-				'words' => $words,
+				'file'     => $file,
+				'absolute' => $absolute,
+				'words'    => $words,
 			);
 		}
 
@@ -237,7 +229,7 @@ class CLI extends Module implements Bootable {
 			// Drop the leading plugin-slug word: the registration adds it again, as
 			// it does for every other caller.
 			$this->load_command(
-				$root_dir . '/' . $command['file'],
+				$command['absolute'],
 				\array_slice( $command['words'], 1 )
 			);
 		}
@@ -259,7 +251,7 @@ class CLI extends Module implements Bootable {
 	 * files. This method checks every discovered command before anything is
 	 * `require`d, and throws a message that names both files.
 	 *
-	 * @param array<int, array{file: string, words: string[]}> $commands Discovered commands.
+	 * @param array<int, array{file: string, absolute: string, words: string[]}> $commands Discovered commands.
 	 * @return void
 	 * @throws \InvalidArgumentException When a command's word path is a strict prefix of another's.
 	 */

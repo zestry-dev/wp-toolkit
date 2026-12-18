@@ -203,7 +203,8 @@ function zestry_read_module( string $path ): ?array {
 		// Walking a directory and resolving a named file under one are different
 		// promises, and the facts line said "Discovers" for both. `Views` takes
 		// the template name you give it; it never enumerates `views/`.
-		'walks'       => str_contains( $source, 'use WithFolderWalker;' ),
+		// A module walks with the trait, or across every layer with `find_files()`.
+		'walks'       => str_contains( $source, 'use WithFolderWalker;' ) || str_contains( $source, '->find_files(' ),
 		'roots'       => $roots[2],
 		'root_of'     => zestry_pair_roots_to_bases( $roots[1], $roots[2], array_values( array_unique( $found ) ) ),
 		'returns'     => array_values( array_unique( $found ) ),
@@ -753,6 +754,8 @@ function zestry_stub_values( string $root, string $type ): array {
 		'{{title}}'            => 'Example',
 		'{{slug}}'             => 'acme-plugin',
 		'{{slug_camel}}'       => 'acmePlugin',
+		// A plugin's own build is no layer, so it lists no folder to externalise.
+		'{{host_roots}}'       => '[]',
 		'{{text_domain}}'      => 'acme-plugin',
 		// The class-file types -- `module`, `service`, `activation` -- and where
 		// each lands. Two of the three write into `Modules`, so `service`
@@ -1334,11 +1337,13 @@ function zestry_generate_module_pages( string $root ): int {
 		'PluginAware'                 => 'The contract for an object the plugin hands itself to',
 		'WithPlugin'                  => 'The trait that satisfies it',
 		'Bootable'                    => 'Makes the plugin call a module\'s on_boot() when a hook fires',
-		'WithFolderWalker'            => 'How every discovery module reads its directory',
+		'WithFolderWalker'            => 'The walk under one folder, which `Layers::find_files()` runs in every layer',
 		'WithEnablement'              => 'Let a discovered file say it should not register',
 		'Arr'                         => 'Nested array paths, and the operations you reach for on a list of rows',
 		'Str'                         => 'Convert a name to kebab, snake, camel or Pascal case',
 		'Lock'                        => 'The lock `Plugin::with_lock()` gives your callback',
+		'Layers'                      => 'A plugin\'s layers, and the files found across them',
+		'Layer'                       => 'One folder that adds to a plugin, or replaces and removes parts of it',
 	);
 
 	$index = zestry_generated_banner( 'src/Kernel/ and the classes it declares' );
@@ -1354,6 +1359,7 @@ function zestry_generate_module_pages( string $root ): int {
 	$groups = array(
 		'Exceptions'           => array( 'ModuleException', 'DiscoveryException', 'ModuleNotFoundException', 'CircularDependencyException' ),
 		'Contracts and traits' => array( 'PluginAware', 'WithPlugin', 'Bootable', 'WithFolderWalker', 'WithEnablement' ),
+		'Layers'               => array( 'Layers', 'Layer' ),
 		'Helpers'              => array( 'Arr', 'Str', 'Lock' ),
 	);
 

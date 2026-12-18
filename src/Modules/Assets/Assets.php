@@ -18,6 +18,7 @@ namespace Zestry\WPToolkit\Modules\Assets;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
+use Zestry\WPToolkit\Kernel\Layers;
 use Zestry\WPToolkit\Modules\Path;
 
 /**
@@ -165,6 +166,14 @@ class Assets extends Module implements Bootable {
 	 * registration.
 	 */
 	const MANIFEST_FILENAMES = array( 'assets-manifest.php', 'assets-module-manifest.php' );
+
+	/**
+	 * The folder under the build root that shared packages build into.
+	 *
+	 * It is the `SHARED_SEGMENT` of the generated `webpack.config.js`. A layer
+	 * replaces a package by listing `build/shared/{name}`.
+	 */
+	private const SHARED_SEGMENT = 'shared';
 
 	/**
 	 * Everything the build manifests describe, keyed by entry name, once read.
@@ -357,6 +366,11 @@ class Assets extends Module implements Bootable {
 	/**
 	 * Everything the build produced, keyed by the handle it registers under.
 	 *
+	 * It reads the build of every layer, and each row's `layer` names the one it
+	 * came from. A layer replaces a shared package when its `paths.override` lists
+	 * `build/shared/{name}`. An entry cannot be replaced, so two layers building
+	 * one entry throw.
+	 *
 	 * It lists every entry and every shared package, and no blocks. WordPress
 	 * registers blocks from their own `block.json`, so a row here would describe a
 	 * block a second time.
@@ -365,37 +379,56 @@ class Assets extends Module implements Bootable {
 	 * writes no manifest.
 	 *
 	 * @return array<string, array<string, mixed>>
-	 * @throws DiscoveryException When a manifest is present but does not describe entries.
+	 * @throws DiscoveryException When a manifest is present but does not describe entries,
+	 *      or two layers build one entry, or one shared package without an override.
 	 */
 	public function get_build_manifest(): array {
 		if ( null !== $this->manifest ) {
 			return $this->manifest;
 		}
 
-		$this->manifest = array();
+		$layers = $this->get_plugin()->get_layers();
+		$rows   = array();
 
 		foreach ( self::MANIFEST_FILENAMES as $filename ) {
-			$relative = self::BUILD_ROOT . '/' . $filename;
+			// Each layer builds into its own `build/`, and writes its own manifest there.
+			foreach ( $layers->get_paths( self::BUILD_ROOT . '/' . $filename ) as $layer => $path ) {
+				if ( ! \is_file( $path ) ) {
+					continue;
+				}
 
-			if ( ! $this->with( Path::class )->plugin_file_exists( $relative ) ) {
-				continue;
+				$entries = require $path;
+
+				if ( ! \is_array( $entries ) ) {
+					throw new DiscoveryException(
+						'The build manifest "' . \esc_html( $path ) . '" must return an array of entries.'
+					);
+				}
+
+				$this->assert_current_manifest( $path, $entries );
+
+				foreach ( $entries as $handle => $fields ) {
+					// The script build and the module build each write one manifest, and both belong to this layer.
+					$rows[ $handle ][ $layer ] ??= $fields + array(
+						'layer' => $layer,
+						'from'  => $path,
+					);
+				}
 			}
-
-			$path    = $this->with( Path::class )->get_plugin_path( $relative );
-			$entries = require $path;
-
-			if ( ! \is_array( $entries ) ) {
-				throw new DiscoveryException(
-					'The build manifest "' . \esc_html( $path ) . '" must return an array of entries.'
-				);
-			}
-
-			$this->assert_current_manifest( $path, $entries );
-
-			// Merge, not replace: the script build and the module build each write
-			// one manifest, and both belong to this plugin.
-			$this->manifest += $entries;
 		}
+
+		$this->manifest = array();
+
+		foreach ( $rows as $handle => $by_layer ) {
+			$layer = $this->get_row_layer( (string) $handle, $by_layer );
+
+			if ( null !== $layer ) {
+				// `from` only names the manifest in an error message.
+				$this->manifest[ $handle ] = \array_diff_key( $by_layer[ $layer ], array( 'from' => true ) );
+			}
+		}
+
+		$this->check_listed_packages( $rows );
 
 		return $this->manifest;
 	}
@@ -500,7 +533,15 @@ class Assets extends Module implements Bootable {
 	public function get_entry_css_path( string $name ): ?string {
 		$file = $this->get_entry_css_file( $name );
 
-		return null === $file ? null : $this->with( Path::class )->get_plugin_path( self::BUILD_ROOT . '/' . $file );
+		if ( null === $file ) {
+			return null;
+		}
+
+		$layer = $this->get_build_manifest()[ $this->get_built_handle( 'entry', $name ) ]['layer'] ?? Layers::BASE;
+
+		return Layers::BASE === $layer
+			? $this->with( Path::class )->get_plugin_path( self::BUILD_ROOT . '/' . $file )
+			: $this->get_plugin()->get_layers()->get_paths( self::BUILD_ROOT . '/' . $file )[ $layer ];
 	}
 
 	/**
@@ -515,7 +556,7 @@ class Assets extends Module implements Bootable {
 	public function get_entry_css_url( string $name ): ?string {
 		$file = $this->get_entry_css_file( $name );
 
-		return null === $file ? null : $this->get_build_url( $file );
+		return null === $file ? null : $this->get_row_url( $this->get_build_manifest()[ $this->get_built_handle( 'entry', $name ) ], $file );
 	}
 
 	/**
@@ -574,6 +615,75 @@ class Assets extends Module implements Bootable {
 		}
 
 		return $this->get_plugin()->get_version();
+	}
+
+	/**
+	 * Which layer's row is used for a handle more than one layer may build.
+	 *
+	 * @param string                              $handle   The handle.
+	 * @param array<string, array<string, mixed>> $by_layer Each layer's row, by layer name.
+	 * @return string|null The layer whose row is used, or null when one removed the package.
+	 * @throws DiscoveryException When two layers build one entry, or one package without an override.
+	 */
+	private function get_row_layer( string $handle, array $by_layer ): ?string {
+		$first = (array) \reset( $by_layer );
+
+		if ( 'shared' === ( $first['source'] ?? null ) ) {
+			$path = self::BUILD_ROOT . '/' . self::SHARED_SEGMENT . '/' . $first['name'];
+
+			return $this->get_plugin()->get_layers()->choose_layer( $path, \array_map( static fn ( array $row ): string => (string) $row['from'], $by_layer ) );
+		}
+
+		if ( \count( $by_layer ) > 1 ) {
+			$froms = \array_values( \array_map( static fn ( array $row ): string => (string) $row['from'], $by_layer ) );
+
+			throw DiscoveryException::layer_entry_collision( \esc_html( (string) ( $first['name'] ?? $handle ) ), \esc_html( $froms[0] ), \esc_html( $froms[1] ) );
+		}
+
+		return (string) \array_key_first( $by_layer );
+	}
+
+	/**
+	 * Reports a `build/shared/{name}` entry naming a package no layer built.
+	 *
+	 * @param array<string, array<string, array<string, mixed>>> $rows Every row read, by handle and layer.
+	 * @return void
+	 * @throws DiscoveryException When a layer lists a package that no layer built.
+	 */
+	private function check_listed_packages( array $rows ): void {
+		$prefix = self::BUILD_ROOT . '/' . self::SHARED_SEGMENT . '/';
+		$built  = array();
+
+		foreach ( $rows as $by_layer ) {
+			$first = (array) \reset( $by_layer );
+
+			if ( 'shared' === ( $first['source'] ?? null ) ) {
+				$built[ $prefix . $first['name'] ] = true;
+			}
+		}
+
+		foreach ( $this->get_plugin()->get_layers()->get_applied() as $layer ) {
+			foreach ( \array_merge( $layer->get_overridden_paths(), $layer->get_removed_paths() ) as $entry ) {
+				if ( \str_starts_with( $entry, $prefix ) && ! isset( $built[ $entry ] ) && ! \str_contains( \substr( $entry, \strlen( $prefix ) ), '/' ) ) {
+					$this->get_plugin()->get_layers()->choose_layer( $entry, array() );
+				}
+			}
+		}
+	}
+
+	/**
+	 * The URL of a file a row names, in the build of the row's layer.
+	 *
+	 * @param array<string, mixed> $fields The row.
+	 * @param string               $file   A path relative to the build root.
+	 * @return string
+	 */
+	private function get_row_url( array $fields, string $file ): string {
+		$layer = (string) ( $fields['layer'] ?? Layers::BASE );
+
+		return Layers::BASE === $layer
+			? $this->get_build_url( $file )
+			: $this->get_plugin()->get_layers()->get_url( $layer, self::BUILD_ROOT . '/' . \ltrim( $file, '/\\' ) );
 	}
 
 	/**
@@ -681,7 +791,7 @@ class Assets extends Module implements Bootable {
 	 * @return void
 	 */
 	private function register_built_script( string $handle, array $fields ): void {
-		$source       = $this->get_build_url( $fields['js'] );
+		$source       = $this->get_row_url( $fields, $fields['js'] );
 		$dependencies = $fields['dependencies'] ?? array();
 		$version      = $fields['version'] ?? null;
 
@@ -829,7 +939,7 @@ class Assets extends Module implements Bootable {
 		// share their handles.
 		\wp_register_style(
 			$handle,
-			$this->get_build_url( $fields['css'] ),
+			$this->get_row_url( $fields, $fields['css'] ),
 			$this->get_style_dependencies( $fields ),
 			$fields['version'] ?? $this->get_plugin()->get_version()
 		);

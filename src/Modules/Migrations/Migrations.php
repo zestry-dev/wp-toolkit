@@ -19,10 +19,8 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Lock;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\CLI\CLI;
 use Zestry\WPToolkit\Modules\Options;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Discovers plugin database migrations and runs each one, at most once, in
@@ -106,8 +104,6 @@ use Zestry\WPToolkit\Modules\Path;
  */
 class Migrations extends Module implements Bootable {
 
-	use WithFolderWalker;
-
 	/**
 	 * The Options group the list of migrations that have run is stored under.
 	 *
@@ -151,8 +147,8 @@ class Migrations extends Module implements Bootable {
 	}
 
 	/**
-	 * Return every migration identifier in the migrations directory, in
-	 * filename order.
+	 * Return every migration identifier in the migrations folder of every
+	 * layer, in filename order.
 	 *
 	 * The list includes migrations that have already run.
 	 * {@see ListMigrationsCommand} uses it. It requires no migration file, so
@@ -161,23 +157,8 @@ class Migrations extends Module implements Bootable {
 	 * @return string[]
 	 */
 	public function get_discovered_migrations(): array {
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::MIGRATIONS_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			return array();
-		}
-
-		$files = $this->walk_folder( $root_dir, array( 'php' ), 1 );
-		// walk_folder() already returns sorted paths; the timestamp-prefixed
-		// filename is what that sort orders by, and therefore the run order.
-
-		return \array_map(
-			static function ( string $file ): string {
-				return \basename( $file, '.php' );
-			},
-			$files
-		);
+		// A key PHP read as a number, from a file named with digits only, is a string again.
+		return \array_map( 'strval', \array_keys( $this->get_migration_files() ) );
 	}
 
 	/**
@@ -463,8 +444,8 @@ class Migrations extends Module implements Bootable {
 	 * @throws \RuntimeException When the lock was taken over during a migration.
 	 */
 	private function run_pending_holding( Lock $lock, bool $force ): void {
-		$root_dir    = $this->with( Path::class )->get_plugin_path( self::MIGRATIONS_ROOT );
-		$identifiers = $this->get_discovered_migrations();
+		$files       = $this->get_migration_files();
+		$identifiers = \array_map( 'strval', \array_keys( $files ) );
 		$options     = $this->get_migrations_options();
 
 		// What the run before this one recorded, not what this request read
@@ -497,7 +478,7 @@ class Migrations extends Module implements Bootable {
 				continue;
 			}
 
-			$pending[ $identifier ] = $this->load_migration( $root_dir . '/' . $identifier . '.php' );
+			$pending[ $identifier ] = $this->load_migration( $files[ $identifier ] );
 		}
 
 		$ran = $this->apply_baseline( $pending, $identifiers, $ran, $options );
@@ -683,14 +664,32 @@ class Migrations extends Module implements Bootable {
 	 * @throws DiscoveryException When a file returns the wrong value.
 	 */
 	private function get_loaded_migrations(): array {
-		$root_dir  = $this->with( Path::class )->get_plugin_path( self::MIGRATIONS_ROOT );
 		$instances = array();
 
-		foreach ( $this->get_discovered_migrations() as $identifier ) {
-			$instances[ $identifier ] = $this->load_migration( $root_dir . '/' . $identifier . '.php' );
+		foreach ( $this->get_migration_files() as $identifier => $file ) {
+			$instances[ $identifier ] = $this->load_migration( $file );
 		}
 
 		return $instances;
+	}
+
+	/**
+	 * Returns every migration file, from every layer, keyed by identifier in run order.
+	 *
+	 * The identifier is the filename without `.php`. The timestamp it starts
+	 * with is what the sort orders by, and so the run order.
+	 *
+	 * @return array<string, string> Absolute paths, by identifier.
+	 * @throws DiscoveryException When two layers have one migration file.
+	 */
+	private function get_migration_files(): array {
+		$files = array();
+
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::MIGRATIONS_ROOT, array( 'php' ), 1 ) as $file => $path ) {
+			$files[ \basename( (string) $file, '.php' ) ] = $path;
+		}
+
+		return $files;
 	}
 
 	/**

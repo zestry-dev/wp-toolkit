@@ -319,7 +319,9 @@ public function get_build_manifest(): array
 |---|---|
 | **Parameters** | — |
 | **Return** | `array` |
-| **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries |
+| **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries, or two layers build one entry, or one shared package without an override |
+
+It reads the build of every layer, and each row's `layer` names the one it came from. A layer replaces a shared package when its `paths.override` lists `build/shared/{name}`. An entry cannot be replaced, so two layers building one entry throw.
 
 It lists every entry and every shared package, and no blocks. WordPress registers blocks from their own `block.json`, so a row here would describe a block a second time.
 

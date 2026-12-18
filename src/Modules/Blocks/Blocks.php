@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\Blocks;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 use WP_Block_Type_Registry;
 
 /**
@@ -128,8 +126,6 @@ use WP_Block_Type_Registry;
  * `__()` is safe there. Use a category's slug as the `category` in `block.json`.
  */
 class Blocks extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * The plugin-relative directory of built block directories.
@@ -446,9 +442,9 @@ class Blocks extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_blocks(): void {
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::BLOCKS_ROOT );
+		$roots = \array_filter( $this->get_plugin()->get_layers()->get_paths( self::BLOCKS_ROOT ), 'is_dir' );
 
-		if ( ! $this->with( Path::class )->is_plugin_dir( self::BLOCKS_ROOT ) ) {
+		if ( array() === $roots ) {
 			// Absent: this plugin has none of these yet, which is not an error.
 			return;
 		}
@@ -458,31 +454,36 @@ class Blocks extends Module implements Bootable {
 		\add_filter( 'block_type_metadata_settings', array( $this, 'filter_block_settings' ), 10, 2 );
 		\add_filter( 'pre_render_block', array( $this, 'filter_pre_render_block' ), 10, 2 );
 
-		/*
-		 * `wp-scripts build --blocks-manifest` writes the manifest beside the
-		 * blocks directory, not inside it: for `build/blocks/*` that is
-		 * `build/blocks-manifest.php`. Core resolves each manifest key as
-		 * `{collection path}/{key}/block.json`, so the collection path is the
-		 * blocks root and the manifest sits one level above it.
-		 */
-		$manifest_path = \rtrim( \dirname( self::BLOCKS_ROOT ), '/\\.' ) . '/' . self::MANIFEST_FILENAME;
-		$manifest_path = \ltrim( $manifest_path, '/' );
-		$manifest      = $this->with( Path::class )->get_plugin_path( $manifest_path );
-		$has_manifest  = $this->with( Path::class )->plugin_file_exists( $manifest_path );
+		// The usual case: one layer has blocks and nothing replaces one. Its manifest registers them all in one call.
+		if ( 1 === \count( $roots ) && ! $this->is_any_block_listed() ) {
+			$root     = (string) \reset( $roots );
+			$manifest = $this->get_manifest_beside( $root );
 
-		// The manifest lists every block, so it is checked before the filesystem
-		// is walked at all: one call registers the lot, reading no block.json.
-		if ( $has_manifest ) {
-			\wp_register_block_types_from_metadata_collection( $root_dir, $manifest );
-			return;
+			if ( \is_file( $manifest ) ) {
+				\wp_register_block_types_from_metadata_collection( $root, $manifest );
+				return;
+			}
 		}
 
-		foreach ( $this->get_discovered_directories() as $directory ) {
-			// Returns false when the directory holds no readable `block.json`,
-			// which would otherwise leave a built block simply absent from the
-			// inserter.
-			if ( false === \register_block_type( $directory ) ) {
-				throw DiscoveryException::registration_refused( 'block', \esc_html( \basename( $directory ) ) );
+		foreach ( $this->get_layered_blocks( $roots ) as $set ) {
+			// Every block of the layer is used, so its manifest registers them all, reading no block.json.
+			if ( null !== $set['manifest'] && $set['whole'] ) {
+				\wp_register_block_types_from_metadata_collection( $set['root'], $set['manifest'] );
+				continue;
+			}
+
+			// Some are replaced or removed: the manifest still saves reading each block.json.
+			if ( null !== $set['manifest'] ) {
+				\wp_register_block_metadata_collection( $set['root'], $set['manifest'] );
+			}
+
+			foreach ( $set['blocks'] as $directory ) {
+				// Returns false when the directory holds no readable `block.json`,
+				// which would otherwise leave a built block simply absent from the
+				// inserter.
+				if ( false === \register_block_type( $directory ) ) {
+					throw DiscoveryException::registration_refused( 'block', \esc_html( \basename( $directory ) ) );
+				}
 			}
 		}
 	}
@@ -577,41 +578,187 @@ class Blocks extends Module implements Bootable {
 	}
 
 	/**
-	 * Find every directory under the root that holds a `block.json`.
+	 * Find every block directory in every layer, after the layers' `paths` lists.
 	 *
 	 * @return array<string, string> Absolute directory paths keyed by directory name.
 	 */
 	private function get_discovered_directories(): array {
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::BLOCKS_ROOT );
-
-		if ( ! $this->with( Path::class )->is_plugin_dir( self::BLOCKS_ROOT ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			return array();
-		}
-
+		$roots       = \array_filter( $this->get_plugin()->get_layers()->get_paths( self::BLOCKS_ROOT ), 'is_dir' );
 		$directories = array();
 
+		foreach ( $this->get_layered_blocks( $roots ) as $set ) {
+			$directories += $set['blocks'];
+		}
+
+		\ksort( $directories );
+
+		return $directories;
+	}
+
+	/**
+	 * Each layer's blocks that are used, with its manifest when every layer has one.
+	 *
+	 * With a manifest in every layer, its keys are the block folders, so nothing
+	 * is walked. `build/blocks/{name}` in a layer's `paths` lists replaces or
+	 * removes a block, and one name in two layers otherwise throws.
+	 *
+	 * @param array<string, string> $roots Each layer's blocks folder that exists, by layer name.
+	 * @return array<string, array{root: string, manifest: string|null, blocks: array<string, string>, whole: bool}>
+	 * @throws DiscoveryException When two layers have one block and no override lists it,
+	 *      or a layer lists a block it cannot override or remove.
+	 */
+	private function get_layered_blocks( array $roots ): array {
+		$layers    = $this->get_plugin()->get_layers();
+		$manifests = array();
+
+		foreach ( $roots as $layer => $root ) {
+			$manifests[ $layer ] = $this->get_manifest_beside( $root );
+		}
+
+		// Without a manifest in every layer, the folders are walked.
+		if ( \count( \array_filter( $manifests, 'is_file' ) ) !== \count( $manifests ) ) {
+			return $this->get_walked_blocks( $roots );
+		}
+
+		$copies = array();
+		$sets   = array();
+
+		foreach ( $manifests as $layer => $manifest ) {
+			$names = \array_keys( (array) require $manifest );
+
+			$sets[ $layer ] = array(
+				'root'     => $roots[ $layer ],
+				'manifest' => $manifest,
+				'blocks'   => array(),
+				'whole'    => true,
+				'count'    => \count( $names ),
+			);
+
+			foreach ( $names as $name ) {
+				$copies[ (string) $name ][ $layer ] = $roots[ $layer ] . '/' . $name;
+			}
+		}
+
+		// A listed block no layer built is asked about too, so a misspelt entry is reported.
+		foreach ( $this->get_listed_block_names() as $name ) {
+			$copies[ $name ] ??= array();
+		}
+
+		foreach ( $copies as $name => $found ) {
+			$winner = $layers->choose_layer( self::BLOCKS_ROOT . '/' . $name, $found );
+
+			if ( null !== $winner ) {
+				$sets[ $winner ]['blocks'][ (string) $name ] = $found[ $winner ];
+			}
+		}
+
+		foreach ( $sets as $layer => $set ) {
+			$sets[ $layer ]['whole'] = \count( $set['blocks'] ) === $set['count'];
+			unset( $sets[ $layer ]['count'] );
+		}
+
+		return $sets;
+	}
+
+	/**
+	 * Each layer's blocks found by walking the folders, after the layers' `paths` lists.
+	 *
+	 * @param array<string, string> $roots Each layer's blocks folder that exists, by layer name.
+	 * @return array<string, array{root: string, manifest: string|null, blocks: array<string, string>, whole: bool}>
+	 * @throws DiscoveryException When two layers have one block and no override lists it,
+	 *      or a layer lists a block it cannot override or remove.
+	 */
+	private function get_walked_blocks( array $roots ): array {
+		$sets = array();
+
+		foreach ( $roots as $layer => $root ) {
+			$manifest = $this->get_manifest_beside( $root );
+
+			$sets[ $layer ] = array(
+				'root'     => $root,
+				'manifest' => \is_file( $manifest ) ? $manifest : null,
+				'blocks'   => array(),
+				'whole'    => false,
+			);
+		}
+
 		/*
-		 * The walker yields files, and a block is a directory, so `block.json`
+		 * The walk yields files, and a block is a directory, so `block.json`
 		 * is what is matched and its parent is what is wanted. Depth 2 reaches
 		 * one level below the root, which is where a built block sits.
 		 */
-		foreach ( $this->walk_folder( $root_dir, array( 'json' ), 2 ) as $file ) {
-			if ( 'block.json' !== \basename( $file ) ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::BLOCKS_ROOT, array( 'json' ), 2 ) as $file => $path ) {
+			if ( 'block.json' !== \basename( (string) $file ) ) {
 				continue;
 			}
 
-			$name = \dirname( $file );
+			foreach ( $roots as $layer => $root ) {
+				if ( \str_starts_with( $path, $root . '/' ) ) {
+					$name = \dirname( (string) $file );
 
-			if ( '.' === $name ) {
-				// A block.json directly in the root: the root is the block.
-				$name = \basename( $root_dir );
+					// A block.json directly in the root: the root is the block.
+					$name = '.' === $name ? \basename( $root ) : $name;
+
+					$sets[ $layer ]['blocks'][ $name ] = \dirname( $path );
+					break;
+				}
 			}
-
-			$directories[ $name ] = $root_dir . '/' . \dirname( $file );
 		}
 
-		return $directories;
+		return $sets;
+	}
+
+	/**
+	 * Whether any layer lists a block, or a folder holding the blocks.
+	 *
+	 * @return bool
+	 */
+	private function is_any_block_listed(): bool {
+		foreach ( $this->get_plugin()->get_layers()->get_applied() as $layer ) {
+			foreach ( \array_merge( $layer->get_overridden_paths(), $layer->get_removed_paths() ) as $entry ) {
+				if ( \str_starts_with( self::BLOCKS_ROOT . '/', $entry . '/' ) || \str_starts_with( $entry, self::BLOCKS_ROOT . '/' ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The block names the layers list as `build/blocks/{name}`.
+	 *
+	 * @return string[]
+	 */
+	private function get_listed_block_names(): array {
+		$names = array();
+
+		foreach ( $this->get_plugin()->get_layers()->get_applied() as $layer ) {
+			foreach ( \array_merge( $layer->get_overridden_paths(), $layer->get_removed_paths() ) as $entry ) {
+				$name = \substr( $entry, \strlen( self::BLOCKS_ROOT . '/' ) );
+
+				if ( \str_starts_with( $entry, self::BLOCKS_ROOT . '/' ) && ! \str_contains( $name, '/' ) ) {
+					$names[] = $name;
+				}
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * The manifest `wp-scripts build --blocks-manifest` writes for a blocks folder.
+	 *
+	 * It sits beside the folder, not inside it: for `build/blocks` that is
+	 * `build/blocks-manifest.php`. Core reads each manifest key as
+	 * `{collection path}/{key}/block.json`. The collection path is the blocks
+	 * folder, and the manifest sits one level above it.
+	 *
+	 * @param string $root A layer's blocks folder.
+	 * @return string The manifest's path, which may not exist.
+	 */
+	private function get_manifest_beside( string $root ): string {
+		return \dirname( $root ) . '/' . self::MANIFEST_FILENAME;
 	}
 
 	/**

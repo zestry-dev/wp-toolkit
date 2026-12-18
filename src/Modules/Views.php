@@ -89,11 +89,11 @@ class Views extends Module {
 	const VIEWS_ROOT = 'resources/views';
 
 	/**
-	 * The absolute path of the views root, with symlinks resolved, cached.
+	 * The views root in each layer that has one, with symlinks resolved, cached.
 	 *
-	 * @var string|false|null
+	 * @var string[]
 	 */
-	private string|false|null $real_root = null;
+	private array $real_roots = array();
 
 	/**
 	 * Render a view directly to the current output stream.
@@ -131,23 +131,21 @@ class Views extends Module {
 	}
 
 	/**
-	 * Resolve and cache the absolute path of the views root.
+	 * Resolve and cache the views root of each layer that has one.
 	 *
 	 * Only a successful resolution is cached, so a root created after a first
 	 * miss resolves on a later call.
 	 *
-	 * @return string|false The resolved root, or false when the directory is absent.
+	 * @return string[] The resolved roots, empty when no layer has the folder.
 	 */
-	private function get_real_root(): string|false {
-		if ( $this->real_root === null ) {
-			$resolved = \realpath( $this->with( Path::class )->get_plugin_path( self::VIEWS_ROOT ) );
-			if ( $resolved === false ) {
-				return false;
-			}
-			$this->real_root = $resolved;
+	private function get_real_roots(): array {
+		if ( array() === $this->real_roots ) {
+			$roots = \array_map( 'realpath', $this->get_plugin()->get_layers()->get_paths( self::VIEWS_ROOT ) );
+
+			$this->real_roots = \array_values( \array_filter( $roots ) );
 		}
 
-		return $this->real_root;
+		return $this->real_roots;
 	}
 
 	/**
@@ -176,19 +174,20 @@ class Views extends Module {
 			$view = \substr( $view, 0, -4 );
 		}
 
-		$full_path = $this->with( Path::class )->get_plugin_path( self::VIEWS_ROOT . '/' . $view . '.php' );
+		// Each layer may have the view. Layers::locate() picks the one to use.
+		$full_path = $this->get_plugin()->get_layers()->locate( self::VIEWS_ROOT . '/' . $view . '.php' );
 
-		// Resolve symlinks and .. segments on both the candidate and the root, then
-		// require the candidate to sit inside the root. realpath() returns false for
+		// Resolve symlinks and .. segments on both the candidate and the roots, then
+		// require the candidate to sit inside a root. realpath() returns false for
 		// a non-existent path, so this also covers the missing-view case.
-		$real_view = \realpath( $full_path );
-		$real_root = $this->get_real_root();
+		$real_view  = null === $full_path ? false : \realpath( $full_path );
+		$real_roots = $this->get_real_roots();
 
 		// Both messages name the plugin-relative value and never the resolved
 		// absolute path. A view name can come from request input, unlike a
 		// discovery root, so the message can reach an attacker. The two cases are
 		// separate so a mistyped root is not blamed on the view name.
-		if ( false === $real_root ) {
+		if ( array() === $real_roots ) {
 			throw new \InvalidArgumentException( 'Views root directory does not exist: ' . \esc_html( self::VIEWS_ROOT ) );
 		}
 
@@ -198,11 +197,13 @@ class Views extends Module {
 			);
 		}
 
-		if ( 0 !== \strpos( $real_view, $real_root . DIRECTORY_SEPARATOR ) ) {
-			// Resolved outside the views root: refuse without leaking the resolved path.
-			throw new \InvalidArgumentException( 'Invalid view name.' );
+		foreach ( $real_roots as $real_root ) {
+			if ( \str_starts_with( $real_view, $real_root . DIRECTORY_SEPARATOR ) ) {
+				return $real_view;
+			}
 		}
 
-		return $real_view;
+		// Resolved outside every views root: refuse without leaking the resolved path.
+		throw new \InvalidArgumentException( 'Invalid view name.' );
 	}
 }

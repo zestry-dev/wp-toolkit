@@ -211,6 +211,15 @@ class Plugin {
 	private bool $has_started = false;
 
 	/**
+	 * Whether the before-run action is firing.
+	 *
+	 * It is the one time {@see add_layer()} works after {@see run()}.
+	 *
+	 * @var bool
+	 */
+	private bool $in_before_run = false;
+
+	/**
 	 * Plugin identifier used to namespace settings, hooks, and debug constants.
 	 *
 	 * @var string
@@ -235,6 +244,13 @@ class Plugin {
 	 * @var ModulesRepository
 	 */
 	private ModulesRepository $modules;
+
+	/**
+	 * The layers added to this plugin, the plugin's own folder first.
+	 *
+	 * @var Layers
+	 */
+	private Layers $layers;
 
 	/**
 	 * The file {@see bootstrap()} was pointed at, or null until it is called.
@@ -331,6 +347,7 @@ class Plugin {
 		}
 
 		$this->modules = new ModulesRepository( $this );
+		$this->layers  = new Layers( $this, $this->modules );
 	}
 
 	/**
@@ -456,31 +473,12 @@ class Plugin {
 		// Check before the loop, so a list declared too late configures nothing either.
 		$this->assert_not_run( 'declare_multiple()' );
 
-		foreach ( $entries as $key => $value ) {
-			// A hook key looks like `'init' => array( ... )`. A hook name never contains a backslash,
-			// and a class name written `Foo::class` always does, so the two cannot be confused.
-			if ( \is_string( $key ) && \is_array( $value ) && ! \str_contains( $key, '\\' ) ) {
-				$this->declare_multiple( $value, $key );
-
-				continue;
-			}
-
-			$name         = \is_string( $key ) ? $key : $value;
-			$configurator = \is_string( $key ) ? $value : null;
-
-			if ( ! \is_string( $name ) || '' === $name ) {
-				throw new ModuleException( 'Bootstrap entries must name a class.' );
-			}
-
-			if ( null !== $configurator && ! \is_callable( $configurator ) ) {
-				throw ModuleException::bootstrap_entry_shape( \esc_html( $name ), \esc_html( \get_debug_type( $configurator ) ) );
-			}
-
+		foreach ( ModulesRepository::parse_entries( $entries, $hook ) as [ $name, $entry_hook, $configurator ] ) {
 			if ( null !== $configurator ) {
 				$this->configure( $name, $configurator );
 			}
 
-			$this->declare( $name, $hook );
+			$this->declare( $name, $entry_hook );
 		}
 
 		return $this;
@@ -537,6 +535,103 @@ class Plugin {
 		$this->declare_multiple( $declared );
 
 		return $this;
+	}
+
+	/**
+	 * Adds a layer: a folder that adds, replaces or removes modules of the plugin.
+	 *
+	 * A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares
+	 * more modules, with the same entry shapes as the plugin's own file. A folder
+	 * inside the plugin can be a layer, and an add-on adds one from its own folder.
+	 *
+	 * ```
+	 * $plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
+	 *     ->add_layer(
+	 *         'extras',
+	 *         __DIR__ . '/extras',
+	 *         static fn (): array => array(
+	 *             'modules' => array(
+	 *                 'override' => array( CssCompiler::class => ExtendedCssCompiler::class ),
+	 *                 'remove'   => array( WelcomeNotices::class ),
+	 *             ),
+	 *         )
+	 *     )
+	 *     ->bootstrap()
+	 *     ->run();
+	 * ```
+	 *
+	 * The config closure returns what the layer changes in the plugin:
+	 *
+	 * - `modules.override` maps a declared class to a class the layer declares under
+	 *   the same hook key. Asking for the first class returns the second, which must
+	 *   extend it.
+	 * - `modules.remove` lists declared classes the layer drops, so nothing builds them.
+	 *
+	 * **Call it in the entry file before {@see run()}, or on {@see get_before_run_hook()}.**
+	 * Another plugin adds its layer from that action. A call anywhere else throws.
+	 *
+	 * The layers apply when the plugin starts, in priority order, lower first:
+	 *
+	 * - Layers with the same priority keep the order they were added in.
+	 * - A layer whose folder does not exist is skipped, such as one a build leaves out.
+	 * - A name is added once. A second layer with that name is skipped.
+	 * - The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as
+	 *   `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
+	 *
+	 * **A layer that cannot apply throws, or is skipped.** A layer inside the
+	 * plugin's folder throws a {@see ModuleException}. A layer outside it is skipped
+	 * with an admin notice, and throws in plugin debug mode.
+	 *
+	 * @param string        $name     The layer's name: lowercase letters and digits, with single dashes. `base` is the plugin's own folder.
+	 * @param string        $dir      The layer's folder, absolute.
+	 * @param \Closure|null $config   A closure returning the layer's config.
+	 * @param string|null   $requires The oldest version of this plugin the layer works with. Older, and the layer does not apply.
+	 * @param int           $priority The layer's place among the others. Lower comes first.
+	 * @return $this
+	 * @throws \LogicException When called after the plugin started, or after run() outside the before-run action.
+	 * @throws \InvalidArgumentException When the name is not a valid layer name.
+	 */
+	public function add_layer( string $name, string $dir, ?\Closure $config = null, ?string $requires = null, int $priority = 10 ): self {
+		if ( $this->has_started || ( $this->has_run && ! $this->in_before_run ) ) {
+			throw new \LogicException(
+				\sprintf(
+					'%1$s: the layer `%2$s` was added too late. Add a layer in the entry file before run(), or from the `%3$s` action.',
+					\esc_html( $this->slug ),
+					\esc_html( $name ),
+					\esc_html( $this->get_before_run_hook() )
+				)
+			);
+		}
+
+		$this->layers->add( $name, $dir, $config, $requires, $priority );
+
+		return $this;
+	}
+
+	/**
+	 * Returns whether a layer is applied.
+	 *
+	 * The plugin's own folder is the layer `base`, so `has_layer( 'base' )` is always
+	 * true. Inside a layer's config closure, it is true for every layer about to be applied.
+	 *
+	 * @param string $name The layer's name.
+	 * @return bool
+	 */
+	public function has_layer( string $name ): bool {
+		return $this->layers->has( $name );
+	}
+
+	/**
+	 * Returns the plugin's layers, to find files across them.
+	 *
+	 * `get_applied()` lists the layers that apply, and `get_skipped()` the ones
+	 * that do not, with the reason. A layer whose folder does not exist is in
+	 * neither list. That is a build leaving it out.
+	 *
+	 * @return Layers
+	 */
+	public function get_layers(): Layers {
+		return $this->layers;
 	}
 
 	/**
@@ -1013,7 +1108,16 @@ class Plugin {
 	 */
 	private function start(): void {
 		// Fired before the modules can be reached, so get() inside a listener throws like any early call.
-		\do_action( $this->get_before_run_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
+		// It is the one time add_layer() works after run().
+		$this->in_before_run = true;
+
+		try {
+			\do_action( $this->get_before_run_hook(), $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- prefixed with the plugin slug at runtime.
+		} finally {
+			$this->in_before_run = false;
+		}
+
+		$this->layers->apply();
 
 		$this->has_started = true;
 		$this->modules->run();
@@ -1104,6 +1208,20 @@ class Plugin {
 	 */
 	public static function get_debug_constant( string $slug ): string {
 		return \str_replace( '-', '_', \strtoupper( $slug ) ) . '_DEBUG';
+	}
+
+	/**
+	 * Returns the name of the constant that switches a plugin's layers off by name.
+	 *
+	 * The name is `{SLUG}_SKIP_LAYERS`, upper-cased with dashes turned into
+	 * underscores. Its value is a comma-separated list of layer names:
+	 * `define( 'ACME_CRM_SKIP_LAYERS', 'extras' );`.
+	 *
+	 * @param string $slug The plugin slug.
+	 * @return string
+	 */
+	public static function get_skip_layers_constant( string $slug ): string {
+		return \str_replace( '-', '_', \strtoupper( $slug ) ) . '_SKIP_LAYERS';
 	}
 
 	/**

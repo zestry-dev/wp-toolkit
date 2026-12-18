@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\Fields;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Registers meta from files, with types, sanitizers and permissions.
@@ -98,8 +96,6 @@ use Zestry\WPToolkit\Modules\Path;
  * @setup-hook init
  */
 class Fields extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * Where fields are discovered, relative to the plugin root.
@@ -632,26 +628,17 @@ class Fields extends Module implements Bootable {
 			return $this->discovered;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::FIELDS_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->discovered = array();
-
-			return $this->discovered;
-		}
-
 		$instances = array();
 
 		// The walk goes to any depth, and a directory means nothing. A meta key is
 		// a database column that appears in REST responses, so nesting a file
 		// cannot change it. The filename is only the default key, because
 		// `Field::key()` can override it.
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ) ) as $file ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::FIELDS_ROOT, array( 'php' ) ) as $file => $found ) {
 			// Wire the field here, so is_enabled() can reach a module with `with()`.
 			// Every file is kept, switched on or off. register_fields() decides what
 			// is registered.
-			$instance = $this->wire_field_file( $root_dir . '/' . $file );
+			$instance = $this->wire_field_file( $found );
 
 			$instances[ \substr( $file, 0, -\strlen( '.php' ) ) ] = $instance;
 		}

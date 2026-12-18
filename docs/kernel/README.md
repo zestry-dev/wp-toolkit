@@ -22,8 +22,13 @@ one. You rarely use these classes directly. Read them when something fails.
 - [`PluginAware`](plugin-aware.md) — The contract for an object the plugin hands itself to
 - [`WithPlugin`](with-plugin.md) — The trait that satisfies it
 - [`Bootable`](bootable.md) — Makes the plugin call a module's on_boot() when a hook fires
-- [`WithFolderWalker`](with-folder-walker.md) — How every discovery module reads its directory
+- [`WithFolderWalker`](with-folder-walker.md) — The walk under one folder, which `Layers::find_files()` runs in every layer
 - [`WithEnablement`](with-enablement.md) — Let a discovered file say it should not register
+
+## Layers
+
+- [`Layers`](layers.md) — A plugin's layers, and the files found across them
+- [`Layer`](layer.md) — One folder that adds to a plugin, or replaces and removes parts of it
 
 ## Helpers
 

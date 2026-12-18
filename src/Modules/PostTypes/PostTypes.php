@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\PostTypes;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 
 /**
  * Discovers plugin custom post types and taxonomies and registers them with
@@ -46,8 +44,6 @@ use Zestry\WPToolkit\Modules\Path;
  * @setup-hook init
  */
 class PostTypes extends Module implements Bootable {
-
-	use WithFolderWalker;
 
 	/**
 	 * The plugin-relative directory of post type files.
@@ -170,30 +166,21 @@ class PostTypes extends Module implements Bootable {
 			return $this->post_types;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::POST_TYPES_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			$this->post_types = array();
-
-			return $this->post_types;
-		}
-
 		$this->post_types = array();
 
 		// A post type name is the `post_type` column in wp_posts. The filename is it,
 		// verbatim: rewriting one renames every row already stored under it.
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::POST_TYPES_ROOT, array( 'php' ), 1 ) as $file => $found ) {
 			$name = \basename( $file, '.php' );
 
 			/** @var PostType $instance */
-			$instance = require $root_dir . '/' . $file;
+			$instance = require $found;
 
 			if ( ! $instance instanceof PostType ) {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						\esc_html( $root_dir . '/' . $file ),
+						\esc_html( $found ),
 						PostType::class,
 						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)
@@ -225,29 +212,20 @@ class PostTypes extends Module implements Bootable {
 			return $this->taxonomies;
 		}
 
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::TAXONOMIES_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin registers no taxonomies yet, which is not an error.
-			$this->taxonomies = array();
-
-			return $this->taxonomies;
-		}
-
 		$this->taxonomies = array();
 
 		// A taxonomy name is stored the same way, and is equally not ours to respell.
-		foreach ( $this->walk_folder( $root_dir, array( 'php' ), 1 ) as $file ) {
+		foreach ( $this->get_plugin()->get_layers()->find_files( self::TAXONOMIES_ROOT, array( 'php' ), 1 ) as $file => $found ) {
 			$name = \basename( $file, '.php' );
 
 			/** @var Taxonomy $instance */
-			$instance = require $root_dir . '/' . $file;
+			$instance = require $found;
 
 			if ( ! $instance instanceof Taxonomy ) {
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
-						\esc_html( $root_dir . '/' . $file ),
+						\esc_html( $found ),
 						Taxonomy::class,
 						\esc_html( \is_object( $instance ) ? $instance::class : \gettype( $instance ) )
 					)

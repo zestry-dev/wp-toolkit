@@ -139,6 +139,41 @@ class ModuleException extends \RuntimeException {
 	}
 
 	/**
+	 * Returns the exception for a layer whose config or `bootstrap.php` cannot apply.
+	 *
+	 * A layer inside the plugin's folder throws it, because a release carries the
+	 * mistake. A layer from another plugin is skipped instead, and throws it only in
+	 * plugin debug mode.
+	 *
+	 * @param string $layer  The layer's name.
+	 * @param string $reason What is wrong, as one or more sentences.
+	 * @return self
+	 */
+	public static function layer_refused( string $layer, string $reason ): self {
+		return new self( \sprintf( 'The layer "%1$s" was not applied. %2$s', $layer, $reason ) );
+	}
+
+	/**
+	 * Returns the exception for a layer's module override that does not extend what it replaces.
+	 *
+	 * Code that asks for the replaced class relies on its methods. Only a subclass can
+	 * stand in for it.
+	 *
+	 * @param string $override The class a layer redirects to.
+	 * @param string $current  The class it replaces.
+	 * @return self
+	 */
+	public static function override_not_subclass( string $override, string $current ): self {
+		return new self(
+			\sprintf(
+				'%1$s replaces %2$s, but does not extend it. Make %1$s extend %2$s.',
+				$override,
+				$current
+			)
+		);
+	}
+
+	/**
 	 * Returns the exception for a Bootable module whose entry gives no boot hook.
 	 *
 	 * The message names the two hook keys that cover almost every module. The

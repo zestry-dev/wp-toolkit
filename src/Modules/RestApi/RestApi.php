@@ -18,8 +18,6 @@ namespace Zestry\WPToolkit\Modules\RestApi;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
-use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
-use Zestry\WPToolkit\Modules\Path;
 use Zestry\WPToolkit\Modules\Validation\Validation;
 use Zestry\WPToolkit\Modules\Request\Request;
 
@@ -173,8 +171,6 @@ use Zestry\WPToolkit\Modules\Request\Request;
  */
 class RestApi extends Module implements Bootable {
 
-	use WithFolderWalker;
-
 	/**
 	 * The plugin-relative directory of route files.
 	 */
@@ -227,18 +223,11 @@ class RestApi extends Module implements Bootable {
 	 * @internal
 	 */
 	public function register_routes(): void {
-		$root_dir = $this->with( Path::class )->get_plugin_path( self::ROUTES_ROOT );
-
-		if ( ! \is_dir( $root_dir ) ) {
-			// Absent: this plugin has none of these yet, which is not an error.
-			return;
-		}
-
-		$files  = $this->walk_folder( $root_dir, array( 'php' ), 0 );
+		// Every layer's routes. A folder no layer has gives none, which is not an error.
+		$files  = $this->get_plugin()->get_layers()->find_files( self::ROUTES_ROOT, array( 'php' ), 0 );
 		$routes = array();
 
-		foreach ( $files as $file ) {
-			$route_file = $root_dir . '/' . $file;
+		foreach ( $files as $route_file ) {
 			$definition = require $route_file;
 
 			if ( ! $definition instanceof Route ) {
