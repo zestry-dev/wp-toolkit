@@ -17,6 +17,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
+use Zestry\WPToolkit\DevTools\LayerOverrides;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
@@ -114,6 +115,10 @@ return new class() extends Command {
 	 *
 	 * Every format exits non-zero when it finds a problem, so any of them can
 	 * gate a build.
+	 *
+	 * With `--overrides`, the other formats print one row per link of a chain.
+	 * The fields are `kind`, `target`, `position`, `layer`, `value` and
+	 * `in_effect`, so CI can compare two builds.
 	 * ---
 	 * default: report
 	 * options:
@@ -123,7 +128,33 @@ return new class() extends Command {
 	 *   - yaml
 	 * ---
 	 *
+	 * [--overrides]
+	 * : Describe what each layer replaces or removes, in place of the checks.
+	 * Each replaced module or path is one chain: the layers in order, and what
+	 * is in effect. Skipped layers and the parts of add-ons left out follow.
+	 *
+	 * The plugin must be running. The command exits zero, as it reports no
+	 * problem.
+	 *
 	 * ## EXAMPLES
+	 *
+	 *     # What the layers change, and what wins.
+	 *     $ wp zt doctor --overrides
+	 *     layers  base, extras, reports (add-on)
+	 *
+	 *     MODULES REPLACED
+	 *       CssCompiler                         CssCompiler -> extras (CustomCssCompiler)   resolves to CustomCssCompiler
+	 *
+	 *     PATHS REPLACED
+	 *       resources/admin-pages/settings.php  base -> extras                              extras's file
+	 *       resources/admin-pages/reports.php   extras -> reports                           reports's file
+	 *         ! extras's file is not used.
+	 *
+	 *     REMOVED
+	 *       resources/admin-pages/welcome.php   removed by extras
+	 *
+	 *     SKIPPED LAYERS
+	 *       stats                               It requires version 2.3 of the plugin, and this is 2.1.
 	 *
 	 *     # Check the plugin in the current directory.
 	 *     $ wp zt doctor
@@ -163,6 +194,11 @@ return new class() extends Command {
 
 		if ( ! $this->with( ZestryConfig::class )->exists( $plugin_root ) ) {
 			$this->error( 'No zestry.json here. Run `wp zt init` first.' );
+			return;
+		}
+
+		if ( (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'overrides', false ) ) {
+			$this->report_overrides( $plugin_root, $format );
 			return;
 		}
 
@@ -849,6 +885,131 @@ return new class() extends Command {
 	}
 
 	/**
+	 * Print what each layer replaces or removes, as chains.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @param string $format      The output format.
+	 * @return void
+	 */
+	private function report_overrides( string $plugin_root, string $format ): void {
+		$plugin = $this->with( RuntimePlugin::class )->get( $plugin_root );
+
+		if ( null === $plugin ) {
+			$this->error( 'The plugin is not running, so its layers are unknown. Activate it, then run this again.' );
+			return;
+		}
+
+		$layers = $plugin->get_layers();
+		$rows   = LayerOverrides::get_rows( $layers );
+
+		if ( 'report' !== $format ) {
+			\WP_CLI\Utils\format_items( $format, $rows, array( 'kind', 'target', 'position', 'layer', 'value', 'in_effect' ) );
+			return;
+		}
+
+		$names = array();
+
+		foreach ( $layers->get_applied() as $name => $layer ) {
+			$names[] = $layer->is_inside() ? $name : $name . ' (add-on)';
+		}
+
+		$this->log( 'layers  ' . implode( ', ', $names ) );
+
+		if ( array() === $rows ) {
+			$this->success( 'No layer replaces or removes anything.' );
+			return;
+		}
+
+		$width    = max( array_map( static fn ( array $row ): int => strlen( self::get_short_target( $row ) ), $rows ) );
+		$sections = array(
+			'MODULES REPLACED' => array( 'modules.override' ),
+			'PATHS REPLACED'   => array( 'paths.override' ),
+			'REMOVED'          => array( 'modules.remove', 'paths.remove' ),
+			'SKIPPED LAYERS'   => array( 'skipped' ),
+			'LEFT OUT'         => array( 'left-out' ),
+		);
+
+		foreach ( $sections as $title => $kinds ) {
+			$chains = array();
+
+			foreach ( $rows as $row ) {
+				if ( in_array( $row['kind'], $kinds, true ) ) {
+					$chains[ $row['kind'] . "\0" . $row['target'] ][] = $row;
+				}
+			}
+
+			if ( array() === $chains ) {
+				continue;
+			}
+
+			$this->log( '' );
+			$this->log( $title );
+
+			foreach ( $chains as $links ) {
+				$this->report_chain( $links, $width );
+			}
+		}
+	}
+
+	/**
+	 * Print one chain: its target, its links and what is in effect.
+	 *
+	 * @param array<int, array{kind: string, target: string, position: int, layer: string, value: string, in_effect: bool}> $links The chain's links, in order.
+	 * @param int                                                                                                          $width The width of the target column.
+	 * @return void
+	 */
+	private function report_chain( array $links, int $width ): void {
+		$first  = $links[0];
+		$target = str_pad( self::get_short_target( $first ), $width );
+
+		if ( 'modules.override' !== $first['kind'] && 'paths.override' !== $first['kind'] ) {
+			$text = 'modules.remove' === $first['kind'] || 'paths.remove' === $first['kind']
+				? 'removed by ' . $first['layer']
+				: $first['value'];
+
+			// One left-out row per reason, so each reason gets its own line.
+			foreach ( $links as $link ) {
+				$this->log( '  ' . $target . '  ' . ( 'left-out' === $link['kind'] ? $link['value'] : $text ) );
+			}
+
+			return;
+		}
+
+		$steps  = array();
+		$effect = null;
+
+		foreach ( $links as $link ) {
+			if ( 'modules.override' === $link['kind'] ) {
+				$short   = substr( (string) strrchr( '\\' . $link['value'], '\\' ), 1 );
+				$steps[] = '' === $link['layer'] ? $short : $link['layer'] . ' (' . $short . ')';
+			} else {
+				$steps[] = $link['layer'];
+			}
+
+			if ( $link['in_effect'] ) {
+				$effect = $link;
+			}
+		}
+
+		if ( null === $effect ) {
+			$result = 'nothing in effect';
+		} elseif ( 'modules.override' === $first['kind'] ) {
+			$result = 'resolves to ' . substr( (string) strrchr( '\\' . $effect['value'], '\\' ), 1 );
+		} else {
+			$result = $effect['layer'] . "'s " . $effect['value'];
+		}
+
+		$this->log( sprintf( '  %s  %s   %s', $target, implode( ' -> ', $steps ), $result ) );
+
+		// A layer that replaced the path, and was replaced in turn, ships a copy nobody reads.
+		foreach ( $links as $link ) {
+			if ( 'paths.override' === $link['kind'] && 0 < $link['position'] && ! $link['in_effect'] ) {
+				$this->log( sprintf( "    ! %s's %s is not used.", $link['layer'], $link['value'] ) );
+			}
+		}
+	}
+
+	/**
 	 * Record a problem to be reported once every check has run.
 	 *
 	 * @param string      $title  One sentence naming what is wrong.
@@ -964,5 +1125,17 @@ return new class() extends Command {
 			$this->log( '  - ' . $hint['text'] );
 			$this->log( '    ' . $hint['next'] );
 		}
+	}
+
+	/**
+	 * A row's target as the report shows it: a class by its short name.
+	 *
+	 * @param array{kind: string, target: string} $row One row.
+	 * @return string
+	 */
+	private static function get_short_target( array $row ): string {
+		return str_starts_with( $row['kind'], 'modules.' )
+			? substr( (string) strrchr( '\\' . $row['target'], '\\' ), 1 )
+			: $row['target'];
 	}
 };

@@ -913,6 +913,107 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
+	 * `doctor --overrides` prints each replacement as a chain, and what is in effect.
+	 */
+	public function test_doctor_overrides_reports_each_chain(): void {
+		$this->start_with_overrides();
+
+		$this->run_command( 'doctor', array(), array( 'overrides' => true ) );
+
+		$log = $this->logged();
+
+		$this->assertContains( 'layers  base, extras, second', $log );
+		$this->assertContains( 'MODULES REPLACED', $log );
+		$this->assertContains( '  ToolsTestCompiler                   ToolsTestCompiler -> extras (ToolsTestCustomCompiler)   resolves to ToolsTestCustomCompiler', $log );
+		$this->assertContains( '  resources/admin-pages/settings.php  base -> extras -> second   second\'s file', $log );
+		$this->assertContains( "    ! extras's file is not used.", $log );
+		$this->assertContains( '  resources/admin-pages/welcome.php   removed by extras', $log );
+		$this->assertNull( \WP_CLI::last( 'error' ), 'A description is not a problem, so it exits zero.' );
+	}
+
+	public function test_doctor_overrides_gives_one_row_per_link(): void {
+		$this->start_with_overrides();
+
+		$this->run_command( 'doctor', array(), array( 'overrides' => true, 'format' => 'json' ) );
+
+		$rows = array_values(
+			array_filter( $this->last_items(), static fn ( array $row ): bool => 'resources/admin-pages/settings.php' === $row['target'] )
+		);
+
+		$this->assertSame( array( 'base', 'extras', 'second' ), array_column( $rows, 'layer' ) );
+		$this->assertSame( array( 0, 1, 2 ), array_column( $rows, 'position' ) );
+		$this->assertSame( array( false, false, true ), array_column( $rows, 'in_effect' ) );
+	}
+
+	/**
+	 * An add-on is marked, and a skipped one is listed with its reason.
+	 */
+	public function test_doctor_overrides_marks_add_ons_and_lists_skipped_layers(): void {
+		$addon = $this->make_temp_dir( 'zestry-tools-addon-' );
+		$old   = $this->make_temp_dir( 'zestry-tools-old-' );
+
+		$plugin = ( new Plugin( $this->target_dir . '/plugin.php', 'zestry-test' ) )->declare_multiple( $this->get_toolkit_modules() );
+		( new \ReflectionProperty( Plugin::class, 'is_development_site' ) )->setValue( $plugin, false );
+
+		$plugin->add_layer( 'reports', $addon )->add_layer( 'stats', $old, null, '99.0' )->run();
+		$GLOBALS[ RuntimePlugin::REGISTRY ][ $this->target_dir ] = $plugin;
+
+		try {
+			$this->run_command( 'doctor', array(), array( 'overrides' => true ) );
+		} finally {
+			$this->remove_dir( $addon );
+			$this->remove_dir( $old );
+		}
+
+		$log = $this->logged();
+
+		$this->assertContains( 'layers  base, reports (add-on)', $log );
+		$this->assertContains( 'SKIPPED LAYERS', $log );
+		$this->assertContains( '  stats  It requires version 99.0 of the plugin, and this is 1.0.0.', $log );
+	}
+
+	public function test_doctor_overrides_needs_the_plugin_running(): void {
+		$this->run_command( 'doctor', array(), array( 'overrides' => true ) );
+
+		$this->assertStringContainsString( 'The plugin is not running', (string) \WP_CLI::last( 'error' )[0] );
+	}
+
+	/**
+	 * Two layers that replace one file, and one module replaced, removed files beside them.
+	 *
+	 * @return void
+	 */
+	private function start_with_overrides(): void {
+		$page = "<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\AdminPages\\AdminPage {\n"
+			. "public function title(): string { return 'Settings'; }\npublic function capability(): string { return 'manage_options'; }\npublic function render(): void {}\n};\n";
+
+		foreach ( array( '', 'extras/', 'second/' ) as $folder ) {
+			$this->write( $folder . 'resources/admin-pages/settings.php', $page );
+		}
+
+		$this->write( 'resources/admin-pages/welcome.php', $page );
+		$this->write( 'extras/bootstrap.php', "<?php\nreturn array( \\" . ToolsTestCustomCompiler::class . "::class );\n" );
+
+		$plugin = ( new Plugin( $this->target_dir . '/plugin.php', 'zestry-test' ) )
+			->declare_multiple( array_merge( $this->get_toolkit_modules(), array( ToolsTestCompiler::class ) ) )
+			->add_layer(
+				'extras',
+				$this->target_dir . '/extras',
+				static fn (): array => array(
+					'paths'   => array(
+						'override' => array( 'resources/admin-pages/settings.php' ),
+						'remove'   => array( 'resources/admin-pages/welcome.php' ),
+					),
+					'modules' => array( 'override' => array( ToolsTestCompiler::class => ToolsTestCustomCompiler::class ) ),
+				)
+			)
+			->add_layer( 'second', $this->target_dir . '/second', static fn (): array => array( 'paths' => array( 'override' => array( 'resources/admin-pages/settings.php' ) ) ) )
+			->run();
+
+		$GLOBALS[ RuntimePlugin::REGISTRY ][ $this->target_dir ] = $plugin;
+	}
+
+	/**
 	 * A layer's bootstrap.php loads its autoloader, and its composer.json maps its own namespace.
 	 */
 	public function test_make_layer_writes_the_bootstrap_and_the_autoloading(): void {
@@ -1503,4 +1604,16 @@ final class ToolsTestAbstractDevTools extends ModuleDevTools {
 	public function get_make_commands(): array {
 		return array( ToolsTestAbstractMake::class );
 	}
+}
+
+/**
+ * A plugin's module that a layer replaces.
+ */
+class ToolsTestCompiler extends Module {
+}
+
+/**
+ * The layer's class for {@see ToolsTestCompiler}.
+ */
+final class ToolsTestCustomCompiler extends ToolsTestCompiler {
 }

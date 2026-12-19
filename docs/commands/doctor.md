@@ -58,12 +58,37 @@ It does not check whether a module's directory holds files. An empty one is a mo
   - `report` prints a summary, then each problem with what it causes and where. The summary lists the namespace and root, the debug mode and its cause, and the number of declared classes.
   - The other formats print only the problems, with a `file` and a `problem` field. They leave out the advice, which is for a reader.
 
-  Every format exits non-zero when it finds a problem, so any of them can gate a build.  
+  Every format exits non-zero when it finds a problem, so any of them can gate a build.
+
+  With `--overrides`, the other formats print one row per link of a chain. The fields are `kind`, `target`, `position`, `layer`, `value` and `in_effect`, so CI can compare two builds.  
   Accepts `report`, `csv`, `json`, `yaml`.
+
+- **`[--overrides]`**  
+  Describe what each layer replaces or removes, in place of the checks. Each replaced module or path is one chain: the layers in order, and what is in effect. Skipped layers and the parts of add-ons left out follow.
+
+  The plugin must be running. The command exits zero, as it reports no problem.
 
 ## Examples
 
 ```bash
+# What the layers change, and what wins.
+$ wp zt doctor --overrides
+layers  base, extras, reports (add-on)
+
+MODULES REPLACED
+  CssCompiler                         CssCompiler -> extras (CustomCssCompiler)   resolves to CustomCssCompiler
+
+PATHS REPLACED
+  resources/admin-pages/settings.php  base -> extras                              extras's file
+  resources/admin-pages/reports.php   extras -> reports                           reports's file
+    ! extras's file is not used.
+
+REMOVED
+  resources/admin-pages/welcome.php   removed by extras
+
+SKIPPED LAYERS
+  stats                               It requires version 2.3 of the plugin, and this is 2.1.
+
 # Check the plugin in the current directory.
 $ wp zt doctor
 zestry.json    Acme\Plugin -> lib/
