@@ -913,6 +913,68 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
+	 * A layer listening to a hook the plugin no longer names is told, and one it names is not.
+	 */
+	public function test_doctor_reports_a_layer_hook_the_plugin_dropped(): void {
+		$this->write( 'extras/resources/hooks.php', "<?php\nadd_filter( 'zestry-test_report_columns', '__return_empty_array' );\nadd_filter( 'zestry-test_report_rows', '__return_empty_array' );\nadd_action( 'zestry-test_loaded', '__return_null' );\nadd_action( 'init', '__return_null' );\n" );
+		$this->write( 'lib/Reports.php', "<?php\nreturn apply_filters( 'zestry-test_report_rows', array() );\n" );
+		$this->start( true );
+
+		$this->doctor();
+
+		$log = implode( "\n", $this->logged() );
+
+		$this->assertStringContainsString( 'The extras layer listens to zestry-test_report_columns, which the plugin never names.', $log );
+		$this->assertStringContainsString( 'extras/resources/hooks.php', $log );
+
+		// Named by the plugin, built by the toolkit, or not the plugin's at all.
+		$this->assertStringNotContainsString( 'zestry-test_report_rows', $log );
+		$this->assertStringNotContainsString( 'zestry-test_loaded', $log );
+		$this->assertStringNotContainsString( 'listens to init', $log );
+	}
+
+	/**
+	 * A method marked as overriding one the plugin no longer has is reported.
+	 */
+	public function test_doctor_reports_an_override_with_nothing_to_override(): void {
+		if ( PHP_VERSION_ID >= 80300 ) {
+			$this->markTestSkipped( 'PHP 8.3 refuses such a class as it loads, which is louder than doctor.' );
+		}
+
+		$this->write(
+			'extras/lib/ToolsTestLayerReports.php',
+			"<?php\nnamespace Acme\\Plugin\\Extras;\nclass ToolsTestLayerReports extends \\" . Module::class . " implements \\Countable {\n"
+				. "#[\\Override]\npublic function get_columns(): array { return array(); }\n"
+				. "#[\\Override]\npublic function count(): int { return 0; }\n}\n"
+		);
+		require_once $this->target_dir . '/extras/lib/ToolsTestLayerReports.php';
+		$this->start( true );
+
+		$this->doctor();
+
+		$log = implode( "\n", $this->logged() );
+
+		$this->assertStringContainsString( "The extras layer's Acme\\Plugin\\Extras\\ToolsTestLayerReports::get_columns() is marked #[\\Override], but nothing it extends has it.", $log );
+		$this->assertStringNotContainsString( 'count()', $log );
+	}
+
+	/**
+	 * A layer's script using a `HOOKS` key the plugin's `HOOKS` dropped is reported.
+	 */
+	public function test_doctor_reports_a_hooks_key_the_plugin_dropped(): void {
+		$this->write( 'src/shared/hooks/index.js', "export const HOOKS = {\n\tsaveData: 'zestry-test.saveData',\n};\n" );
+		$this->write( 'extras/src/entries/editor/index.js', "addFilter( HOOKS.saveData, 'a', f );\naddFilter( HOOKS.loadData, 'b', f );\n" );
+		$this->start( true );
+
+		$this->doctor();
+
+		$log = implode( "\n", $this->logged() );
+
+		$this->assertStringContainsString( "The extras layer uses HOOKS.loadData, which the plugin's HOOKS does not have.", $log );
+		$this->assertStringNotContainsString( 'HOOKS.saveData', $log );
+	}
+
+	/**
 	 * `doctor --overrides` prints each replacement as a chain, and what is in effect.
 	 */
 	public function test_doctor_overrides_reports_each_chain(): void {

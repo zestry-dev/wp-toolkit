@@ -17,6 +17,7 @@ use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Plugin;
 use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
+use Zestry\WPToolkit\DevTools\LayerApi;
 use Zestry\WPToolkit\DevTools\LayerOverrides;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
@@ -65,6 +66,11 @@ return new class() extends Command {
 	 * - A folder in a module's directory is named like a file the module loads,
 	 *   such as `resources/routes/reports.php/`. The module takes it for that
 	 *   file. Loading it fails with a PHP error that does not say it is a folder.
+	 * - A layer inside the plugin still uses a name the plugin dropped. Each of
+	 *   these breaks without an error:
+	 *   - It listens to a hook of the plugin's that the plugin no longer names.
+	 *   - Its method is marked `#[\Override]`, and nothing it extends has the method.
+	 *   - Its script uses a `HOOKS.*` key the plugin's `HOOKS` no longer has.
 	 * - A module reports a problem of its own on this site:
 	 *   - A cron event whose schedule file is gone or switched off fires unanswered.
 	 *   - A queued job whose file is gone or switched off is never claimed.
@@ -226,6 +232,7 @@ return new class() extends Command {
 		$this->check_copied_core( $plugin_root, $config );
 		$this->check_folders_named_like_files( $plugin_root, $declarations );
 		$this->check_module_problems( $plugin_root );
+		$this->check_layer_api( $plugin_root );
 
 		$this->report_problems( $format );
 	}
@@ -881,6 +888,33 @@ return new class() extends Command {
 			foreach ( $problems as $problem ) {
 				$this->add_problem( $problem['title'], $problem['detail'], '' === $problem['where'] ? null : $problem['where'] );
 			}
+		}
+	}
+
+	/**
+	 * Find where a layer inside the plugin still uses a name the plugin dropped.
+	 *
+	 * Only a running plugin has layers to read.
+	 *
+	 * @param string $plugin_root Absolute path to the plugin root.
+	 * @return void
+	 */
+	private function check_layer_api( string $plugin_root ): void {
+		$plugin = $this->with( RuntimePlugin::class )->get( $plugin_root );
+
+		if ( null === $plugin || ! method_exists( $plugin, 'get_layers' ) ) {
+			return;
+		}
+
+		try {
+			$problems = LayerApi::get_problems( $plugin );
+		} catch ( \Throwable $exception ) {
+			$this->add_problem( 'The layer checks cannot run.', $exception->getMessage() );
+			return;
+		}
+
+		foreach ( $problems as $problem ) {
+			$this->add_problem( $problem['title'], $problem['detail'], $problem['where'] );
 		}
 	}
 

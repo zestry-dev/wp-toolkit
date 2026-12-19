@@ -20,6 +20,10 @@ These checks each look for a silent mistake. The mistake gives no error at runti
 - A module needs a newer WordPress than the plugin promises. On an older site it registers against an API that is not there.
 - `zestry.lock.json` cannot be read. `wp zt update` stops on it and does not guess which copied files you changed.
 - A folder in a module's directory is named like a file the module loads, such as `resources/routes/reports.php/`. The module takes it for that file. Loading it fails with a PHP error that does not say it is a folder.
+- A layer inside the plugin still uses a name the plugin dropped. Each of these breaks without an error:
+  - It listens to a hook of the plugin's that the plugin no longer names.
+  - Its method is marked `#[\Override]`, and nothing it extends has the method.
+  - Its script uses a `HOOKS.*` key the plugin's `HOOKS` no longer has.
 - A module reports a problem of its own on this site:
   - A cron event whose schedule file is gone or switched off fires unanswered.
   - A queued job whose file is gone or switched off is never claimed.
