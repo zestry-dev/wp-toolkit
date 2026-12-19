@@ -33,7 +33,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Recording something
 

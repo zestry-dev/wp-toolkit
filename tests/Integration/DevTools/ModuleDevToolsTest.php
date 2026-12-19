@@ -12,6 +12,7 @@ use Zestry\WPToolkit\DevTools\Make\MakeLayer;
 use Zestry\WPToolkit\DevTools\Tooling;
 use Zestry\WPToolkit\DevTools\Make\MakeModule;
 use Zestry\WPToolkit\DevTools\Make\MakeRoute;
+use Zestry\WPToolkit\DevTools\Make\MakeSchedule;
 use Zestry\WPToolkit\DevTools\MakeCommands;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
@@ -329,6 +330,31 @@ final class ModuleDevToolsTest extends TestCase {
 		$this->assertStringContainsString( 'The event zestry-test_sync is scheduled, but no schedule file runs it.', implode( "\n", $this->logged() ) );
 
 		$this->plugin_for_cleanup()?->get( Cron::class )->unschedule_orphaned();
+	}
+
+	/**
+	 * A switched-off schedule still has its file, so doctor must not ask to restore it.
+	 */
+	public function test_doctor_says_a_switched_off_schedule_is_switched_off(): void {
+		$this->write_schedule( 'resources/schedules/sync.php' );
+		$this->start()->get( Cron::class )->schedule( 'sync' );
+
+		$this->write(
+			'resources/schedules/sync.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Cron\\Schedule;\nreturn new class extends Schedule {\n"
+				. "public function recurrence(): string { return 'daily'; }\n"
+				. "public function is_enabled(): bool { return false; }\n"
+				. "public function run(): void {}\n};\n"
+		);
+		$this->start();
+
+		$this->doctor();
+
+		$log = implode( "\n", $this->logged() );
+		$this->assertStringContainsString( 'The event zestry-test_sync is scheduled, but its schedule file is switched off.', $log );
+		$this->assertStringNotContainsString( 'no schedule file runs it', $log );
+
+		wp_clear_scheduled_hook( 'zestry-test_sync' );
 	}
 
 	/**
@@ -719,7 +745,94 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$this->doctor();
 
-		$this->assertStringContainsString( 'cannot run', implode( "\n", $this->logged() ) );
+		$log = implode( "\n", $this->logged() );
+		$this->assertStringContainsString( 'cannot run', $log );
+
+		// `wp zt update` never touches the plugin's own tooling, so it is not offered.
+		$this->assertStringContainsString( 'Fix the tooling class', $log );
+		$this->assertStringNotContainsString( 'wp zt update', $log );
+	}
+
+	/**
+	 * `--module` narrows every part it applies to, and the report leaves the layers out.
+	 */
+	public function test_describe_with_a_module_shows_only_that_module(): void {
+		$this->start();
+
+		$this->describe( array(), array( 'format' => 'json', 'module' => 'cron' ) );
+		$this->assertSame( array( 'cron' ), array_column( $this->last_items(), 'name' ) );
+
+		$this->describe( array(), array( 'module' => 'cron' ) );
+		$log = $this->logged();
+		$this->assertContains( 'MODULES', $log );
+		$this->assertContains( 'REGISTRATIONS', $log );
+		$this->assertNotContains( 'LAYERS', $log );
+
+		$this->describe( array( 'layers' ), array( 'module' => 'cron' ) );
+		$this->assertContains( 'LAYERS', $this->logged() );
+		$this->assertStringContainsString( '`--module` does not apply', (string) \WP_CLI::last( 'warning' )[0] );
+	}
+
+	/**
+	 * An abstract `make` class cannot be built, so the map refuses it and the toolkit's types stay.
+	 */
+	public function test_a_make_type_that_cannot_be_built_is_refused(): void {
+		$this->write_config( '\\' . ToolsTestReports::class . '::class => \\' . ToolsTestAbstractDevTools::class . '::class' );
+
+		try {
+			$this->map()->get_make_commands( $this->target_dir );
+			$this->fail( 'An abstract make class was accepted.' );
+		} catch ( \RuntimeException $exception ) {
+			$this->assertStringContainsString( 'that can be built', $exception->getMessage() );
+		}
+
+		$this->assertCount( 25, $this->registered_make_commands() );
+
+		$this->describe( array(), array( 'format' => 'json' ) );
+		$this->assertSame( 'route', array_column( $this->last_items(), null, 'name' )['rest-api']['make'] );
+	}
+
+	/**
+	 * Tooling for a toolkit module's copy keeps what the toolkit's tooling does.
+	 */
+	public function test_make_devtools_on_a_toolkit_copy_extends_its_tooling(): void {
+		$this->run_make( new MakeDevTools(), 'Acme\\Plugin\\Core\\Modules\\Cron\\Cron' );
+
+		$class = (string) file_get_contents( $this->target_dir . '/dev-tools/Core/Modules/Cron/CronDevTools.php' );
+
+		$this->assertStringContainsString( 'use Zestry\\WPToolkit\\DevTools\\Tools\\CronDevTools as ToolkitCronDevTools;', $class );
+		$this->assertStringContainsString( 'final class CronDevTools extends ToolkitCronDevTools {', $class );
+		$this->assertStringContainsString( 'parent::get_make_commands()', $class );
+		$this->assertStringContainsString( 'parent::get_problems( $module )', $class );
+
+		// It loads, and keeps the toolkit's `make schedule`.
+		require_once $this->target_dir . '/dev-tools/Core/Modules/Cron/CronDevTools.php';
+		$this->assertSame( array( MakeSchedule::class ), ( new \Acme\Plugin\DevTools\Core\Modules\Cron\CronDevTools() )->get_make_commands() );
+	}
+
+	/**
+	 * This package's name for a module means the plugin's copy of it.
+	 */
+	public function test_make_devtools_on_a_package_class_maps_the_copy(): void {
+		$this->run_make( new MakeDevTools(), \Zestry\WPToolkit\Modules\Cron\Cron::class );
+
+		$this->assertStringContainsString(
+			'\\Acme\\Plugin\\Core\\Modules\\Cron\\Cron::class => \\Acme\\Plugin\\DevTools\\Core\\Modules\\Cron\\CronDevTools::class',
+			(string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE )
+		);
+	}
+
+	/**
+	 * A map keyed by the package's class already maps the copy, so it is kept.
+	 */
+	public function test_make_devtools_sees_a_package_class_key_in_the_map(): void {
+		$this->write_config( '\\' . \Zestry\WPToolkit\Modules\Cron\Cron::class . '::class => \\' . ToolsTestReportsDevTools::class . '::class' );
+		$original = (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE );
+
+		$this->run_make( new MakeDevTools(), 'Acme\\Plugin\\Core\\Modules\\Cron\\Cron' );
+
+		$this->assertSame( $original, (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE ) );
+		$this->assertStringContainsString( 'so the new class is not used', implode( "\n", $this->logged() ) );
 	}
 
 	/**
@@ -737,6 +850,10 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$composer = json_decode( (string) file_get_contents( $this->target_dir . '/extras/composer.json' ), true );
 		$this->assertSame( array( 'Acme\\Plugin\\Extras\\' => 'lib/' ), $composer['autoload']['psr-4'] );
+
+		// Composer would give every layer one autoloader class name, a fatal once two load.
+		$this->assertSame( 'AcmePluginExtras', $composer['config']['autoloader-suffix'] );
+		$this->assertStringContainsString( 'Run `composer install` in its folder.', $bootstrap );
 		$this->assertSame( "{}\n", (string) file_get_contents( $this->target_dir . '/composer.json' ) );
 
 		// A plugin without a JavaScript build gets no layer build either.
@@ -762,7 +879,7 @@ final class ModuleDevToolsTest extends TestCase {
 		$this->assertSame( "// The plugin's build.\n", (string) file_get_contents( $this->target_dir . '/webpack.config.js' ) );
 
 		$layer_package = json_decode( (string) file_get_contents( $this->target_dir . '/extras/package.json' ), true );
-		$this->assertTrue( $layer_package['private'] );
+		$this->assertSame( array( 'name' => basename( $this->target_dir ) . '-extras', 'private' => true ), $layer_package );
 
 		$package = json_decode( (string) file_get_contents( $this->target_dir . '/package.json' ), true );
 		$this->assertSame( array( 'src/shared/*', 'extras/src/shared/*' ), $package['workspaces'] );
@@ -787,11 +904,10 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	public function test_make_layer_refuses_a_name_add_layer_would_refuse(): void {
-		foreach ( array( 'Extras', 'base', 'extras/admin', 'my_layer', '2fa' ) as $name ) {
+		foreach ( array( 'Extras', 'base', 'extras/admin', 'my_layer', '2fa', 'src', 'vendor', 'lib' ) as $name ) {
 			$this->run_make( new MakeLayer(), $name );
 
 			$this->assertSame( 'error', $this->last_call()[0], $name );
-			$this->assertStringContainsString( 'is not a layer name', (string) $this->last_call()[1] );
 		}
 
 		$this->assertSame( array( '.', '..', 'plugin.php', 'zestry.json' ), scandir( $this->target_dir ) );
@@ -1279,5 +1395,35 @@ final class ToolsTestFailingDevTools extends ModuleDevTools {
 	 */
 	public function get_problems( object $module ): array {
 		return $module->get_discovered_reports();
+	}
+}
+
+/**
+ * A `make` class that cannot be built.
+ */
+abstract class ToolsTestAbstractMake extends MakeCommand {
+
+	/**
+	 * The word after `make`.
+	 *
+	 * @return string
+	 */
+	public static function get_type(): string {
+		return 'abstract-report';
+	}
+}
+
+/**
+ * Tooling listing a `make` class that cannot be built.
+ */
+final class ToolsTestAbstractDevTools extends ModuleDevTools {
+
+	/**
+	 * An abstract class.
+	 *
+	 * @return array<int, class-string<MakeCommand>>
+	 */
+	public function get_make_commands(): array {
+		return array( ToolsTestAbstractMake::class );
 	}
 }

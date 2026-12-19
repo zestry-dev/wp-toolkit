@@ -209,7 +209,7 @@ This method reports. `unschedule_orphaned()` clears.
 What counts as an orphan:
 
 - Only events this module scheduled, because it records each one.
-- Never another plugin's event, even when its hook starts with this plugin's slug. `acme` and `acme-pro` both build `acme-pro-sync`, from `pro-sync` and `sync`.
+- Never another plugin's event, even when its hook starts with this plugin's slug. A plugin slugged `acme-reports` builds `acme-reports_sync`, which starts with `acme`.
 - An event scheduled before the module kept that record is recorded the next time its file is checked.
 - An event whose file was already gone by then is not recorded. Delete it once with `wp cron event delete`.
 - A hook due several times is reported once, at its first occurrence.

@@ -59,15 +59,20 @@ class MakeCommands extends Module implements Bootable {
 			$plugin_root = null;
 		}
 
+		// This runs for every `wp` command started in the plugin's folder, so nothing here may stop one.
 		try {
 			$commands = $this->with( DevToolsMap::class )->get_make_commands( $plugin_root );
-		} catch ( \RuntimeException $exception ) {
+		} catch ( \Throwable $exception ) {
 			\WP_CLI::warning( $exception->getMessage() . ' Only the toolkit\'s `make` types are available.' );
 			$commands = $this->with( DevToolsMap::class )->get_make_commands( null );
 		}
 
 		foreach ( $commands as $type => $command ) {
-			CLI::register_command_for( $this->get_plugin(), 'make ' . $type, new $command() );
+			try {
+				CLI::register_command_for( $this->get_plugin(), 'make ' . $type, new $command() );
+			} catch ( \Throwable $exception ) {
+				\WP_CLI::warning( \sprintf( '`make %1$s` is not available: %2$s', $type, $exception->getMessage() ) );
+			}
 		}
 	}
 }

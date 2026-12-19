@@ -38,7 +38,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Triggering a run
 
@@ -79,6 +79,20 @@ The module records the file name without `.php` in the database, so a later run 
 
 If you renamed the file, rename it back. If you deleted it, there is nothing to do.
 
+## Layers
+
+Each layer keeps its migrations apart from every other layer's:
+
+- its own `resources/migrations/` folder;
+- its own record of what ran, so one identifier may exist in two layers;
+- its own run order and its own baseline.
+
+`run_pending()` runs the plugin's own layer first, then each layer in the order the layers apply. A layer added to a site with a history starts from nothing, so its baseline runs there.
+
+A layer cannot replace or remove another layer's migration. A `paths` entry inside the migrations folder throws, except an add-on's outside plugin debug mode, which has no effect. A wider folder entry, such as `resources`, leaves migrations alone.
+
+The methods that read one layer's migrations take its name, the plugin's own by default. `get_migration_layers()` lists the names.
+
 ## Squashing old migrations
 
 `wp zt migrations squash` is a toolkit dev command, not shipped with your plugin. It merges old migrations into a [`Baseline`](baseline.md) from the schema they produced.
@@ -115,17 +129,17 @@ The plugin-relative directory of migration files.
 
 ## Methods
 
-### `get_ran_migrations()`
+### `get_ran_migrations( $layer )`
 
 Return the identifiers recorded as run, in the order they ran.
 
 ```php
-public function get_ran_migrations(): array
+public function get_ran_migrations( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | `array` |
 | **Throws** | — |
 
@@ -133,12 +147,12 @@ An identifier is the filename without `.php`, such as `20260115120000-create-boo
 
 <br>
 
-### `get_discovered_migrations()`
+### `get_migration_layers()`
 
-Return every migration identifier in the migrations folder of every layer, in filename order.
+Return the name of every layer, in the order their migrations run.
 
 ```php
-public function get_discovered_migrations(): array
+public function get_migration_layers(): array
 ```
 
 |  | Details |
@@ -147,23 +161,41 @@ public function get_discovered_migrations(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-The list includes migrations that have already run. `ListMigrationsCommand` uses it. It requires no migration file, so listing cannot run one.
+The plugin's own layer comes first. A layer with no migrations folder is listed too.
 
 <br>
 
-### `get_pending_migrations()`
+### `get_discovered_migrations( $layer )`
 
-Return every discovered migration that has not run on this site.
+Return every migration identifier in one layer's migrations folder, in filename order.
 
 ```php
-public function get_pending_migrations(): array
+public function get_discovered_migrations( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
+| **Return** | `array` |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
+
+The list includes migrations that have already run. `ListMigrationsCommand` uses it. It requires no migration file, so listing cannot run one.
+
+<br>
+
+### `get_pending_migrations( $layer )`
+
+Return every discovered migration that has not run on this site.
+
+```php
+public function get_pending_migrations( string $layer = Layers::BASE ): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | Pending identifiers, in run order |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
 The result is what the next `run_pending()` would run, in run order. It is empty when the database is level with the code. The method compares filenames against the recorded list and requires no migration file.
 
@@ -171,19 +203,19 @@ An [`UpdateHandler`](../update-handler.md) compares plugin versions, which says 
 
 <br>
 
-### `get_orphaned_migrations()`
+### `get_orphaned_migrations( $layer )`
 
 Return every identifier recorded as run for which no file exists.
 
 ```php
-public function get_orphaned_migrations(): array
+public function get_orphaned_migrations( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | `array` |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
 An orphan's file was renamed or deleted, and this method cannot tell which:
 
@@ -194,19 +226,19 @@ The identifiers come in the order they ran.
 
 <br>
 
-### `get_baseline()`
+### `get_baseline( $layer )`
 
 Return the baseline on disk, if the plugin has one.
 
 ```php
-public function get_baseline(): ?string
+public function get_baseline( string $layer = Layers::BASE ): ?string
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | The baseline's identifier, or null when there is none |
-| **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the plugin has more than one baseline |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the layer has more than one baseline |
 
 Unlike `get_discovered_migrations()`, this requires every migration file. A baseline is found by its class, not its name.
 
@@ -214,19 +246,19 @@ The method reads no database, so it works in a build with no MySQL.
 
 <br>
 
-### `get_migrations_after_baseline()`
+### `get_migrations_after_baseline( $layer )`
 
 Return every migration the baseline does not stand in for.
 
 ```php
-public function get_migrations_after_baseline(): array
+public function get_migrations_after_baseline( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | Identifiers the baseline does not cover, in run order |
-| **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the plugin has more than one baseline |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value<br>`ManyBaselinesException` — When the layer has more than one baseline |
 
 A fresh install runs these one by one after the baseline: everything on disk that `Baseline::subsumes()` does not name.
 
@@ -238,19 +270,19 @@ It reads no database, so a build can check it.
 
 <br>
 
-### `get_probable_renames()`
+### `get_probable_renames( $layer )`
 
 Return the pending migrations that look like a rename of one that has run.
 
 ```php
-public function get_probable_renames(): array
+public function get_probable_renames( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | Each pending identifier, mapped to the orphan it probably renames |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
 A pending migration is a probable rename when an orphan has the same timestamp prefix and a different rest. `get_orphaned_migrations()` lists the orphans. A rename usually keeps the prefix and edits the description.
 
@@ -260,7 +292,7 @@ The match is a heuristic, because two migrations authored in the same second wou
 
 ### `run_pending( $force )`
 
-Run every pending migration in filename order, once each.
+Run every pending migration of every layer, in filename order, once each.
 
 ```php
 public function run_pending( bool $force = false ): bool
@@ -279,7 +311,8 @@ Nothing calls this method automatically. Call it from an `ActivationHandler::act
 
 Special cases:
 
-- A probable rename (`get_probable_renames()`) stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
+- Each layer runs its own batch, the plugin's own layer first. A layer's baseline is judged by that layer's record alone.
+- A probable rename (`get_probable_renames()`) in any layer stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
 - A `Baseline` changes the run only on a site where nothing has ever run. The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
 - Two runs never overlap. A call made while another request is running migrations runs nothing and returns false.
 - A run whose request was killed holds its place after its last migration finished. It holds it for five minutes, or what `set_stale_run_threshold()` set. The next call after that takes over.

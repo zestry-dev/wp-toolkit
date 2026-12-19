@@ -298,7 +298,7 @@ class IconsLibrary extends Module implements Bootable {
 			// The only way two icon files can collide: `arrow.php` and
 			// `arrow.svg` are one name, and only one of them can be it.
 			if ( isset( $this->discovered[ $name ] ) ) {
-				// Outside debug, an add-on's icon gives way rather than taking the site down.
+				// Outside debug, an add-on's icon is left out rather than taking the site down.
 				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $this->discovered[ $name ], $found, $name );
 
 				if ( null === $keep ) {

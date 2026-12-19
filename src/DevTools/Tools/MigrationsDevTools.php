@@ -30,18 +30,22 @@ class MigrationsDevTools extends ModuleDevTools {
 	 * @return array<int, array{kind: string, name: string, detail: string, file: string}>
 	 */
 	public function get_registrations( object $module ): array {
-		$ran    = \array_flip( $module->get_ran_migrations() );
-		$root   = (string) \constant( $module::class . '::MIGRATIONS_ROOT' );
-		$layers = $module->get_plugin()->get_layers();
-		$rows   = array();
+		$root  = (string) \constant( $module::class . '::MIGRATIONS_ROOT' );
+		$paths = $module->get_plugin()->get_layers()->get_paths( $root );
+		$rows  = array();
 
-		foreach ( $module->get_discovered_migrations() as $id ) {
-			$rows[] = $this->row(
-				'migration',
-				$id,
-				isset( $ran[ $id ] ) ? 'ran' : 'pending',
-				(string) $layers->locate( $root . '/' . $id . '.php' )
-			);
+		// Each layer keeps its own migrations and its own record of what ran.
+		foreach ( $module->get_migration_layers() as $layer ) {
+			$ran = \array_flip( $module->get_ran_migrations( $layer ) );
+
+			foreach ( $module->get_discovered_migrations( $layer ) as $id ) {
+				$rows[] = $this->row(
+					'migration',
+					$id,
+					isset( $ran[ $id ] ) ? 'ran' : 'pending',
+					$paths[ $layer ] . '/' . $id . '.php'
+				);
+			}
 		}
 
 		return $rows;

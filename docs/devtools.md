@@ -33,7 +33,7 @@ For a new module, `wp zt make module Reports --with-devtools` writes both at onc
 
 - It maps the module to the class in `.dev-tools.config.php`.
 - It adds `dev-tools/` to `autoload-dev` in `composer.json`.
-- It adds `/dev-tools` to `.distignore`.
+- It adds `/dev-tools` and `/.dev-tools.config.php` to `.distignore`. With no `.distignore`, it prints a reminder.
 
 Then fill in the methods:
 
@@ -89,8 +89,7 @@ return array(
 
 Key each entry by the module's class, as your plugin names it. `make devtools` never changes an entry that is already there. If the module maps to another class, it warns and leaves the entry.
 
-> [!TIP]
-> To replace the tooling of a toolkit module, give its copied class in full: `wp zt make devtools 'Acme\Plugin\Core\Modules\RestApi\RestApi'`. Your class then answers instead of the toolkit's, `make` types included.
+To change the tooling of a toolkit module, give its copied class in full: `wp zt make devtools 'Acme\Plugin\Core\Modules\RestApi\RestApi'`. Your class extends the toolkit's tooling, so its rows, checks and `make` types stay until you change them.
 
 ## A `make` type of your own
 
@@ -127,7 +126,7 @@ final class MakeReport extends MakeCommand {
 
 The stub is the file to write, with `{{namespace}}`, `{{name}}`, `{{title}}` and `{{text_domain}}` filled in. Add placeholders of your own by overriding `get_extra_values()`.
 
-Run `wp zt make` from inside the plugin, and `report` is among its types. `report weekly` writes `resources/reports/weekly.php`. Two types with one word are refused, and the message names both.
+Run `wp zt make` from inside the plugin, and `report` is among its types. `report weekly` writes `resources/reports/weekly.php`. If two types share a word, `wp` warns and names both classes. It then registers only the toolkit's types until you rename one.
 
 > [!NOTE]
 > A broken `.dev-tools.config.php` never stops `wp`. The command warns, and the toolkit's own `make` types stay available.

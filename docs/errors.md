@@ -129,7 +129,7 @@ or `'init' => array( Acme\Plugin\Modules\Shortcodes::class )` to wait for WordPr
 
 **What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. A class at the top level of `bootstrap.php` is built but never booted.
 
-**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists. `init` is where anything WordPress will not accept earlier belongs.
+**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired on `plugins_loaded` once every module exists. `init` is where anything WordPress will not accept earlier belongs.
 
 ### A module nothing declared
 

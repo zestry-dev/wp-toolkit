@@ -3,5 +3,8 @@
 		"psr-4": {
 			"{{layer_namespace_json}}\\": "lib/"
 		}
+	},
+	"config": {
+		"autoloader-suffix": "{{autoloader_suffix}}"
 	}
 }

@@ -131,11 +131,11 @@ The build deletes a stylesheet that compiles to nothing, and the JavaScript webp
 
 ## Using another plugin's shared packages
 
-Your build only knows the packages under your own `src/shared/`, so a package another plugin built is bundled into your script unless you say otherwise, and nothing else does it for you. Three things are by hand:
+Your build only knows the packages under your own `src/shared/`. A package another plugin built is bundled into your script unless you say otherwise. Three things are by hand:
 
-- **Map it in `webpack.config.js`.** In the `DependencyExtractionWebpackPlugin` options, make `requestToExternal` return the package's global and `requestToHandle` its handle for that import, the way they do for yours. The owner's handle is `{their-slug}_shared-{name}` and its global is whatever its `package.json` and slug derive (`window.theirSlug.name`).
-- **The owner has to register it.** Your script lists the handle as a dependency, but only the other plugin registers it, so it must be active and have registered the package before yours is enqueued.
-- **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest, so a stylesheet that belongs to the other plugin's package is left alone: `wp_enqueue_style( 'their-slug_shared-name' )`.
+- **Map it in `webpack.config.js`.** Use the `DependencyExtractionWebpackPlugin` options, as they do for your packages. Make `requestToExternal` return the package's global, and `requestToHandle` its handle. The owner's handle is `{their-slug}_shared-{name}`. Its global comes from its `package.json` and slug, such as `window.theirSlug.name`.
+- **The owner has to register it.** Your script lists the handle as a dependency, and only the other plugin registers it. That plugin must be active, and register the package before yours is enqueued.
+- **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest. It leaves the other plugin's stylesheet alone, so call `wp_enqueue_style( 'their-slug_shared-name' )`.
 
 ## Letting other scripts extend yours
 
@@ -205,7 +205,7 @@ Choose the smallest change that does the job, in this order:
 Several filters on one hook run in priority order. Each receives the component the previous one returned.
 
 > [!IMPORTANT]
-> **Filter a component with `withFilters()`, never with `applyFilters()`.** At the top of a module, `applyFilters()` runs once, before a script that loads later adds its filter. Inside a render, the filter creates a new component each time, so React remounts it and loses its state.
+> **Filter a component with `withFilters()`, never with `applyFilters()`.** At the top of a module, `applyFilters()` runs once. A script that loads later adds its filter too late. Inside a render, the filter creates a new component each time, so React remounts it and loses its state.
 
 `withFilters()` applies the filters when the component mounts, and renders again when a filter for its hook is added or removed.
 
@@ -259,7 +259,7 @@ registerPlugin( 'acme-plugin-video-settings', {
 } );
 ```
 
-- **A `Fill` from another script renders through `registerPlugin()`.** Your `PluginArea` renders every plugin registered with its `scope`, and each `Fill` it renders goes to the `Slot` with the same name.
+- **A `Fill` from another script renders through `registerPlugin()`.** Your `PluginArea` renders every plugin registered with its `scope`. Each `Fill` it renders goes to the `Slot` with the same name.
 - **A `Slot` and a `Fill` need a `SlotFillProvider` above them.** The block editor has one. On your own admin page, wrap your app in `<SlotFillProvider>`, as above.
 - **A `registerPlugin()` name** contains only lowercase letters, digits and dashes, and starts with a letter.
 
@@ -276,7 +276,7 @@ Enqueue both scripts on the same screen. With the rules above, their order does 
 The other script builds on your hook names, the arguments you pass and the props of a filtered component. Renaming a prop or a hook can break the other script without an error.
 
 - **When the other script lives in your repository,** build and test with it and without it on every change.
-- **When another plugin uses your hooks,** keep the old name working for at least one release before you remove it.
+- **When another plugin uses your hooks,** keep the old name working for one release before you remove it.
 
 ### Keep an optional folder out of the rest of your code
 

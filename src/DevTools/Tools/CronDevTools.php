@@ -55,7 +55,22 @@ class CronDevTools extends ModuleDevTools {
 	public function get_problems( object $module ): array {
 		$problems = array();
 
+		$prefix = $module->get_plugin()->get_namespaced_name( '' );
+		$root   = \constant( $module::class . '::SCHEDULES_ROOT' );
+
 		foreach ( \array_keys( $module->get_orphaned_events() ) as $hook ) {
+			$file = $root . '/' . \substr( (string) $hook, \strlen( $prefix ) ) . '.php';
+
+			// The file is there, so `is_enabled()` turned it off.
+			if ( \str_starts_with( (string) $hook, $prefix ) && null !== $this->locate_file( $module, $file ) ) {
+				$problems[] = $this->problem(
+					\sprintf( 'The event %s is scheduled, but its schedule file is switched off.', $hook ),
+					'Its `is_enabled()` returns false, so nothing answers when WordPress fires it. Switch the file on, or call `unschedule_orphaned()` on the `Cron` module.',
+					$file
+				);
+				continue;
+			}
+
 			$problems[] = $this->problem(
 				\sprintf( 'The event %s is scheduled, but no schedule file runs it.', $hook ),
 				'WordPress fires it on time and nothing answers. Restore the file, or call `unschedule_orphaned()` on the `Cron` module.'

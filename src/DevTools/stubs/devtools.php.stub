@@ -11,7 +11,7 @@ namespace {{class_namespace}};
 // Loaded by WordPress, never requested directly.
 \defined( 'ABSPATH' ) || exit;
 
-use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
+use {{parent_import}};
 
 /**
  * What the `wp zt` commands ask about {{module_short}}.
@@ -20,9 +20,10 @@ use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
  * `.distignore` leaves both out of the release zip.
  *
  * Each method gets the plugin's live module. Return an empty array for a part
- * the module has nothing to say about.
+ * the module has nothing to say about. A toolkit module's copy starts from the
+ * toolkit's own tooling, so its rows, checks and `make` types stay.
  */
-final class {{class_name}} extends ModuleDevTools {
+final class {{class_name}} extends {{parent_short}} {
 
 	/**
 	 * What the module registers, for `wp zt describe registrations`.
@@ -38,7 +39,7 @@ final class {{class_name}} extends ModuleDevTools {
 	 * @return array<int, array{kind: string, name: string, detail: string, file: string}>
 	 */
 	public function get_registrations( object $module ): array {
-		return array();
+		return {{registrations_value}};
 	}
 
 	/**
@@ -54,7 +55,7 @@ final class {{class_name}} extends ModuleDevTools {
 	 * @return array<int, array{title: string, detail: string, where: string}>
 	 */
 	public function get_problems( object $module ): array {
-		return array();
+		return {{problems_value}};
 	}
 
 	/**
@@ -67,6 +68,6 @@ final class {{class_name}} extends ModuleDevTools {
 	 * @return array<int, class-string<\Zestry\WPToolkit\DevTools\Abstracts\MakeCommand>>
 	 */
 	public function get_make_commands(): array {
-		return array();
+		return {{make_value}};
 	}
 }

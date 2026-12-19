@@ -24,7 +24,7 @@ The command edits no file and builds no module.
 
 The layers and the registrations come from the running plugin. Run the command where the plugin is active. Otherwise those two parts say they are unknown.
 
-A registration in a layer names the layer.
+Each registration row has a `layer` field. The report prints a layer's name after the file when it is not `base`.
 
 A module built later than WP-CLI starts, such as on `admin_init`, has none to list.
 
@@ -43,7 +43,7 @@ A module marked `configured` has setup code in `bootstrap.php`, a function after
   Accepts `modules`, `layers`, `registrations`.
 
 - **`[--module=<name>]`**  
-  With `registrations`, only this module's, such as `rest-api`.
+  Only this module, such as `rest-api`. The report then leaves the layers out, which belong to the whole plugin.
 
 - **`[--format=<format>]`**  
   Render output in a particular format. `report` is the default, for a person. The other formats print the same rows for a script.  

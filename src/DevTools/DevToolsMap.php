@@ -132,18 +132,28 @@ class DevToolsMap extends Module {
 			}
 
 			foreach ( $commands as $command ) {
-				if ( ! \is_string( $command ) || ! \is_subclass_of( $command, MakeCommand::class ) ) {
+				// Checking the class loads it, and a class that does not parse is an Error.
+				try {
+					$is_command = \is_string( $command ) && \is_subclass_of( $command, MakeCommand::class ) && ( new \ReflectionClass( $command ) )->isInstantiable();
+					$type       = $is_command ? $command::get_type() : '';
+				} catch ( \Throwable $exception ) {
+					throw new \RuntimeException(
+						\sprintf( '%1$s lists %2$s as a `make` type, which cannot be loaded: %3$s', \esc_html( $class_tools ), \esc_html( (string) $command ), \esc_html( $exception->getMessage() ) ),
+						0,
+						$exception // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, not output.
+					);
+				}
+
+				if ( ! $is_command ) {
 					throw new \RuntimeException(
 						\sprintf(
-							'%1$s lists %2$s as a `make` type, which is not a class extending %3$s.',
+							'%1$s lists %2$s as a `make` type, which is not a class extending %3$s that can be built.',
 							\esc_html( $class_tools ),
 							\esc_html( \is_string( $command ) ? $command : \gettype( $command ) ),
 							MakeCommand::class
 						)
 					);
 				}
-
-				$type = $command::get_type();
 
 				if ( isset( $types[ $type ] ) ) {
 					throw new \RuntimeException(
@@ -207,6 +217,19 @@ class DevToolsMap extends Module {
 				$exception // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the previous exception, not output.
 			);
 		}
+	}
+
+	/**
+	 * Whether a tooling class is one of the toolkit's own.
+	 *
+	 * `wp zt update` brings those in step with the module copies. A plugin's own
+	 * tooling is the plugin's to fix.
+	 *
+	 * @param object $tools A tooling instance.
+	 * @return bool
+	 */
+	public function is_toolkit_tools( object $tools ): bool {
+		return \in_array( $tools::class, $this->get_toolkit_map(), true );
 	}
 
 	/**

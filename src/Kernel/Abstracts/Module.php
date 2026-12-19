@@ -119,11 +119,11 @@ use Zestry\WPToolkit\Kernel\Traits\WithPlugin;
  * @example Doing something on `init`
  * WordPress registers a post type, a block or a taxonomy on `init`. The build
  * time of a module depends on the hook key it is listed under. The plugin fires
- * `{slug}_loaded` when its entry file calls `run()`, so `acme-plugin_loaded` is
- * the hook of a plugin slugged `acme-plugin`:
+ * `{slug}_loaded` on `plugins_loaded`, so `acme-plugin_loaded` is the hook of a
+ * plugin slugged `acme-plugin`:
  *
- * - Under `acme-plugin_loaded`, the module is built as the plugin file loads,
- *   before `init`.
+ * - Under `acme-plugin_loaded`, the module is built on `plugins_loaded`, before
+ *   `init`.
  * - Under `init`, the plugin builds it on `init`.
  *
  * {@see on_wp_init()} works under either hook key. It runs the callback on `init`,

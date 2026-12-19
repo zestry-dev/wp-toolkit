@@ -343,7 +343,7 @@ final class HelpersArrStrTest extends TestCase {
 			'a capital after a digit splits' => array( 'Acme2Plugin', 'acme2-plugin' ),
 			'a spaced number is its own word' => array( 'My Plugin 2', 'my-plugin-2' ),
 			'an acronym before a digit'      => array( 'HTML5Parser', 'html5-parser' ),
-			'an underscore'                  => array( 'acme_pro2', 'acme-pro2' ),
+			'an underscore'                  => array( 'acme_tools2', 'acme-tools2' ),
 		);
 	}
 

@@ -16,8 +16,12 @@ declare( strict_types=1 );
 // Loaded by the plugin, never requested directly.
 \defined( 'ABSPATH' ) || exit;
 
-// The layer's classes in `lib/`, and the packages only it needs.
-// Run `composer install` in this folder to write the autoloader.
+// The layer's classes in `lib/`, and the packages only it needs. A release
+// runs `composer install --no-dev` in this folder as well as in the plugin's.
+if ( ! \is_file( __DIR__ . '/vendor/autoload.php' ) ) {
+	throw new \RuntimeException( 'The {{name}} layer has no autoloader. Run `composer install` in its folder.' );
+}
+
 require_once __DIR__ . '/vendor/autoload.php';
 
 return array();

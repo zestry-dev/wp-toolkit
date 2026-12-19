@@ -488,6 +488,19 @@ class Copier extends Module {
 	}
 
 	/**
+	 * This package's name for a class below its root namespace.
+	 *
+	 * The reverse of {@see get_relative_class()}: `Modules\Cron\Cron` becomes
+	 * `Zestry\WPToolkit\Modules\Cron\Cron`.
+	 *
+	 * @param string $relative_class A class name below the root namespace.
+	 * @return string
+	 */
+	public static function get_source_class( string $relative_class ): string {
+		return self::SOURCE_NAMESPACE . '\\' . \ltrim( $relative_class, '\\' );
+	}
+
+	/**
 	 * Where a registry class lives, relative to a source or destination root.
 	 *
 	 * One string serves both ends. With this package's `src/` prefixed it is

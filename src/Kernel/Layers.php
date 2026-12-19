@@ -30,6 +30,36 @@ use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
  * replaces or hides one of them only when its config lists the path under
  * `paths.override` or `paths.remove`.
  *
+ * ## The order the layers apply in
+ *
+ * The layers apply when the plugin starts, in priority order, lower first:
+ *
+ * - Layers with the same priority keep the order they were added in.
+ * - A layer whose folder does not exist is skipped, such as one not deployed.
+ * - A name is added once. A second layer with that name is skipped.
+ * - The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as
+ *   `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
+ *
+ * ## A layer that cannot apply
+ *
+ * A layer inside the plugin's folder throws a {@see ModuleException}. An add-on
+ * is skipped with an admin notice, and throws in plugin debug mode. So is an
+ * add-on whose config or `bootstrap.php` throws.
+ *
+ * ## A part of an add-on that conflicts
+ *
+ * Outside plugin debug mode, a part of an add-on that conflicts is left out with
+ * an admin notice. The rest of the add-on loads. These parts can be left out:
+ *
+ * - a file the plugin or an earlier layer also has;
+ * - a name, such as a block or a command, that an earlier layer registers;
+ * - a `paths.override` or `paths.remove` entry that names a path it cannot act on;
+ * - a module change that a later layer of the plugin contradicts.
+ *
+ * Some conflicts show only when a module reads its folder. In plugin debug mode
+ * a conflict throws, and in a layer inside the plugin it always throws.
+ * {@see get_conflicts()} lists what was left out.
+ *
  * @example Finding files in every layer
  * ```
  * $layers = $this->get_plugin()->get_layers();
@@ -56,6 +86,8 @@ final class Layers {
 
 	/**
 	 * What a layer name may be: lowercase letters and digits, with single dashes.
+	 *
+	 * It starts with a letter.
 	 *
 	 * @var string
 	 */
@@ -104,9 +136,9 @@ final class Layers {
 	private array $skipped = array();
 
 	/**
-	 * The parts of applied add-ons left out, by layer name and then by reason.
+	 * The parts of applied add-ons left out: by layer name, each kind and its values.
 	 *
-	 * @var array<string, array<string, true>>
+	 * @var array<string, array<string, array{0: string, 1: string[]}>>
 	 */
 	private array $conflicts = array();
 
@@ -171,6 +203,29 @@ final class Layers {
 	}
 
 	/**
+	 * Records an add-on that could not be added, and warns about it.
+	 *
+	 * The plugin calls it when another plugin's `add_layer()` call fails outside
+	 * plugin debug mode. The site keeps working without that layer.
+	 *
+	 * @param string $name   The name it was given.
+	 * @param string $dir    The folder it was given.
+	 * @param string $reason Why it could not be added.
+	 * @return void
+	 *
+	 * @internal
+	 */
+	public function refuse_addition( string $name, string $dir, string $reason ): void {
+		$this->skipped[] = array(
+			'name'   => $name,
+			'dir'    => $dir,
+			'reason' => $reason,
+		);
+
+		$this->notify_refused( $name, $reason );
+	}
+
+	/**
 	 * Returns whether a layer is applied.
 	 *
 	 * Inside a layer's config closure, it is true for every layer about to be applied.
@@ -203,14 +258,23 @@ final class Layers {
 	/**
 	 * Returns what each applied add-on lost to a conflict, by layer name.
 	 *
-	 * Outside plugin debug mode, an add-on's file is left out when it conflicts
-	 * with the plugin or an earlier add-on. The rest of the add-on still loads.
+	 * Outside plugin debug mode, a part of an add-on that conflicts is left out.
+	 * Such a part is a file the plugin also has, or a `paths` entry that meets
+	 * nothing. The rest of the add-on still loads.
+	 *
 	 * In plugin debug mode, the conflict throws.
+	 *
+	 * The reasons are translated, so ask on `init` or later.
 	 *
 	 * @return array<string, string[]> The reasons, by layer name.
 	 */
 	public function get_conflicts(): array {
-		return \array_map( 'array_keys', $this->conflicts );
+		return \array_map(
+			fn ( array $left_out ): array => \array_values(
+				\array_map( fn ( array $entry ): string => $this->describe_left_out( $entry[0], $entry[1] ), $left_out )
+			),
+			$this->conflicts
+		);
 	}
 
 	/**
@@ -228,7 +292,7 @@ final class Layers {
 		// Before the layers apply, a lookup would see the plugin's own folder only, and miss the rest without a word.
 		if ( ! $this->has_applied && array() !== $this->added ) {
 			throw new \LogicException(
-				'Files were looked up before the layers applied, so the lookup would miss them. The layers apply when the plugin starts, on `plugins_loaded`. Look files up from then on.'
+				'A file was looked up before the layers applied, so the lookup would miss files. Look files up after `plugins_loaded`.'
 			);
 		}
 
@@ -247,7 +311,9 @@ final class Layers {
 	 *
 	 * The plugin's own layer gives the plugin's URL. Another layer's URL comes
 	 * from its own folder, so an add-on's files are served from the add-on.
-	 * A layer folder must sit in the plugins or must-use plugins folder.
+	 *
+	 * A folder outside the plugins and must-use plugins folders gets a wrong URL.
+	 * `plugins_url()` cannot point at it.
 	 *
 	 * @param string $layer The layer's name.
 	 * @param string $path  A path relative to the layer's folder, or empty for the folder.
@@ -288,7 +354,9 @@ final class Layers {
 	 * @return array<string, string> Absolute paths, by path relative to `$dir`.
 	 * @throws \InvalidArgumentException When the folder leaves the plugin's folder.
 	 * @throws DiscoveryException When two layers have a file that no override
-	 *      lists, or a layer lists a path it cannot override or remove.
+	 *      lists, or a layer lists a path it cannot override or remove. An add-on
+	 *      outside plugin debug mode does not throw: its part is left out.
+	 * @throws \LogicException When layers were added and have not applied yet.
 	 * @throws \UnexpectedValueException When a folder cannot be read.
 	 */
 	public function find_files( string $dir, array $extensions = array( 'php' ), int $depth = 0 ): array {
@@ -306,7 +374,7 @@ final class Layers {
 			}
 		}
 
-		// A listed path this walk would find, but that no layer has, is reported rather than ignored.
+		// A listed path this walk would find, but that no layer has, is checked: it throws, or an add-on's entry is left out.
 		foreach ( $this->applied as $layer ) {
 			foreach ( \array_merge( $layer->get_overridden_paths(), $layer->get_removed_paths() ) as $listed ) {
 				$file = \substr( $listed, \strlen( $prefix ) );
@@ -348,7 +416,8 @@ final class Layers {
 	 * @return string|null The absolute path, or null when no layer has the file.
 	 * @throws \InvalidArgumentException When the path leaves the plugin's folder.
 	 * @throws DiscoveryException When two layers have the file and no override
-	 *      lists it, or a layer lists it but cannot override or remove it.
+	 *      lists it, or a layer lists it but cannot override or remove it. An
+	 *      add-on outside plugin debug mode does not throw: its part is left out.
 	 */
 	public function locate( string $path ): ?string {
 		$path = $this->get_relative_path( $path );
@@ -360,9 +429,9 @@ final class Layers {
 	/**
 	 * Returns every layer's copy of a file, in layer order, keyed by layer name.
 	 *
-	 * Use it for one file that holds many entries, such as defaults or a
-	 * config array. Merge the copies in the returned order, so a later layer's
-	 * values win. `Arr::replace_recursive()` does that.
+	 * The copies of one file of many entries, such as defaults, can be merged.
+	 * Merge them in the returned order, so a later layer's values win.
+	 * `Arr::replace_recursive()` does that.
 	 *
 	 * Two layers may have the file without `paths.override`. A layer that
 	 * lists it under `paths.override` drops the earlier copies. One that lists
@@ -372,7 +441,8 @@ final class Layers {
 	 * @return array<string, string> Absolute paths, by layer name.
 	 * @throws \InvalidArgumentException When the path leaves the plugin's folder.
 	 * @throws DiscoveryException When a layer lists the path but cannot override
-	 *      or remove it.
+	 *      or remove it. An add-on outside plugin debug mode does not throw: its
+	 *      entry is left out.
 	 */
 	public function locate_all( string $path ): array {
 		$path = $this->get_relative_path( $path );
@@ -383,9 +453,9 @@ final class Layers {
 	/**
 	 * Returns which layer's copy of a path is used, given the layers that have one.
 	 *
-	 * Use it for something that is not a file of its own, such as a row of a
-	 * build manifest. `Assets` asks it about `build/shared/{name}`, once for each
-	 * package that two layers build.
+	 * The path can name a thing that is not a file, such as a row of a build
+	 * manifest. `Assets` asks it about `build/shared/{name}`, once for
+	 * each package that two layers build.
 	 *
 	 * @param string                $path   A file or folder, relative to the plugin.
 	 * @param array<string, string> $copies What each layer has there, by layer name.
@@ -406,8 +476,8 @@ final class Layers {
 	 * A module asks this before it throws for two files with one name. One
 	 * example is `reports.php` and `reports/index.php` for one admin page.
 	 *
-	 * Outside plugin debug mode, an add-on's file gives way to the plugin's, and a
-	 * later add-on's to an earlier one's. The add-on's other files still load.
+	 * Outside plugin debug mode, an add-on's file is left out for the plugin's. A
+	 * later add-on's is left out for an earlier one's. The add-on's other files still load.
 	 *
 	 * @param string $kept  The file found first, absolute.
 	 * @param string $other The file reaching the same name, absolute.
@@ -415,21 +485,50 @@ final class Layers {
 	 * @return string|null The file to keep, or null when the module should throw.
 	 */
 	public function settle_name_clash( string $kept, string $other, string $name ): ?string {
+		$kept_layer  = $this->get_layer_of_file( $kept );
 		$other_layer = $this->get_layer_of_file( $other );
+		$kept_gives  = null !== $kept_layer && $this->is_left_out_on_conflict( $kept_layer );
+		$other_gives = null !== $other_layer && $this->is_left_out_on_conflict( $other_layer );
 
-		if ( null !== $other_layer && $this->is_left_out_on_conflict( $other_layer ) ) {
-			$this->leave_out( $other_layer, \sprintf( 'Its file %1$s reaches the name %2$s, which %3$s already has.', $other, $name, $kept ) );
+		// Two add-ons: the later one is left out, whichever file was found first.
+		if ( $kept_gives && $other_gives ) {
+			$names       = \array_keys( $this->applied );
+			$kept_gives  = \array_search( $kept_layer->get_name(), $names, true ) > \array_search( $other_layer->get_name(), $names, true );
+			$other_gives = ! $kept_gives;
+		}
+
+		if ( $other_gives ) {
+			$this->leave_out( $other_layer, 'name_taken', array( $this->get_shown_path( $other ), $name, $this->get_shown_path( $kept ) ) );
 			return $kept;
 		}
 
-		$kept_layer = $this->get_layer_of_file( $kept );
-
-		if ( null !== $kept_layer && $this->is_left_out_on_conflict( $kept_layer ) ) {
-			$this->leave_out( $kept_layer, \sprintf( 'Its file %1$s reaches the name %2$s, which the plugin\'s %3$s has.', $kept, $name, $other ) );
+		if ( $kept_gives ) {
+			$this->leave_out( $kept_layer, 'name_lost', array( $this->get_shown_path( $kept ), $name, $this->get_shown_path( $other ) ) );
 			return $other;
 		}
 
 		return null;
+	}
+
+	/**
+	 * Returns whether an add-on's file is left out, and records it.
+	 *
+	 * A module asks this before it throws for a file it cannot use, such as a
+	 * build manifest. Only an add-on outside plugin debug mode is left out.
+	 *
+	 * @param string $file The file, absolute.
+	 * @return bool True when the module should leave the file out and carry on.
+	 */
+	public function give_way( string $file ): bool {
+		$layer = $this->get_layer_of_file( $file );
+
+		if ( null === $layer || ! $this->is_left_out_on_conflict( $layer ) ) {
+			return false;
+		}
+
+		$this->leave_out( $layer, 'unusable', array( $this->get_shown_path( $file ) ) );
+
+		return true;
 	}
 
 	/**
@@ -556,12 +655,21 @@ final class Layers {
 		$entries = array();
 
 		foreach ( $layers as $layer ) {
-			$problems = $layer->resolve_config();
-			$read     = array();
+			try {
+				[ $problems, $declared ] = $this->read_layer( $layer );
+			} catch ( \Throwable $exception ) {
+				// An add-on's own code failing skips the add-on, outside plugin debug mode.
+				if ( ! $this->is_left_out_on_conflict( $layer ) ) {
+					throw $exception;
+				}
+
+				$this->refuse( $layer, array( \sprintf( 'Its config or bootstrap.php threw: %s', $exception->getMessage() ) ) );
+				continue;
+			}
+
+			$read = array();
 
 			if ( \is_file( $layer->get_bootstrap_file() ) ) {
-				$declared = require $layer->get_bootstrap_file();
-
 				if ( ! \is_array( $declared ) ) {
 					$problems[] = 'Its bootstrap.php does not return an array.';
 				} else {
@@ -582,6 +690,18 @@ final class Layers {
 		}
 
 		return $entries;
+	}
+
+	/**
+	 * Calls a layer's config closure and requires its `bootstrap.php`.
+	 *
+	 * @param Layer $layer The layer.
+	 * @return array{0: string[], 1: mixed} The config's problems, and what the bootstrap returned, if it has one.
+	 */
+	private function read_layer( Layer $layer ): array {
+		$problems = $layer->resolve_config();
+
+		return array( $problems, \is_file( $layer->get_bootstrap_file() ) ? require $layer->get_bootstrap_file() : null );
 	}
 
 	/**
@@ -627,8 +747,14 @@ final class Layers {
 			}
 		}
 
-		foreach ( $entries as [ $name, $hook ] ) {
+		foreach ( $entries as [ $name, $hook, $configurator ] ) {
 			$hooks = ModulesRepository::parse_hook_key( $hook );
+
+			// The instance is out already, so a configurator added now would never run.
+			if ( null !== $configurator && $this->modules->is_built( $name ) ) {
+				$problems[] = \sprintf( 'Its bootstrap.php configures %s, which is already built. Ask for it only after `run()`.', $name );
+				continue;
+			}
 
 			if ( isset( $declared[ $name ] ) && $declared[ $name ] !== $hooks ) {
 				$problems[] = \sprintf(
@@ -723,9 +849,18 @@ final class Layers {
 			}
 
 			// A path the add-on removes leaves the plugin's own entry for it nothing to act on, which throws.
-			foreach ( $layer->get_removed_paths() as $removed ) {
+			// So does a folder it overrides without the file the plugin's layer lists.
+			foreach ( \array_merge( $layer->get_removed_paths(), $layer->get_overridden_paths() ) as $removed ) {
+				$is_override = \in_array( $removed, $layer->get_overridden_paths(), true );
+
 				foreach ( \array_merge( $own->get_overridden_paths(), $own->get_removed_paths() ) as $listed ) {
-					if ( $removed === $listed || \str_starts_with( $listed, $removed . '/' ) || \str_starts_with( $removed, $listed . '/' ) ) {
+					$meets = $removed === $listed || \str_starts_with( $listed, $removed . '/' ) || \str_starts_with( $removed, $listed . '/' );
+
+					if ( $meets && $is_override && \file_exists( $layer->get_dir() . '/' . $listed ) ) {
+						continue;
+					}
+
+					if ( $meets ) {
 						$problems[] = \sprintf(
 							'It removes %1$s, which the layer `%2$s` of the plugin itself lists after it. Give the add-on a priority after %3$d.',
 							$removed,
@@ -736,7 +871,7 @@ final class Layers {
 				}
 			}
 
-			foreach ( \array_intersect( $changed, \array_keys( $own->get_overridden_modules() ) ) as $name ) {
+			foreach ( \array_intersect( $changed, \array_merge( \array_keys( $own->get_overridden_modules() ), $own->get_removed_modules() ) ) as $name ) {
 				$problems[] = \sprintf(
 					'It changes %1$s, which the layer `%2$s` of the plugin itself overrides after it. Give the add-on a priority after %3$d.',
 					$name,
@@ -764,6 +899,7 @@ final class Layers {
 		foreach ( $entries as [ $name, $hook, $configurator ] ) {
 			if ( isset( $this->modules->get_declarations()[ $name ] ) ) {
 				if ( null !== $configurator ) {
+					$this->warn_unused_configurator( $name, $layer );
 					$this->modules->add_configurator( $name, $configurator );
 				}
 
@@ -778,8 +914,39 @@ final class Layers {
 		}
 
 		foreach ( $layer->get_overridden_modules() as $from => $to ) {
+			$current = $this->modules->resolve( $from );
+
+			if ( $current !== $to && $this->modules->has_configurator( $current ) ) {
+				$this->warn_unused_configurator( $current, $layer, $to );
+			}
+
 			$this->modules->redirect( $from, $to );
 		}
+	}
+
+	/**
+	 * Tells the developer, in plugin debug mode, that a configurator will not run.
+	 *
+	 * Only the class that is built is configured. A configurator for a class
+	 * another class replaces never runs.
+	 *
+	 * @param string      $name  The class whose configurator is lost.
+	 * @param Layer       $layer The layer making the change.
+	 * @param string|null $to    The class replacing it, or null when it is already replaced.
+	 * @return void
+	 */
+	private function warn_unused_configurator( string $name, Layer $layer, ?string $to = null ): void {
+		$to ??= $this->modules->resolve( $name );
+
+		if ( $to === $name || ! $this->plugin->is_plugin_debug() ) {
+			return;
+		}
+
+		\wp_trigger_error(
+			'',
+			\esc_html( \sprintf( 'The layer `%1$s`: %2$s is replaced by %3$s, so its configurator does not run. Configure %3$s instead.', $layer->get_name(), $name, $to ) ),
+			\E_USER_NOTICE
+		);
 	}
 
 	/**
@@ -803,14 +970,28 @@ final class Layers {
 
 		$this->skip( $layer, $reason );
 
+		$this->notify_refused( $layer->get_name(), $reason );
+	}
+
+	/**
+	 * Warns that an add-on was not loaded.
+	 *
+	 * The reason names paths and config keys for the add-on's developer, so it
+	 * stays as written.
+	 *
+	 * @param string $layer  The add-on's layer name.
+	 * @param string $reason Why it was not loaded.
+	 * @return void
+	 */
+	private function notify_refused( string $layer, string $reason ): void {
 		$name = $this->plugin->get_header( 'Name' ) ?? $this->plugin->get_slug();
 
 		$this->notify(
-			\sprintf(
-				/* translators: 1: the plugin's name, 2: the add-on layer's name, 3: why it was not loaded. */
-				\__( '%1$s: the add-on layer "%2$s" was not loaded. %3$s', 'zestry-toolkit' ),
+			static fn (): string => \sprintf(
+				/* translators: 1: the plugin's name, 2: the add-on layer's name, 3: why it was not loaded, for its developer. */
+				\__( '%1$s: the add-on layer "%2$s" was not loaded. For its developer: %3$s', 'zestry-toolkit' ),
 				$name,
-				$layer->get_name(),
+				$layer,
 				$reason
 			)
 		);
@@ -819,15 +1000,18 @@ final class Layers {
 	/**
 	 * Shows a warning to the users who can manage plugins.
 	 *
-	 * @param string $message The message, not escaped.
+	 * The message is written when the notice prints, after `init`. A translation
+	 * asked for on `plugins_loaded` makes WordPress report it as loaded too early.
+	 *
+	 * @param \Closure(): string $message Returns the message, not escaped.
 	 * @return void
 	 */
-	private function notify( string $message ): void {
+	private function notify( \Closure $message ): void {
 		\add_action(
 			'admin_notices',
 			static function () use ( $message ): void {
 				if ( \current_user_can( 'activate_plugins' ) ) {
-					\printf( '<div class="notice notice-warning"><p>%s</p></div>', \esc_html( $message ) );
+					\printf( '<div class="notice notice-warning"><p>%s</p></div>', \esc_html( $message() ) );
 				}
 			}
 		);
@@ -840,17 +1024,36 @@ final class Layers {
 	 * @return Layer|null
 	 */
 	private function get_layer_of_file( string $file ): ?Layer {
+		$file  = \wp_normalize_path( $file );
 		$found = null;
+		$depth = -1;
 
 		foreach ( $this->applied as $layer ) {
-			$dir = \rtrim( $layer->get_dir(), '/' ) . '/';
+			$dir = \rtrim( \wp_normalize_path( $layer->get_dir() ), '/' ) . '/';
 
-			if ( \str_starts_with( $file, $dir ) && ( null === $found || \strlen( $dir ) > \strlen( $found->get_dir() ) + 1 ) ) {
+			if ( \str_starts_with( $file, $dir ) && \strlen( $dir ) > $depth ) {
 				$found = $layer;
+				$depth = \strlen( $dir );
 			}
 		}
 
 		return $found;
+	}
+
+	/**
+	 * Returns a file as a notice shows it: relative to its layer's folder.
+	 *
+	 * @param string $file An absolute path, or a class name.
+	 * @return string
+	 */
+	private function get_shown_path( string $file ): string {
+		$layer = $this->get_layer_of_file( $file );
+
+		if ( null === $layer ) {
+			return $file;
+		}
+
+		return \substr( \wp_normalize_path( $file ), \strlen( \rtrim( \wp_normalize_path( $layer->get_dir() ), '/' ) ) + 1 );
 	}
 
 	/**
@@ -869,26 +1072,76 @@ final class Layers {
 	/**
 	 * Records the part of an add-on left out, and warns about it once.
 	 *
-	 * @param Layer  $layer  The add-on.
-	 * @param string $reason What was left out, and why.
+	 * @param Layer    $layer  The add-on.
+	 * @param string   $kind   What happened, as {@see describe_left_out()} reads it.
+	 * @param string[] $values The paths and names the reason gives.
 	 * @return void
 	 */
-	private function leave_out( Layer $layer, string $reason ): void {
-		if ( isset( $this->conflicts[ $layer->get_name() ][ $reason ] ) ) {
+	private function leave_out( Layer $layer, string $kind, array $values ): void {
+		$key = $kind . "\0" . \implode( "\0", $values );
+
+		if ( isset( $this->conflicts[ $layer->get_name() ][ $key ] ) ) {
 			return;
 		}
 
-		$this->conflicts[ $layer->get_name() ][ $reason ] = true;
+		$this->conflicts[ $layer->get_name() ][ $key ] = array( $kind, $values );
+
+		$name = $this->plugin->get_header( 'Name' ) ?? $this->plugin->get_slug();
 
 		$this->notify(
-			\sprintf(
+			fn (): string => \sprintf(
 				/* translators: 1: the plugin's name, 2: the add-on layer's name, 3: what was left out, and why. */
 				\__( '%1$s: part of the add-on layer "%2$s" was not loaded. %3$s', 'zestry-toolkit' ),
-				$this->plugin->get_header( 'Name' ) ?? $this->plugin->get_slug(),
+				$name,
 				$layer->get_name(),
-				$reason
+				$this->describe_left_out( $kind, $values )
 			)
 		);
+	}
+
+	/**
+	 * Says, translated, what part of an add-on was left out and why.
+	 *
+	 * @param string   $kind   What happened.
+	 * @param string[] $values The paths and names the reason gives.
+	 * @return string
+	 */
+	private function describe_left_out( string $kind, array $values ): string {
+		switch ( $kind ) {
+			case 'clash':
+				/* translators: %s: a file path, relative to the plugin. */
+				$format = \__( 'Its file %s is also in the plugin or an earlier add-on, which is used. List the path under `paths.override` to replace it.', 'zestry-toolkit' );
+				break;
+			case 'clash_plugin':
+				/* translators: %s: a file path, relative to the plugin. */
+				$format = \__( 'Its file %s is also in the plugin, which is used.', 'zestry-toolkit' );
+				break;
+			case 'remove_own':
+				/* translators: 1: a path listed in the add-on's config, 2: the add-on's own file there. */
+				$format = \__( 'It lists %1$s under `paths.remove`, but has its own file %2$s there. List it under `paths.override` instead.', 'zestry-toolkit' );
+				break;
+			case 'override_empty':
+				/* translators: %s: a path listed in the add-on's config. */
+				$format = \__( 'It lists %s under `paths.override`, but has no file there.', 'zestry-toolkit' );
+				break;
+			case 'nothing_earlier':
+				/* translators: 1: a path listed in the add-on's config, 2: `override` or `remove`. */
+				$format = \__( 'It lists %1$s under `paths.%2$s`, but no earlier layer has a file there.', 'zestry-toolkit' );
+				break;
+			case 'unusable':
+				/* translators: %s: a file path, relative to the add-on's folder. */
+				$format = \__( 'Its file %s cannot be read by this version of the plugin.', 'zestry-toolkit' );
+				break;
+			case 'name_taken':
+				/* translators: 1: the add-on's file, 2: a name, such as an admin page slug, 3: the file that has the name. */
+				$format = \__( 'Its file %1$s reaches the name %2$s, which %3$s already has.', 'zestry-toolkit' );
+				break;
+			default:
+				/* translators: 1: the add-on's file, 2: a name, such as an admin page slug, 3: the plugin's file with that name. */
+				$format = \__( 'Its file %1$s reaches the name %2$s, which the plugin\'s %3$s has.', 'zestry-toolkit' );
+		}
+
+		return \vsprintf( $format, $values );
 	}
 
 	/**
@@ -956,7 +1209,8 @@ final class Layers {
 		$dir        = \realpath( $dir ) ? \realpath( $dir ) : $dir;
 		$plugin_dir = \realpath( $plugin_dir ) ? \realpath( $plugin_dir ) : $plugin_dir;
 
-		return \str_starts_with( \rtrim( $dir, '/\\' ) . '/', \rtrim( $plugin_dir, '/\\' ) . '/' );
+		// Normalized, as realpath() and __DIR__ give backslashes on Windows.
+		return \str_starts_with( \rtrim( \wp_normalize_path( $dir ), '/' ) . '/', \rtrim( \wp_normalize_path( $plugin_dir ), '/' ) . '/' );
 	}
 
 	/**
@@ -1094,7 +1348,7 @@ final class Layers {
 
 					// The add-on contradicts itself here, so none of it applies to this path.
 					if ( $this->is_left_out_on_conflict( $layer ) ) {
-						$this->leave_out( $layer, \sprintf( 'It lists %1$s under `paths.remove`, but %2$s', $removed[0], $reason ) );
+						$this->leave_out( $layer, 'remove_own', array( $removed[0], $path ) );
 						continue;
 					}
 
@@ -1111,7 +1365,7 @@ final class Layers {
 
 			// An add-on overriding a file it does not have would delete the file, so the earlier copy stays.
 			if ( null === $own && \in_array( $path, $overridden, true ) && $this->is_left_out_on_conflict( $layer ) ) {
-				$this->leave_out( $layer, \sprintf( 'It lists %s under `paths.override`, but has no file there.', $path ) );
+				$this->leave_out( $layer, 'override_empty', array( $path ) );
 				continue;
 			}
 
@@ -1128,16 +1382,14 @@ final class Layers {
 
 			if ( ! $merge && array() !== $kept ) {
 				$other = $this->applied[ (string) \array_key_first( $kept ) ];
-				$clash = \sprintf( 'Its file %s is also in the plugin or an earlier add-on, which is used. List the path under `paths.override` to replace it.', $path );
-
-				// The add-on's copy gives way: the later one's, or the one meeting a file of the plugin's own.
+				// The add-on's copy is left out: the later one's, or the one meeting a file of the plugin's own.
 				if ( $this->is_left_out_on_conflict( $layer ) ) {
-					$this->leave_out( $layer, $clash );
+					$this->leave_out( $layer, 'clash', array( $path ) );
 					continue;
 				}
 
 				if ( $this->is_left_out_on_conflict( $other ) ) {
-					$this->leave_out( $other, \sprintf( 'Its file %s is also in the plugin, which is used.', $path ) );
+					$this->leave_out( $other, 'clash_plugin', array( $path ) );
 					$kept = array( $name => $own );
 					continue;
 				}
@@ -1231,9 +1483,16 @@ final class Layers {
 						continue;
 					}
 
-					// An add-on's entry that met nothing is reported, and the site keeps running.
+					// An add-on's entry that met nothing is left out with an admin notice, and the site keeps running.
 					if ( $this->is_left_out_on_conflict( $this->applied[ $layer ] ) ) {
-						$this->leave_out( $this->applied[ $layer ], \sprintf( 'It lists %1$s under `paths.%2$s`, but %3$s', $entry, $intent, $reason ) );
+						// The add-on's own file is used, so nothing of it was left out.
+						if ( 'override' === $intent && $hit['own'] ) {
+							continue;
+						}
+
+						$kind = 'override' === $intent ? 'override_empty' : 'nothing_earlier';
+
+						$this->leave_out( $this->applied[ $layer ], $kind, array( (string) $entry, (string) $intent ) );
 						continue;
 					}
 

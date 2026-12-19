@@ -343,7 +343,7 @@ abstract class AddCommand extends Command {
 	 * module that names neither and is {@see Bootable} gets the plugin's
 	 * `{slug}_loaded` action. That action suits almost every module.
 	 *
-	 * It fires at the end of `run()`, so the module boots after every other
+	 * It fires once every module is built, so the module boots after every other
 	 * module. A module that sets the tag boots on that hook instead.
 	 *
 	 * A module that is not {@see Bootable} gets no hook. It has no `on_boot()` to run, so there

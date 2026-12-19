@@ -138,6 +138,15 @@ abstract class MakeCommand extends Command {
 		 */
 		$namespace = \rtrim( $config['namespace'], '\\' );
 
+		// Checked before any prompt, and before a base module is added for the file.
+		$own_stub = $this->get_stub();
+		$own_stub = \path_is_absolute( $own_stub ) ? $own_stub : $this->with( Path::class )->get_plugin_path( 'src/DevTools/stubs/' . $own_stub );
+
+		if ( ! \file_exists( $own_stub ) ) {
+			$this->error( \sprintf( 'The stub of `make %1$s` is missing: %2$s.', static::get_type(), $own_stub ) );
+			return;
+		}
+
 		$values = array(
 			'namespace'        => $namespace,
 			'copied_namespace' => Copier::get_target_namespace( $namespace ),

@@ -22,8 +22,8 @@ namespace Zestry\WPToolkit\Kernel;
  * the layers the plugin applied. A layer's folder mirrors the plugin's own layout:
  * its `bootstrap.php` declares more modules, and its `resources/` holds more files.
  *
- * The config closure given to `add_layer()` returns what the layer takes away from
- * the plugin:
+ * Your config closure, given to `add_layer()`, returns the paths and modules the
+ * layer replaces or removes:
  *
  * ```
  * array(
@@ -32,7 +32,7 @@ namespace Zestry\WPToolkit\Kernel;
  *         'remove'   => array( 'resources/admin-pages/welcome.php' ),
  *     ),
  *     'modules' => array(
- *         'override' => array( CssCompiler::class => ExtendedCssCompiler::class ),
+ *         'override' => array( CssCompiler::class => CustomCssCompiler::class ),
  *         'remove'   => array( WelcomeNotices::class ),
  *     ),
  * )

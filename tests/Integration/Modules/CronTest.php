@@ -709,19 +709,19 @@ final class CronTest extends TestCase {
 				. 'public function run(): void {}'
 		);
 
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'zestry-test_pro-sync' );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'zestry-test_tools-sync' );
 
 		try {
 			$this->boot_cron_with_root( 'schedules' );
 
 			$this->assertSame( array(), $this->fresh_cron()->get_orphaned_events() );
 			$this->assertSame( array(), $this->fresh_cron()->unschedule_orphaned() );
-			$this->assertNotFalse( wp_next_scheduled( 'zestry-test_pro-sync' ) );
+			$this->assertNotFalse( wp_next_scheduled( 'zestry-test_tools-sync' ) );
 
 			$this->fresh_cron()->unschedule_all();
-			$this->assertNotFalse( wp_next_scheduled( 'zestry-test_pro-sync' ), 'Nor cleared on deactivation.' );
+			$this->assertNotFalse( wp_next_scheduled( 'zestry-test_tools-sync' ), 'Nor cleared on deactivation.' );
 		} finally {
-			wp_clear_scheduled_hook( 'zestry-test_pro-sync' );
+			wp_clear_scheduled_hook( 'zestry-test_tools-sync' );
 		}
 	}
 

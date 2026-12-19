@@ -18,8 +18,8 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
 /**
  * Thrown when a module's file-based discovery cannot proceed.
  *
- * Catch this to handle a malformed discovery layout in any module that reads files,
- * without catching unrelated failures. It is thrown in these cases:
+ * Catch it to handle a malformed layout in any module that reads files. Unrelated
+ * failures pass through. It is thrown in these cases:
  *
  * - **A discovered file returned the wrong thing.** The usual cause is a missing
  *   `return`, because `require` yields `1` for a file that returns nothing. End
@@ -27,8 +27,10 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * - **Two files make one name.** `reports.php` and `reports/index.php` both make
  *   the admin page `reports`. Keep one.
  * - **An admin page sits where no menu can list it.** Its folder has no page of
- *   its own, or its parent is hidden or in the other admin menu. Add `index.php`
- *   in the folder, add `<folder>.php` beside it, or return a `parent()`.
+ *   its own. Or its parent is hidden, or in the other admin menu.
+ *
+ *   Add `index.php` in the folder, add `<folder>.php` beside it, or return a
+ *   `parent()`.
  * - **A filename the destination cannot carry.** These names fail:
  *   - an admin page slug that a URL would have to encode
  *   - an ability name outside `[a-z0-9-]`
@@ -36,8 +38,9 @@ namespace Zestry\WPToolkit\Kernel\Exceptions;
  * - **An SVG icon that WordPress would change.** WordPress strips part of it, so
  *   it registers and then draws incomplete.
  * - **Two layers have one file.** A layer replaces a file only when its
- *   `paths.override` lists it, and one listing a path wrongly throws too. An
- *   add-on outside plugin debug mode does not throw: its file is left out.
+ *   `paths.override` lists it. A layer listing a path wrongly throws too.
+ *
+ *   An add-on outside plugin debug mode does not throw: its part is left out.
  * - **A folder named like a file.** A directory called `reports.php` is handed to
  *   discovery as a file. Only the plugin's debug mode checks for this.
  * - **An icon that draws nothing.** Its file produces no output, or it names an

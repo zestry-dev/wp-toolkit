@@ -399,13 +399,22 @@ class Assets extends Module implements Bootable {
 
 				$entries = require $path;
 
-				if ( ! \is_array( $entries ) ) {
-					throw new DiscoveryException(
-						'The build manifest "' . \esc_html( $path ) . '" must return an array of entries.'
-					);
-				}
+				try {
+					if ( ! \is_array( $entries ) ) {
+						throw new DiscoveryException(
+							'The build manifest "' . \esc_html( $path ) . '" must return an array of entries.'
+						);
+					}
 
-				$this->assert_current_manifest( $path, $entries );
+					$this->assert_current_manifest( $path, $entries );
+				} catch ( DiscoveryException $exception ) {
+					// Outside debug, an add-on built for another version leaves its scripts out.
+					if ( $layers->give_way( $path ) ) {
+						continue;
+					}
+
+					throw $exception;
+				}
 
 				foreach ( $entries as $handle => $fields ) {
 					// The script build and the module build each write one manifest, and both belong to this layer.
@@ -634,13 +643,24 @@ class Assets extends Module implements Bootable {
 			return $this->get_plugin()->get_layers()->choose_layer( $path, \array_map( static fn ( array $row ): string => (string) $row['from'], $by_layer ) );
 		}
 
-		if ( \count( $by_layer ) > 1 ) {
-			$froms = \array_values( \array_map( static fn ( array $row ): string => (string) $row['from'], $by_layer ) );
+		$kept = (string) \array_key_first( $by_layer );
 
-			throw DiscoveryException::layer_entry_collision( \esc_html( (string) ( $first['name'] ?? $handle ) ), \esc_html( $froms[0] ), \esc_html( $froms[1] ) );
+		// Outside debug, an add-on's entry is left out for the plugin's, or for an earlier add-on's.
+		foreach ( $by_layer as $layer => $row ) {
+			if ( $layer === $kept ) {
+				continue;
+			}
+
+			$keep = $this->get_plugin()->get_layers()->settle_name_clash( (string) $by_layer[ $kept ]['from'], (string) $row['from'], $handle );
+
+			if ( null === $keep ) {
+				throw DiscoveryException::layer_entry_collision( \esc_html( (string) ( $first['name'] ?? $handle ) ), \esc_html( (string) $by_layer[ $kept ]['from'] ), \esc_html( (string) $row['from'] ) );
+			}
+
+			$kept = $keep === (string) $row['from'] ? (string) $layer : $kept;
 		}
 
-		return (string) \array_key_first( $by_layer );
+		return $kept;
 	}
 
 	/**

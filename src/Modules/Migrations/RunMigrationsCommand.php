@@ -28,6 +28,8 @@ class RunMigrationsCommand extends Command {
 	/**
 	 * Run every pending migration.
 	 *
+	 * Each layer runs its own migrations, the plugin's own layer first.
+	 *
 	 * Nothing runs when a pending migration looks like a rename of one that has
 	 * already run. The prefix is the same and the description differs. The
 	 * command exits non-zero and names both.
@@ -62,7 +64,7 @@ class RunMigrationsCommand extends Command {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		$before = $this->migrations()->get_ran_migrations();
+		$before = $this->count_ran();
 		$force  = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'force', false );
 
 		try {
@@ -77,7 +79,7 @@ class RunMigrationsCommand extends Command {
 			return;
 		}
 
-		$ran_count = \count( $this->migrations()->get_ran_migrations() ) - \count( $before );
+		$ran_count = $this->count_ran() - $before;
 
 		if ( 0 === $ran_count ) {
 			$this->success( 'Already up to date. Nothing to run.' );
@@ -91,6 +93,21 @@ class RunMigrationsCommand extends Command {
 				1 === $ran_count ? '' : 's'
 			)
 		);
+	}
+
+	/**
+	 * Count the migrations recorded as run, in every layer.
+	 *
+	 * @return int
+	 */
+	private function count_ran(): int {
+		$count = 0;
+
+		foreach ( $this->migrations()->get_migration_layers() as $layer ) {
+			$count += \count( $this->migrations()->get_ran_migrations( $layer ) );
+		}
+
+		return $count;
 	}
 
 	/**

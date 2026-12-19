@@ -39,7 +39,7 @@ public function on_boot(): void
 ```
 
 > [!IMPORTANT]
-> **Under the plugin's loaded hook, `on_boot()` can run before `pluggable.php` and `init`.** The loaded hook is `{plugin-slug}_loaded`, which your entry file fires when it calls `run()`. Then there is no current user, and `current_user_can()`, `wp_mail()` and the nonce functions are undefined.
+> **Under the plugin's loaded hook, `on_boot()` runs before `init`.** The loaded hook is `{plugin-slug}_loaded`, which fires on `plugins_loaded`. WordPress sets up the current user on `init`, so check a capability inside a hook that fires then or later.
 
 Add your hooks in `on_boot()` and do the work inside them.
 

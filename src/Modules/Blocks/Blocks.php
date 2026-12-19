@@ -465,7 +465,7 @@ class Blocks extends Module implements Bootable {
 			}
 		}
 
-		foreach ( $this->get_layered_blocks( $roots ) as $set ) {
+		foreach ( $this->settle_block_names( $this->get_layered_blocks( $roots ) ) as $set ) {
 			// Every block of the layer is used, so its manifest registers them all, reading no block.json.
 			if ( null !== $set['manifest'] && $set['whole'] ) {
 				\wp_register_block_types_from_metadata_collection( $set['root'], $set['manifest'] );
@@ -482,7 +482,12 @@ class Blocks extends Module implements Bootable {
 				// which would otherwise leave a built block simply absent from the
 				// inserter.
 				if ( false === \register_block_type( $directory ) ) {
-					throw DiscoveryException::registration_refused( 'block', \esc_html( \basename( $directory ) ) );
+					$name   = $this->read_block_name( $directory );
+					$reason = '' !== $name && \WP_Block_Type_Registry::get_instance()->is_registered( $name )
+						? \sprintf( 'Another plugin has registered a block named %s.', $name )
+						: '';
+
+					throw DiscoveryException::registration_refused( 'block', \esc_html( \basename( $directory ) ), \esc_html( $reason ) );
 				}
 			}
 		}
@@ -593,6 +598,68 @@ class Blocks extends Module implements Bootable {
 		\ksort( $directories );
 
 		return $directories;
+	}
+
+	/**
+	 * Keeps one block per block name when two layers' folders declare the same `name`.
+	 *
+	 * Two folders with different names can still declare one block name in their
+	 * `block.json`. Outside plugin debug mode an add-on's block is left out, and
+	 * otherwise the clash throws.
+	 *
+	 * @param array<string, array{root: string, manifest: string|null, blocks: array<string, string>, whole: bool}> $sets Each layer's blocks.
+	 * @return array<string, array{root: string, manifest: string|null, blocks: array<string, string>, whole: bool}>
+	 * @throws DiscoveryException When two layers declare one block name and neither is left out.
+	 */
+	private function settle_block_names( array $sets ): array {
+		$owners = array();
+
+		foreach ( $sets as $layer => $set ) {
+			$listed = null === $set['manifest'] ? array() : (array) require $set['manifest'];
+
+			foreach ( $set['blocks'] as $folder => $directory ) {
+				$name = (string) ( $listed[ $folder ]['name'] ?? $this->read_block_name( $directory ) );
+
+				if ( '' === $name ) {
+					continue;
+				}
+
+				if ( isset( $owners[ $name ] ) ) {
+					[ $owner_layer, $owner_folder, $owner_directory ] = $owners[ $name ];
+
+					$keep = $this->get_plugin()->get_layers()->settle_name_clash( $owner_directory . '/block.json', $directory . '/block.json', $name );
+
+					if ( null === $keep ) {
+						throw DiscoveryException::name_collision( 'blocks', \esc_html( $name ), \esc_html( $owner_directory ), \esc_html( $directory ) );
+					}
+
+					$loser = $keep === $directory . '/block.json' ? array( $owner_layer, $owner_folder ) : array( $layer, $folder );
+
+					unset( $sets[ $loser[0] ]['blocks'][ $loser[1] ] );
+					$sets[ $loser[0] ]['whole'] = false;
+
+					if ( $loser[0] === $layer && $loser[1] === $folder ) {
+						continue;
+					}
+				}
+
+				$owners[ $name ] = array( $layer, $folder, $directory );
+			}
+		}
+
+		return $sets;
+	}
+
+	/**
+	 * Reads the `name` of a block from its `block.json`.
+	 *
+	 * @param string $directory The block's folder.
+	 * @return string The name, or empty when the file cannot be read.
+	 */
+	private function read_block_name( string $directory ): string {
+		$metadata = \is_file( $directory . '/block.json' ) ? \json_decode( (string) \file_get_contents( $directory . '/block.json' ), true ) : null;
+
+		return \is_array( $metadata ) && \is_string( $metadata['name'] ?? null ) ? $metadata['name'] : '';
 	}
 
 	/**

@@ -135,6 +135,16 @@ final class MakeModule extends MakeCommand {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
+		// Checked before anything is written, so a refused name leaves no module behind.
+		$problem = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'with-devtools', false )
+			? MakeDevTools::get_name_problem( (string) ( $args[0] ?? '' ) )
+			: null;
+
+		if ( null !== $problem ) {
+			$this->error( $this->plain( $problem ) );
+			return;
+		}
+
 		parent::handle( $args, $assoc_args );
 	}
 
@@ -206,7 +216,7 @@ final class MakeModule extends MakeCommand {
 	 */
 	protected function after_write( string $name, string $plugin_root, array $config ): void {
 		// A Bootable module needs a boot timing. The plugin's loaded action
-		// suits a new module: it fires at the end of `run()`, so the module boots
+		// suits a new module: it fires once every module is built, so the module boots
 		// after everything else. A module that only works when called has no timing.
 		$hook = $this->bootable
 			? $this->with( RuntimePlugin::class )->get_loaded_hook( $plugin_root )

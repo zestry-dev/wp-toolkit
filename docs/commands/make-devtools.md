@@ -27,9 +27,11 @@ The command also does three things, each only when it is missing:
 
 - It maps the module to the class in `.dev-tools.config.php`.
 - It adds `dev-tools/` to `autoload-dev` in `composer.json`. Run `composer dump-autoload` afterwards.
-- It adds `/dev-tools` to `.distignore`, so no release zip carries it.
+- It adds `/dev-tools` and `/.dev-tools.config.php` to `.distignore`, so no release zip carries them. With no `.distignore`, it prints a reminder.
 
 A module the map already gives another class keeps it, with a warning.
+
+For a toolkit module's copy, the class extends the toolkit's own tooling, so its rows, checks and `make` types stay.
 
 ## Options
 
@@ -46,7 +48,7 @@ A module the map already gives another class keeps it, with a warning.
 $ wp zt make devtools Reports
 Mapped Acme\Plugin\Modules\Reports in .dev-tools.config.php.
 Added autoload-dev: Acme\Plugin\DevTools\ => dev-tools/
-Added /dev-tools to .distignore.
+Added /dev-tools and /.dev-tools.config.php to .distignore.
 Success: Created dev-tools/Modules/ReportsDevTools.php
 
 # Tooling for a layer's own Reports module.

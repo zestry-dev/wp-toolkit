@@ -283,6 +283,7 @@ class Abilities extends Module implements Bootable {
 		}
 
 		$instances = array();
+		$files     = array();
 
 		// Every layer's abilities. A folder no layer has gives none, which is not an error.
 		foreach ( $this->get_plugin()->get_layers()->find_files( self::ABILITIES_ROOT, array( 'php' ), 0 ) as $file => $path ) {
@@ -316,6 +317,20 @@ class Abilities extends Module implements Bootable {
 				throw DiscoveryException::unregistrable_ability_name( \esc_html( $file ), \esc_html( $this->get_ability_name( $name ) ) );
 			}
 
+			// A folder means nothing to the name, so two folders can reach one ability.
+			if ( isset( $files[ $name ] ) ) {
+				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $files[ $name ], $path, $this->get_ability_name( $name ) );
+
+				if ( null === $keep ) {
+					throw DiscoveryException::name_collision( 'abilities', \esc_html( $this->get_ability_name( $name ) ), \esc_html( $files[ $name ] ), \esc_html( $path ) );
+				}
+
+				if ( $keep !== $path ) {
+					continue;
+				}
+			}
+
+			$files[ $name ]     = $path;
 			$instances[ $name ] = $instance;
 		}
 

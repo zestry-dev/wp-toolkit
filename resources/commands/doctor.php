@@ -65,9 +65,8 @@ return new class() extends Command {
 	 *   such as `resources/routes/reports.php/`. The module takes it for that
 	 *   file. Loading it fails with a PHP error that does not say it is a folder.
 	 * - A module reports a problem of its own on this site:
-	 *   - A cron event whose schedule file is gone still fires, and nothing
-	 *     answers it.
-	 *   - A queued job whose file is gone is never claimed.
+	 *   - A cron event whose schedule file is gone or switched off fires unanswered.
+	 *   - A queued job whose file is gone or switched off is never claimed.
 	 *   - A declared queue whose table is missing runs no job.
 	 *
 	 * Needs an initialized plugin. With no `zestry.json` in the current directory,
@@ -831,9 +830,14 @@ return new class() extends Command {
 			try {
 				$problems = $tools['tools']->get_problems( $tools['module'] );
 			} catch ( \Throwable $exception ) {
+				// The toolkit's own tooling may be newer than the module copy, which `update` fixes.
+				$hint = $this->with( DevToolsMap::class )->is_toolkit_tools( $tools['tools'] )
+					? ' Run `wp zt update` to bring the module up to date.'
+					: ' Fix the tooling class, or the module it reads.';
+
 				$this->add_problem(
 					sprintf( 'The checks of %s cannot run.', $class_name ),
-					$exception->getMessage() . ' Run `wp zt update` to bring the module up to date.'
+					$exception->getMessage() . $hint
 				);
 				continue;
 			}

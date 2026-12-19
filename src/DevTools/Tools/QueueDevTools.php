@@ -59,8 +59,21 @@ class QueueDevTools extends ModuleDevTools {
 		}
 
 		$problems = array();
+		$root     = \constant( $module::class . '::JOBS_ROOT' );
 
 		foreach ( $orphaned as $job => $count ) {
+			$file = $root . '/' . $job . '.php';
+
+			// The file is there, so `is_enabled()` turned it off.
+			if ( null !== $this->locate_file( $module, $file ) ) {
+				$problems[] = $this->problem(
+					\sprintf( '%d %s job%s wait%s, but its job file is switched off.', $count, $job, 1 === $count ? '' : 's', 1 === $count ? 's' : '' ),
+					'Its `is_enabled()` returns false, so no worker claims them. Switch the file on, or delete the rows with `purge()` on the `Queue` module.',
+					$file
+				);
+				continue;
+			}
+
 			$problems[] = $this->problem(
 				\sprintf( '%d %s job%s wait%s, but no job file runs them.', $count, $job, 1 === $count ? '' : 's', 1 === $count ? 's' : '' ),
 				'No worker claims them. Restore the file, or delete the rows with `purge()` on the `Queue` module.'

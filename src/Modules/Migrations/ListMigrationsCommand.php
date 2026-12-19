@@ -44,6 +44,9 @@ class ListMigrationsCommand extends Command {
 	 * Renaming a migration makes it one the site has never run, so the next run
 	 * runs it again.
 	 *
+	 * A plugin with layers gets a `layer` column, as each layer keeps its own
+	 * migrations. The plugin's own layer comes first.
+	 *
 	 * Orphans come after every on-disk migration, in the order they ran. The
 	 * exit status is 0 either way. The command is a report, and an orphan is a
 	 * normal state after a deliberate deletion.
@@ -67,30 +70,36 @@ class ListMigrationsCommand extends Command {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		$ran = $this->migrations()->get_ran_migrations();
+		$migrations = $this->migrations();
+		$layers     = $migrations->get_migration_layers();
 
-		$items = \array_map(
-			static function ( string $identifier ) use ( $ran ): array {
-				return array(
+		// The layer column only when there is more than one layer to tell apart.
+		$fields = 1 < \count( $layers ) ? array( 'layer', 'identifier', 'status' ) : array( 'identifier', 'status' );
+		$items  = array();
+
+		foreach ( $layers as $layer ) {
+			$ran = $migrations->get_ran_migrations( $layer );
+			$row = static fn ( string $identifier, string $status ): array => \array_intersect_key(
+				array(
+					'layer'      => $layer,
 					'identifier' => $identifier,
-					'status'     => \in_array( $identifier, $ran, true ) ? 'ran' : 'pending',
-				);
-			},
-			$this->migrations()->get_discovered_migrations()
-		);
-
-		// Append the orphans. An orphan has no file to sort against, so the order
-		// they ran in is the only order available.
-		foreach ( $this->migrations()->get_orphaned_migrations() as $identifier ) {
-			$items[] = array(
-				'identifier' => $identifier,
-				'status'     => 'orphaned',
+					'status'     => $status,
+				),
+				\array_flip( $fields )
 			);
+
+			foreach ( $migrations->get_discovered_migrations( $layer ) as $identifier ) {
+				$items[] = $row( $identifier, \in_array( $identifier, $ran, true ) ? 'ran' : 'pending' );
+			}
+
+			// Then the orphans. An orphan has no file to sort against, so the order
+			// they ran in is the only order available.
+			foreach ( $migrations->get_orphaned_migrations( $layer ) as $identifier ) {
+				$items[] = $row( $identifier, 'orphaned' );
+			}
 		}
 
-		$format = \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' );
-
-		\WP_CLI\Utils\format_items( $format, $items, array( 'identifier', 'status' ) );
+		\WP_CLI\Utils\format_items( \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' ), $items, $fields );
 	}
 
 	/**

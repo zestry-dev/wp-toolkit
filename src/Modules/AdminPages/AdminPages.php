@@ -692,7 +692,7 @@ class AdminPages extends Module implements Bootable {
 			// one slug. `dashboard.php` and `dashboard/index.php` both mean the
 			// dashboard page, and only one of them can be it.
 			if ( isset( $seen[ $full ] ) ) {
-				// Outside debug, an add-on's page gives way rather than taking the site down.
+				// Outside debug, an add-on's page is left out rather than taking the site down.
 				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $seen[ $full ][1], $page_file, $full );
 
 				if ( null === $keep ) {

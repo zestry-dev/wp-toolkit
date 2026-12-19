@@ -12,4 +12,5 @@ declare( strict_types=1 );
 return array(
 	'{{name}}'                 => 'extras',
 	'{{layer_namespace_json}}' => 'Acme\\\\Plugin\\\\Extras',
+	'{{autoloader_suffix}}'    => 'AcmePluginExtras',
 );

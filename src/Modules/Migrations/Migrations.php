@@ -19,6 +19,8 @@ use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Lock;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
+use Zestry\WPToolkit\Kernel\Layers;
+use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\Modules\CLI\CLI;
 use Zestry\WPToolkit\Modules\Options;
 
@@ -96,6 +98,26 @@ use Zestry\WPToolkit\Modules\Options;
  * If you renamed the file, rename it back. If you deleted it, there is nothing
  * to do.
  *
+ * ## Layers
+ *
+ * Each layer keeps its migrations apart from every other layer's:
+ *
+ * - its own `resources/migrations/` folder;
+ * - its own record of what ran, so one identifier may exist in two layers;
+ * - its own run order and its own baseline.
+ *
+ * `run_pending()` runs the plugin's own layer first, then each layer in the
+ * order the layers apply. A layer added to a site with a history starts from
+ * nothing, so its baseline runs there.
+ *
+ * A layer cannot replace or remove another layer's migration. A `paths` entry
+ * inside the migrations folder throws, except an add-on's outside plugin debug
+ * mode, which has no effect. A wider folder entry, such as `resources`, leaves
+ * migrations alone.
+ *
+ * The methods that read one layer's migrations take its name, the plugin's own
+ * by default. {@see get_migration_layers()} lists the names.
+ *
  * ## Squashing old migrations
  *
  * `wp zt migrations squash` is a toolkit dev command, not shipped with your
@@ -103,6 +125,8 @@ use Zestry\WPToolkit\Modules\Options;
  * schema they produced.
  */
 class Migrations extends Module implements Bootable {
+
+	use WithFolderWalker;
 
 	/**
 	 * The Options group the list of migrations that have run is stored under.
@@ -140,25 +164,39 @@ class Migrations extends Module implements Bootable {
 	 * An identifier is the filename without `.php`, such as
 	 * `20260115120000-create-books-table`.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string[]
 	 */
-	public function get_ran_migrations(): array {
-		return $this->get_migrations_options()->get( self::RAN_KEY, array() );
+	public function get_ran_migrations( string $layer = Layers::BASE ): array {
+		return $this->get_migrations_options()->get( $this->get_ran_key( $layer ), array() );
 	}
 
 	/**
-	 * Return every migration identifier in the migrations folder of every
-	 * layer, in filename order.
+	 * Return the name of every layer, in the order their migrations run.
+	 *
+	 * The plugin's own layer comes first. A layer with no migrations folder is
+	 * listed too.
+	 *
+	 * @return string[]
+	 */
+	public function get_migration_layers(): array {
+		return \array_keys( $this->get_plugin()->get_layers()->get_paths() );
+	}
+
+	/**
+	 * Return every migration identifier in one layer's migrations folder, in filename order.
 	 *
 	 * The list includes migrations that have already run.
 	 * {@see ListMigrationsCommand} uses it. It requires no migration file, so
 	 * listing cannot run one.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string[]
+	 * @throws DiscoveryException When a layer lists a path inside the migrations folder.
 	 */
-	public function get_discovered_migrations(): array {
+	public function get_discovered_migrations( string $layer = Layers::BASE ): array {
 		// A key PHP read as a number, from a file named with digits only, is a string again.
-		return \array_map( 'strval', \array_keys( $this->get_migration_files() ) );
+		return \array_map( 'strval', \array_keys( $this->get_migration_files( $layer ) ) );
 	}
 
 	/**
@@ -173,11 +211,13 @@ class Migrations extends Module implements Bootable {
 	 * This method says whether the schema is behind. The two differ when a
 	 * migration is added without a version bump.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string[] Pending identifiers, in run order.
+	 * @throws DiscoveryException When a layer lists a path inside the migrations folder.
 	 */
-	public function get_pending_migrations(): array {
+	public function get_pending_migrations( string $layer = Layers::BASE ): array {
 		return \array_values(
-			\array_diff( $this->get_discovered_migrations(), $this->get_ran_migrations() )
+			\array_diff( $this->get_discovered_migrations( $layer ), $this->get_ran_migrations( $layer ) )
 		);
 	}
 
@@ -193,11 +233,13 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * The identifiers come in the order they ran.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string[]
+	 * @throws DiscoveryException When a layer lists a path inside the migrations folder.
 	 */
-	public function get_orphaned_migrations(): array {
+	public function get_orphaned_migrations( string $layer = Layers::BASE ): array {
 		return \array_values(
-			\array_diff( $this->get_ran_migrations(), $this->get_discovered_migrations() )
+			\array_diff( $this->get_ran_migrations( $layer ), $this->get_discovered_migrations( $layer ) )
 		);
 	}
 
@@ -209,12 +251,13 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * The method reads no database, so it works in a build with no MySQL.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string|null The baseline's identifier, or null when there is none.
 	 * @throws DiscoveryException When a file returns the wrong value.
-	 * @throws ManyBaselinesException When the plugin has more than one baseline.
+	 * @throws ManyBaselinesException When the layer has more than one baseline.
 	 */
-	public function get_baseline(): ?string {
-		return $this->find_baseline( $this->get_loaded_migrations() );
+	public function get_baseline( string $layer = Layers::BASE ): ?string {
+		return $this->find_baseline( $this->get_loaded_migrations( $layer ) );
 	}
 
 	/**
@@ -229,12 +272,13 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * It reads no database, so a build can check it.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string[] Identifiers the baseline does not cover, in run order.
 	 * @throws DiscoveryException When a file returns the wrong value.
-	 * @throws ManyBaselinesException When the plugin has more than one baseline.
+	 * @throws ManyBaselinesException When the layer has more than one baseline.
 	 */
-	public function get_migrations_after_baseline(): array {
-		$loaded   = $this->get_loaded_migrations();
+	public function get_migrations_after_baseline( string $layer = Layers::BASE ): array {
+		$loaded   = $this->get_loaded_migrations( $layer );
 		$baseline = $this->find_baseline( $loaded );
 
 		if ( null === $baseline ) {
@@ -260,11 +304,13 @@ class Migrations extends Module implements Bootable {
 	 * and `$force` goes ahead anyway. An identifier with no leading digits has
 	 * no timestamp and never matches.
 	 *
+	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return array<string, string> Each pending identifier, mapped to the orphan it probably renames.
+	 * @throws DiscoveryException When a layer lists a path inside the migrations folder.
 	 */
-	public function get_probable_renames(): array {
-		$discovered = $this->get_discovered_migrations();
-		$ran        = $this->get_ran_migrations();
+	public function get_probable_renames( string $layer = Layers::BASE ): array {
+		$discovered = $this->get_discovered_migrations( $layer );
+		$ran        = $this->get_ran_migrations( $layer );
 		$orphans    = \array_diff( $ran, $discovered );
 
 		if ( array() === $orphans ) {
@@ -296,7 +342,7 @@ class Migrations extends Module implements Bootable {
 	}
 
 	/**
-	 * Run every pending migration in filename order, once each.
+	 * Run every pending migration of every layer, in filename order, once each.
 	 *
 	 * Nothing calls this method automatically. Call it from an
 	 * `ActivationHandler::activate()`, a reviewed admin action, a deploy
@@ -310,7 +356,9 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * Special cases:
 	 *
-	 * - A probable rename ({@see get_probable_renames()}) stops the batch before
+	 * - Each layer runs its own batch, the plugin's own layer first. A layer's
+	 *   baseline is judged by that layer's record alone.
+	 * - A probable rename ({@see get_probable_renames()}) in any layer stops the batch before
 	 *   anything runs. Running a renamed migration a second time is the damage
 	 *   itself. Pass `$force` to go ahead: the rename then runs as a new migration,
 	 *   and the old identifier stays recorded.
@@ -444,9 +492,7 @@ class Migrations extends Module implements Bootable {
 	 * @throws \RuntimeException When the lock was taken over during a migration.
 	 */
 	private function run_pending_holding( Lock $lock, bool $force ): void {
-		$files       = $this->get_migration_files();
-		$identifiers = \array_map( 'strval', \array_keys( $files ) );
-		$options     = $this->get_migrations_options();
+		$options = $this->get_migrations_options();
 
 		// What the run before this one recorded, not what this request read
 		// before it had the lock.
@@ -456,14 +502,39 @@ class Migrations extends Module implements Bootable {
 			$this->refuse_probable_renames();
 		}
 
-		$ran = $options->get( self::RAN_KEY, array() );
-
 		// Save at once, not at shutdown. A run that never reaches the end of this
 		// method, killed by max_execution_time or an OOM kill, then leaves a
 		// durable trace for maybe_resume_interrupted_run(). A hard kill would skip
 		// a shutdown callback.
 		$options->set( self::RUNNING_SINCE_KEY, \time() );
 		$options->save();
+
+		foreach ( $this->get_migration_layers() as $layer ) {
+			$this->run_layer( $lock, $layer, $options );
+		}
+
+		// Clear it only on normal completion. An exception above leaves it set, so
+		// the next run_pending() or maybe_resume_interrupted_run() call retries a
+		// failing migration, and it fails again visibly.
+		$options->set( self::RUNNING_SINCE_KEY, null );
+		$options->save();
+	}
+
+	/**
+	 * Run one layer's pending migrations, holding the migrations lock.
+	 *
+	 * @param Lock    $lock    The lock this run holds.
+	 * @param string  $layer   The layer's name.
+	 * @param Options $options The group the record is written to.
+	 * @return void
+	 * @throws DiscoveryException When a file returns the wrong value.
+	 * @throws \RuntimeException When the lock was taken over during a migration.
+	 */
+	private function run_layer( Lock $lock, string $layer, Options $options ): void {
+		$files       = $this->get_migration_files( $layer );
+		$identifiers = \array_map( 'strval', \array_keys( $files ) );
+		$key         = $this->get_ran_key( $layer );
+		$ran         = $options->get( $key, array() );
 
 		/*
 		 * Load every pending file before any of them runs. A baseline has to be
@@ -481,7 +552,7 @@ class Migrations extends Module implements Bootable {
 			$pending[ $identifier ] = $this->load_migration( $files[ $identifier ] );
 		}
 
-		$ran = $this->apply_baseline( $pending, $identifiers, $ran, $options );
+		$ran = $this->apply_baseline( $pending, $identifiers, $ran, $options, $key );
 
 		$baseline = $this->find_baseline( $pending );
 
@@ -490,7 +561,7 @@ class Migrations extends Module implements Bootable {
 				\esc_html(
 					\sprintf(
 						'Baseline %s ran longer than %d seconds, and another run has taken over. Raise it with set_stale_run_threshold() in a bootstrap.php configurator.',
-						$baseline,
+						$this->get_label( $layer, $baseline ),
 						$this->get_stale_run_threshold()
 					)
 				)
@@ -498,6 +569,8 @@ class Migrations extends Module implements Bootable {
 		}
 
 		foreach ( $pending as $identifier => $instance ) {
+			$identifier = (string) $identifier;
+
 			if ( \in_array( $identifier, $ran, true ) ) {
 				continue;
 			}
@@ -505,7 +578,7 @@ class Migrations extends Module implements Bootable {
 			$instance->up();
 
 			$ran[] = $identifier;
-			$options->set( self::RAN_KEY, $ran );
+			$options->set( $key, $ran );
 			$options->save();
 
 			if ( ! $lock->renew() ) {
@@ -513,45 +586,39 @@ class Migrations extends Module implements Bootable {
 					\esc_html(
 						\sprintf(
 							'Migration %s ran longer than %d seconds, and another run has taken over. Raise it with set_stale_run_threshold() in a bootstrap.php configurator.',
-							$identifier,
+							$this->get_label( $layer, $identifier ),
 							$this->get_stale_run_threshold()
 						)
 					)
 				);
 			}
 		}
-
-		// Clear it only on normal completion. An exception above leaves it set, so
-		// the next run_pending() or maybe_resume_interrupted_run() call retries a
-		// failing migration, and it fails again visibly.
-		$options->set( self::RUNNING_SINCE_KEY, null );
-		$options->save();
 	}
 
 	/**
 	 * Throw if any pending migration looks like a rename of one that has run.
 	 *
-	 * The exception lists every match and not only the first, so renaming three
-	 * files is fixed in one pass.
+	 * The exception lists every match in every layer. Renaming three files back is
+	 * then one pass.
 	 *
 	 * @return void
 	 * @throws RenamedMigrationException When a pending migration looks like a rename.
 	 */
 	private function refuse_probable_renames(): void {
-		$renames = $this->get_probable_renames();
-
-		if ( array() === $renames ) {
-			return;
-		}
-
 		$lines = array();
 
-		foreach ( $renames as $pending => $orphan ) {
-			$lines[] = \sprintf(
-				'%s looks like a rename of %s, which has already run. Running it would execute it a second time.',
-				$pending,
-				$orphan
-			);
+		foreach ( $this->get_migration_layers() as $layer ) {
+			foreach ( $this->get_probable_renames( $layer ) as $pending => $orphan ) {
+				$lines[] = \sprintf(
+					'%s looks like a rename of %s, which has already run. Running it would execute it a second time.',
+					$this->get_label( $layer, (string) $pending ),
+					$orphan
+				);
+			}
+		}
+
+		if ( array() === $lines ) {
+			return;
 		}
 
 		$lines[] = '';
@@ -586,7 +653,7 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * The site's history decides what happens:
 	 *
-	 * - Nothing recorded means a fresh install. The baseline creates the schema
+	 * - Nothing recorded for the layer means a fresh install of it. The baseline creates the schema
 	 *   directly, and the migrations it subsumes are work that was never needed.
 	 * - Anything recorded means the site got here step by step. The baseline's schema
 	 *   is already present, and the migrations it would subsume have run or are
@@ -596,10 +663,11 @@ class Migrations extends Module implements Bootable {
 	 * @param string[]                 $identifiers Every discovered identifier, in run order.
 	 * @param string[]                 $ran         Identifiers already recorded as run.
 	 * @param Options                  $options     The group the record is written to.
+	 * @param string                   $key         The layer's key in that group.
 	 * @return string[] The recorded identifiers, with whatever this added.
 	 * @throws ManyBaselinesException When more than one baseline is pending.
 	 */
-	private function apply_baseline( array $pending, array $identifiers, array $ran, Options $options ): array {
+	private function apply_baseline( array $pending, array $identifiers, array $ran, Options $options, string $key ): array {
 		$baseline = $this->find_baseline( $pending );
 
 		if ( null === $baseline ) {
@@ -624,7 +692,7 @@ class Migrations extends Module implements Bootable {
 
 		$ran = \array_merge( $ran, $subsumed, array( $baseline ) );
 
-		$options->set( self::RAN_KEY, $ran );
+		$options->set( $key, $ran );
 		$options->save();
 
 		return $ran;
@@ -660,13 +728,14 @@ class Migrations extends Module implements Bootable {
 	 * serves questions about what a file is, not what it is called. It reads no
 	 * database.
 	 *
+	 * @param string $layer The layer's name.
 	 * @return array<string, Migration> Wired instances, in run order.
 	 * @throws DiscoveryException When a file returns the wrong value.
 	 */
-	private function get_loaded_migrations(): array {
+	private function get_loaded_migrations( string $layer ): array {
 		$instances = array();
 
-		foreach ( $this->get_migration_files() as $identifier => $file ) {
+		foreach ( $this->get_migration_files( $layer ) as $identifier => $file ) {
 			$instances[ $identifier ] = $this->load_migration( $file );
 		}
 
@@ -674,22 +743,70 @@ class Migrations extends Module implements Bootable {
 	}
 
 	/**
-	 * Returns every migration file, from every layer, keyed by identifier in run order.
+	 * Returns one layer's migration files, keyed by identifier in run order.
 	 *
 	 * The identifier is the filename without `.php`. The timestamp it starts
-	 * with is what the sort orders by, and so the run order.
+	 * with is what the sort orders by, and so the run order. No other layer's
+	 * files are read, and no `paths` entry reaches them.
 	 *
+	 * @param string $layer The layer's name.
 	 * @return array<string, string> Absolute paths, by identifier.
-	 * @throws DiscoveryException When two layers have one migration file.
+	 * @throws DiscoveryException When a layer lists a path inside the migrations folder.
 	 */
-	private function get_migration_files(): array {
+	private function get_migration_files( string $layer ): array {
+		$this->refuse_migration_entries();
+
+		$root = $this->get_plugin()->get_layers()->get_paths( self::MIGRATIONS_ROOT )[ $layer ] ?? null;
+
+		if ( null === $root || ! \is_dir( $root ) ) {
+			return array();
+		}
+
 		$files = array();
 
-		foreach ( $this->get_plugin()->get_layers()->find_files( self::MIGRATIONS_ROOT, array( 'php' ), 1 ) as $file => $path ) {
-			$files[ \basename( (string) $file, '.php' ) ] = $path;
+		foreach ( $this->walk_folder( $root, array( 'php' ), 1 ) as $file ) {
+			$files[ \basename( $file, '.php' ) ] = $root . '/' . $file;
 		}
 
 		return $files;
+	}
+
+	/**
+	 * Throw for a layer that lists a path inside the migrations folder.
+	 *
+	 * A migration that ran stays run, so no layer may replace or remove one.
+	 * An add-on outside plugin debug mode is let through, as its entry changes
+	 * nothing.
+	 *
+	 * @return void
+	 * @throws DiscoveryException When a layer lists such a path.
+	 */
+	private function refuse_migration_entries(): void {
+		$debug = $this->get_plugin()->is_plugin_debug();
+
+		foreach ( $this->get_plugin()->get_layers()->get_applied() as $name => $layer ) {
+			if ( ! $debug && ! $layer->is_inside() ) {
+				continue;
+			}
+
+			$lists = array(
+				'override' => $layer->get_overridden_paths(),
+				'remove'   => $layer->get_removed_paths(),
+			);
+
+			foreach ( $lists as $intent => $entries ) {
+				foreach ( $entries as $entry ) {
+					if ( \str_starts_with( $entry . '/', self::MIGRATIONS_ROOT . '/' ) ) {
+						throw DiscoveryException::layer_path_refused(
+							\esc_html( (string) $name ),
+							\esc_html( $intent ),
+							\esc_html( $entry ),
+							'each layer keeps its own migrations. Add a migration to this layer instead.'
+						);
+					}
+				}
+			}
+		}
 	}
 
 	/**
@@ -723,6 +840,29 @@ class Migrations extends Module implements Bootable {
 		// up() returns, so a migration recorded as run has always completed.
 
 		return $instance;
+	}
+
+	/**
+	 * Return the key one layer's record of what ran is stored under.
+	 *
+	 * The plugin's own layer keeps the key it had before layers existed.
+	 *
+	 * @param string $layer The layer's name.
+	 * @return string
+	 */
+	private function get_ran_key( string $layer ): string {
+		return Layers::BASE === $layer ? self::RAN_KEY : self::RAN_KEY . ':' . $layer;
+	}
+
+	/**
+	 * Name a migration in a message, with its layer unless it is the plugin's own.
+	 *
+	 * @param string $layer      The layer's name.
+	 * @param string $identifier The migration's identifier.
+	 * @return string
+	 */
+	private function get_label( string $layer, string $identifier ): string {
+		return Layers::BASE === $layer ? $identifier : $layer . ': ' . $identifier;
 	}
 
 	/**

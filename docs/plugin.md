@@ -324,7 +324,7 @@ A missing file is not an error: the method returns the plugin unchanged. You can
 
 ### `add_layer( $name, $dir, $config, $requires, $priority )`
 
-Adds a layer: a folder that adds, replaces or removes modules of the plugin.
+Adds a layer: a folder that adds to, replaces or removes parts of the plugin.
 
 ```php
 public function add_layer( string $name, string $dir, ?\Closure $config = null, ?string $requires = null, int $priority = 10 ): self
@@ -332,9 +332,9 @@ public function add_layer( string $name, string $dir, ?\Closure $config = null, 
 
 |  | Details |
 |---|---|
-| **Parameters** | `$name` — The layer's name: lowercase letters and digits, with single dashes. `base` is the plugin's own folder<br>`$dir` — The layer's folder, absolute<br>`$config` — A closure returning the layer's config<br>`$requires` — The oldest version of this plugin the layer works with. Older, and the layer does not apply<br>`$priority` — The layer's place among the others. Lower comes first |
+| **Parameters** | `$name` — The layer's name: lowercase letters and digits, starting with a letter, with single dashes. `base` is the plugin's own folder<br>`$dir` — The layer's folder, absolute<br>`$config` — A closure returning the layer's config<br>`$requires` — The oldest version of this plugin the layer works with. Older, and an add-on is skipped with an admin notice. A layer inside the plugin throws<br>`$priority` — The layer's place among the others. Lower comes first |
 | **Return** | `self` |
-| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action<br>`InvalidArgumentException` — When the name is not a valid layer name |
+| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action<br>`InvalidArgumentException` — When the name is not valid or is `base`, or the folder is not an absolute path |
 
 A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares more modules, with the same entry shapes as the plugin's own file. A folder inside the plugin can be a layer, and an add-on adds one from its own folder.
 
@@ -345,7 +345,7 @@ $plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
         __DIR__ . '/extras',
         static fn (): array => array(
             'modules' => array(
-                'override' => array( CssCompiler::class => ExtendedCssCompiler::class ),
+                'override' => array( CssCompiler::class => CustomCssCompiler::class ),
                 'remove'   => array( WelcomeNotices::class ),
             ),
         )
@@ -354,27 +354,18 @@ $plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
     ->run();
 ```
 
-The config closure returns what the layer changes in the plugin:
+The config closure returns what the layer replaces or removes:
 
-- `modules.override` maps a declared class to a class the layer declares under the same hook key. Asking for the first class returns the second, which must extend it.
+- `modules.override` maps a declared class to a class the layer declares under the same hook key. Asking for the first class returns the second, which must extend it. Only the second class's configurator runs.
 - `modules.remove` lists declared classes the layer drops, so nothing builds them.
+- `paths.override` lists plugin-relative paths the layer has its own file for.
+- `paths.remove` lists plugin-relative paths the layer hides.
+
+[`Layer`](kernel/layer.md) describes each key.
 
 **Call it in the entry file before `run()`, or on `get_before_run_hook()`.** Another plugin adds its layer from that action. A call anywhere else throws.
 
-The layers apply when the plugin starts, in priority order, lower first:
-
-- Layers with the same priority keep the order they were added in.
-- A layer whose folder does not exist is skipped, such as one not deployed.
-- A name is added once. A second layer with that name is skipped.
-- The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
-
-**A layer that cannot apply throws, or is skipped.** A layer inside the plugin's folder throws a `ModuleException`. A layer outside it is skipped with an admin notice, and throws in plugin debug mode.
-
-**An add-on's file that conflicts gives way.** Some conflicts show only when a module reads its folder, such as a file the plugin also has.
-
-- Outside plugin debug mode, the file is left out with an admin notice. The rest of the add-on loads.
-- In plugin debug mode, the conflict throws.
-- In a layer inside the plugin, it always throws.
+[`Layers`](kernel/layers.md) gives the order the layers apply in. It also says what happens to a layer, or a part of one, that cannot apply.
 
 <br>
 
@@ -836,7 +827,7 @@ add_action( 'acme-plugin_loaded', function ( $plugin ) {
 ),
 ```
 
-The hook fires on `plugins_loaded`, before `init`. List a module whose work WordPress does not accept that early under `'init'`.
+The hook fires on `plugins_loaded`, before `init`. On the request that activates the plugin, and when `plugins_loaded` has passed, it fires inside `run()`. List a module whose work WordPress does not accept that early under `'init'`.
 
 `get_namespaced_name()` builds the name, like every other hook the plugin fires. The slug keeps its dashes.
 
@@ -858,7 +849,7 @@ public function get_before_run_hook(): string
 
 The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it passes this plugin.
 
-It fires on `plugins_loaded`, after every plugin's file has loaded. A listener added by any plugin is therefore in place.
+It fires on `plugins_loaded`, after every plugin's file has loaded. A listener added by any plugin is therefore in place. On the request that activates the plugin, and when `plugins_loaded` has passed, it fires inside `run()`.
 
 Modules are not built yet, so `get()` throws inside a listener.
 

@@ -1,0 +1,477 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Zestry\WPToolkit\Tests\Integration\Core;
+
+use WP_Block_Type_Registry;
+use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
+use Zestry\WPToolkit\Kernel\Exceptions\ModuleException;
+use Zestry\WPToolkit\Modules\Abilities\Abilities;
+use Zestry\WPToolkit\Modules\AdminPages\AdminPages;
+use Zestry\WPToolkit\Modules\Assets\Assets;
+use Zestry\WPToolkit\Modules\Blocks\Blocks;
+use Zestry\WPToolkit\Modules\CLI\CLI;
+use Zestry\WPToolkit\Modules\CLI\Command;
+use Zestry\WPToolkit\Modules\Fields\Fields;
+use Zestry\WPToolkit\Tests\Support\TestCase;
+
+/**
+ * An add-on that conflicts with the plugin, outside plugin debug mode.
+ *
+ * Its conflicting part gives way and the site keeps running. Each test pins one
+ * way an add-on used to take a live site down.
+ *
+ * @covers \Zestry\WPToolkit\Kernel\Layers
+ */
+final class LayerAddOnTest extends TestCase {
+
+	/** @var string[] */
+	private array $outside = array();
+
+	public function tear_down(): void {
+		foreach ( $this->outside as $dir ) {
+			$this->remove_dir( $dir );
+		}
+
+		$registry = WP_Block_Type_Registry::get_instance();
+
+		foreach ( array_keys( $registry->get_all_registered() ) as $name ) {
+			if ( str_starts_with( $name, 'zestry-test/' ) ) {
+				$registry->unregister( $name );
+			}
+		}
+
+		$GLOBALS['admin_page_hooks'] = array();
+		set_current_screen( 'front' );
+		\WP_CLI::reset();
+		parent::tear_down();
+	}
+
+	// ------------------------------------------------------------------
+	// Files and names, as a module reads them.
+	// ------------------------------------------------------------------
+
+	public function test_an_add_on_block_named_like_the_plugins_gives_way(): void {
+		$json = (string) wp_json_encode( array( 'apiVersion' => 3, 'name' => 'zestry-test/notice', 'title' => 'N', 'category' => 'widgets' ) );
+		$this->write_plugin_file( 'build/blocks/notice/block.json', $json );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/build/blocks/notice-more/block.json', $json );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$this->plugin->get( Blocks::class );
+		do_action( 'init' );
+
+		$this->assertTrue( WP_Block_Type_Registry::get_instance()->is_registered( 'zestry-test/notice' ) );
+		$this->assertStringContainsString( 'build/blocks/notice-more/block.json', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_entry_named_like_the_plugins_gives_way(): void {
+		$this->write_plugin_file( 'build/assets-manifest.php', $this->manifest( 'v1' ) );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/build/assets-manifest.php', $this->manifest( 'v2' ) );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->assertSame( 'v1', $this->plugin->get( Assets::class )->get_build_manifest()['zestry-test_admin']['version'] );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	public function test_an_add_on_manifest_from_an_older_build_is_left_out(): void {
+		$this->write_plugin_file( 'build/assets-manifest.php', $this->manifest( 'v1' ) );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/build/assets-manifest.php', "<?php return array( 'entries/report' => array( 'asset' => array() ) );" );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->assertSame( array( 'zestry-test_admin' ), array_keys( $this->plugin->get( Assets::class )->get_build_manifest() ) );
+		$this->assertStringContainsString( 'cannot be read by this version', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_field_with_the_plugins_meta_key_gives_way(): void {
+		$this->write_plugin_file( 'resources/fields/rating.php', $this->field( 'plugin' ) );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/fields/more/rating.php', $this->field( 'addon' ) );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->assertSame( 'plugin', $this->plugin->get( Fields::class )->get_discovered_fields()['post']['post']['rating']->description() );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	public function test_an_add_on_ability_named_like_the_plugins_gives_way(): void {
+		$this->write_plugin_file( 'resources/abilities/pages/compose.php', $this->ability() );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/abilities/more/compose.php', $this->ability() );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$abilities = $this->plugin->make( Abilities::class );
+
+		$this->assertCount( 1, $abilities->get_discovered_abilities() );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	/**
+	 * Two folders of one plugin reaching one ability used to replace one another without a word.
+	 */
+	public function test_two_ability_files_of_the_plugin_with_one_name_throw(): void {
+		$this->write_plugin_file( 'resources/abilities/pages/compose.php', $this->ability() );
+		$this->write_plugin_file( 'resources/abilities/posts/compose.php', $this->ability() );
+		$this->plugin->run();
+
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'Two abilities resolve to the name "zestry-test/compose"' );
+
+		$this->plugin->make( Abilities::class )->get_discovered_abilities();
+	}
+
+	/**
+	 * WP-CLI throws for every command when a leaf gains a subcommand.
+	 */
+	public function test_an_add_on_command_named_like_a_plugin_folder_gives_way(): void {
+		$this->write_plugin_file( 'resources/commands/cache/clear.php', $this->command() );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/commands/cache.php', $this->command() );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$this->plugin->get( CLI::class )->register_commands();
+
+		$this->assertSame( array( 'zestry-test cache clear' ), $this->added_commands() );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	public function test_an_add_on_command_named_like_a_modules_command_gives_way(): void {
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/commands/migrations/run.php', $this->command() );
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$cli = $this->plugin->get( CLI::class );
+		$cli->register_command(
+			'migrations run',
+			new class() extends Command {
+				public function handle( array $args, array $assoc_args ): void {}
+			}
+		);
+		$cli->register_commands();
+
+		$this->assertSame( array( 'zestry-test migrations run' ), $this->added_commands() );
+	}
+
+	/**
+	 * Of two add-ons, the later gives way, whichever file sorts first.
+	 */
+	public function test_of_two_add_ons_reaching_one_page_the_later_gives_way(): void {
+		set_current_screen( 'dashboard' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$first  = $this->outside_dir();
+		$second = $this->outside_dir();
+		$this->put( $first . '/resources/admin-pages/reports/index.php', $this->page( 'First' ) );
+		$this->put( $second . '/resources/admin-pages/reports.php', $this->page( 'Second' ) );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'first', $first )->add_layer( 'second', $second )->run();
+		$pages = $this->plugin->get( AdminPages::class )->get_discovered_pages();
+
+		$this->assertSame( 'First', $pages['zestry-test_reports']->title() );
+		$this->assertSame( array( 'second' ), array_keys( $this->plugin->get_layers()->get_conflicts() ) );
+	}
+
+	/**
+	 * An add-on's override whose file is used lost nothing, so nothing is reported.
+	 */
+	public function test_an_add_on_override_whose_file_is_used_is_no_conflict(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$one = $this->outside_dir();
+		$two = $this->outside_dir();
+		$this->put( $two . '/resources/x/a.php', '<?php' );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'one', $one, static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ) )
+			->add_layer( 'two', $two, static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x/a.php' ) ) ) )
+			->run();
+
+		$this->assertSame( array( 'a.php' => $two . '/resources/x/a.php' ), $this->plugin->get_layers()->find_files( 'resources/x' ) );
+		$this->assertArrayNotHasKey( 'two', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	// ------------------------------------------------------------------
+	// An add-on against a later layer of the plugin itself: refused as it applies.
+	// ------------------------------------------------------------------
+
+	public function test_an_add_on_folder_override_without_the_plugins_file_is_skipped(): void {
+		$this->write_plugin_file( 'resources/x/settings.php', '<?php' );
+		$this->write_plugin_file( 'extras/resources/x/settings.php', '<?php' );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/x/other.php', '<?php' );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'addon', $addon, static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x' ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x/settings.php' ) ) ) )
+			->run();
+
+		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+		$this->assertSame( array( 'settings.php' => $this->plugin_dir . '/extras/resources/x/settings.php' ), $this->plugin->get_layers()->find_files( 'resources/x' ) );
+	}
+
+	/**
+	 * A folder override that has the file the plugin's layer lists is a chain, not a conflict.
+	 */
+	public function test_an_add_on_folder_override_with_the_plugins_file_applies(): void {
+		$this->write_plugin_file( 'resources/x/settings.php', '<?php' );
+		$this->write_plugin_file( 'extras/resources/x/settings.php', '<?php' );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/x/settings.php', '<?php' );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'addon', $addon, static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x' ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x/settings.php' ) ) ) )
+			->run();
+
+		$this->assertSame( array(), $this->plugin->get_layers()->get_skipped() );
+		$this->assertSame( $this->plugin_dir . '/extras/resources/x/settings.php', $this->plugin->get_layers()->locate( 'resources/x/settings.php' ) );
+	}
+
+	public function test_an_add_on_removing_a_module_a_later_layer_removes_is_skipped(): void {
+		mkdir( $this->plugin_dir . '/extras' );
+		$remove = static fn (): array => array( 'modules' => array( 'remove' => array( LayerWelcome::class ) ) );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->declare( LayerWelcome::class )
+			->add_layer( 'addon', $this->outside_dir(), $remove, null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $remove )
+			->run();
+
+		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+		$this->assertArrayHasKey( 'extras', $this->plugin->get_layers()->get_applied() );
+	}
+
+	public function test_an_add_on_overriding_a_module_a_later_layer_removes_is_skipped(): void {
+		mkdir( $this->plugin_dir . '/extras' );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->declare( LayerCompiler::class )
+			->add_layer( 'addon', $addon, static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'remove' => array( LayerCompiler::class ) ) ) )
+			->run();
+
+		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+	}
+
+	public function test_an_add_on_configuring_a_module_built_before_run_is_skipped(): void {
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/bootstrap.php', "<?php\nreturn array( \\" . LayerWelcome::class . "::class => static function ( \$m ): void {} );\n" );
+		$this->turn_off_plugin_debug();
+		$this->plugin->declare( LayerWelcome::class );
+		$this->plugin->get( LayerWelcome::class );
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->assertStringContainsString( 'which is already built', $this->plugin->get_layers()->get_skipped()[0]['reason'] );
+	}
+
+	// ------------------------------------------------------------------
+	// An add-on's own setup mistakes.
+	// ------------------------------------------------------------------
+
+	public function test_an_invalid_add_layer_from_another_plugin_is_skipped(): void {
+		$addon  = $this->outside_dir();
+		$plugin = $this->plugin;
+		$this->turn_off_plugin_debug();
+
+		add_action(
+			$plugin->get_before_run_hook(),
+			static function () use ( $plugin, $addon ): void {
+				$plugin->add_layer( 'Not_Valid', $addon );
+				$plugin->add_layer( 'relative', 'addon/folder' );
+			}
+		);
+		$plugin->run();
+
+		$this->assertSame( array( 'Not_Valid', 'relative' ), array_column( $plugin->get_layers()->get_skipped(), 'name' ) );
+		$this->assertNotFalse( has_action( 'admin_notices' ) );
+	}
+
+	public function test_an_invalid_add_layer_from_another_plugin_throws_in_debug(): void {
+		$plugin = $this->plugin;
+
+		add_action(
+			$plugin->get_before_run_hook(),
+			static function () use ( $plugin ): void {
+				$plugin->add_layer( 'Not_Valid', '/tmp' );
+			}
+		);
+
+		$this->expectException( \InvalidArgumentException::class );
+
+		$plugin->run();
+	}
+
+	/**
+	 * The plugin's own entry file still throws: the release carries the mistake.
+	 */
+	public function test_an_invalid_add_layer_in_the_entry_file_throws(): void {
+		$this->turn_off_plugin_debug();
+
+		$this->expectException( \InvalidArgumentException::class );
+
+		$this->plugin->add_layer( 'Not_Valid', $this->outside_dir() );
+	}
+
+	public function test_an_add_on_whose_config_throws_is_skipped(): void {
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $this->outside_dir(), static function (): array { throw new \RuntimeException( 'boom' ); } )->run();
+
+		$this->assertStringContainsString( 'threw: boom', $this->plugin->get_layers()->get_skipped()[0]['reason'] );
+	}
+
+	public function test_an_add_on_whose_bootstrap_does_not_parse_is_skipped(): void {
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/bootstrap.php', "<?php\nreturn array(\n" );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+	}
+
+	public function test_an_add_on_whose_config_throws_throws_in_debug(): void {
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'boom' );
+
+		$this->plugin->add_layer( 'addon', $this->outside_dir(), static function (): array { throw new \RuntimeException( 'boom' ); } )->run();
+	}
+
+	public function test_a_layer_of_the_plugin_whose_config_throws_throws(): void {
+		mkdir( $this->plugin_dir . '/extras' );
+		$this->turn_off_plugin_debug();
+
+		$this->expectException( \RuntimeException::class );
+
+		$this->plugin->add_layer( 'extras', $this->plugin_dir . '/extras', static function (): array { throw new \RuntimeException( 'boom' ); } )->run();
+	}
+
+	// ------------------------------------------------------------------
+	// Helpers.
+	// ------------------------------------------------------------------
+
+	/**
+	 * A folder outside the plugin, for an add-on.
+	 *
+	 * @return string
+	 */
+	private function outside_dir(): string {
+		$dir             = $this->make_temp_dir( 'zestry-addon-' );
+		$this->outside[] = $dir;
+
+		return $dir;
+	}
+
+	/**
+	 * Writes a file, making its folder.
+	 *
+	 * @param string $file     The file, absolute.
+	 * @param string $contents Its contents.
+	 * @return void
+	 */
+	private function put( string $file, string $contents ): void {
+		if ( ! is_dir( dirname( $file ) ) ) {
+			mkdir( dirname( $file ), 0777, true );
+		}
+
+		file_put_contents( $file, $contents );
+	}
+
+	/**
+	 * A build manifest with one `admin` entry.
+	 *
+	 * @param string $version The entry's version, to tell two apart.
+	 * @return string
+	 */
+	private function manifest( string $version ): string {
+		$row = array(
+			'zestry-test_admin' => array(
+				'source'       => 'entry',
+				'name'         => 'admin',
+				'kind'         => 'script',
+				'js'           => 'entries/admin.js',
+				'dependencies' => array(),
+				'version'      => $version,
+			),
+		);
+
+		return '<?php return ' . var_export( $row, true ) . ';';
+	}
+
+	/**
+	 * A post field, described so two can be told apart.
+	 *
+	 * @param string $description Its description.
+	 * @return string
+	 */
+	private function field( string $description ): string {
+		return "<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Fields\\Field {\n"
+			. "public function subtypes(): array { return array( 'post' ); }\n"
+			. "public function description(): string { return '{$description}'; }\n};\n";
+	}
+
+	/**
+	 * An ability file.
+	 *
+	 * @return string
+	 */
+	private function ability(): string {
+		return "<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Abilities\\Ability {\n"
+			. "public function label(): string { return 'Compose'; }\n"
+			. "public function description(): string { return 'Composes.'; }\n"
+			. "public function effect(): \\Zestry\\WPToolkit\\Modules\\Abilities\\Effect { return \\Zestry\\WPToolkit\\Modules\\Abilities\\Effect::Read; }\n"
+			. "public function permission_check( mixed \$input ): bool { return true; }\n"
+			. "public function handle( mixed \$input ): mixed { return null; }\n};\n";
+	}
+
+	/**
+	 * A command file.
+	 *
+	 * @return string
+	 */
+	private function command(): string {
+		return "<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\CLI\\Command {\n"
+			. "public function handle( array \$args, array \$assoc_args ): void {}\n};\n";
+	}
+
+	/**
+	 * An admin page with a title.
+	 *
+	 * @param string $title The title.
+	 * @return string
+	 */
+	private function page( string $title ): string {
+		return "<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\AdminPages\\AdminPage {\n"
+			. "public function title(): string { return '{$title}'; }\n"
+			. "public function capability(): string { return 'manage_options'; }\n"
+			. "public function render(): void {}\n};\n";
+	}
+
+	/**
+	 * The names WP-CLI was given.
+	 *
+	 * @return string[]
+	 */
+	private function added_commands(): array {
+		return array_values( array_column( array_filter( \WP_CLI::$calls, static fn ( array $call ): bool => 'add_command' === $call[0] ), 1 ) );
+	}
+}

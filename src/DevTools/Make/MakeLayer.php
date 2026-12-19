@@ -18,6 +18,8 @@ namespace Zestry\WPToolkit\DevTools\Make;
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\Formatter;
+use Zestry\WPToolkit\DevTools\RuntimePlugin;
+use Zestry\WPToolkit\DevTools\StubRenderer;
 use Zestry\WPToolkit\DevTools\Tooling;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\Kernel\Helpers\Str;
@@ -29,6 +31,13 @@ use Zestry\WPToolkit\Kernel\Layers;
 final class MakeLayer extends MakeCommand {
 
 	/**
+	 * Folders a plugin already uses for something else, which a layer cannot be.
+	 *
+	 * @var string[]
+	 */
+	const RESERVED = array( 'assets', 'build', 'dev-tools', 'languages', 'lib', 'resources', 'src', 'tests', 'vendor' );
+
+	/**
 	 * The layer being written, for the per-file checks.
 	 *
 	 * @var string
@@ -36,7 +45,7 @@ final class MakeLayer extends MakeCommand {
 	private string $layer = '';
 
 	/**
-	 * Set up a layer: a folder that adds to or changes parts of the plugin.
+	 * Set up a layer folder, which adds to, replaces or removes plugin parts.
 	 *
 	 * The folder mirrors the plugin's layout. The command writes what a layer
 	 * needs before its first file:
@@ -53,6 +62,7 @@ final class MakeLayer extends MakeCommand {
 	 *   plugin's shared packages stay external to it, so a page loads one copy.
 	 * - The `build:<name>` and `start:<name>` npm scripts.
 	 * - The `<name>/src/shared/*` npm workspace.
+	 * - `/<name>/src` in `.distignore`, when there is one.
 	 *
 	 * A file that exists is left alone, so running the command twice changes
 	 * nothing. The command prints the `add_layer()` line for your entry file,
@@ -61,8 +71,8 @@ final class MakeLayer extends MakeCommand {
 	 * ## OPTIONS
 	 *
 	 * <name>
-	 * : The layer's name and folder. Lowercase letters and digits, with single
-	 * dashes, such as `extras`.
+	 * : The layer's name and folder. Lowercase letters and digits, starting with a
+	 * letter, with single dashes, such as `extras`.
 	 *
 	 * [--yes]
 	 * : Answer yes to every prompt.
@@ -73,6 +83,7 @@ final class MakeLayer extends MakeCommand {
 	 *     Wrote extras/webpack.config.js
 	 *     Declared the extras/src/shared/* npm workspace in package.json
 	 *     Added npm scripts: build:extras, start:extras
+	 *     Added /extras/src to .distignore.
 	 *     Next:
 	 *       1. Run `composer install` in extras/.
 	 *       2. Add the layer in your entry file, before run():
@@ -89,6 +100,11 @@ final class MakeLayer extends MakeCommand {
 		$name = (string) ( $args[0] ?? '' );
 
 		// The name becomes the argument of add_layer(), which refuses any other shape.
+		if ( \in_array( $name, self::RESERVED, true ) ) {
+			$this->error( \sprintf( '"%s" is a folder the plugin uses already. Give the layer another name.', $name ) );
+			return;
+		}
+
 		if ( '' !== $name && ( 1 !== \preg_match( Layers::NAME_PATTERN, $name ) || Layers::BASE === $name ) ) {
 			$this->error(
 				\sprintf(
@@ -115,9 +131,14 @@ final class MakeLayer extends MakeCommand {
 		$this->layer = $name;
 		$namespace   = $this->get_layer_namespace( $name );
 
+		$plugin_root = $this->with( ConsumerPlugin::class )->get_plugin_root();
+
 		return array(
+			'slug'                 => $this->with( StubRenderer::class )->to_slug( $this->with( RuntimePlugin::class )->get_slug_or_default( $plugin_root ) ),
 			'layer_namespace'      => $namespace,
 			'layer_namespace_json' => \str_replace( '\\', '\\\\', $namespace ),
+			// Composer names the autoloader class after the lock's hash, which every layer shares.
+			'autoloader_suffix'    => \str_replace( '\\', '', $namespace ),
 		);
 	}
 

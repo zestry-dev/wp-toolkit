@@ -36,7 +36,7 @@ A string key in the `bootstrap.php` array that names a WordPress hook, such as `
 
 ## The loaded hook
 
-`{slug}_loaded`, for example `acme-plugin_loaded`: your plugin's own action, fired at the end of `run()` once every module exists. It is the default hook key for a `Bootable` module that needs nothing from WordPress's `init`. See [`Plugin`](plugin.md).
+`{slug}_loaded`, for example `acme-plugin_loaded`: your plugin's own action, fired on `plugins_loaded` once every module exists. It is the default hook key for a `Bootable` module that needs nothing from WordPress's `init`. See [`Plugin`](plugin.md).
 
 ## Priority (`:20`)
 

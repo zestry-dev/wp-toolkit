@@ -45,7 +45,8 @@ return new class() extends Command {
 	 * command where the plugin is active. Otherwise those two parts say they are
 	 * unknown.
 	 *
-	 * A registration in a layer names the layer.
+	 * Each registration row has a `layer` field. The report prints a layer's name
+	 * after the file when it is not `base`.
 	 *
 	 * A module built later than WP-CLI starts, such as on `admin_init`, has
 	 * none to list.
@@ -73,7 +74,8 @@ return new class() extends Command {
 	 * ---
 	 *
 	 * [--module=<name>]
-	 * : With `registrations`, only this module's, such as `rest-api`.
+	 * : Only this module, such as `rest-api`. The report then leaves the layers
+	 * out, which belong to the whole plugin.
 	 *
 	 * [--format=<format>]
 	 * : Render output in a particular format. `report` is the default, for a
@@ -178,12 +180,28 @@ return new class() extends Command {
 			return;
 		}
 
+		if ( '' !== $only_module ) {
+			$entries = array_values(
+				array_filter(
+					$entries,
+					static function ( array $entry ) use ( $only_module ): bool {
+						return $entry['name'] === $only_module;
+					}
+				)
+			);
+
+			if ( 'layers' === $section ) {
+				$this->warning( 'The layers belong to the whole plugin, so `--module` does not apply to them.' );
+			}
+		}
+
 		if ( 'report' === $format ) {
 			if ( '' === $section || 'modules' === $section ) {
 				$this->report( $config, $entries, $this->get_slug( $plugin_root ) );
 			}
 
-			if ( '' === $section || 'layers' === $section ) {
+			// One module's report leaves the layers out, as they belong to the whole plugin.
+			if ( ( '' === $section && '' === $only_module ) || 'layers' === $section ) {
 				$this->report_layers( $plugin_root );
 			}
 
@@ -716,7 +734,7 @@ return new class() extends Command {
 	private function get_make_types( string $plugin_root, array $config ): array {
 		try {
 			$commands = $this->with( DevToolsMap::class )->get_make_commands( $plugin_root );
-		} catch ( \RuntimeException $exception ) {
+		} catch ( \Throwable $exception ) {
 			$this->warning( $exception->getMessage() );
 			$commands = $this->with( DevToolsMap::class )->get_make_commands( null );
 		}
@@ -724,10 +742,17 @@ return new class() extends Command {
 		$types = array();
 
 		foreach ( $commands as $type => $class_name ) {
-			$dir = new \ReflectionMethod( $class_name, 'get_default_dir' );
-			$dir->setAccessible( true );
+			try {
+				$dir = new \ReflectionMethod( $class_name, 'get_default_dir' );
+				$dir->setAccessible( true );
+				$dir = trim( (string) $dir->invoke( new $class_name(), $config ), '/\\' );
+			} catch ( \Throwable $exception ) {
+				$this->warning( sprintf( '`make %1$s` cannot say where it writes: %2$s', $type, $exception->getMessage() ) );
+				continue;
+			}
 
-			$types[ trim( (string) $dir->invoke( new $class_name(), $config ), '/\\' ) ] = $type;
+			// Two types may write into one folder, such as a plugin's own beside the toolkit's.
+			$types[ $dir ] = isset( $types[ $dir ] ) ? $types[ $dir ] . ', ' . $type : $type;
 		}
 
 		return $types;

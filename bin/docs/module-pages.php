@@ -1054,7 +1054,7 @@ function zestry_generate_module_pages( string $root ): int {
 			// The plugin's own action is composed from the slug, so a reader
 			// whose plugin is not the sample one needs telling which half moves.
 			if ( 'acme-plugin_loaded' === $module['setup_hook'] ) {
-				$page[] = '`acme-plugin_loaded` is your plugin\'s own action, fired at the end of `run()`'
+				$page[] = '`acme-plugin_loaded` is your plugin\'s own action, fired on `plugins_loaded`'
 					. ' once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm`'
 					. ' spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole'
 					. ' plugin behind it.';

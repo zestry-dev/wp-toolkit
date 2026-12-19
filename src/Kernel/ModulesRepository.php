@@ -281,16 +281,18 @@ class ModulesRepository {
 	/**
 	 * Builds every declared module, in the order they were declared.
 	 *
-	 * `Plugin::run()` calls it synchronously. Your entry file decides when that
-	 * happens, and the method does not wait for a hook of its own. A module listed
-	 * under a hook key waits for that hook instead.
+	 * The plugin calls it as it starts, on `plugins_loaded`, or at once when
+	 * WordPress activates the plugin. A module listed under a hook key waits for
+	 * that hook instead.
 	 *
 	 * @return void
 	 */
 	public function run(): void {
 		foreach ( \array_keys( $this->declared ) as $name ) {
 			// A redirected class is never built. The class it points to is declared under the same hook key.
+			// The chain is checked now, as nothing may ever ask for the redirected class by name.
 			if ( isset( $this->redirects[ $name ] ) ) {
+				$this->resolve_redirect( $name );
 				continue;
 			}
 
@@ -341,6 +343,18 @@ class ModulesRepository {
 		}
 
 		return $declarations;
+	}
+
+	/**
+	 * Returns whether a class has a configurator.
+	 *
+	 * @param class-string $name The class name.
+	 * @return bool
+	 *
+	 * @internal
+	 */
+	public function has_configurator( string $name ): bool {
+		return isset( $this->configurators[ $name ] );
 	}
 
 	/**

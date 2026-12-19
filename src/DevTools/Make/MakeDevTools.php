@@ -16,7 +16,9 @@ namespace Zestry\WPToolkit\DevTools\Make;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
+use Zestry\WPToolkit\DevTools\Abstracts\ModuleDevTools;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
+use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\DevToolsMap;
 use Zestry\WPToolkit\DevTools\Formatter;
 use Zestry\WPToolkit\DevTools\Tooling;
@@ -59,9 +61,13 @@ final class MakeDevTools extends MakeCommand {
 	 * - It maps the module to the class in `.dev-tools.config.php`.
 	 * - It adds `dev-tools/` to `autoload-dev` in `composer.json`. Run
 	 *   `composer dump-autoload` afterwards.
-	 * - It adds `/dev-tools` to `.distignore`, so no release zip carries it.
+	 * - It adds `/dev-tools` and `/.dev-tools.config.php` to `.distignore`, so no
+	 *   release zip carries them. With no `.distignore`, it prints a reminder.
 	 *
 	 * A module the map already gives another class keeps it, with a warning.
+	 *
+	 * For a toolkit module's copy, the class extends the toolkit's own tooling,
+	 * so its rows, checks and `make` types stay.
 	 *
 	 * ## OPTIONS
 	 *
@@ -80,7 +86,7 @@ final class MakeDevTools extends MakeCommand {
 	 *     $ wp zt make devtools Reports
 	 *     Mapped Acme\Plugin\Modules\Reports in .dev-tools.config.php.
 	 *     Added autoload-dev: Acme\Plugin\DevTools\ => dev-tools/
-	 *     Added /dev-tools to .distignore.
+	 *     Added /dev-tools and /.dev-tools.config.php to .distignore.
 	 *     Success: Created dev-tools/Modules/ReportsDevTools.php
 	 *
 	 *     # Tooling for a layer's own Reports module.
@@ -92,20 +98,11 @@ final class MakeDevTools extends MakeCommand {
 	 * @return void
 	 */
 	public function handle( array $args, array $assoc_args ): void {
-		// The name becomes a class name in the map, which every `wp` command in
-		// the plugin reads. One that is not a class name would break all of them.
-		$given = \trim( (string) \preg_replace( '/\.php$/', '', (string) ( $args[0] ?? '' ) ), '/\\' );
+		$problem = self::get_name_problem( (string) ( $args[0] ?? '' ) );
 
-		foreach ( '' === $given ? array() : (array) \preg_split( '#[/\\\\]#', $given ) as $segment ) {
-			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', (string) $segment ) ) {
-				$this->error(
-					\sprintf(
-						'"%s" is not a class name. Use letters, digits and _, and start each part with a letter.',
-						$this->plain( (string) $segment )
-					)
-				);
-				return;
-			}
+		if ( null !== $problem ) {
+			$this->error( $this->plain( $problem ) );
+			return;
 		}
 
 		parent::handle( $args, $assoc_args );
@@ -125,11 +122,26 @@ final class MakeDevTools extends MakeCommand {
 		$tools    = $resolved['tools'];
 		$split    = (int) \strrpos( $tools, '\\' );
 
+		// A toolkit module's copy keeps what its own tooling does, through `parent::`.
+		$parent = $this->get_toolkit_tools( $resolved['module'] ) ?? ModuleDevTools::class;
+		$calls  = ModuleDevTools::class !== $parent;
+
+		$class_name = \substr( $tools, $split + 1 );
+		$short      = \substr( (string) \strrchr( '\\' . $parent, '\\' ), 1 );
+
+		// A copy's tooling shares its short name with the toolkit's, which the import would clash with.
+		$alias = $short === $class_name ? 'Toolkit' . $short : $short;
+
 		return array(
-			'class_name'      => \substr( $tools, $split + 1 ),
-			'class_namespace' => \substr( $tools, 0, $split ),
-			'module_class'    => $resolved['module'],
-			'module_short'    => \substr( (string) \strrchr( '\\' . $resolved['module'], '\\' ), 1 ),
+			'class_name'          => $class_name,
+			'class_namespace'     => \substr( $tools, 0, $split ),
+			'module_class'        => $resolved['module'],
+			'module_short'        => \substr( (string) \strrchr( '\\' . $resolved['module'], '\\' ), 1 ),
+			'parent_import'       => $alias === $short ? $parent : $parent . ' as ' . $alias,
+			'parent_short'        => $alias,
+			'registrations_value' => $calls ? 'parent::get_registrations( $module )' : 'array()',
+			'problems_value'      => $calls ? 'parent::get_problems( $module )' : 'array()',
+			'make_value'          => $calls ? 'parent::get_make_commands()' : 'array()',
 		);
 	}
 
@@ -191,8 +203,14 @@ final class MakeDevTools extends MakeCommand {
 		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
 		$namespace = \rtrim( $config['namespace'], '\\' );
 		$given     = \str_replace( '/', '\\', \trim( $name, '/\\' ) );
-		$module    = \str_starts_with( $given, $namespace . '\\' ) ? $given : $namespace . '\\Modules\\' . $given;
-		$relative  = \substr( $module, \strlen( $namespace ) + 1 );
+
+		// This package's name for a module means the plugin's copy of it.
+		if ( Copier::get_relative_class( $given ) !== $given ) {
+			$given = Copier::get_target_namespace( $namespace ) . '\\' . Copier::get_relative_class( $given );
+		}
+
+		$module   = \str_starts_with( $given, $namespace . '\\' ) ? $given : $namespace . '\\Modules\\' . $given;
+		$relative = \substr( $module, \strlen( $namespace ) + 1 );
 
 		return array(
 			'module' => $module,
@@ -234,8 +252,10 @@ final class MakeDevTools extends MakeCommand {
 				return;
 			}
 
-			$mapped = \is_array( $config ) && \is_array( $config['modules'] ?? null ) ? $config['modules'] : array();
-			$before = isset( $mapped[ $module ] ) ? \ltrim( (string) $mapped[ $module ], '\\' ) : null;
+			$mapped  = \is_array( $config ) && \is_array( $config['modules'] ?? null ) ? $config['modules'] : array();
+			$package = $this->get_package_class( $module );
+			$before  = $mapped[ $module ] ?? ( null === $package ? null : ( $mapped[ $package ] ?? $mapped[ '\\' . $package ] ?? null ) );
+			$before  = null === $before ? null : \ltrim( (string) $before, '\\' );
 
 			if ( $tools === $before ) {
 				$this->log( \sprintf( '%s is already mapped in %s.', $module, DevToolsMap::CONFIG_FILE ) );
@@ -330,6 +350,64 @@ final class MakeDevTools extends MakeCommand {
 
 		\file_put_contents( $file, \rtrim( $source, "\n" ) . "\n" . \implode( "\n", $added ) . "\n" );
 		$this->log( 'Added ' . \implode( ' and ', $added ) . ' to .distignore.' );
+	}
+
+	/**
+	 * The toolkit's tooling of a module, when the module is a copy of the toolkit's.
+	 *
+	 * @param string $module The module's class, in the plugin.
+	 * @return class-string<ModuleDevTools>|null
+	 */
+	private function get_toolkit_tools( string $module ): ?string {
+		$package = $this->get_package_class( $module );
+
+		if ( null === $package ) {
+			return null;
+		}
+
+		// Beside this class's folder, whichever plugin built it: the map belongs to the package.
+		$map = require \dirname( __DIR__ ) . '/devtools.php';
+
+		return \is_array( $map ) && isset( $map[ $package ] ) ? (string) $map[ $package ] : null;
+	}
+
+	/**
+	 * This package's name for a module the plugin copied, or null for its own.
+	 *
+	 * @param string $module The module's class, in the plugin.
+	 * @return string|null Such as `Zestry\WPToolkit\Modules\Cron\Cron`.
+	 */
+	private function get_package_class( string $module ): ?string {
+		$config = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
+		$copied = Copier::get_target_namespace( \rtrim( $config['namespace'], '\\' ) ) . '\\';
+
+		if ( ! \str_starts_with( $module, $copied ) ) {
+			return null;
+		}
+
+		return Copier::get_source_class( \substr( $module, \strlen( $copied ) ) );
+	}
+
+	/**
+	 * Says why a name cannot be a module's class name, or returns null.
+	 *
+	 * The name becomes a class name in the map, which every `wp` command in the
+	 * plugin reads. One that is not a class name would break all of them.
+	 * `make module --with-devtools` asks this before it writes anything.
+	 *
+	 * @param string $name The name, as given on the command line.
+	 * @return string|null
+	 */
+	public static function get_name_problem( string $name ): ?string {
+		$given = \trim( (string) \preg_replace( '/\.php$/', '', $name ), '/\\' );
+
+		foreach ( '' === $given ? array() : (array) \preg_split( '#[/\\\\]#', $given ) as $segment ) {
+			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', (string) $segment ) ) {
+				return \sprintf( '"%s" is not a class name. Use letters, digits and _, and start each part with a letter.', (string) $segment );
+			}
+		}
+
+		return null;
 	}
 
 	/**

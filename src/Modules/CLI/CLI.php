@@ -221,7 +221,7 @@ class CLI extends Module implements Bootable {
 			$name     = \implode( ' ', $words );
 
 			if ( isset( $commands[ $name ] ) ) {
-				// Outside debug, an add-on's command gives way rather than stopping WP-CLI.
+				// Outside debug, an add-on's command is left out rather than stopping WP-CLI.
 				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $commands[ $name ]['absolute'], $absolute, $name );
 
 				if ( null === $keep ) {
@@ -240,6 +240,8 @@ class CLI extends Module implements Bootable {
 			);
 		}
 
+		$commands = $this->settle_namespace_clashes( $commands );
+
 		// A mistake in the folder is the same on every call. WP-CLI refuses it
 		// without this check too, but without naming both files.
 		if ( $this->get_plugin()->is_plugin_debug() ) {
@@ -254,6 +256,38 @@ class CLI extends Module implements Bootable {
 				\array_slice( $command['words'], 1 )
 			);
 		}
+	}
+
+	/**
+	 * Drops an add-on's command whose name is the start of another's, outside debug.
+	 *
+	 * WP-CLI throws for every `wp` command when a leaf gains a subcommand. An
+	 * add-on's `cache.php` beside the plugin's `cache/` folder would do that, so
+	 * the add-on's command is left out. A clash among the plugin's own files is left
+	 * for {@see assert_no_namespace_collisions()}.
+	 *
+	 * @param array<string, array{file: string, absolute: string, words: string[]}> $commands Each command, by full name.
+	 * @return array<string, array{file: string, absolute: string, words: string[]}>
+	 */
+	private function settle_namespace_clashes( array $commands ): array {
+		foreach ( $commands as $name => $command ) {
+			// Each shorter name this one starts with, the plugin slug's word kept.
+			for ( $length = \count( $command['words'] ) - 1; $length >= 2; $length-- ) {
+				$prefix = \implode( ' ', \array_slice( $command['words'], 0, $length ) );
+
+				if ( ! isset( $commands[ $prefix ], $commands[ $name ] ) ) {
+					continue;
+				}
+
+				$keep = $this->get_plugin()->get_layers()->settle_name_clash( $commands[ $prefix ]['absolute'], $command['absolute'], $prefix );
+
+				if ( null !== $keep ) {
+					unset( $commands[ $keep === $command['absolute'] ? $prefix : $name ] );
+				}
+			}
+		}
+
+		return $commands;
 	}
 
 	/**
@@ -443,7 +477,9 @@ class CLI extends Module implements Bootable {
 	 * @throws DiscoveryException When something else already has the name.
 	 */
 	private static function add_named_command( Plugin $plugin, string $name, object $instance, string $source ): void {
-		self::claim_name( $plugin, $plugin->get_namespaced_name( $name, ' ' ), $source );
+		if ( ! self::claim_name( $plugin, $plugin->get_namespaced_name( $name, ' ' ), $source ) ) {
+			return;
+		}
 
 		if ( ! \is_subclass_of( $instance, Command::class ) ) {
 			\WP_CLI::add_command( $plugin->get_namespaced_name( $name, ' ' ), array( $instance, 'handle' ) );
@@ -496,17 +532,26 @@ class CLI extends Module implements Bootable {
 	 * @param Plugin $plugin The plugin the command belongs to.
 	 * @param string $name   The full command name, slug included.
 	 * @param string $source The command file, or the class registering it.
-	 * @return void
+	 * @return bool False when the source is left out: an add-on's file, outside plugin debug mode.
 	 * @throws DiscoveryException When something else already has the name.
 	 * @throws \InvalidArgumentException When one name is the start of another, in plugin debug mode.
 	 */
-	private static function claim_name( Plugin $plugin, string $name, string $source ): void {
+	private static function claim_name( Plugin $plugin, string $name, string $source ): bool {
 		self::$claimed_names ??= new \WeakMap();
 
 		$names = self::$claimed_names[ $plugin ] ?? array();
 
 		if ( isset( $names[ $name ] ) && $names[ $name ] !== $source ) {
-			throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $names[ $name ] ), \esc_html( $source ) );
+			// Outside debug, an add-on's command file is left out, as it is for another file.
+			$keep = $plugin->get_layers()->settle_name_clash( $names[ $name ], $source, $name );
+
+			if ( null === $keep ) {
+				throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $names[ $name ] ), \esc_html( $source ) );
+			}
+
+			if ( $keep !== $source ) {
+				return false;
+			}
 		}
 
 		if ( $plugin->is_plugin_debug() ) {
@@ -537,5 +582,7 @@ class CLI extends Module implements Bootable {
 
 		$names[ $name ]                 = $source;
 		self::$claimed_names[ $plugin ] = $names;
+
+		return true;
 	}
 }

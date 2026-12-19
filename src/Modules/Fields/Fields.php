@@ -113,6 +113,13 @@ class Fields extends Module implements Bootable {
 	private ?array $discovered = null;
 
 	/**
+	 * Each discovered field's file, absolute, by its path in the fields folder.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $field_files = array();
+
+	/**
 	 * Every meta key a discovered field declares, by object type.
 	 *
 	 * @var array<string, array<string, true>>|null
@@ -157,8 +164,6 @@ class Fields extends Module implements Bootable {
 		$claims = array();
 
 		foreach ( $this->get_fields_by_file() as $file => $field ) {
-			$type     = $field->object_type()->value;
-			$key      = $field->key();
 			$subtypes = $field->subtypes();
 
 			$this->assert_subtypes_are_possible( $file, $field, $subtypes );
@@ -166,13 +171,23 @@ class Fields extends Module implements Bootable {
 			// No subtype means every subtype. WordPress reads an empty
 			// `object_subtype` that way, and it is the only shape user meta has.
 			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
-				$claims[ $type ][ $key ][ $subtype ][] = $file;
-
-				$fields[ $type ][ $subtype ][ $key ] = $field;
+				$claims[ $field->object_type()->value ][ $field->key() ][ $subtype ][] = $file;
 			}
 		}
 
-		$this->assert_no_overlapping_claims( $claims );
+		$left_out = $this->settle_overlapping_claims( $claims );
+
+		foreach ( $this->get_fields_by_file() as $file => $field ) {
+			if ( isset( $left_out[ $file ] ) ) {
+				continue;
+			}
+
+			$subtypes = $field->subtypes();
+
+			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
+				$fields[ $field->object_type()->value ][ $subtype ][ $field->key() ] = $field;
+			}
+		}
 
 		return $fields;
 	}
@@ -640,7 +655,8 @@ class Fields extends Module implements Bootable {
 			// is registered.
 			$instance = $this->wire_field_file( $found );
 
-			$instances[ \substr( $file, 0, -\strlen( '.php' ) ) ] = $instance;
+			$instances[ \substr( $file, 0, -\strlen( '.php' ) ) ]         = $instance;
+			$this->field_files[ \substr( $file, 0, -\strlen( '.php' ) ) ] = $found;
 		}
 
 		$this->discovered = $instances;
@@ -921,12 +937,17 @@ class Fields extends Module implements Bootable {
 	 * A field attached to every subtype overlaps every other claim on its key.
 	 * A per-subtype check alone would miss that.
 	 *
+	 * Outside plugin debug mode, an add-on's field that the plugin also claims is
+	 * left out, with the add-on's file.
+	 *
 	 * @param array<string, array<string, array<string, string[]>>> $claims
 	 *      Object type => meta key => subtype => the files claiming it.
-	 * @return void
+	 * @return array<string, true> The files left out, by path in the fields folder.
 	 * @throws DiscoveryException When two files claim one key on one subtype.
 	 */
-	private function assert_no_overlapping_claims( array $claims ): void {
+	private function settle_overlapping_claims( array $claims ): array {
+		$left_out = array();
+
 		foreach ( $claims as $type => $keys ) {
 			foreach ( $keys as $key => $by_subtype ) {
 				foreach ( $by_subtype as $subtype => $files ) {
@@ -937,7 +958,21 @@ class Fields extends Module implements Bootable {
 						: \array_merge( $files, $by_subtype[''] ?? array() );
 
 					// A file naming one subtype twice is not two files.
-					$overlapping = \array_values( \array_unique( $overlapping ) );
+					$overlapping = \array_values( \array_diff( \array_unique( $overlapping ), \array_keys( $left_out ) ) );
+
+					while ( \count( $overlapping ) >= 2 ) {
+						[ $first, $second ] = $overlapping;
+
+						$keep = $this->get_plugin()->get_layers()->settle_name_clash( $this->field_files[ $first ], $this->field_files[ $second ], $key );
+
+						if ( null === $keep ) {
+							break;
+						}
+
+						$loser              = $keep === $this->field_files[ $first ] ? $second : $first;
+						$left_out[ $loser ] = true;
+						$overlapping        = \array_values( \array_diff( $overlapping, array( $loser ) ) );
+					}
 
 					if ( \count( $overlapping ) < 2 ) {
 						continue;
@@ -956,5 +991,7 @@ class Fields extends Module implements Bootable {
 				}
 			}
 		}
+
+		return $left_out;
 	}
 }

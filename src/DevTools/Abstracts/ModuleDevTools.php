@@ -105,6 +105,17 @@ abstract class ModuleDevTools implements PluginAware {
 	}
 
 	/**
+	 * Find a file through the plugin's layers, as its module would.
+	 *
+	 * @param object $module The plugin's own copy of the module.
+	 * @param string $path   A path under a layer, such as `resources/jobs/sync.php`.
+	 * @return string|null The absolute path of the copy in use, or null when no layer has it.
+	 */
+	protected function locate_file( object $module, string $path ): ?string {
+		return $module->get_plugin()->get_layers()->locate( $path );
+	}
+
+	/**
 	 * Build one registration row.
 	 *
 	 * @param string $kind   What the row is, such as `route`.

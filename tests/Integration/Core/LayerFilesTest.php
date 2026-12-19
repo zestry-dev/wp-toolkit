@@ -341,19 +341,19 @@ final class LayerFilesTest extends TestCase {
 	}
 
 	/**
-	 * A layer's migrations run in one sequence with the plugin's, by timestamp.
+	 * A layer's migrations are its own, never merged into the plugin's sequence.
 	 */
-	public function test_a_layers_migrations_join_the_plugins_in_timestamp_order(): void {
+	public function test_a_layers_migrations_are_kept_apart_from_the_plugins(): void {
 		$this->write_plugin_file( 'resources/migrations/20260101000000-a.php', '<?php' );
 		$this->write_plugin_file( 'extras/resources/migrations/20260201000000-b.php', '<?php' );
 		$this->write_plugin_file( 'resources/migrations/20260301000000-c.php', '<?php' );
 
 		$this->with_extras();
+		$migrations = $this->plugin->get( Migrations::class );
 
-		$this->assertSame(
-			array( '20260101000000-a', '20260201000000-b', '20260301000000-c' ),
-			$this->plugin->get( Migrations::class )->get_discovered_migrations()
-		);
+		$this->assertSame( array( 'base', 'extras' ), $migrations->get_migration_layers() );
+		$this->assertSame( array( '20260101000000-a', '20260301000000-c' ), $migrations->get_discovered_migrations() );
+		$this->assertSame( array( '20260201000000-b' ), $migrations->get_discovered_migrations( 'extras' ) );
 	}
 
 	/**

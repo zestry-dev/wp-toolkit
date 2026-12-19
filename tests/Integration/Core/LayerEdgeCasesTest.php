@@ -316,7 +316,7 @@ final class LayerEdgeCasesTest extends TestCase {
 		$this->plugin->add_layer( 'extras', $this->plugin_dir . '/extras' );
 
 		$this->expectException( \LogicException::class );
-		$this->expectExceptionMessage( 'Files were looked up before the layers applied' );
+		$this->expectExceptionMessage( 'A file was looked up before the layers applied' );
 
 		$this->plugin->get_layers()->find_files( 'resources/actions' );
 	}
@@ -1369,22 +1369,50 @@ final class LayerEdgeCasesTest extends TestCase {
 		$this->assertSame( array(), $this->plugin->get( PostTypes::class )->get_discovered_post_types() );
 	}
 
-	public function test_a_removed_migration_is_not_listed(): void {
+	/**
+	 * A migration that ran stays run, so no layer may remove another layer's.
+	 */
+	public function test_removing_a_migration_throws(): void {
 		$this->write_plugin_file( 'resources/migrations/20260101000000-a.php', '<?php' );
 		$this->write_plugin_file( 'resources/migrations/20260102000000-b.php', '<?php' );
 		$this->apply_extras( static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/migrations/20260102000000-b.php' ) ) ) );
 
+		$this->expectException( DiscoveryException::class );
+		$this->expectExceptionMessage( 'each layer keeps its own migrations' );
+
+		$this->plugin->get( Migrations::class )->get_discovered_migrations();
+	}
+
+	public function test_overriding_the_migrations_folder_throws(): void {
+		$this->apply_extras( static fn (): array => array( 'paths' => array( 'override' => array( 'resources/migrations' ) ) ) );
+
+		$this->expectException( DiscoveryException::class );
+
+		$this->plugin->get( Migrations::class )->get_discovered_migrations( 'extras' );
+	}
+
+	/**
+	 * A folder entry around the migrations folder leaves the migrations alone.
+	 */
+	public function test_a_wider_folder_entry_leaves_migrations_alone(): void {
+		$this->write_plugin_file( 'resources/migrations/20260101000000-a.php', '<?php' );
+		$this->apply_extras( static fn (): array => array( 'paths' => array( 'override' => array( 'resources' ) ) ) );
+
 		$this->assertSame( array( '20260101000000-a' ), $this->plugin->get( Migrations::class )->get_discovered_migrations() );
 	}
 
-	public function test_one_migration_in_two_layers_collides(): void {
+	/**
+	 * One identifier in two layers is two migrations, one in each layer's record.
+	 */
+	public function test_one_migration_name_in_two_layers_is_two_migrations(): void {
 		$this->write_plugin_file( 'resources/migrations/20260101000000-a.php', '<?php' );
 		$this->write_plugin_file( 'extras/resources/migrations/20260101000000-a.php', '<?php' );
 		$this->apply_extras();
 
-		$this->expectException( DiscoveryException::class );
+		$migrations = $this->plugin->get( Migrations::class );
 
-		$this->plugin->get( Migrations::class )->get_discovered_migrations();
+		$this->assertSame( array( '20260101000000-a' ), $migrations->get_discovered_migrations() );
+		$this->assertSame( array( '20260101000000-a' ), $migrations->get_discovered_migrations( 'extras' ) );
 	}
 
 	/**
@@ -1394,7 +1422,7 @@ final class LayerEdgeCasesTest extends TestCase {
 		$this->write_plugin_file( 'extras/resources/migrations/20260101000000.php', '<?php' );
 		$this->apply_extras();
 
-		$this->assertSame( array( '20260101000000' ), $this->plugin->get( Migrations::class )->get_discovered_migrations() );
+		$this->assertSame( array( '20260101000000' ), $this->plugin->get( Migrations::class )->get_discovered_migrations( 'extras' ) );
 	}
 
 	// ------------------------------------------------------------------
@@ -1621,7 +1649,7 @@ final class LayerEdgeCasesTest extends TestCase {
 		$layers = $this->apply_addon( $this->make_outside_dir(), static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ) );
 
 		$this->assertSame( array( 'b.php' ), array_keys( $layers->find_files( 'resources/x' ) ) );
-		$this->assertStringContainsString( 'no earlier layer has that file', $layers->get_conflicts()['addon'][0] );
+		$this->assertStringContainsString( 'but no earlier layer has a file there', $layers->get_conflicts()['addon'][0] );
 	}
 
 	/**
@@ -1684,6 +1712,27 @@ final class LayerEdgeCasesTest extends TestCase {
 		$pages = $this->plugin->get( AdminPages::class );
 		$this->assertSame( array( 'zestry-test_reports', 'zestry-test_tour' ), array_keys( $pages->get_discovered_pages() ) );
 		$this->assertSame( 'Reports', $pages->get_page( 'reports' )->title() );
+	}
+
+	/**
+	 * A module's command, registered in code, keeps its name against an add-on's file.
+	 */
+	public function test_an_add_on_command_file_gives_way_to_a_modules_command(): void {
+		\WP_CLI::reset();
+		$addon = $this->make_outside_dir();
+		$this->write_file( $addon . '/resources/commands/sync.php', $this->command_file() );
+		$this->apply_addon( $addon );
+
+		$command = new class() extends \Zestry\WPToolkit\Modules\CLI\Command {
+			public function handle( array $args, array $assoc_args ): void {}
+		};
+		CLI::register_command_for( $this->plugin, 'sync', $command );
+		$this->plugin->get( CLI::class )->register_commands();
+
+		$added = array_values( array_filter( \WP_CLI::$calls, static fn ( array $call ): bool => 'add_command' === $call[0] ) );
+		$this->assertCount( 1, $added );
+		$this->assertSame( $command, ( new \ReflectionFunction( $added[0][2] ) )->getClosureThis() );
+		$this->assertStringContainsString( 'reaches the name zestry-test sync', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
 	}
 
 	public function test_an_add_on_command_reaching_the_plugins_name_gives_way(): void {
