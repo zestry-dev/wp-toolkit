@@ -295,6 +295,8 @@ Code the rest of your scripts must not depend on goes in its own folder, such as
 
 The rule matches relative paths, such as `../../extras/src/video`. It leaves a package such as `@acme-plugin/extras-utils` alone.
 
+A folder made a [layer](layers/README.md) builds its scripts on its own. [Scripts in a layer](layers/javascript.md) covers that build.
+
 ## Tips
 
 - **A directory under `src/shared/` with no `wordpress` block is an ordinary dependency**, bundled into whatever imports it.
