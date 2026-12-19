@@ -358,6 +358,9 @@ class Migrations extends Module implements Bootable {
 	 *
 	 * - Each layer runs its own batch, the plugin's own layer first. A layer's
 	 *   baseline is judged by that layer's record alone.
+	 * - An add-on whose migration throws, or that has a probable rename, is left
+	 *   out with an admin notice. The next run tries it again. In plugin debug mode
+	 *   it throws.
 	 * - A probable rename ({@see get_probable_renames()}) in any layer stops the batch before
 	 *   anything runs. Running a renamed migration a second time is the damage
 	 *   itself. Pass `$force` to go ahead: the rename then runs as a new migration,
@@ -498,8 +501,10 @@ class Migrations extends Module implements Bootable {
 		// before it had the lock.
 		$options->reload();
 
+		$layers = $this->get_migration_layers();
+
 		if ( ! $force ) {
-			$this->refuse_probable_renames();
+			$layers = $this->refuse_probable_renames( $layers );
 		}
 
 		// Save at once, not at shutdown. A run that never reaches the end of this
@@ -509,8 +514,15 @@ class Migrations extends Module implements Bootable {
 		$options->set( self::RUNNING_SINCE_KEY, \time() );
 		$options->save();
 
-		foreach ( $this->get_migration_layers() as $layer ) {
-			$this->run_layer( $lock, $layer, $options );
+		foreach ( $layers as $layer ) {
+			try {
+				$this->run_layer( $lock, $layer, $options );
+			} catch ( \Throwable $exception ) {
+				// An add-on's failure leaves its own migrations for the next run, and the plugin's run completes.
+				if ( Layers::BASE === $layer || ! $lock->renew() || ! $this->get_plugin()->get_layers()->give_way_layer( $layer, 'Its migrations: ' . $exception->getMessage() ) ) {
+					throw $exception;
+				}
+			}
 		}
 
 		// Clear it only on normal completion. An exception above leaves it set, so
@@ -601,24 +613,37 @@ class Migrations extends Module implements Bootable {
 	 * The exception lists every match in every layer. Renaming three files back is
 	 * then one pass.
 	 *
-	 * @return void
+	 * An add-on's match leaves its layer out of this run instead, outside plugin
+	 * debug mode.
+	 *
+	 * @param string[] $layers The layers to run.
+	 * @return string[] The layers left to run.
 	 * @throws RenamedMigrationException When a pending migration looks like a rename.
 	 */
-	private function refuse_probable_renames(): void {
+	private function refuse_probable_renames( array $layers ): array {
 		$lines = array();
 
-		foreach ( $this->get_migration_layers() as $layer ) {
+		foreach ( $layers as $index => $layer ) {
+			$found = array();
+
 			foreach ( $this->get_probable_renames( $layer ) as $pending => $orphan ) {
-				$lines[] = \sprintf(
+				$found[] = \sprintf(
 					'%s looks like a rename of %s, which has already run. Running it would execute it a second time.',
 					$this->get_label( $layer, (string) $pending ),
 					$orphan
 				);
 			}
+
+			if ( array() !== $found && Layers::BASE !== $layer && $this->get_plugin()->get_layers()->give_way_layer( $layer, 'Its migrations: ' . \implode( ' ', $found ) ) ) {
+				unset( $layers[ $index ] );
+				continue;
+			}
+
+			$lines = \array_merge( $lines, $found );
 		}
 
 		if ( array() === $lines ) {
-			return;
+			return \array_values( $layers );
 		}
 
 		$lines[] = '';

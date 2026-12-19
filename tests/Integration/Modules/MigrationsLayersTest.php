@@ -140,6 +140,64 @@ final class MigrationsLayersTest extends TestCase {
 		$this->assertSame( array( '20260201000000-renamed' => '20260201000000-original' ), $migrations->get_probable_renames( 'extras' ) );
 	}
 
+	/**
+	 * An add-on's failing migration leaves the add-on for the next run, and the plugin's run completes.
+	 */
+	public function test_an_add_on_migration_that_throws_is_passed_over(): void {
+		$this->write_migration( 'resources/migrations/20260101000000-a.php', 'a' );
+		$addon = $this->make_temp_dir( 'zestry-addon-' );
+		mkdir( $addon . '/resources/migrations', 0777, true );
+		file_put_contents(
+			$addon . '/resources/migrations/20260101000000-boom.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Migrations\\Migration {\n"
+				. "    public function up(): void { throw new \\RuntimeException( 'boom' ); }\n};\n"
+		);
+		$this->turn_off_plugin_debug();
+
+		try {
+			$migrations = $this->plugin->add_layer( 'addon', $addon )->run()->get( Migrations::class );
+
+			$migrations->run_pending();
+
+			$this->assertSame( array( 'a' ), $GLOBALS['zestry_migration_log'] );
+			$this->assertSame( array(), $migrations->get_ran_migrations( 'addon' ) );
+			$this->assertNull( $this->get_group()->get( 'running_since' ) );
+			$this->assertStringContainsString( 'boom', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+		} finally {
+			$this->remove_dir( $addon );
+			$this->get_group()->delete( 'ran:addon' );
+			$this->get_group()->save();
+		}
+	}
+
+	/**
+	 * A probable rename in an add-on leaves that add-on out of the run, and the rest runs.
+	 */
+	public function test_a_rename_in_an_add_on_leaves_the_add_on_out(): void {
+		$this->write_migration( 'resources/migrations/20260101000000-a.php', 'a' );
+		$addon = $this->make_temp_dir( 'zestry-addon-' );
+		mkdir( $addon . '/resources/migrations', 0777, true );
+		file_put_contents(
+			$addon . '/resources/migrations/20260201000000-renamed.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Migrations\\Migration {\n"
+				. "    public function up(): void { \$GLOBALS['zestry_migration_log'][] = 'renamed'; }\n};\n"
+		);
+		$this->get_group()->set( 'ran:addon', array( '20260201000000-original' ) );
+		$this->get_group()->save();
+		$this->turn_off_plugin_debug();
+
+		try {
+			$this->plugin->add_layer( 'addon', $addon )->run()->get( Migrations::class )->run_pending();
+
+			$this->assertSame( array( 'a' ), $GLOBALS['zestry_migration_log'] );
+			$this->assertStringContainsString( 'looks like a rename', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+		} finally {
+			$this->remove_dir( $addon );
+			$this->get_group()->delete( 'ran:addon' );
+			$this->get_group()->save();
+		}
+	}
+
 	public function test_the_list_names_each_rows_layer(): void {
 		$this->write_migration( 'resources/migrations/20260101000000-a.php', 'a' );
 		$this->write_migration( 'extras/resources/migrations/20260101000000-a.php', 'a' );

@@ -532,6 +532,29 @@ final class Layers {
 	}
 
 	/**
+	 * Returns whether an add-on's failed step is passed over, and records it.
+	 *
+	 * A module asks this before it throws for work a whole layer does, such as
+	 * running its migrations. Only an add-on outside plugin debug mode is passed
+	 * over.
+	 *
+	 * @param string $name   The layer's name.
+	 * @param string $reason What failed, for the add-on's developer.
+	 * @return bool True when the module should carry on without that layer's step.
+	 */
+	public function give_way_layer( string $name, string $reason ): bool {
+		$layer = $this->applied[ $name ] ?? null;
+
+		if ( null === $layer || ! $this->is_left_out_on_conflict( $layer ) ) {
+			return false;
+		}
+
+		$this->leave_out( $layer, 'failed', array( $reason ) );
+
+		return true;
+	}
+
+	/**
 	 * Applies every added layer: checks it, then merges its declarations, removals and redirects.
 	 *
 	 * @return void
@@ -1131,6 +1154,10 @@ final class Layers {
 			case 'unusable':
 				/* translators: %s: a file path, relative to the add-on's folder. */
 				$format = \__( 'Its file %s cannot be read by this version of the plugin.', 'zestry-toolkit' );
+				break;
+			case 'failed':
+				/* translators: %s: what failed, for the add-on's developer. */
+				$format = \__( 'It failed, and the plugin carried on without it: %s', 'zestry-toolkit' );
 				break;
 			case 'name_taken':
 				/* translators: 1: the add-on's file, 2: a name, such as an admin page slug, 3: the file that has the name. */

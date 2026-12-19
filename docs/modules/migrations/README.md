@@ -312,6 +312,7 @@ Nothing calls this method automatically. Call it from an `ActivationHandler::act
 Special cases:
 
 - Each layer runs its own batch, the plugin's own layer first. A layer's baseline is judged by that layer's record alone.
+- An add-on whose migration throws, or that has a probable rename, is left out with an admin notice. The next run tries it again. In plugin debug mode it throws.
 - A probable rename (`get_probable_renames()`) in any layer stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
 - A `Baseline` changes the run only on a site where nothing has ever run. The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
 - Two runs never overlap. A call made while another request is running migrations runs nothing and returns false.

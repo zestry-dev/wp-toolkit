@@ -292,3 +292,21 @@ public function give_way( string $file ): bool
 | **Throws** | — |
 
 A module asks this before it throws for a file it cannot use, such as a build manifest. Only an add-on outside plugin debug mode is left out.
+
+<br>
+
+### `give_way_layer( $name, $reason )`
+
+Returns whether an add-on's failed step is passed over, and records it.
+
+```php
+public function give_way_layer( string $name, string $reason ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name<br>`$reason` — What failed, for the add-on's developer |
+| **Return** | True when the module should carry on without that layer's step |
+| **Throws** | — |
+
+A module asks this before it throws for work a whole layer does, such as running its migrations. Only an add-on outside plugin debug mode is passed over.
