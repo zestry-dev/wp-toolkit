@@ -103,6 +103,25 @@ final class LayerAddOnTest extends TestCase {
 		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
 	}
 
+	public function test_an_add_on_field_left_out_is_not_registered(): void {
+		$this->write_plugin_file( 'resources/fields/rating.php', $this->field( 'plugin', 'false' ) );
+		$addon = $this->outside_dir();
+		// Sorts after the plugin's file, and disagrees about protection.
+		$this->put( $addon . '/resources/fields/zz/rating.php', $this->field( 'addon', 'true' ) );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$fields = $this->plugin->get( Fields::class );
+
+		$this->assertCount( 1, $fields->get_all_fields() );
+		$this->assertSame( 'plugin', get_registered_meta_keys( 'post', 'post' )['rating']['description'] );
+		$this->assertFalse( is_protected_meta( 'rating', 'post' ) );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+
+		unregister_meta_key( 'post', 'rating', 'post' );
+	}
+
 	public function test_an_add_on_ability_named_like_the_plugins_gives_way(): void {
 		$this->write_plugin_file( 'resources/abilities/pages/compose.php', $this->ability() );
 		$addon = $this->outside_dir();
@@ -421,11 +440,13 @@ final class LayerAddOnTest extends TestCase {
 	 * A post field, described so two can be told apart.
 	 *
 	 * @param string $description Its description.
+	 * @param string $protected   What is_protected() returns, as PHP.
 	 * @return string
 	 */
-	private function field( string $description ): string {
+	private function field( string $description, string $protected = 'null' ): string {
 		return "<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Fields\\Field {\n"
 			. "public function subtypes(): array { return array( 'post' ); }\n"
+			. "public function is_protected(): ?bool { return {$protected}; }\n"
 			. "public function description(): string { return '{$description}'; }\n};\n";
 	}
 

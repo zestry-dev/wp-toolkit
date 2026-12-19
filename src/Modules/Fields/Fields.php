@@ -161,27 +161,14 @@ class Fields extends Module implements Bootable {
 	 */
 	public function get_discovered_fields(): array {
 		$fields = array();
-		$claims = array();
 
 		foreach ( $this->get_fields_by_file() as $file => $field ) {
-			$subtypes = $field->subtypes();
-
-			$this->assert_subtypes_are_possible( $file, $field, $subtypes );
-
-			// No subtype means every subtype. WordPress reads an empty
-			// `object_subtype` that way, and it is the only shape user meta has.
-			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
-				$claims[ $field->object_type()->value ][ $field->key() ][ $subtype ][] = $file;
-			}
+			$this->assert_subtypes_are_possible( $file, $field, $field->subtypes() );
 		}
 
-		$left_out = $this->settle_overlapping_claims( $claims );
+		$this->settle_overlapping_claims( $this->get_claims(), true );
 
-		foreach ( $this->get_fields_by_file() as $file => $field ) {
-			if ( isset( $left_out[ $file ] ) ) {
-				continue;
-			}
-
+		foreach ( $this->get_fields_by_file() as $field ) {
 			$subtypes = $field->subtypes();
 
 			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
@@ -661,7 +648,36 @@ class Fields extends Module implements Bootable {
 
 		$this->discovered = $instances;
 
+		// An add-on's field that the plugin also claims is dropped here, so every reader,
+		// register_fields() included, sees the one list. The plugin's own clash throws in get_discovered_fields().
+		foreach ( \array_keys( $this->settle_overlapping_claims( $this->get_claims(), false ) ) as $file ) {
+			unset( $this->discovered[ $file ], $this->field_files[ $file ] );
+		}
+
 		return $this->discovered;
+	}
+
+	/**
+	 * Every file claiming each meta key, by object type, key and subtype.
+	 *
+	 * No subtype means every subtype. WordPress reads an empty `object_subtype`
+	 * that way, and it is the only shape user meta has.
+	 *
+	 * @return array<string, array<string, array<string, string[]>>> Object type =>
+	 *      meta key => subtype => the files claiming it.
+	 */
+	private function get_claims(): array {
+		$claims = array();
+
+		foreach ( $this->discovered ?? array() as $file => $field ) {
+			$subtypes = $field->subtypes();
+
+			foreach ( array() === $subtypes ? array( '' ) : $subtypes as $subtype ) {
+				$claims[ $field->object_type()->value ][ $field->key() ][ $subtype ][] = $file;
+			}
+		}
+
+		return $claims;
 	}
 
 	/**
@@ -938,14 +954,15 @@ class Fields extends Module implements Bootable {
 	 * A per-subtype check alone would miss that.
 	 *
 	 * Outside plugin debug mode, an add-on's field that the plugin also claims is
-	 * left out, with the add-on's file.
+	 * left out, with the add-on's file. It is never registered.
 	 *
 	 * @param array<string, array<string, array<string, string[]>>> $claims
 	 *      Object type => meta key => subtype => the files claiming it.
+	 * @param bool                                                   $strict Whether a clash nothing settles throws, or is passed over.
 	 * @return array<string, true> The files left out, by path in the fields folder.
-	 * @throws DiscoveryException When two files claim one key on one subtype.
+	 * @throws DiscoveryException When two files claim one key on one subtype, and `$strict` is true.
 	 */
-	private function settle_overlapping_claims( array $claims ): array {
+	private function settle_overlapping_claims( array $claims, bool $strict ): array {
 		$left_out = array();
 
 		foreach ( $claims as $type => $keys ) {
@@ -974,7 +991,7 @@ class Fields extends Module implements Bootable {
 						$overlapping        = \array_values( \array_diff( $overlapping, array( $loser ) ) );
 					}
 
-					if ( \count( $overlapping ) < 2 ) {
+					if ( \count( $overlapping ) < 2 || ! $strict ) {
 						continue;
 					}
 
