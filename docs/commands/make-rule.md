@@ -21,6 +21,9 @@ Put the rule's name on a property as an attribute, such as `#[Slug]`, and it app
 - **`[--yes]`**  
   Overwrite an existing rule without asking, for an unattended run.
 
+- **`[--layer=<name>]`**  
+  Write the rule into a layer's `lib/Rules/`, under the layer's namespace, such as `Acme\Plugin\Extras\Rules`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

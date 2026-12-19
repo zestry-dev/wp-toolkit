@@ -38,6 +38,9 @@ Move a file whenever the grouping stops helping.
 - **`[--yes]`**  
   Skip every prompt. Use the default object type and subtypes, overwrite an existing file, and add the `fields` module if it is missing.
 
+- **`[--layer=<name>]`**  
+  Write the field into a layer's folder instead, such as `extras/resources/fields/`. `wp zt make layer` sets the layer up.
+
 > [!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
 >

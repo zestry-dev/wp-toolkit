@@ -27,6 +27,7 @@ use Zestry\WPToolkit\DevTools\DeclarationResult;
 use Zestry\WPToolkit\DevTools\Manifest;
 use Zestry\WPToolkit\DevTools\GitIgnore;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
+use Zestry\WPToolkit\Kernel\Layers;
 use Zestry\WPToolkit\DevTools\Copier;
 use Zestry\WPToolkit\DevTools\ZestryConfig;
 use Zestry\WPToolkit\Modules\CLI\Command;
@@ -77,6 +78,20 @@ abstract class AddCommand extends Command {
 	public const QUEUE_TABLE_MIGRATION = '19700101000000-create-queue-table';
 
 	/**
+	 * The layer that declares the modules, from `--layer`, or null for the plugin itself.
+	 *
+	 * @var string|null
+	 */
+	private ?string $layer = null;
+
+	/**
+	 * Every module the batch resolved, dependencies included.
+	 *
+	 * @var string[]
+	 */
+	private array $resolved = array();
+
+	/**
 	 * Resolve and copy the requested modules and their dependencies.
 	 *
 	 * @param array $args
@@ -98,6 +113,19 @@ abstract class AddCommand extends Command {
 			return;
 		}
 
+		$this->layer = null;
+
+		if ( isset( $assoc_args['layer'] ) && Layers::BASE !== $assoc_args['layer'] ) {
+			$problem = $this->with( ConsumerPlugin::class )->get_layer_problem( (string) $assoc_args['layer'], $plugin_root );
+
+			if ( null !== $problem ) {
+				$this->error( $problem );
+				return;
+			}
+
+			$this->layer = (string) $assoc_args['layer'];
+		}
+
 		$registry = require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' );
 		$registry = Copier::normalize_registry( $registry );
 
@@ -117,6 +145,8 @@ abstract class AddCommand extends Command {
 		if ( ! $this->assert_wordpress_requirement_is_met( $resolved, $registry, $args ) ) {
 			return;
 		}
+
+		$this->resolved = $resolved;
 
 		$extra = \array_diff( $resolved, $args );
 		if ( array() !== $extra ) {
@@ -220,14 +250,15 @@ abstract class AddCommand extends Command {
 	 * @return void
 	 */
 	protected function after_copy( array $copied, string $plugin_root, bool $force = false ): void {
-		$this->declare_in_bootstrap( $copied, $plugin_root );
+		// A layer declares every module it asked for that the plugin does not declare already.
+		$this->declare_in_bootstrap( null === $this->layer ? $copied : $this->get_undeclared( $plugin_root ), $plugin_root );
 
 		/*
 		 * The method formats the declarations and not the copied files. The lock records
 		 * every copied file's hash as the file is written, and `wp zt update` compares against
 		 * it to find your edits. Formatting afterwards would report all of them as edited.
 		 */
-		$this->with( Formatter::class )->format( $plugin_root, array( \rtrim( $plugin_root, '/\\' ) . '/bootstrap.php' ) );
+		$this->with( Formatter::class )->format( $plugin_root, array( \rtrim( $this->get_declaring_root( $plugin_root ), '/\\' ) . '/bootstrap.php' ) );
 
 		if ( \in_array( 'blocks', $copied, true ) ) {
 			$this->set_up_block_build( $plugin_root );
@@ -237,8 +268,9 @@ abstract class AddCommand extends Command {
 			$this->set_up_asset_build( $plugin_root, $force );
 		}
 
+		// The layer that declares the queue creates its table, as its migrations are its own.
 		if ( \in_array( 'queue', $copied, true ) ) {
-			$this->set_up_queue_table( $plugin_root );
+			$this->set_up_queue_table( $plugin_root, $this->get_declaring_root( $plugin_root ) );
 		}
 	}
 
@@ -299,8 +331,15 @@ abstract class AddCommand extends Command {
 		 * or it may have been initialized before this file existed. Neither is an error, so
 		 * the command logs and does not warn, and it prints the entries to paste in.
 		 */
-		if ( ! $this->with( BootstrapFile::class )->exists( $plugin_root ) ) {
-			$this->log( 'No bootstrap.php found. Declare these modules in your entry file:' );
+		$target = $this->get_declaring_root( $plugin_root );
+		$file   = null === $this->layer ? 'bootstrap.php' : $this->layer . '/bootstrap.php';
+
+		if ( ! $this->with( BootstrapFile::class )->exists( $target ) ) {
+			$this->log(
+				null === $this->layer
+					? 'No bootstrap.php found. Declare these modules in your entry file:'
+					: \sprintf( 'No %s found. Declare these modules in it:', $file )
+			);
 
 			foreach ( $classes as $class_name => $entry ) {
 				$this->log(
@@ -311,10 +350,10 @@ abstract class AddCommand extends Command {
 			return;
 		}
 
-		$result = $this->with( BootstrapFile::class )->declare_modules( $plugin_root, $classes );
+		$result = $this->with( BootstrapFile::class )->declare_modules( $target, $classes );
 
 		if ( DeclarationResult::Declared === $result ) {
-			$this->log( 'Declared in bootstrap.php: ' . \implode( ', ', $declared_names ) );
+			$this->log( 'Declared in ' . $file . ': ' . \implode( ', ', $declared_names ) );
 
 			return;
 		}
@@ -327,7 +366,7 @@ abstract class AddCommand extends Command {
 
 		// Anything else means the modules are on disk but inert, so the command warns.
 		// It prints the paste-ready lines of the no-file branch above, so recovery is one paste.
-		$this->warning( 'Could not write to bootstrap.php. Declare these modules by hand:' );
+		$this->warning( 'Could not write to ' . $file . '. Declare these modules by hand:' );
 
 		foreach ( $classes as $class_name => $entry ) {
 			$this->log(
@@ -431,11 +470,12 @@ abstract class AddCommand extends Command {
 	 * `-create-queue-table.php`, whatever its timestamp. A second `wp zt add queue` writes
 	 * nothing, and an edited migration keeps its edits.
 	 *
-	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string      $plugin_root Absolute path to the consuming plugin's root.
+	 * @param string|null $owner_root  The folder whose migrations get it: the plugin's, or a layer's.
 	 * @return void
 	 */
-	protected function set_up_queue_table( string $plugin_root ): void {
-		$root      = \rtrim( $plugin_root, '/\\' );
+	protected function set_up_queue_table( string $plugin_root, ?string $owner_root = null ): void {
+		$root      = \rtrim( $owner_root ?? $plugin_root, '/\\' );
 		$directory = $root . '/' . Migrations::MIGRATIONS_ROOT;
 		$existing  = \glob( $directory . '/*-create-queue-table.php' );
 
@@ -735,6 +775,44 @@ abstract class AddCommand extends Command {
 		);
 
 		return false;
+	}
+
+	/**
+	 * The folder whose `bootstrap.php` declares the modules: the plugin's, or a layer's.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @return string
+	 */
+	private function get_declaring_root( string $plugin_root ): string {
+		return null === $this->layer ? $plugin_root : Str::join_path( $plugin_root, $this->layer );
+	}
+
+	/**
+	 * Every module of the batch that the plugin's own `bootstrap.php` does not declare.
+	 *
+	 * A module both declared would be built twice, so a layer leaves the plugin's alone.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @return string[] Module names.
+	 */
+	private function get_undeclared( string $plugin_root ): array {
+		$config    = $this->with( ZestryConfig::class )->read( $plugin_root );
+		$namespace = Copier::get_target_namespace( $config['namespace'] );
+		$registry  = Copier::normalize_registry( require $this->with( Path::class )->get_plugin_path( 'src/DevTools/registry.php' ) );
+
+		try {
+			$declared = $this->with( BootstrapFile::class )->read_declarations( $plugin_root );
+		} catch ( \RuntimeException $exception ) {
+			$this->warning( $exception->getMessage() );
+			$declared = array();
+		}
+
+		return \array_values(
+			\array_filter(
+				$this->resolved,
+				static fn ( string $name ): bool => ! isset( $declared[ $namespace . '\\' . Copier::get_relative_class( $registry[ $name ]['source'] ) ] )
+			)
+		);
 	}
 
 	/**

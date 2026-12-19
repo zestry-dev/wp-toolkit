@@ -48,6 +48,10 @@ final class MakeDebugSection extends MakeCommand {
 	 * : Skip every prompt: overwrite an existing file, and add the `site-health`
 	 * module when the plugin has none.
 	 *
+	 * [--layer=<name>]
+	 * : Write the section into a layer's folder instead, such as
+	 * `extras/resources/debug-sections/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate resources/debug-sections/status.php.

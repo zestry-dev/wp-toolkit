@@ -16,8 +16,6 @@ namespace Zestry\WPToolkit\DevTools\Make;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\DevTools\Abstracts\MakeCommand;
-use Zestry\WPToolkit\DevTools\ConsumerPlugin;
-use Zestry\WPToolkit\DevTools\ZestryConfig;
 
 /**
  * `wp zt make rule <name>`: generates a validation rule of the plugin's own.
@@ -46,6 +44,10 @@ final class MakeRule extends MakeCommand {
 	 *
 	 * [--yes]
 	 * : Overwrite an existing rule without asking, for an unattended run.
+	 *
+	 * [--layer=<name>]
+	 * : Write the rule into a layer's `lib/Rules/`, under the layer's namespace,
+	 * such as `Acme\Plugin\Extras\Rules`. `wp zt make layer` sets the layer up.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -123,8 +125,7 @@ final class MakeRule extends MakeCommand {
 	 * @return string
 	 */
 	private function get_rule_namespace( array $segments ): string {
-		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
-		$namespace = \rtrim( $config['namespace'], '\\' ) . '\\Rules';
+		$namespace = $this->get_own_namespace() . '\\Rules';
 
 		foreach ( $segments as $segment ) {
 			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {

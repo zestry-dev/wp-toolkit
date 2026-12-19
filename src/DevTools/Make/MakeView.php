@@ -45,6 +45,10 @@ final class MakeView extends MakeCommand {
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
+	 * [--layer=<name>]
+	 * : Write the template into a layer's folder instead, such as
+	 * `extras/resources/views/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Rendered with $views->render( 'emails/receipt', array( ... ) ).

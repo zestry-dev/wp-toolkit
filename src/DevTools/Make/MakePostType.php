@@ -61,6 +61,10 @@ final class MakePostType extends MakeCommand {
 	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
 	 * file stubs only the methods that class leaves abstract.
 	 *
+	 * [--layer=<name>]
+	 * : Write the post type into a layer's folder instead, such as
+	 * `extras/resources/post-types/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate a post type, prompting only for the plural name.

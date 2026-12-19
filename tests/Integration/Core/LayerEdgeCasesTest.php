@@ -570,14 +570,14 @@ final class LayerEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_later_layer_may_add_a_file_an_earlier_one_removed(): void {
 		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/x/a.php', '<?php' );
 
 		$layers = $this->apply_two(
 			array( 'remove' => array( 'resources/x/a.php' ) ),
 			array()
 		);
 
-		$this->assertSame( array( 'a.php' => $this->plugin_dir . '/agency/resources/x/a.php' ), $layers->find_files( 'resources/x' ) );
+		$this->assertSame( array( 'a.php' => $this->plugin_dir . '/second/resources/x/a.php' ), $layers->find_files( 'resources/x' ) );
 	}
 
 	public function test_removing_a_file_an_earlier_layer_removed_throws(): void {
@@ -589,14 +589,14 @@ final class LayerEdgeCasesTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'The layer `agency` lists resources/x/a.php under `paths.remove`, but no earlier layer has that file.' );
+		$this->expectExceptionMessage( 'The layer `second` lists resources/x/a.php under `paths.remove`, but no earlier layer has that file.' );
 
 		$layers->find_files( 'resources/x' );
 	}
 
 	public function test_overriding_a_file_an_earlier_layer_removed_throws(): void {
 		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/x/a.php', '<?php' );
 
 		$layers = $this->apply_two(
 			array( 'remove' => array( 'resources/x/a.php' ) ),
@@ -604,7 +604,7 @@ final class LayerEdgeCasesTest extends TestCase {
 		);
 
 		$this->expectException( DiscoveryException::class );
-		$this->expectExceptionMessage( 'The layer `agency` lists resources/x/a.php under `paths.override`, but no earlier layer has that file.' );
+		$this->expectExceptionMessage( 'The layer `second` lists resources/x/a.php under `paths.override`, but no earlier layer has that file.' );
 
 		$layers->find_files( 'resources/x' );
 	}
@@ -614,16 +614,16 @@ final class LayerEdgeCasesTest extends TestCase {
 	 */
 	public function test_a_layer_overrides_a_file_only_an_earlier_layer_has(): void {
 		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/x/a.php', '<?php' );
 
 		$layers = $this->apply_two( array(), array( 'override' => array( 'resources/x/a.php' ) ) );
 
-		$this->assertSame( array( 'a.php' => $this->plugin_dir . '/agency/resources/x/a.php' ), $layers->find_files( 'resources/x' ) );
+		$this->assertSame( array( 'a.php' => $this->plugin_dir . '/second/resources/x/a.php' ), $layers->find_files( 'resources/x' ) );
 	}
 
 	public function test_a_layer_removes_a_file_only_an_earlier_layer_has(): void {
 		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
-		mkdir( $this->plugin_dir . '/agency' );
+		mkdir( $this->plugin_dir . '/second' );
 
 		$layers = $this->apply_two( array(), array( 'remove' => array( 'resources/x/a.php' ) ) );
 
@@ -636,16 +636,16 @@ final class LayerEdgeCasesTest extends TestCase {
 	public function test_the_higher_priority_override_wins_whatever_the_call_order(): void {
 		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
 		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/x/a.php', '<?php' );
 
 		$override = static fn (): array => array( 'paths' => array( 'override' => array( 'resources/x/a.php' ) ) );
 
 		$this->plugin
 			->add_layer( 'extras', $this->plugin_dir . '/extras', $override, priority: 20 )
-			->add_layer( 'agency', $this->plugin_dir . '/agency', $override, priority: 5 )
+			->add_layer( 'second', $this->plugin_dir . '/second', $override, priority: 5 )
 			->run();
 
-		$this->assertSame( array( 'base', 'agency', 'extras' ), array_keys( $this->plugin->get_layers()->get_applied() ) );
+		$this->assertSame( array( 'base', 'second', 'extras' ), array_keys( $this->plugin->get_layers()->get_applied() ) );
 		$this->assertSame( $this->plugin_dir . '/extras/resources/x/a.php', $this->plugin->get_layers()->locate( 'resources/x/a.php' ) );
 	}
 
@@ -654,14 +654,14 @@ final class LayerEdgeCasesTest extends TestCase {
 	 */
 	public function test_two_layers_adding_one_new_file_collide(): void {
 		$this->write_plugin_file( 'extras/resources/x/a.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/x/a.php', '<?php' );
 
 		$layers = $this->apply_two( array(), array() );
 
 		$this->expectException( DiscoveryException::class );
 		$this->expectExceptionMessage(
 			sprintf(
-				'Two layers have the file resources/x/a.php: %1$s/extras/resources/x/a.php and %1$s/agency/resources/x/a.php. To use the second, list resources/x/a.php under `paths.override` in the layer `agency`.',
+				'Two layers have the file resources/x/a.php: %1$s/extras/resources/x/a.php and %1$s/second/resources/x/a.php. To use the second, list resources/x/a.php under `paths.override` in the layer `second`.',
 				$this->plugin_dir
 			)
 		);
@@ -761,7 +761,7 @@ final class LayerEdgeCasesTest extends TestCase {
 	 * A folder only a later layer fills was not removed by this one.
 	 */
 	public function test_removing_a_folder_no_earlier_layer_fills_throws(): void {
-		$this->write_plugin_file( 'agency/resources/x/welcome/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/x/welcome/a.php', '<?php' );
 
 		$layers = $this->apply_two( array( 'remove' => array( 'resources/x/welcome' ) ), array() );
 
@@ -980,14 +980,14 @@ final class LayerEdgeCasesTest extends TestCase {
 	public function test_locate_all_keeps_a_later_copy_after_an_override(): void {
 		$this->write_plugin_file( 'resources/defaults.php', '<?php' );
 		$this->write_plugin_file( 'extras/resources/defaults.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/defaults.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/defaults.php', '<?php' );
 
 		$layers = $this->apply_two( array( 'override' => array( 'resources/defaults.php' ) ), array() );
 
 		$this->assertSame(
 			array(
 				'extras'    => $this->plugin_dir . '/extras/resources/defaults.php',
-				'agency' => $this->plugin_dir . '/agency/resources/defaults.php',
+				'second' => $this->plugin_dir . '/second/resources/defaults.php',
 			),
 			$layers->locate_all( 'resources/defaults.php' )
 		);
@@ -995,11 +995,11 @@ final class LayerEdgeCasesTest extends TestCase {
 
 	public function test_locate_all_keeps_a_later_copy_after_a_remove(): void {
 		$this->write_plugin_file( 'resources/defaults.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/defaults.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/defaults.php', '<?php' );
 
 		$layers = $this->apply_two( array( 'remove' => array( 'resources/defaults.php' ) ), array() );
 
-		$this->assertSame( array( 'agency' => $this->plugin_dir . '/agency/resources/defaults.php' ), $layers->locate_all( 'resources/defaults.php' ) );
+		$this->assertSame( array( 'second' => $this->plugin_dir . '/second/resources/defaults.php' ), $layers->locate_all( 'resources/defaults.php' ) );
 	}
 
 	/**
@@ -1452,30 +1452,30 @@ final class LayerEdgeCasesTest extends TestCase {
 	 * Two layers naming the same override is one override, not a class replacing itself.
 	 */
 	public function test_two_layers_with_one_module_override_build_it(): void {
-		mkdir( $this->plugin_dir . '/agency' );
-		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
-		$override = static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) );
+		mkdir( $this->plugin_dir . '/second' );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerCustomCompiler::class . "::class );\n" );
+		$override = static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerCustomCompiler::class ) ) );
 
 		$this->plugin
 			->declare( LayerCompiler::class )
 			->add_layer( 'extras', $this->plugin_dir . '/extras', $override )
-			->add_layer( 'agency', $this->plugin_dir . '/agency', $override, null, 20 )
+			->add_layer( 'second', $this->plugin_dir . '/second', $override, null, 20 )
 			->run();
 
-		$this->assertInstanceOf( LayerExtendedCompiler::class, $this->plugin->get( LayerCompiler::class ) );
+		$this->assertInstanceOf( LayerCustomCompiler::class, $this->plugin->get( LayerCompiler::class ) );
 	}
 
 	/**
 	 * Removing the class an override points at would leave the overridden one pointing at nothing.
 	 */
 	public function test_removing_one_side_of_an_earlier_override_throws(): void {
-		mkdir( $this->plugin_dir . '/agency' );
-		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		mkdir( $this->plugin_dir . '/second' );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerCustomCompiler::class . "::class );\n" );
 
 		$this->plugin
 			->declare( LayerCompiler::class )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ) )
-			->add_layer( 'agency', $this->plugin_dir . '/agency', static fn (): array => array( 'modules' => array( 'remove' => array( LayerExtendedCompiler::class ) ) ), null, 20 );
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerCustomCompiler::class ) ) ) )
+			->add_layer( 'second', $this->plugin_dir . '/second', static fn (): array => array( 'modules' => array( 'remove' => array( LayerCustomCompiler::class ) ) ), null, 20 );
 
 		$this->expectException( ModuleException::class );
 		$this->expectExceptionMessage( 'List both under `modules.remove`, or neither.' );
@@ -1487,14 +1487,14 @@ final class LayerEdgeCasesTest extends TestCase {
 	 * Removing both sides removes the module, and the override with it.
 	 */
 	public function test_removing_both_sides_of_an_override_removes_the_module(): void {
-		mkdir( $this->plugin_dir . '/agency' );
-		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
-		$both = array( LayerCompiler::class, LayerExtendedCompiler::class );
+		mkdir( $this->plugin_dir . '/second' );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerCustomCompiler::class . "::class );\n" );
+		$both = array( LayerCompiler::class, LayerCustomCompiler::class );
 
 		$this->plugin
 			->declare( LayerCompiler::class )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ) )
-			->add_layer( 'agency', $this->plugin_dir . '/agency', static fn (): array => array( 'modules' => array( 'remove' => $both ) ), null, 20 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerCustomCompiler::class ) ) ) )
+			->add_layer( 'second', $this->plugin_dir . '/second', static fn (): array => array( 'modules' => array( 'remove' => $both ) ), null, 20 )
 			->run();
 
 		$this->expectException( ModuleException::class );
@@ -1517,14 +1517,14 @@ final class LayerEdgeCasesTest extends TestCase {
 	}
 
 	public function test_overriding_a_module_built_before_run_is_refused(): void {
-		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		$this->write_plugin_file( 'extras/bootstrap.php', "<?php\nreturn array( \\" . LayerCustomCompiler::class . "::class );\n" );
 		$this->plugin->declare( LayerCompiler::class );
 		$this->plugin->get( LayerCompiler::class );
 
 		$this->expectException( ModuleException::class );
 		$this->expectExceptionMessage( 'which is already built' );
 
-		$this->apply_extras( static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ) );
+		$this->apply_extras( static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerCustomCompiler::class ) ) ) );
 	}
 
 	/**
@@ -1784,14 +1784,14 @@ final class LayerEdgeCasesTest extends TestCase {
 	}
 
 	/**
-	 * Adds `extras` and then `agency`, with the `paths` lists of each, and runs the plugin.
+	 * Adds `extras` and then `second`, with the `paths` lists of each, and runs the plugin.
 	 *
 	 * @param array<string, string[]> $extras    Extras's `paths`.
-	 * @param array<string, string[]> $agency Agency's `paths`.
+	 * @param array<string, string[]> $second The second layer's `paths`.
 	 * @return Layers
 	 */
-	private function apply_two( array $extras, array $agency ): Layers {
-		foreach ( array( 'extras', 'agency' ) as $name ) {
+	private function apply_two( array $extras, array $second ): Layers {
+		foreach ( array( 'extras', 'second' ) as $name ) {
 			if ( ! is_dir( $this->plugin_dir . '/' . $name ) ) {
 				mkdir( $this->plugin_dir . '/' . $name );
 			}
@@ -1799,7 +1799,7 @@ final class LayerEdgeCasesTest extends TestCase {
 
 		$this->plugin
 			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => $extras ) )
-			->add_layer( 'agency', $this->plugin_dir . '/agency', static fn (): array => array( 'paths' => $agency ) )
+			->add_layer( 'second', $this->plugin_dir . '/second', static fn (): array => array( 'paths' => $second ) )
 			->run();
 
 		return $this->plugin->get_layers();

@@ -106,6 +106,11 @@ final class MakeModule extends MakeCommand {
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
+	 * [--layer=<name>]
+	 * : Write the module into a layer's `lib/Modules/`, under the layer's
+	 * namespace. The layer's `bootstrap.php` declares it. `wp zt make layer`
+	 * sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate a new module at lib/Modules/RequestLog.php (given a
@@ -232,8 +237,13 @@ final class MakeModule extends MakeCommand {
 		$devtools = $this->get_plugin()->wire( new MakeDevTools() );
 		$flags    = \array_filter( $this->devtools_flags );
 
-		$devtools->set_arguments( array( $name ), $flags );
-		$devtools->handle( array( $name ), $flags );
+		// The full class, so a layer's module keeps its layer's namespace.
+		$segments = $this->get_name_segments( $name );
+		$class    = (string) \array_pop( $segments );
+		$class    = $this->get_generated_namespace( $segments ) . '\\' . $class;
+
+		$devtools->set_arguments( array( $class ), $flags );
+		$devtools->handle( array( $class ), $flags );
 	}
 
 	/**

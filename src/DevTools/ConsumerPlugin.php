@@ -16,6 +16,8 @@ namespace Zestry\WPToolkit\DevTools;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
+use Zestry\WPToolkit\Kernel\Helpers\Str;
+use Zestry\WPToolkit\Kernel\Layers;
 
 /**
  * Locates the plugin `wp zt` should operate on.
@@ -131,5 +133,37 @@ class ConsumerPlugin extends Module {
 		$data = \get_file_data( $entry_file, array( 'RequiresWP' => 'Requires at least' ) );
 
 		return '' === $data['RequiresWP'] ? null : $data['RequiresWP'];
+	}
+
+	/**
+	 * Says why a layer cannot take files, or returns null.
+	 *
+	 * `--layer` names a folder inside the plugin, as `wp zt make layer` writes it.
+	 *
+	 * @param string $layer       The name given to `--layer`.
+	 * @param string $plugin_root Absolute path to the plugin's root directory.
+	 * @return string|null The problem, or null when the layer can take files.
+	 */
+	public function get_layer_problem( string $layer, string $plugin_root ): ?string {
+		if ( 1 !== \preg_match( Layers::NAME_PATTERN, $layer ) ) {
+			return \sprintf( '"%s" is not a layer name. Use lowercase letters and digits, with single dashes.', \esc_html( $layer ) );
+		}
+
+		if ( ! \is_dir( Str::join_path( $plugin_root, $layer ) ) ) {
+			return \sprintf( 'No %1$s/ folder here. Run `wp zt make layer %1$s` first.', $layer );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Returns the namespace of a layer's own classes: the plugin's, then the layer's name.
+	 *
+	 * @param string $plugin_namespace The plugin's namespace, from zestry.json.
+	 * @param string $layer            The layer's name.
+	 * @return string Such as `Acme\Plugin\Extras`.
+	 */
+	public function get_layer_namespace( string $plugin_namespace, string $layer ): string {
+		return \rtrim( $plugin_namespace, '\\' ) . '\\' . Str::pascal( $layer );
 	}
 }

@@ -132,30 +132,30 @@ final class LayersTest extends TestCase {
 	 * base class is never built, so its configurator does not run.
 	 */
 	public function test_modules_override_redirects_the_base_class_to_the_layers_class(): void {
-		$this->write_extras_override( LayerExtendedCompiler::class );
+		$this->write_extras_override( LayerCustomCompiler::class );
 
 		$plugin = $this->make_plugin( 'zestry-override' )
 			->declare( LayerCompiler::class )
 			->configure( LayerCompiler::class, static function (): void { $GLOBALS['zestry_layer_log'][] = 'base'; } )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerExtendedCompiler::class ) );
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerCustomCompiler::class ) );
 		$this->turn_off_debug( $plugin );
 		$plugin->run();
 
-		$this->assertInstanceOf( LayerExtendedCompiler::class, $plugin->get( LayerCompiler::class ) );
-		$this->assertSame( $plugin->get( LayerCompiler::class ), $plugin->get( LayerExtendedCompiler::class ), 'One instance, two names.' );
+		$this->assertInstanceOf( LayerCustomCompiler::class, $plugin->get( LayerCompiler::class ) );
+		$this->assertSame( $plugin->get( LayerCompiler::class ), $plugin->get( LayerCustomCompiler::class ), 'One instance, two names.' );
 		$this->assertSame( array( 'extras' ), $GLOBALS['zestry_layer_log'], 'Only the extras class is built and configured.' );
-		$this->assertInstanceOf( LayerExtendedCompiler::class, $plugin->make( LayerCompiler::class ) );
+		$this->assertInstanceOf( LayerCustomCompiler::class, $plugin->make( LayerCompiler::class ) );
 	}
 
 	public function test_an_override_under_another_hook_key_throws(): void {
-		$this->write_bootstrap( $this->plugin_dir . '/extras', array( 'init' => array( LayerExtendedCompiler::class ) ) );
+		$this->write_bootstrap( $this->plugin_dir . '/extras', array( 'init' => array( LayerCustomCompiler::class ) ) );
 
 		$plugin = $this->make_plugin( 'zestry-override' )
 			->declare( LayerCompiler::class )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerExtendedCompiler::class ) );
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerCustomCompiler::class ) );
 
 		$this->expectException( ModuleException::class );
-		$this->expectExceptionMessage( 'Declare ' . LayerExtendedCompiler::class . ' under the same hook key as ' . LayerCompiler::class . '.' );
+		$this->expectExceptionMessage( 'Declare ' . LayerCustomCompiler::class . ' under the same hook key as ' . LayerCompiler::class . '.' );
 
 		$plugin->run();
 	}
@@ -164,12 +164,12 @@ final class LayersTest extends TestCase {
 	 * In debug mode, a configurator the override leaves unused is reported.
 	 */
 	public function test_a_configurator_an_override_leaves_unused_is_reported_in_debug(): void {
-		$this->write_extras_override( LayerExtendedCompiler::class );
+		$this->write_extras_override( LayerCustomCompiler::class );
 
 		$plugin = $this->make_plugin( 'zestry-override' )
 			->declare( LayerCompiler::class )
 			->configure( LayerCompiler::class, static function (): void {} )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerExtendedCompiler::class ) );
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerCustomCompiler::class ) );
 
 		$notices = array();
 		set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- catches the notice under test.
@@ -186,7 +186,7 @@ final class LayersTest extends TestCase {
 			restore_error_handler();
 		}
 
-		$this->assertStringContainsString( LayerCompiler::class . ' is replaced by ' . LayerExtendedCompiler::class . ', so its configurator does not run.', implode( "\n", $notices ) );
+		$this->assertStringContainsString( LayerCompiler::class . ' is replaced by ' . LayerCustomCompiler::class . ', so its configurator does not run.', implode( "\n", $notices ) );
 	}
 
 	/**
@@ -211,18 +211,18 @@ final class LayersTest extends TestCase {
 	 * class resolves to now, and every name resolves to it.
 	 */
 	public function test_an_addon_override_chains_on_the_extras_override(): void {
-		$this->write_extras_override( LayerExtendedCompiler::class );
+		$this->write_extras_override( LayerCustomCompiler::class );
 		$addon = $this->make_addon( array( LayerAddonCompiler::class ) );
 
 		$plugin = $this->make_plugin( 'zestry-chain' )
 			->declare( LayerCompiler::class )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerExtendedCompiler::class ) )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerCustomCompiler::class ) )
 			->add_layer( 'addon', $addon, $this->override_config( LayerAddonCompiler::class ), null, 20 );
 		$this->turn_off_debug( $plugin );
 		$plugin->run();
 
 		$this->assertInstanceOf( LayerAddonCompiler::class, $plugin->get( LayerCompiler::class ) );
-		$this->assertSame( $plugin->get( LayerCompiler::class ), $plugin->get( LayerExtendedCompiler::class ) );
+		$this->assertSame( $plugin->get( LayerCompiler::class ), $plugin->get( LayerCustomCompiler::class ) );
 		$this->assertSame( array( 'base', 'extras', 'addon' ), array_keys( $plugin->get_layers()->get_applied() ) );
 	}
 
@@ -231,24 +231,24 @@ final class LayersTest extends TestCase {
 	 * second compiler. It is skipped, with an admin notice, and extras keeps working.
 	 */
 	public function test_an_addon_that_does_not_extend_the_current_class_is_skipped_with_a_notice(): void {
-		$this->write_extras_override( LayerExtendedCompiler::class );
+		$this->write_extras_override( LayerCustomCompiler::class );
 		$addon = $this->make_addon( array( LayerOtherCompiler::class ) );
 
 		$plugin = $this->make_plugin( 'zestry-skip-addon' )
 			->declare( LayerCompiler::class )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerExtendedCompiler::class ) )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerCustomCompiler::class ) )
 			->add_layer( 'other', $addon, $this->override_config( LayerOtherCompiler::class ), null, 20 );
 		$this->turn_off_debug( $plugin );
 		$plugin->run();
 
 		$this->assertSame( array( 'base', 'extras' ), array_keys( $plugin->get_layers()->get_applied() ) );
-		$this->assertInstanceOf( LayerExtendedCompiler::class, $plugin->get( LayerCompiler::class ) );
+		$this->assertInstanceOf( LayerCustomCompiler::class, $plugin->get( LayerCompiler::class ) );
 
 		$skipped = $plugin->get_layers()->get_skipped();
 
 		$this->assertCount( 1, $skipped );
 		$this->assertSame( 'other', $skipped[0]['name'] );
-		$this->assertStringContainsString( LayerOtherCompiler::class . ' does not extend ' . LayerExtendedCompiler::class, $skipped[0]['reason'] );
+		$this->assertStringContainsString( LayerOtherCompiler::class . ' does not extend ' . LayerCustomCompiler::class, $skipped[0]['reason'] );
 
 		$this->log_in_as_administrator();
 		$this->expectOutputRegex( '/Zestry Test: the add-on layer &quot;other&quot; was not loaded\./' );
@@ -274,19 +274,19 @@ final class LayersTest extends TestCase {
 	 * override would otherwise fail its check because of the add-on.
 	 */
 	public function test_an_addon_cannot_change_what_the_plugins_own_layer_overrides_after_it(): void {
-		$this->write_extras_override( LayerExtendedCompiler::class );
+		$this->write_extras_override( LayerCustomCompiler::class );
 		$addon = $this->make_addon( array( LayerOtherCompiler::class ) );
 
 		$plugin = $this->make_plugin( 'zestry-before-extras' )
 			->declare( LayerCompiler::class )
-			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerExtendedCompiler::class ) )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', $this->override_config( LayerCustomCompiler::class ) )
 			->add_layer( 'early', $addon, $this->override_config( LayerOtherCompiler::class ), null, 5 );
 		$this->turn_off_debug( $plugin );
 		$plugin->run();
 
 		$this->assertSame( array( 'base', 'extras' ), array_keys( $plugin->get_layers()->get_applied() ) );
 		$this->assertStringContainsString( 'which the layer `extras` of the plugin itself overrides after it', $plugin->get_layers()->get_skipped()[0]['reason'] );
-		$this->assertInstanceOf( LayerExtendedCompiler::class, $plugin->get( LayerCompiler::class ) );
+		$this->assertInstanceOf( LayerCustomCompiler::class, $plugin->get( LayerCompiler::class ) );
 	}
 
 	public function test_layers_apply_by_priority_and_ties_keep_the_order_they_were_added_in(): void {
@@ -540,12 +540,12 @@ class LayerCompiler extends Module {}
 /**
  * Extras's replacement, extending the base module.
  */
-class LayerExtendedCompiler extends LayerCompiler {}
+class LayerCustomCompiler extends LayerCompiler {}
 
 /**
  * An add-on's replacement, extending extras's.
  */
-class LayerAddonCompiler extends LayerExtendedCompiler {}
+class LayerAddonCompiler extends LayerCustomCompiler {}
 
 /**
  * An add-on's replacement that extends only the base module.

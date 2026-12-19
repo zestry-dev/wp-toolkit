@@ -16,6 +16,7 @@ namespace Zestry\WPToolkit\DevTools\Abstracts;
 \defined( 'ABSPATH' ) || exit;
 
 use Zestry\WPToolkit\Kernel\Helpers\Str;
+use Zestry\WPToolkit\Kernel\Layers;
 use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
 use Zestry\WPToolkit\DevTools\BootstrapFile;
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
@@ -62,6 +63,13 @@ abstract class MakeCommand extends Command {
 	 * @var array<string, string>
 	 */
 	private array $parse_errors = array();
+
+	/**
+	 * The layer the file goes into, from `--layer`, or null for the plugin itself.
+	 *
+	 * @var string|null
+	 */
+	private ?string $layer = null;
 
 	/**
 	 * Generate a new file from this type's stub.
@@ -131,6 +139,13 @@ abstract class MakeCommand extends Command {
 			return;
 		}
 
+		$problem = $this->set_layer( $assoc_args, $plugin_root );
+
+		if ( null !== $problem ) {
+			$this->error( $problem );
+			return;
+		}
+
 		/*
 		 * A stub imports from two namespaces. `namespace` is the plugin's own, and `copied`
 		 * adds the `Core/` segment where toolkit source landed. `Copier` owns that segment,
@@ -191,7 +206,7 @@ abstract class MakeCommand extends Command {
 			return;
 		}
 
-		$relative_path = $this->get_destination_path( $dir, $name );
+		$relative_path = ( null === $this->layer ? '' : $this->layer . '/' ) . $this->get_destination_path( $dir, $name );
 		$destination   = Str::join_path( $plugin_root, $relative_path );
 
 		try {
@@ -317,8 +332,12 @@ abstract class MakeCommand extends Command {
 		// module is declared under the namespace it declares.
 		$class = $this->get_generated_namespace( $segments ) . '\\' . $class_name;
 
-		if ( ! $this->with( BootstrapFile::class )->exists( $plugin_root ) ) {
-			$this->log( \sprintf( 'No bootstrap.php found. Declare `%s` in bootstrap.php so the plugin builds it.', $class ) );
+		// A layer's modules are declared in the layer's own bootstrap.php.
+		$target = $this->get_target_root( $plugin_root );
+		$file   = null === $this->layer ? 'bootstrap.php' : $this->layer . '/bootstrap.php';
+
+		if ( ! $this->with( BootstrapFile::class )->exists( $target ) ) {
+			$this->log( \sprintf( 'No %1$s found. Declare `%2$s` in %1$s so the plugin builds it.', $file, $class ) );
 
 			return;
 		}
@@ -329,7 +348,7 @@ abstract class MakeCommand extends Command {
 		 * and logs the reason. Declaring the class is one edit once the file parses.
 		 */
 		if ( array() !== $this->get_parse_errors() ) {
-			$this->log( \sprintf( '`%s` is not declared: the generated file does not parse yet. Fix the file, then declare the class in bootstrap.php.', $class ) );
+			$this->log( \sprintf( '`%1$s` is not declared: the generated file does not parse yet. Fix the file, then declare the class in %2$s.', $class, $file ) );
 
 			return;
 		}
@@ -344,7 +363,7 @@ abstract class MakeCommand extends Command {
 			? "\t// '" . $this->with( RuntimePlugin::class )->get_loaded_hook( $plugin_root ) . "' => array( " . $class_name . "::class ),\n"
 			: null;
 
-		$result = $this->with( BootstrapFile::class )->declare_module( $plugin_root, $class, $hint, $hook );
+		$result = $this->with( BootstrapFile::class )->declare_module( $target, $class, $hint, $hook );
 
 		if ( DeclarationResult::Declared !== $result ) {
 			return;
@@ -352,12 +371,12 @@ abstract class MakeCommand extends Command {
 
 		// Format the edited file for the reason a generated file is formatted. The
 		// appended entry lands in your file and must not make your lint fail.
-		$this->with( Formatter::class )->format( $plugin_root, array( \rtrim( $plugin_root, '/\\' ) . '/bootstrap.php' ) );
+		$this->with( Formatter::class )->format( $plugin_root, array( \rtrim( $target, '/\\' ) . '/bootstrap.php' ) );
 
 		$this->log(
 			null === $hook
-				? \sprintf( 'Declared `%s` in bootstrap.php, so the plugin builds it.', $class )
-				: \sprintf( 'Declared `%s` in bootstrap.php under `%s`.', $class, $hook )
+				? \sprintf( 'Declared `%1$s` in %2$s, so the plugin builds it.', $class, $file )
+				: \sprintf( 'Declared `%1$s` in %2$s under `%3$s`.', $class, $file, $hook )
 		);
 	}
 
@@ -379,6 +398,8 @@ abstract class MakeCommand extends Command {
 	/**
 	 * The namespace a generated module belongs to, given its leading segments.
 	 *
+	 * With `--layer`, `{namespace}` is the layer's, such as `Acme\Plugin\Extras`.
+	 *
 	 * The namespace is always under `{namespace}\Modules`, because PSR-4 ties a namespace to one
 	 * directory and every module lives in one. `make module Services/Mailer`
 	 * writes `{root}/Modules/Services/Mailer.php` declaring `{namespace}\Modules\Services`.
@@ -388,8 +409,7 @@ abstract class MakeCommand extends Command {
 	 * @return string
 	 */
 	protected function get_generated_namespace( array $segments ): string {
-		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
-		$namespace = \rtrim( $config['namespace'], '\\' ) . '\\Modules';
+		$namespace = $this->get_own_namespace() . '\\Modules';
 
 		foreach ( $segments as $segment ) {
 			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {
@@ -402,6 +422,40 @@ abstract class MakeCommand extends Command {
 		}
 
 		return $namespace;
+	}
+
+	/**
+	 * The namespace a generated class starts with: the plugin's, or its layer's.
+	 *
+	 * A layer's classes live in its own `lib/`, under the plugin's namespace and
+	 * the layer's name, as `wp zt make layer` maps them.
+	 *
+	 * @return string Such as `Acme\Plugin` or `Acme\Plugin\Extras`.
+	 */
+	protected function get_own_namespace(): string {
+		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
+		$namespace = \rtrim( $config['namespace'], '\\' );
+
+		return null === $this->layer ? $namespace : $this->with( ConsumerPlugin::class )->get_layer_namespace( $namespace, $this->layer );
+	}
+
+	/**
+	 * The folder the file goes into: the plugin's, or its layer's.
+	 *
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @return string
+	 */
+	protected function get_target_root( string $plugin_root ): string {
+		return null === $this->layer ? $plugin_root : Str::join_path( $plugin_root, $this->layer );
+	}
+
+	/**
+	 * Whether this type can write into a layer with `--layer`.
+	 *
+	 * @return bool
+	 */
+	protected function supports_layers(): bool {
+		return true;
 	}
 
 	/**
@@ -826,7 +880,7 @@ abstract class MakeCommand extends Command {
 		}
 
 		try {
-			$parent = $this->with( ParentClass::class )->resolve( $requested, $root );
+			$parent = $this->resolve_parent( $requested, $root );
 
 			$this->with( ParentClass::class )->assert_usable( $parent, Copier::get_target_namespace( $root ) . '\\' . $base );
 		} catch ( \InvalidArgumentException $exception ) {
@@ -849,6 +903,58 @@ abstract class MakeCommand extends Command {
 			'abstract_methods' => $methods,
 			'type'             => static::get_type(),
 		);
+	}
+
+	/**
+	 * Read `--layer`, and say why it cannot be used.
+	 *
+	 * The layer is a folder inside the plugin, as `wp zt make layer` writes it.
+	 * `base` names the plugin itself.
+	 *
+	 * @param array  $assoc_args  WP-CLI's named arguments.
+	 * @param string $plugin_root Absolute path to the consuming plugin's root.
+	 * @return string|null The problem, or null when the flag is usable or absent.
+	 */
+	private function set_layer( array $assoc_args, string $plugin_root ): ?string {
+		$this->layer = null;
+
+		if ( ! isset( $assoc_args['layer'] ) || Layers::BASE === $assoc_args['layer'] ) {
+			return null;
+		}
+
+		$layer = (string) $assoc_args['layer'];
+
+		if ( ! $this->supports_layers() ) {
+			return \sprintf( '`make %s` writes nothing a layer holds, so it takes no --layer.', static::get_type() );
+		}
+
+		$problem = $this->with( ConsumerPlugin::class )->get_layer_problem( $layer, $plugin_root );
+
+		if ( null === $problem ) {
+			$this->layer = $layer;
+		}
+
+		return $problem;
+	}
+
+	/**
+	 * Find the class `--extends` names, in the layer's namespace first.
+	 *
+	 * @param string $requested The value given for --extends.
+	 * @param string $root      The plugin's namespace root.
+	 * @return string The class name.
+	 * @throws \InvalidArgumentException When no class answers to the name.
+	 */
+	private function resolve_parent( string $requested, string $root ): string {
+		if ( null !== $this->layer ) {
+			try {
+				return $this->with( ParentClass::class )->resolve( $requested, $this->get_own_namespace() );
+			} catch ( \InvalidArgumentException $exception ) {
+				unset( $exception );
+			}
+		}
+
+		return $this->with( ParentClass::class )->resolve( $requested, $root );
 	}
 
 	/**

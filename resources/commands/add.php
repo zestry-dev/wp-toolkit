@@ -87,6 +87,14 @@ return new class() extends AddCommand {
 	 * edits to its files. Asks first. Its dependencies are replaced with it; to
 	 * replace one on its own, name it alone.
 	 *
+	 * [--layer=<name>]
+	 * : Declare the modules in a layer's `bootstrap.php`, such as
+	 * `extras/bootstrap.php`, so only that layer builds them. The files still go
+	 * into `lib/Core/`.
+	 *
+	 * A module the plugin's own `bootstrap.php` declares stays there. `add queue`
+	 * writes the table's migration into the layer's own migrations.
+	 *
 	 * [--yes]
 	 * : Answer the `--force` confirmation affirmatively, for an unattended run.
 	 *
@@ -110,6 +118,12 @@ return new class() extends AddCommand {
 	 *     $ wp zt add cli
 	 *     Skipped cli (already present)
 	 *     `wp zt update` brings what is already present up to date, and `--force` replaces it.
+	 *     Success: Done.
+	 *
+	 *     # Let only the extras layer build the queue.
+	 *     $ wp zt add queue --layer=extras
+	 *     Added queue
+	 *     Declared in extras/bootstrap.php: queue
 	 *     Success: Done.
 	 *
 	 *     # Put it back the way the toolkit writes it.

@@ -88,6 +88,10 @@ final class MakeField extends MakeCommand {
 	 * : Skip every prompt. Use the default object type and subtypes, overwrite
 	 * an existing file, and add the `fields` module if it is missing.
 	 *
+	 * [--layer=<name>]
+	 * : Write the field into a layer's folder instead, such as
+	 * `extras/resources/fields/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate a rating on the book post type, prompting for both.

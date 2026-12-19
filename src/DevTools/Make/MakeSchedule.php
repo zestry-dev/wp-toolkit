@@ -55,6 +55,10 @@ final class MakeSchedule extends MakeCommand {
 	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
 	 * file stubs only the methods that class leaves abstract.
 	 *
+	 * [--layer=<name>]
+	 * : Write the schedule into a layer's folder instead, such as
+	 * `extras/resources/schedules/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate a daily cron schedule at resources/schedules/cleanup.php.

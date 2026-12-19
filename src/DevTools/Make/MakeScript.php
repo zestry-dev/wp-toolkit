@@ -117,6 +117,10 @@ final class MakeScript extends MakeCommand {
 	 * : Overwrite an existing file without asking, and take `script` for an
 	 * omitted `--kind` rather than asking.
 	 *
+	 * [--layer=<name>]
+	 * : Write the script into a layer's `src/` instead, which the layer's own
+	 * build compiles. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # A script for an admin screen.

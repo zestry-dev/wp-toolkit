@@ -251,16 +251,16 @@ final class LayerFilesTest extends TestCase {
 	public function test_a_later_layer_overrides_what_an_earlier_one_replaced(): void {
 		$this->write_plugin_file( 'resources/a.php', '<?php' );
 		$this->write_plugin_file( 'extras/resources/a.php', '<?php' );
-		$this->write_plugin_file( 'agency/resources/a.php', '<?php' );
+		$this->write_plugin_file( 'second/resources/a.php', '<?php' );
 
 		$override = static fn (): array => array( 'paths' => array( 'override' => array( 'resources/a.php' ) ) );
 
 		$this->plugin
 			->add_layer( 'extras', $this->plugin_dir . '/extras', $override )
-			->add_layer( 'agency', $this->plugin_dir . '/agency', $override, priority: 20 )
+			->add_layer( 'second', $this->plugin_dir . '/second', $override, priority: 20 )
 			->run();
 
-		$this->assertSame( $this->plugin_dir . '/agency/resources/a.php', $this->plugin->get_layers()->locate( 'resources/a.php' ) );
+		$this->assertSame( $this->plugin_dir . '/second/resources/a.php', $this->plugin->get_layers()->locate( 'resources/a.php' ) );
 	}
 
 	/**

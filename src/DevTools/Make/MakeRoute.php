@@ -59,6 +59,10 @@ final class MakeRoute extends MakeCommand {
 	 * : Overwrite an existing file without asking and take each prompt's
 	 * default, for an unattended run.
 	 *
+	 * [--layer=<name>]
+	 * : Write the route into a layer's folder instead, such as
+	 * `extras/resources/routes/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate a REST route, prompting for method/version/pattern.

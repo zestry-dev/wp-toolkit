@@ -22,6 +22,9 @@ The file's `title()` and `screens()` say what the box is called and where it sho
 - **`[--yes]`**  
   Skip every prompt: overwrite an existing file, and add the `meta-boxes` module when the plugin has none.
 
+- **`[--layer=<name>]`**  
+  Write the meta box into a layer's folder instead, such as `extras/resources/meta-boxes/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

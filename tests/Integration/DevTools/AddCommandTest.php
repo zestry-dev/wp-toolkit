@@ -452,6 +452,60 @@ final class AddCommandTest extends TestCase {
 	}
 
 	/**
+	 * A layer declares the modules it asked for; the files still go into lib/Core/.
+	 */
+	public function test_layer_declares_the_modules_in_its_own_bootstrap(): void {
+		file_put_contents( $this->target_plugin_dir . '/bootstrap.php', "<?php\n\nreturn array(\n\tAcme\\Plugin\\Core\\Modules\\Path::class,\n);\n" );
+		mkdir( $this->target_plugin_dir . '/extras' );
+		file_put_contents( $this->target_plugin_dir . '/extras/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+
+		$this->run_add( array( 'rest-api' ), array( 'layer' => 'extras' ) );
+
+		$this->assertFileExists( $this->target_plugin_dir . '/lib/Core/Modules/RestApi/RestApi.php' );
+
+		$layer = (string) file_get_contents( $this->target_plugin_dir . '/extras/bootstrap.php' );
+		$this->assertStringContainsString( 'RestApi::class,', $layer );
+		$this->assertStringContainsString( 'Request::class,', $layer );
+
+		// The plugin declares Path already, and a module declared twice would be built twice.
+		$this->assertStringNotContainsString( 'Path::class', $layer );
+		$this->assertStringNotContainsString( 'RestApi', (string) file_get_contents( $this->target_plugin_dir . '/bootstrap.php' ) );
+		$this->assertContains( 'Declared in extras/bootstrap.php: validation, request, rest-api', $this->logged_messages() );
+	}
+
+	/**
+	 * A module already copied for the plugin is declared by the layer that asks for it.
+	 */
+	public function test_layer_declares_a_module_already_present(): void {
+		mkdir( $this->target_plugin_dir . '/extras' );
+		file_put_contents( $this->target_plugin_dir . '/extras/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+		$this->run_add( array( 'path' ) );
+
+		$this->run_add( array( 'path' ), array( 'layer' => 'extras' ) );
+
+		$this->assertStringContainsString( 'Path::class,', (string) file_get_contents( $this->target_plugin_dir . '/extras/bootstrap.php' ) );
+	}
+
+	/**
+	 * A layer's migrations are its own, so the queue table's migration goes there.
+	 */
+	public function test_layer_gets_the_queue_tables_migration(): void {
+		mkdir( $this->target_plugin_dir . '/extras' );
+
+		$this->run_add( array( 'queue' ), array( 'layer' => 'extras' ) );
+
+		$this->assertFileExists( $this->target_plugin_dir . '/extras/resources/migrations/' . AddCommand::QUEUE_TABLE_MIGRATION . '.php' );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/resources/migrations/' . AddCommand::QUEUE_TABLE_MIGRATION . '.php' );
+	}
+
+	public function test_layer_without_its_folder_is_refused(): void {
+		$this->run_add( array( 'path' ), array( 'layer' => 'extras' ) );
+
+		$this->assertSame( 'No extras/ folder here. Run `wp zt make layer extras` first.', \WP_CLI::last( 'error' )[0] );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/lib/Core/Modules/Path.php' );
+	}
+
+	/**
 	 * A commented setter hint shows an empty value of the type the setter takes.
 	 */
 	public function test_a_setter_hint_matches_the_parameter_type(): void {

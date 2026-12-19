@@ -452,6 +452,51 @@ final class MigrationsBaselineTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A layer's baseline holds the tables it names, since every layer shares the prefix.
+	 */
+	public function test_squash_a_layer_dumps_the_tables_it_names(): void {
+		$this->write_migration( '20260101000000-create-books', $this->create_books_table() );
+		$this->write_plugin_file(
+			'extras/resources/migrations/20260201000000-create-reviews.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\Migrations\\Migration;\nreturn new class extends Migration {\n    public function up(): void {\n        "
+				. $this->db_delta_body( 'reviews', array( 'id bigint(20) unsigned NOT NULL auto_increment', 'PRIMARY KEY  (id)' ) )
+				. "\n    }\n};\n"
+		);
+		$this->with_extras()->get( Migrations::class )->run_pending();
+
+		// Both layers have tables under one prefix, so the command will not guess.
+		$this->run_squash( array( 'layer' => 'extras' ) );
+		$this->assertStringContainsString( 'Name this baseline\'s tables with --tables', (string) \WP_CLI::last( 'error' )[0] );
+
+		$this->run_squash( array( 'layer' => 'extras', 'tables' => 'books,nope' ) );
+		$this->assertStringContainsString( 'No table named nope here.', (string) \WP_CLI::last( 'error' )[0] );
+
+		$this->run_squash(
+			array(
+				'layer'  => 'extras',
+				'tables' => 'reviews',
+				'yes'    => true,
+			)
+		);
+
+		$this->assertSame( 'Wrote extras/resources/migrations/baseline.php', \WP_CLI::last( 'success' )[0] );
+		$this->assertFileDoesNotExist( $this->plugin_dir . '/resources/migrations/baseline.php' );
+
+		$source = (string) file_get_contents( $this->plugin_dir . '/extras/resources/migrations/baseline.php' );
+		$this->assertStringContainsString( "\$this->get_table( 'reviews' )", $source );
+		$this->assertStringNotContainsString( 'books', $source );
+		$this->assertStringContainsString( "'20260201000000-create-reviews'", $source );
+	}
+
+	public function test_squash_refuses_a_layer_that_does_not_apply(): void {
+		$this->with_extras();
+
+		$this->run_squash( array( 'layer' => 'nope' ) );
+
+		$this->assertSame( 'No layer named "nope" applies. These do: base, extras.', \WP_CLI::last( 'error' )[0] );
+	}
+
 	public function test_squash_replaces_an_existing_baseline_rather_than_leaving_two(): void {
 		$this->write_baseline( 'baseline', '' );
 		$this->write_migration( '20260102000000-create-books', $this->create_books_table() );
@@ -469,6 +514,31 @@ final class MigrationsBaselineTest extends TestCase {
 			(string) file_get_contents( $this->plugin_dir . '/resources/migrations/baseline.php' ),
 			'The rewrite picks up the migration that ran since the last squash.'
 		);
+	}
+
+	/**
+	 * Rebuild the plugin with an `extras` layer and run it, so its layers apply.
+	 *
+	 * The toolkit modules wait for the test slug's loaded hook, so they move to this class's own.
+	 *
+	 * @return Plugin
+	 */
+	private function with_extras(): Plugin {
+		$modules = $this->get_toolkit_modules();
+
+		$modules['zestry-baseline_loaded'] = $modules['zestry-test_loaded'];
+		unset( $modules['zestry-test_loaded'] );
+
+		if ( ! is_dir( $this->plugin_dir . '/extras' ) ) {
+			mkdir( $this->plugin_dir . '/extras' );
+		}
+
+		$this->plugin = ( new Plugin( $this->entry_file, 'zestry-baseline' ) )
+			->declare_multiple( $modules )
+			->add_layer( 'extras', $this->plugin_dir . '/extras' )
+			->run();
+
+		return $this->plugin;
 	}
 
 	/**
@@ -626,6 +696,7 @@ final class MigrationsBaselineTest extends TestCase {
 		$options = $this->plugin->get( Options::class )->group( Migrations::OPTIONS_GROUP_NAME );
 
 		$options->delete( 'ran' );
+		$options->delete( 'ran:extras' );
 		$options->delete( 'running_since' );
 		$options->save();
 	}

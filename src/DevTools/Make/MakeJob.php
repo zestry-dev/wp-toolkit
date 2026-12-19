@@ -61,6 +61,10 @@ final class MakeJob extends MakeCommand {
 	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
 	 * file stubs only the methods that class leaves abstract.
 	 *
+	 * [--layer=<name>]
+	 * : Write the job into a layer's folder instead, such as
+	 * `extras/resources/jobs/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate a job at resources/jobs/send-receipt.php.

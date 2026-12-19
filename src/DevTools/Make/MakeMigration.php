@@ -56,6 +56,11 @@ final class MakeMigration extends MakeCommand {
 	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
 	 * file stubs only the methods that class leaves abstract.
 	 *
+	 * [--layer=<name>]
+	 * : Write the migration into a layer's `resources/migrations/`. A layer's
+	 * migrations run and are recorded apart from the plugin's. `wp zt make
+	 * layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     $ wp zt make migration create-books-table

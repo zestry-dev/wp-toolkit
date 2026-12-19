@@ -245,6 +245,15 @@ final class MakeTest extends MakeCommand {
 	}
 
 	/**
+	 * A layer holds none of this type's files.
+	 *
+	 * @return bool
+	 */
+	protected function supports_layers(): bool {
+		return false;
+	}
+
+	/**
 	 * Whether the name given points at JavaScript rather than PHP.
 	 *
 	 * A name is a script by its extension, whether or not the file exists. A

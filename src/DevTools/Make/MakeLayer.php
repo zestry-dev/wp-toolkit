@@ -233,6 +233,15 @@ final class MakeLayer extends MakeCommand {
 	}
 
 	/**
+	 * A layer holds none of this type's files.
+	 *
+	 * @return bool
+	 */
+	protected function supports_layers(): bool {
+		return false;
+	}
+
+	/**
 	 * Whether the plugin has a JavaScript build, which `wp zt add assets` writes.
 	 *
 	 * @param string $plugin_root Absolute path to the consuming plugin's root.
@@ -251,7 +260,7 @@ final class MakeLayer extends MakeCommand {
 	private function get_layer_namespace( string $name ): string {
 		$config = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
 
-		return \rtrim( $config['namespace'], '\\' ) . '\\' . Str::pascal( $name );
+		return $this->with( ConsumerPlugin::class )->get_layer_namespace( $config['namespace'], $name );
 	}
 
 	/**

@@ -259,12 +259,12 @@ final class LayerAddOnTest extends TestCase {
 	public function test_an_add_on_overriding_a_module_a_later_layer_removes_is_skipped(): void {
 		mkdir( $this->plugin_dir . '/extras' );
 		$addon = $this->outside_dir();
-		$this->put( $addon . '/bootstrap.php', "<?php\nreturn array( \\" . LayerExtendedCompiler::class . "::class );\n" );
+		$this->put( $addon . '/bootstrap.php', "<?php\nreturn array( \\" . LayerCustomCompiler::class . "::class );\n" );
 		$this->turn_off_plugin_debug();
 
 		$this->plugin
 			->declare( LayerCompiler::class )
-			->add_layer( 'addon', $addon, static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerExtendedCompiler::class ) ) ), null, 5 )
+			->add_layer( 'addon', $addon, static fn (): array => array( 'modules' => array( 'override' => array( LayerCompiler::class => LayerCustomCompiler::class ) ) ), null, 5 )
 			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'modules' => array( 'remove' => array( LayerCompiler::class ) ) ) )
 			->run();
 

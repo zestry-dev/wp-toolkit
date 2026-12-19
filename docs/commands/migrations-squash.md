@@ -22,7 +22,9 @@ Run the command from your plugin's directory, on a development site. The plugin 
 
 Review and commit that file like any other source file.
 
-There is one baseline, and squashing again rewrites it in place.
+There is one baseline per layer, and squashing again rewrites it in place.
+
+Each layer keeps its own migrations and its own baseline. The tables of every layer share the plugin's prefix, so the command cannot tell them apart. When more than one layer has migrations, `--tables` names the layer's own.
 
 Forgetting to squash is safe, because a migration the baseline does not name still runs. A fresh install is only slower. `--check` is how a build notices.
 
@@ -30,6 +32,12 @@ Forgetting to squash is safe, because a migration the baseline does not name sti
 
 - **`[--check]`**  
   Report whether the committed baseline still covers every migration, and exit non-zero when it does not. Reads files only and runs no query. A plugin with no baseline passes, because squashing is opt-in.
+
+- **`[--layer=<name>]`**  
+  Squash a layer's migrations into its own `resources/migrations/baseline.php`, such as `extras`. Without it, the command squashes the plugin's own.
+
+- **`[--tables=<names>]`**  
+  The tables the baseline creates, by their name without any prefix, such as `books,authors`. Required when more than one layer has migrations. Without it, the baseline creates every table with the plugin's prefix.
 
 - **`[--yes]`**  
   Replace an existing baseline without asking, for an unattended run.
@@ -41,6 +49,11 @@ Forgetting to squash is safe, because a migration the baseline does not name sti
 $ wp zt migrations squash
 Dumped 3 tables. 12 migrations are now subsumed.
 Success: Wrote resources/migrations/baseline.php
+
+# Squash a layer's migrations, which created one table.
+$ wp zt migrations squash --layer=extras --tables=reports
+Dumped 1 table. 4 migrations are now subsumed.
+Success: Wrote extras/resources/migrations/baseline.php
 
 # Fail a build when the committed baseline has fallen behind.
 $ wp zt migrations squash --check

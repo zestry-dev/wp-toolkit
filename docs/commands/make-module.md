@@ -55,6 +55,9 @@ The command writes the module to your own `lib/Modules/` directory, which `wp zt
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.
 
+- **`[--layer=<name>]`**  
+  Write the module into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

@@ -47,6 +47,10 @@ final class MakeHealthCheck extends MakeCommand {
 	 * : Skip every prompt: overwrite an existing file, and add the `site-health`
 	 * module when the plugin has none.
 	 *
+	 * [--layer=<name>]
+	 * : Write the check into a layer's folder instead, such as
+	 * `extras/resources/health-checks/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate resources/health-checks/api-key.php.

@@ -65,6 +65,11 @@ final class MakeAbstract extends MakeCommand {
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
+	 * [--layer=<name>]
+	 * : Write the class into a layer's `lib/Abstracts/`, under the layer's
+	 * namespace, such as `Acme\Plugin\Extras\Abstracts`. `wp zt make layer` sets
+	 * the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # An abstract every post type file will extend.
@@ -271,8 +276,7 @@ final class MakeAbstract extends MakeCommand {
 	 * @return string
 	 */
 	private function get_abstract_namespace( array $segments ): string {
-		$config    = $this->with( ZestryConfig::class )->read( $this->with( ConsumerPlugin::class )->get_plugin_root() );
-		$namespace = \rtrim( $config['namespace'], '\\' ) . '\\Abstracts';
+		$namespace = $this->get_own_namespace() . '\\Abstracts';
 
 		foreach ( $segments as $segment ) {
 			if ( 1 !== \preg_match( '/^[A-Za-z_][A-Za-z0-9_]*$/', $segment ) ) {

@@ -194,6 +194,15 @@ final class MakeDevTools extends MakeCommand {
 	}
 
 	/**
+	 * A layer holds none of this type's files.
+	 *
+	 * @return bool
+	 */
+	protected function supports_layers(): bool {
+		return false;
+	}
+
+	/**
 	 * The module a name means, and the tooling class and file that mirror it.
 	 *
 	 * @param string $name The module, as given.

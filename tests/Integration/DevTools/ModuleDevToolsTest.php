@@ -11,6 +11,7 @@ use Zestry\WPToolkit\DevTools\Make\MakeDevTools;
 use Zestry\WPToolkit\DevTools\Make\MakeLayer;
 use Zestry\WPToolkit\DevTools\Tooling;
 use Zestry\WPToolkit\DevTools\Make\MakeModule;
+use Zestry\WPToolkit\DevTools\Make\MakePage;
 use Zestry\WPToolkit\DevTools\Make\MakeRoute;
 use Zestry\WPToolkit\DevTools\Make\MakeSchedule;
 use Zestry\WPToolkit\DevTools\MakeCommands;
@@ -833,6 +834,82 @@ final class ModuleDevToolsTest extends TestCase {
 
 		$this->assertSame( $original, (string) file_get_contents( $this->target_dir . '/' . DevToolsMap::CONFIG_FILE ) );
 		$this->assertStringContainsString( 'so the new class is not used', implode( "\n", $this->logged() ) );
+	}
+
+	/**
+	 * `--layer` writes into the layer's folder, as the plugin's layout mirrors there.
+	 */
+	public function test_make_with_a_layer_writes_into_its_folder(): void {
+		mkdir( $this->target_dir . '/extras' );
+
+		$this->run_make( new MakeRoute(), 'get-report', array( 'layer' => 'extras' ) );
+
+		$this->assertFileExists( $this->target_dir . '/extras/resources/routes/get-report.php' );
+		$this->assertFileDoesNotExist( $this->target_dir . '/resources/routes/get-report.php' );
+		$this->assertSame( 'Created extras/resources/routes/get-report.php', \WP_CLI::last( 'success' )[0] );
+	}
+
+	/**
+	 * A layer's module takes the layer's namespace, and the layer's bootstrap.php declares it.
+	 */
+	public function test_make_module_with_a_layer_declares_it_in_the_layer(): void {
+		mkdir( $this->target_dir . '/extras' );
+		file_put_contents( $this->target_dir . '/extras/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+		file_put_contents( $this->target_dir . '/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+
+		$this->run_make( new MakeModule(), 'Reports', array( 'yes' => false, 'layer' => 'extras', 'with-devtools' => true ) );
+
+		$this->assertStringContainsString(
+			'namespace Acme\\Plugin\\Extras\\Modules;',
+			(string) file_get_contents( $this->target_dir . '/extras/lib/Modules/Reports.php' )
+		);
+		$this->assertStringContainsString( 'Reports::class', (string) file_get_contents( $this->target_dir . '/extras/bootstrap.php' ) );
+		$this->assertSame( "<?php\n\nreturn array(\n);\n", (string) file_get_contents( $this->target_dir . '/bootstrap.php' ) );
+
+		// The tooling mirrors the layer's class, as `make devtools` does for any class.
+		$this->assertFileExists( $this->target_dir . '/dev-tools/Extras/Modules/ReportsDevTools.php' );
+	}
+
+	/**
+	 * A page's template goes into the layer with it.
+	 */
+	public function test_make_page_with_a_layer_writes_its_template_there(): void {
+		mkdir( $this->target_dir . '/extras' );
+
+		$this->run_make( new MakePage(), 'reports', array( 'yes' => false, 'layer' => 'extras' ) );
+
+		$this->assertFileExists( $this->target_dir . '/extras/resources/admin-pages/reports.php' );
+		$this->assertFileExists( $this->target_dir . '/extras/resources/views/admin-pages/reports.php' );
+		$this->assertFileDoesNotExist( $this->target_dir . '/resources/views/admin-pages/reports.php' );
+	}
+
+	public function test_make_with_a_layer_that_has_no_folder_is_refused(): void {
+		$this->run_make( new MakeRoute(), 'get-report', array( 'layer' => 'extras' ) );
+
+		$this->assertSame( 'No extras/ folder here. Run `wp zt make layer extras` first.', $this->last_call()[1] );
+		$this->assertDirectoryDoesNotExist( $this->target_dir . '/resources' );
+	}
+
+	/**
+	 * A test, a tooling class or a layer is the plugin's own, never a layer's.
+	 */
+	public function test_types_a_layer_cannot_hold_refuse_the_flag(): void {
+		mkdir( $this->target_dir . '/extras' );
+
+		foreach ( array( new MakeDevTools(), new MakeLayer() ) as $command ) {
+			$this->run_make( $command, 'reports', array( 'layer' => 'extras' ) );
+
+			$this->assertStringContainsString( 'so it takes no --layer', (string) $this->last_call()[1] );
+		}
+	}
+
+	/**
+	 * `--layer=base` names the plugin itself.
+	 */
+	public function test_the_base_layer_is_the_plugin(): void {
+		$this->run_make( new MakeRoute(), 'get-report', array( 'layer' => 'base' ) );
+
+		$this->assertFileExists( $this->target_dir . '/resources/routes/get-report.php' );
 	}
 
 	/**

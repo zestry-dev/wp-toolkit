@@ -21,6 +21,9 @@ Needs the `views` module: `wp zt add views`. `wp zt add admin-pages` adds it too
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.
 
+- **`[--layer=<name>]`**  
+  Write the template into a layer's folder instead, such as `extras/resources/views/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

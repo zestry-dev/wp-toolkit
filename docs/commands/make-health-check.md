@@ -22,6 +22,9 @@ A health check is one test on the Status tab of Site Health, under Tools. The fi
 - **`[--yes]`**  
   Skip every prompt: overwrite an existing file, and add the `site-health` module when the plugin has none.
 
+- **`[--layer=<name>]`**  
+  Write the check into a layer's folder instead, such as `extras/resources/health-checks/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

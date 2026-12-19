@@ -91,6 +91,10 @@ final class MakePage extends MakeCommand {
 	 * `EntityField`. A bare name is looked for in your `Abstracts` namespace. The
 	 * file stubs only the methods that class leaves abstract.
 	 *
+	 * [--layer=<name>]
+	 * : Write the page and its template into a layer's folder instead, such as
+	 * `extras/resources/admin-pages/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate an admin page and the template it renders.
@@ -134,9 +138,11 @@ final class MakePage extends MakeCommand {
 			return;
 		}
 
-		$root     = \rtrim( $plugin_root, '/\\' );
+		// The template goes beside the page, into its layer when it has one.
+		$root     = \rtrim( $this->get_target_root( $plugin_root ), '/\\' );
 		$relative = $this->views_dir . '/admin-pages/' . $name . '.php';
 		$target   = $root . '/' . $relative;
+		$relative = \ltrim( \substr( $root, \strlen( \rtrim( $plugin_root, '/\\' ) ) ) . '/' . $relative, '/' );
 
 		if ( \file_exists( $target ) ) {
 			$this->log( $relative . ' already exists -- left as it is.' );

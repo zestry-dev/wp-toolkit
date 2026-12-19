@@ -19,6 +19,9 @@ WordPress has no hook for "this plugin was updated". The handler compares your `
 - **`[--yes]`**  
   Overwrite an existing file without asking, for an unattended run.
 
+- **`[--layer=<name>]`**  
+  Write the class into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

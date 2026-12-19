@@ -131,6 +131,10 @@ final class MakeBlock extends MakeCommand {
 	 * `--dynamic` and `--view` rather than asking. The defaults give a static
 	 * block with no front-end script. Pass those flags to choose otherwise.
 	 *
+	 * [--layer=<name>]
+	 * : Write the block into a layer's `src/blocks/` instead, which the layer's
+	 * own build compiles. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Neither flag given, so both are asked for. A run with no terminal

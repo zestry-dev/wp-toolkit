@@ -43,6 +43,11 @@ final class MakeUpdateHandler extends MakeCommand {
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.
 	 *
+	 * [--layer=<name>]
+	 * : Write the class into a layer's `lib/Modules/`, under the layer's
+	 * namespace. The layer's `bootstrap.php` declares it. `wp zt make layer`
+	 * sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate lib/Modules/Update.php and declare it.

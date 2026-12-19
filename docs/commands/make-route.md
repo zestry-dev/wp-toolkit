@@ -32,6 +32,9 @@ Needs the `rest-api` module. If the plugin has none, the command offers to add i
 - **`[--yes]`**  
   Overwrite an existing file without asking and take each prompt's default, for an unattended run.
 
+- **`[--layer=<name>]`**  
+  Write the route into a layer's folder instead, such as `extras/resources/routes/`. `wp zt make layer` sets the layer up.
+
 > [!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
 >

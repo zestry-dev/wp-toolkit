@@ -47,6 +47,10 @@ final class MakeMetaBox extends MakeCommand {
 	 * : Skip every prompt: overwrite an existing file, and add the `meta-boxes`
 	 * module when the plugin has none.
 	 *
+	 * [--layer=<name>]
+	 * : Write the meta box into a layer's folder instead, such as
+	 * `extras/resources/meta-boxes/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate resources/meta-boxes/book-details.php.

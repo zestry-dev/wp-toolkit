@@ -11,6 +11,7 @@ declare( strict_types=1 );
 
 use Zestry\WPToolkit\DevTools\ConsumerPlugin;
 use Zestry\WPToolkit\DevTools\RuntimePlugin;
+use Zestry\WPToolkit\Kernel\Layers;
 use Zestry\WPToolkit\Modules\CLI\Command;
 use Zestry\WPToolkit\Modules\DB;
 use Zestry\WPToolkit\Modules\Migrations\Baseline;
@@ -62,6 +63,20 @@ return new class() extends Command {
 	private string $slug = '';
 
 	/**
+	 * The layer whose migrations this squashes, `base` for the plugin's own.
+	 *
+	 * @var string
+	 */
+	private string $layer = Layers::BASE;
+
+	/**
+	 * The local names of the tables the baseline creates, or null for every table.
+	 *
+	 * @var string[]|null
+	 */
+	private ?array $tables = null;
+
+	/**
 	 * Write a baseline: one migration that creates the schema all the others
 	 * build up to.
 	 *
@@ -89,7 +104,12 @@ return new class() extends Command {
 	 *
 	 * Review and commit that file like any other source file.
 	 *
-	 * There is one baseline, and squashing again rewrites it in place.
+	 * There is one baseline per layer, and squashing again rewrites it in place.
+	 *
+	 * Each layer keeps its own migrations and its own baseline. The tables of
+	 * every layer share the plugin's prefix, so the command cannot tell them
+	 * apart. When more than one layer has migrations, `--tables` names the
+	 * layer's own.
 	 *
 	 * Forgetting to squash is safe, because a migration the baseline does not
 	 * name still runs. A fresh install is only slower. `--check` is how a build
@@ -102,6 +122,15 @@ return new class() extends Command {
 	 * exit non-zero when it does not. Reads files only and runs no query. A
 	 * plugin with no baseline passes, because squashing is opt-in.
 	 *
+	 * [--layer=<name>]
+	 * : Squash a layer's migrations into its own `resources/migrations/baseline.php`,
+	 * such as `extras`. Without it, the command squashes the plugin's own.
+	 *
+	 * [--tables=<names>]
+	 * : The tables the baseline creates, by their name without any prefix, such
+	 * as `books,authors`. Required when more than one layer has migrations.
+	 * Without it, the baseline creates every table with the plugin's prefix.
+	 *
 	 * [--yes]
 	 * : Replace an existing baseline without asking, for an unattended run.
 	 *
@@ -111,6 +140,11 @@ return new class() extends Command {
 	 *     $ wp zt migrations squash
 	 *     Dumped 3 tables. 12 migrations are now subsumed.
 	 *     Success: Wrote resources/migrations/baseline.php
+	 *
+	 *     # Squash a layer's migrations, which created one table.
+	 *     $ wp zt migrations squash --layer=extras --tables=reports
+	 *     Dumped 1 table. 4 migrations are now subsumed.
+	 *     Success: Wrote extras/resources/migrations/baseline.php
 	 *
 	 *     # Fail a build when the committed baseline has fallen behind.
 	 *     $ wp zt migrations squash --check
@@ -129,12 +163,18 @@ return new class() extends Command {
 	 */
 	public function handle( array $args, array $assoc_args ): void {
 		try {
-			$this->resolve_plugin();
+			$this->resolve_plugin( (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'layer', Layers::BASE ) );
 		} catch ( \RuntimeException $exception ) {
 			$this->error( $exception->getMessage() );
 
 			return;
 		}
+
+		$tables = \WP_CLI\Utils\get_flag_value( $assoc_args, 'tables', null );
+
+		$this->tables = null === $tables
+			? null
+			: \array_values( \array_filter( \array_map( 'trim', \explode( ',', (string) $tables ) ), 'strlen' ) );
 
 		if ( (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'check', false ) ) {
 			$this->check();
@@ -156,10 +196,11 @@ return new class() extends Command {
 	 * plugin built them decides the table prefix, the migrations directory and
 	 * what has run.
 	 *
+	 * @param string $layer The layer whose migrations to squash.
 	 * @return void
-	 * @throws \RuntimeException When the plugin is not running, or does not use migrations.
+	 * @throws \RuntimeException When the plugin is not running, does not use migrations, or has no such layer.
 	 */
-	private function resolve_plugin(): void {
+	private function resolve_plugin( string $layer ): void {
 		$plugin_root = $this->with( ConsumerPlugin::class )->get_plugin_root();
 		$runtime     = $this->with( RuntimePlugin::class );
 
@@ -186,10 +227,26 @@ return new class() extends Command {
 		$module_class = \get_class( $migrations );
 		$namespace    = \substr( $module_class, 0, (int) \strrpos( $module_class, '\\' ) );
 
+		// A copy from before layers had their own migrations would read the plugin's for every layer.
+		if ( ! \method_exists( $migrations, 'get_migration_layers' ) ) {
+			throw new \RuntimeException( 'The copied migrations module predates layers. Run `wp zt update` first.' );
+		}
+
+		if ( ! \in_array( $layer, $migrations->get_migration_layers(), true ) ) {
+			throw new \RuntimeException(
+				\sprintf( 'No layer named "%s" applies. These do: %s.', \esc_html( $layer ), \esc_html( \implode( ', ', $migrations->get_migration_layers() ) ) )
+			);
+		}
+
+		$root = (string) \constant( $module_class . '::MIGRATIONS_ROOT' );
+		$dir  = (string) $migrations->get_plugin()->get_layers()->get_paths( $root )[ $layer ];
+		$base = \rtrim( (string) $path->get_plugin_path( '' ), '/\\' ) . '/';
+
 		$this->migrations      = $migrations;
 		$this->db              = $db;
-		$this->migrations_root = (string) \constant( $module_class . '::MIGRATIONS_ROOT' );
-		$this->migrations_dir  = (string) $path->get_plugin_path( $this->migrations_root );
+		$this->layer           = $layer;
+		$this->migrations_dir  = $dir;
+		$this->migrations_root = \str_starts_with( $dir, $base ) ? \substr( $dir, \strlen( $base ) ) : $dir;
 		$this->baseline_class  = $namespace . '\\' . \substr( Baseline::class, (int) \strrpos( Baseline::class, '\\' ) + 1 );
 		$this->slug            = (string) $runtime->get_slug( $plugin_root );
 	}
@@ -201,8 +258,8 @@ return new class() extends Command {
 	 */
 	private function check(): void {
 		try {
-			$baseline = $this->migrations->get_baseline();
-			$after    = $this->migrations->get_migrations_after_baseline();
+			$baseline = $this->migrations->get_baseline( $this->layer );
+			$after    = $this->migrations->get_migrations_after_baseline( $this->layer );
 		} catch ( \Throwable $exception ) {
 			$this->error( $exception->getMessage() );
 
@@ -248,8 +305,8 @@ return new class() extends Command {
 	 * @throws \RuntimeException When the database is not in a state worth dumping.
 	 */
 	private function squash(): void {
-		$discovered = $this->migrations->get_discovered_migrations();
-		$pending    = $this->migrations->get_pending_migrations();
+		$discovered = $this->migrations->get_discovered_migrations( $this->layer );
+		$pending    = $this->migrations->get_pending_migrations( $this->layer );
 
 		// A schema dumped halfway through a batch is a schema no release ever
 		// has, and it would be recorded as the one every fresh install starts
@@ -267,7 +324,7 @@ return new class() extends Command {
 			);
 		}
 
-		$tables = $this->get_table_definitions();
+		$tables = $this->get_chosen_tables( $this->get_table_definitions() );
 
 		if ( array() === $tables ) {
 			throw new \RuntimeException(
@@ -276,7 +333,7 @@ return new class() extends Command {
 			);
 		}
 
-		$existing = $this->migrations->get_baseline();
+		$existing = $this->migrations->get_baseline( $this->layer );
 
 		if ( null !== $existing && ! $this->replace_existing( $existing ) ) {
 			return;
@@ -288,6 +345,10 @@ return new class() extends Command {
 		// database every one of these has already run against, which is what
 		// entitles it to stand in for them.
 		$subsumed = \array_values( \array_diff( $discovered, array( $identifier, $existing ) ) );
+
+		if ( ! \is_dir( $this->migrations_dir ) ) {
+			\wp_mkdir_p( $this->migrations_dir );
+		}
 
 		\file_put_contents(
 			$this->migrations_dir . '/' . $identifier . '.php',
@@ -327,6 +388,44 @@ return new class() extends Command {
 		$this->log( 'Left ' . $existing . ' alone; nothing was written.' );
 
 		return false;
+	}
+
+	/**
+	 * Keep the tables `--tables` names, and refuse a guess when layers share the prefix.
+	 *
+	 * @param array<string, string> $definitions Every table with the plugin's prefix, by local name.
+	 * @return array<string, string> The tables the baseline creates.
+	 * @throws \RuntimeException When `--tables` is needed and missing, or names a table that is not here.
+	 */
+	private function get_chosen_tables( array $definitions ): array {
+		if ( null === $this->tables ) {
+			$others = \array_filter(
+				$this->migrations->get_migration_layers(),
+				fn ( string $layer ): bool => $layer !== $this->layer && array() !== $this->migrations->get_discovered_migrations( $layer )
+			);
+
+			if ( array() !== $others ) {
+				throw new \RuntimeException(
+					\sprintf(
+						'The %s layer has migrations too, and its tables share the plugin\'s prefix. Name this baseline\'s tables with --tables, such as --tables=%s.',
+						\esc_html( \implode( ', ', $others ) ),
+						\esc_html( \implode( ',', \array_slice( \array_keys( $definitions ), 0, 2 ) ) )
+					)
+				);
+			}
+
+			return $definitions;
+		}
+
+		$missing = \array_diff( $this->tables, \array_keys( $definitions ) );
+
+		if ( array() !== $missing ) {
+			throw new \RuntimeException(
+				\sprintf( 'No table named %s here. These are: %s.', \esc_html( \implode( ', ', $missing ) ), \esc_html( \implode( ', ', \array_keys( $definitions ) ) ) )
+			);
+		}
+
+		return \array_intersect_key( $definitions, \array_flip( $this->tables ) );
 	}
 
 	/**

@@ -63,6 +63,10 @@ final class MakeAbility extends MakeCommand {
 	 * : Skip every prompt: overwrite an existing file, and add the `abilities`
 	 * module when the plugin has none.
 	 *
+	 * [--layer=<name>]
+	 * : Write the ability into a layer's folder instead, such as
+	 * `extras/resources/abilities/`. `wp zt make layer` sets the layer up.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     # Generate resources/abilities/create-order.php.
