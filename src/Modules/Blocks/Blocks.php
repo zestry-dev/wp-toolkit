@@ -482,6 +482,11 @@ class Blocks extends Module implements Bootable {
 				// which would otherwise leave a built block simply absent from the
 				// inserter.
 				if ( false === \register_block_type( $directory ) ) {
+					// An add-on's block WordPress refuses is left out, outside plugin debug mode.
+					if ( $this->get_plugin()->get_layers()->give_way( \rtrim( $directory, '/' ) . '/block.json' ) ) {
+						continue;
+					}
+
 					$name   = $this->read_block_name( $directory );
 					$reason = '' !== $name && \WP_Block_Type_Registry::get_instance()->is_registered( $name )
 						? \sprintf( 'Another plugin has registered a block named %s.', $name )

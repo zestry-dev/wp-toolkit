@@ -177,6 +177,11 @@ class PostTypes extends Module implements Bootable {
 			$instance = require $found;
 
 			if ( ! $instance instanceof PostType ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
@@ -222,6 +227,11 @@ class PostTypes extends Module implements Bootable {
 			$instance = require $found;
 
 			if ( ! $instance instanceof Taxonomy ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',

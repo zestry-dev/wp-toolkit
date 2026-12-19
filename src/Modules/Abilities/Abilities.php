@@ -292,6 +292,11 @@ class Abilities extends Module implements Bootable {
 			$instance = require $path;
 
 			if ( ! $instance instanceof Ability ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $path ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
@@ -314,6 +319,10 @@ class Abilities extends Module implements Bootable {
 			// character set with a _doing_it_wrong() that names no file. The module
 			// never rewrites the name to fit.
 			if ( ! $this->is_registrable_segment( $name ) ) {
+				if ( $this->get_plugin()->get_layers()->give_way( $path ) ) {
+					continue;
+				}
+
 				throw DiscoveryException::unregistrable_ability_name( \esc_html( $file ), \esc_html( $this->get_ability_name( $name ) ) );
 			}
 

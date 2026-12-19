@@ -655,6 +655,11 @@ class AdminPages extends Module implements Bootable {
 			$instance = require $page_file;
 
 			if ( ! $instance instanceof AdminPage ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $page_file ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
@@ -685,6 +690,10 @@ class AdminPages extends Module implements Bootable {
 			// survive in a query argument, and refusing them would be stricter than
 			// the destination.
 			if ( \rawurlencode( $full ) !== $full ) {
+				if ( $this->get_plugin()->get_layers()->give_way( $page_file ) ) {
+					continue;
+				}
+
 				throw DiscoveryException::unsafe_page_slug( \esc_html( $file ), \esc_html( $full ) );
 			}
 

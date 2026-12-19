@@ -163,7 +163,15 @@ class Fields extends Module implements Bootable {
 		$fields = array();
 
 		foreach ( $this->get_fields_by_file() as $file => $field ) {
-			$this->assert_subtypes_are_possible( $file, $field, $field->subtypes() );
+			try {
+				$this->assert_subtypes_are_possible( $file, $field, $field->subtypes() );
+			} catch ( DiscoveryException $exception ) {
+				if ( ! $this->get_plugin()->get_layers()->give_way( $this->field_files[ $file ] ) ) {
+					throw $exception;
+				}
+
+				unset( $this->discovered[ $file ], $this->field_files[ $file ] );
+			}
 		}
 
 		$this->settle_overlapping_claims( $this->get_claims(), true );
@@ -640,7 +648,16 @@ class Fields extends Module implements Bootable {
 			// Wire the field here, so is_enabled() can reach a module with `with()`.
 			// Every file is kept, switched on or off. register_fields() decides what
 			// is registered.
-			$instance = $this->wire_field_file( $found );
+			try {
+				$instance = $this->wire_field_file( $found );
+			} catch ( DiscoveryException $exception ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
+					continue;
+				}
+
+				throw $exception;
+			}
 
 			$instances[ \substr( $file, 0, -\strlen( '.php' ) ) ]         = $instance;
 			$this->field_files[ \substr( $file, 0, -\strlen( '.php' ) ) ] = $found;

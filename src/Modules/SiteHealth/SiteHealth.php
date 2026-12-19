@@ -295,6 +295,11 @@ class SiteHealth extends Module implements Bootable {
 			$instance = require $path;
 
 			if ( ! $instance instanceof $expected ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $path ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',

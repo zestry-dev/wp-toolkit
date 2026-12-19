@@ -310,6 +310,11 @@ class RestApi extends Module implements Bootable {
 			$definition = require $route_file;
 
 			if ( ! $definition instanceof Route ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $route_file ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',

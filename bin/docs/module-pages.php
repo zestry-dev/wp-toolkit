@@ -172,7 +172,7 @@ function zestry_read_module( string $path ): ?array {
 	 * which has nothing to do with what a page file returns.
 	 */
 	preg_match_all(
-		'/!\s*\$\w+ instanceof (\w+)\s*\)\s*\{(?:\s*\/\/[^\n]*\n)*\s*throw new DiscoveryException/',
+		'/!\s*\$\w+ instanceof (\w+)\s*\)\s*\{(?:\s*\/\/[^\n]*\n)*(?:\s*if \(\s*\$this->get_plugin\(\)->get_layers\(\)->give_way\([^\n]*\n\s*(?:continue|return[^;]*);\s*\}\s*)?(?:\s*\/\/[^\n]*\n)*\s*throw new DiscoveryException/',
 		$source,
 		$returns
 	);

@@ -26,6 +26,8 @@ The layers apply when the plugin starts, in priority order, lower first:
 
 A layer inside the plugin's folder throws a `ModuleException`. An add-on is skipped with an admin notice, and throws in plugin debug mode. So is an add-on whose config or `bootstrap.php` throws.
 
+An add-on is also skipped whole when a later layer of the plugin contradicts one of its entries. One example is a module the add-on replaces and that layer removes.
+
 ## A part of an add-on that conflicts
 
 Outside plugin debug mode, a part of an add-on that conflicts is left out with an admin notice. The rest of the add-on loads. These parts can be left out:
@@ -33,7 +35,8 @@ Outside plugin debug mode, a part of an add-on that conflicts is left out with a
 - a file the plugin or an earlier layer also has;
 - a name, such as a block or a command, that an earlier layer registers;
 - a `paths.override` or `paths.remove` entry that names a path it cannot act on;
-- a module change that a later layer of the plugin contradicts.
+- a file a module cannot use, such as one that returns the wrong value;
+- its migrations, when one throws.
 
 Some conflicts show only when a module reads its folder. In plugin debug mode a conflict throws, and in a layer inside the plugin it always throws. `get_conflicts()` lists what was left out.
 
@@ -135,7 +138,7 @@ public function get_conflicts(): array
 | **Return** | The reasons, by layer name |
 | **Throws** | — |
 
-Outside plugin debug mode, a part of an add-on that conflicts is left out. Such a part is a file the plugin also has, or a `paths` entry that meets nothing. The rest of the add-on still loads.
+Outside plugin debug mode, a part of an add-on that conflicts is left out. The class description lists those parts. The rest of the add-on still loads.
 
 In plugin debug mode, the conflict throws.
 

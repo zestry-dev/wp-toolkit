@@ -560,6 +560,11 @@ class Ajax extends Module implements Bootable {
 			$instance = require $action_file;
 
 			if ( ! $instance instanceof AjaxAction ) {
+				// An add-on's broken file is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $action_file ) ) {
+					return null;
+				}
+
 				// Loading arbitrary files would hide configuration errors until dispatch.
 				throw new DiscoveryException(
 					\sprintf(

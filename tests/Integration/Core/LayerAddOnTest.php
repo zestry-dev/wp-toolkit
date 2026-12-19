@@ -122,6 +122,68 @@ final class LayerAddOnTest extends TestCase {
 		unregister_meta_key( 'post', 'rating', 'post' );
 	}
 
+	public function test_an_add_on_block_whose_name_another_plugin_took_is_left_out(): void {
+		register_block_type( 'zestry-test/taken', array( 'title' => 'Taken' ) );
+		// WordPress reports the second registration itself.
+		$this->setExpectedIncorrectUsage( 'WP_Block_Type_Registry::register' );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/build/blocks/taken/block.json', (string) wp_json_encode( array( 'apiVersion' => 3, 'name' => 'zestry-test/taken', 'title' => 'T', 'category' => 'widgets' ) ) );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$this->plugin->get( Blocks::class );
+		do_action( 'init' );
+
+		$this->assertSame( 'Taken', WP_Block_Type_Registry::get_instance()->get_registered( 'zestry-test/taken' )->title );
+		$this->assertStringContainsString( 'build/blocks/taken/block.json', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	/**
+	 * A file of an add-on that returns the wrong value is left out, in each module that reads one.
+	 *
+	 * @dataProvider provide_broken_add_on_files
+	 *
+	 * @param string $folder What the module reads.
+	 * @param string $module The module's class.
+	 */
+	public function test_an_add_on_file_that_returns_the_wrong_value_is_left_out( string $folder, string $module ): void {
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/' . $folder . '/broken.php', "<?php\nreturn 42;\n" );
+		$this->turn_off_plugin_debug();
+
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$instance = $this->plugin->get( $module );
+
+		if ( $instance instanceof Fields ) {
+			$this->assertSame( array(), $instance->get_all_fields() );
+		} elseif ( $instance instanceof \Zestry\WPToolkit\Modules\PostTypes\PostTypes ) {
+			$this->assertFalse( post_type_exists( 'broken' ) );
+		} elseif ( $instance instanceof Abilities ) {
+			$this->assertSame( array(), $instance->get_discovered_abilities() );
+		} elseif ( $instance instanceof \Zestry\WPToolkit\Modules\RestApi\RestApi ) {
+			$this->assertSame( array(), $instance->get_discovered_routes() );
+		} elseif ( $instance instanceof AdminPages ) {
+			$this->assertSame( array(), $instance->get_discovered_pages() );
+		}
+
+		$this->assertStringContainsString( 'broken.php', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	/**
+	 * The folders and modules for the test above.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function provide_broken_add_on_files(): array {
+		return array(
+			'field'     => array( 'resources/fields', Fields::class ),
+			'post type' => array( 'resources/post-types', \Zestry\WPToolkit\Modules\PostTypes\PostTypes::class ),
+			'ability'   => array( 'resources/abilities', Abilities::class ),
+			'route'     => array( 'resources/routes', \Zestry\WPToolkit\Modules\RestApi\RestApi::class ),
+			'page'      => array( 'resources/admin-pages', AdminPages::class ),
+		);
+	}
+
 	public function test_an_add_on_ability_named_like_the_plugins_gives_way(): void {
 		$this->write_plugin_file( 'resources/abilities/pages/compose.php', $this->ability() );
 		$addon = $this->outside_dir();
