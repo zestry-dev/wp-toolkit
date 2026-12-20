@@ -1331,6 +1331,10 @@ final class LayerEdgeCasesTest extends TestCase {
 	 * The icons module boots as the plugin starts, so the collision throws from run().
 	 */
 	public function test_icons_named_alike_across_layers_collide(): void {
+		if ( ! function_exists( 'wp_register_icon' ) ) {
+			$this->markTestSkipped( 'Requires the Icons API, added in WordPress 7.1.' );
+		}
+
 		$this->write_plugin_file( 'resources/svg-icons/arrow.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1"/></svg>' );
 		$this->write_plugin_file( 'extras/resources/svg-icons/arrow.php', '<?php' );
 
@@ -1341,6 +1345,10 @@ final class LayerEdgeCasesTest extends TestCase {
 	}
 
 	public function test_a_layers_icon_joins_the_plugins(): void {
+		if ( ! function_exists( 'wp_register_icon' ) ) {
+			$this->markTestSkipped( 'Requires the Icons API, added in WordPress 7.1.' );
+		}
+
 		$this->write_plugin_file( 'resources/svg-icons/arrow.svg', '<svg/>' );
 		$this->write_plugin_file( 'extras/resources/svg-icons/crown.svg', '<svg/>' );
 		$this->apply_extras();
@@ -1688,6 +1696,10 @@ final class LayerEdgeCasesTest extends TestCase {
 	 * Two files reaching one name, in a module that reads them as the plugin starts.
 	 */
 	public function test_an_add_on_icon_named_like_the_plugins_gives_way(): void {
+		if ( ! function_exists( 'wp_register_icon' ) ) {
+			$this->markTestSkipped( 'Requires the Icons API, added in WordPress 7.1.' );
+		}
+
 		$this->write_plugin_file( 'resources/svg-icons/compass.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1"/></svg>' );
 		$addon = $this->make_outside_dir();
 		$this->write_file( $addon . '/resources/svg-icons/compass.php', '<?php' );

@@ -178,6 +178,10 @@ final class LayerAddOnTest extends TestCase {
 	}
 
 	public function test_an_add_on_ability_named_like_the_plugins_gives_way(): void {
+		if ( ! function_exists( 'wp_register_ability' ) || version_compare( $GLOBALS['wp_version'], '7.1-alpha', '<' ) ) {
+			$this->markTestSkipped( 'The Abilities module requires WordPress 7.1.' );
+		}
+
 		$this->write_plugin_file( 'resources/abilities/pages/compose.php', $this->ability() );
 		$addon = $this->outside_dir();
 		$this->put( $addon . '/resources/abilities/more/compose.php', $this->ability() );
@@ -194,6 +198,10 @@ final class LayerAddOnTest extends TestCase {
 	 * Two folders of one plugin reaching one ability used to replace one another without a word.
 	 */
 	public function test_two_ability_files_of_the_plugin_with_one_name_throw(): void {
+		if ( ! function_exists( 'wp_register_ability' ) || version_compare( $GLOBALS['wp_version'], '7.1-alpha', '<' ) ) {
+			$this->markTestSkipped( 'The Abilities module requires WordPress 7.1.' );
+		}
+
 		$this->write_plugin_file( 'resources/abilities/pages/compose.php', $this->ability() );
 		$this->write_plugin_file( 'resources/abilities/posts/compose.php', $this->ability() );
 		$this->plugin->run();
