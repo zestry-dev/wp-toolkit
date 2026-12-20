@@ -80,10 +80,9 @@ jobs:
       # Each run reports, so one failing says which WordPress or PHP it is about.
       fail-fast: false
       matrix:
+        # Each end paired with its PHP: the oldest WordPress on the oldest PHP
+        # the toolkit supports, the latest WordPress on the newest PHP.
         include:
-          - name: current
-            core: ''
-            php: '8.1'
           # The newest 6.9.x when this was written. wordpress.org serves no
           # "latest of a branch" zip, so a later patch is an edit here. Raise
           # the whole line with the `Requires at least:` the docs recommend.
@@ -94,7 +93,7 @@ jobs:
           # PHP releases a new version.
           - name: current
             core: ''
-            php: '8.5'
+            php: '8.6'
 
     env:
       # wp-env reads these over `.wp-env.test.json`'s own `core` and
