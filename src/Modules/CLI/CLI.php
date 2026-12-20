@@ -534,6 +534,9 @@ class CLI extends Module implements Bootable {
 	 * such as `queue` beside `queue work`. WP-CLI refuses that as well, because a
 	 * command cannot have subcommands. It names neither side.
 	 *
+	 * An add-on's command that meets the plugin's this way is left out, outside
+	 * plugin debug mode.
+	 *
 	 * @param Plugin $plugin The plugin the command belongs to.
 	 * @param string $name   The full command name, slug included.
 	 * @param string $source The command file, or the class registering it.
@@ -547,41 +550,50 @@ class CLI extends Module implements Bootable {
 		$names = self::$claimed_names[ $plugin ] ?? array();
 
 		if ( isset( $names[ $name ] ) && $names[ $name ] !== $source ) {
-			// Outside debug, an add-on's command file is left out, as it is for another file.
-			$keep = $plugin->get_layers()->settle_name_clash( $names[ $name ], $source, $name );
+			// Outside debug, an add-on's command is left out, as it is for another file.
+			$keep = $plugin->get_layers()->settle_name_clash( self::get_source_file( $names[ $name ] ), self::get_source_file( $source ), $name );
 
 			if ( null === $keep ) {
 				throw DiscoveryException::name_collision( 'commands', \esc_html( $name ), \esc_html( $names[ $name ] ), \esc_html( $source ) );
 			}
 
-			if ( $keep !== $source ) {
+			if ( $keep !== self::get_source_file( $source ) ) {
 				return false;
 			}
 		}
 
-		if ( $plugin->is_plugin_debug() ) {
-			foreach ( $names as $other => $other_source ) {
-				if ( $other_source === $source ) {
-					continue;
-				}
+		foreach ( $names as $other => $other_source ) {
+			if ( $other_source === $source || $other === $name ) {
+				continue;
+			}
 
-				$is_start = \str_starts_with( $other . ' ', $name . ' ' ) || \str_starts_with( $name . ' ', $other . ' ' );
+			$is_start = \str_starts_with( $other . ' ', $name . ' ' ) || \str_starts_with( $name . ' ', $other . ' ' );
 
-				if ( $is_start && $other !== $name ) {
-					[ $leaf, $leaf_source, $longer, $longer_source ] = \strlen( $name ) < \strlen( $other )
-						? array( $name, $source, $other, $other_source )
-						: array( $other, $other_source, $name, $source );
+			if ( ! $is_start ) {
+				continue;
+			}
 
-					throw new \InvalidArgumentException(
-						\sprintf(
-							'Command name collision: "%1$s" (%2$s) is also the start of "%3$s" (%4$s). A command cannot have subcommands, so one name cannot be both.',
-							\esc_html( $leaf ),
-							\esc_html( $leaf_source ),
-							\esc_html( $longer ),
-							\esc_html( $longer_source )
-						)
-					);
-				}
+			// An add-on's command gives way here too, since WP-CLI would refuse the pair for every command.
+			$keep = $plugin->get_layers()->settle_name_clash( self::get_source_file( $other_source ), self::get_source_file( $source ), $name );
+
+			if ( null !== $keep && $keep !== self::get_source_file( $source ) ) {
+				return false;
+			}
+
+			if ( null === $keep && $plugin->is_plugin_debug() ) {
+				[ $leaf, $leaf_source, $longer, $longer_source ] = \strlen( $name ) < \strlen( $other )
+					? array( $name, $source, $other, $other_source )
+					: array( $other, $other_source, $name, $source );
+
+				throw new \InvalidArgumentException(
+					\sprintf(
+						'Command name collision: "%1$s" (%2$s) is also the start of "%3$s" (%4$s). A command cannot have subcommands, so one name cannot be both.',
+						\esc_html( $leaf ),
+						\esc_html( $leaf_source ),
+						\esc_html( $longer ),
+						\esc_html( $longer_source )
+					)
+				);
 			}
 		}
 
@@ -589,5 +601,21 @@ class CLI extends Module implements Bootable {
 		self::$claimed_names[ $plugin ] = $names;
 
 		return true;
+	}
+
+	/**
+	 * Returns the file a command comes from.
+	 *
+	 * That is the command file, or the file of the class that registers it.
+	 *
+	 * @param string $source A command file, or a class name.
+	 * @return string
+	 */
+	private static function get_source_file( string $source ): string {
+		if ( \class_exists( $source, false ) ) {
+			return (string) ( new \ReflectionClass( $source ) )->getFileName();
+		}
+
+		return $source;
 	}
 }

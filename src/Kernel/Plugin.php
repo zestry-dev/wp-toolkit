@@ -583,19 +583,26 @@ class Plugin {
 	 * @param string|null   $requires The oldest version of this plugin the layer works with. Older, and an add-on is skipped with an admin notice. A layer inside the plugin throws.
 	 * @param int           $priority The layer's place among the others. Lower comes first.
 	 * @return $this
-	 * @throws \LogicException When called after the plugin started, or after run() outside the before-run action.
+	 * @throws \LogicException When called after the plugin started, or after run() outside the before-run action. Another plugin's late call skips its layer instead, outside plugin debug mode.
 	 * @throws \InvalidArgumentException When the name is not valid or is `base`, or the folder is not an absolute path.
 	 */
 	public function add_layer( string $name, string $dir, ?\Closure $config = null, ?string $requires = null, int $priority = 10 ): self {
 		if ( $this->has_started || ( $this->has_run && ! $this->in_before_run ) ) {
-			throw new \LogicException(
-				\sprintf(
-					'%1$s: the layer `%2$s` was added too late. Add a layer in the entry file before run(), or from the `%3$s` action.',
-					\esc_html( $this->slug ),
-					\esc_html( $name ),
-					\esc_html( $this->get_before_run_hook() )
-				)
+			$message = \sprintf(
+				'%1$s: the layer `%2$s` was added too late. Add a layer in the entry file before run(), or from the `%3$s` action.',
+				$this->slug,
+				$name,
+				$this->get_before_run_hook()
 			);
+
+			// Another plugin's late call skips its layer outside debug, as its other mistakes do.
+			if ( ! $this->is_plugin_debug() && ! \str_starts_with( \wp_normalize_path( $dir ) . '/', \wp_normalize_path( \dirname( $this->entry_file ) ) . '/' ) ) {
+				$this->layers->refuse_addition( $name, $dir, $message );
+
+				return $this;
+			}
+
+			throw new \LogicException( \esc_html( $message ) );
 		}
 
 		try {

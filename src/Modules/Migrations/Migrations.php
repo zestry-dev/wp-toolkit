@@ -107,13 +107,21 @@ use Zestry\WPToolkit\Modules\Options;
  * - its own run order and its own baseline.
  *
  * `run_pending()` runs the plugin's own layer first, then each layer in the
- * order the layers apply. A layer added to a site with a history starts from
- * nothing, so its baseline runs there.
+ * order the layers apply. The timestamps order migrations inside one layer only.
+ * So a layer's migration that changes one of the plugin's tables runs after
+ * every pending migration of the plugin.
  *
- * A layer cannot replace or remove another layer's migration. A `paths` entry
- * inside the migrations folder throws, except an add-on's outside plugin debug
- * mode, which has no effect. A wider folder entry, such as `resources`, leaves
- * migrations alone.
+ * The record is kept under the layer's name. Renaming a layer runs all its
+ * migrations again, so keep a layer's name once it has shipped.
+ *
+ * A layer added to a site that already has the plugin has no record yet. The
+ * next `run_pending()` runs its baseline there.
+ *
+ * A layer cannot replace or remove another layer's migration:
+ *
+ * - A `paths` entry inside the migrations folder throws when a migrations method
+ *   runs. An add-on's entry has no effect outside plugin debug mode.
+ * - A wider folder entry, such as `resources`, leaves migrations alone.
  *
  * The methods that read one layer's migrations take its name, the plugin's own
  * by default. {@see get_migration_layers()} lists the names.

@@ -334,7 +334,7 @@ public function add_layer( string $name, string $dir, ?\Closure $config = null, 
 |---|---|
 | **Parameters** | `$name` — The layer's name: lowercase letters and digits, starting with a letter, with single dashes. `base` is the plugin's own folder<br>`$dir` — The layer's folder, absolute<br>`$config` — A closure returning the layer's config<br>`$requires` — The oldest version of this plugin the layer works with. Older, and an add-on is skipped with an admin notice. A layer inside the plugin throws<br>`$priority` — The layer's place among the others. Lower comes first |
 | **Return** | `self` |
-| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action<br>`InvalidArgumentException` — When the name is not valid or is `base`, or the folder is not an absolute path |
+| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action. Another plugin's late call skips its layer instead, outside plugin debug mode<br>`InvalidArgumentException` — When the name is not valid or is `base`, or the folder is not an absolute path |
 
 A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares more modules, with the same entry shapes as the plugin's own file. A folder inside the plugin can be a layer, and an add-on adds one from its own folder.
 

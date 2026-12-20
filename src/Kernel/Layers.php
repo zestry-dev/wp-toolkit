@@ -886,9 +886,16 @@ final class Layers {
 						continue;
 					}
 
+					// An entry inside the plugin's listed folder leaves it the plugin's other files to act on.
+					if ( $meets && \str_starts_with( $removed, $listed . '/' ) && $this->has_file_outside( $listed, $removed ) ) {
+						continue;
+					}
+
 					if ( $meets ) {
 						$problems[] = \sprintf(
-							'It removes %1$s, which the layer `%2$s` of the plugin itself lists after it. Give the add-on a priority after %3$d.',
+							$is_override
+								? 'It overrides %1$s, which the layer `%2$s` of the plugin itself lists after it. Give the add-on a priority after %3$d.'
+								: 'It removes %1$s, which the layer `%2$s` of the plugin itself lists after it. Give the add-on a priority after %3$d.',
 							$removed,
 							$own->get_name(),
 							$own->get_priority()
@@ -908,6 +915,33 @@ final class Layers {
 		}
 
 		return $problems;
+	}
+
+	/**
+	 * Returns whether the plugin has a file under a folder, outside a narrower path.
+	 *
+	 * @param string $path   A folder, relative to the plugin.
+	 * @param string $narrow A path inside it.
+	 * @return bool
+	 */
+	private function has_file_outside( string $path, string $narrow ): bool {
+		$dir = $this->applied[ self::BASE ]->get_dir() . '/' . $path;
+
+		if ( ! \is_dir( $dir ) ) {
+			return false;
+		}
+
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ) );
+
+		foreach ( $files as $file ) {
+			$relative = $path . '/' . \substr( \wp_normalize_path( (string) $file ), \strlen( \wp_normalize_path( $dir ) ) + 1 );
+
+			if ( $relative !== $narrow && ! \str_starts_with( $relative, $narrow . '/' ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

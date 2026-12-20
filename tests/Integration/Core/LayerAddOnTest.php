@@ -245,6 +245,38 @@ final class LayerAddOnTest extends TestCase {
 		$this->assertSame( array( 'zestry-test migrations run' ), $this->added_commands() );
 	}
 
+	public function test_an_add_on_command_registered_in_php_with_a_plugin_files_name_gives_way(): void {
+		$this->write_plugin_file( 'resources/commands/report.php', $this->command() );
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/lib/report.php', $this->command() );
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->plugin->get( CLI::class )->register_commands();
+		CLI::register_command_for( $this->plugin, 'report', require $addon . '/lib/report.php' );
+
+		$this->assertSame( array( 'zestry-test report' ), $this->added_commands() );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_conflicts() );
+	}
+
+	public function test_an_add_on_command_named_like_a_modules_command_namespace_gives_way(): void {
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/commands/migrations.php', $this->command() );
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$cli = $this->plugin->get( CLI::class );
+		$cli->register_command(
+			'migrations run',
+			new class() extends Command {
+				public function handle( array $args, array $assoc_args ): void {}
+			}
+		);
+		$cli->register_commands();
+
+		$this->assertSame( array( 'zestry-test migrations run' ), $this->added_commands() );
+	}
+
 	/**
 	 * Of two add-ons, the later gives way, whichever file sorts first.
 	 */
@@ -286,6 +318,36 @@ final class LayerAddOnTest extends TestCase {
 	// ------------------------------------------------------------------
 	// An add-on against a later layer of the plugin itself: refused as it applies.
 	// ------------------------------------------------------------------
+
+	public function test_an_add_on_removing_one_file_of_a_folder_a_later_layer_removes_applies(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		$this->write_plugin_file( 'resources/x/b.php', '<?php' );
+		mkdir( $this->plugin_dir . '/extras' );
+		$addon = $this->outside_dir();
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'addon', $addon, static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x' ) ) ) )
+			->run();
+
+		$this->assertSame( array(), $this->plugin->get_layers()->get_skipped() );
+		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_applied() );
+	}
+
+	public function test_an_add_on_removing_the_only_file_of_a_folder_a_later_layer_removes_is_skipped(): void {
+		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
+		mkdir( $this->plugin_dir . '/extras' );
+		$addon = $this->outside_dir();
+		$this->turn_off_plugin_debug();
+
+		$this->plugin
+			->add_layer( 'addon', $addon, static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/a.php' ) ) ), null, 5 )
+			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x' ) ) ) )
+			->run();
+
+		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+	}
 
 	public function test_an_add_on_folder_override_without_the_plugins_file_is_skipped(): void {
 		$this->write_plugin_file( 'resources/x/settings.php', '<?php' );
@@ -404,6 +466,26 @@ final class LayerAddOnTest extends TestCase {
 	/**
 	 * The plugin's own entry file still throws: the release carries the mistake.
 	 */
+	public function test_an_add_on_layer_added_after_the_plugin_started_is_skipped(): void {
+		$addon = $this->outside_dir();
+		$this->turn_off_plugin_debug();
+		$this->plugin->run();
+
+		$this->plugin->add_layer( 'addon', $addon );
+
+		$this->assertSame( 'addon', $this->plugin->get_layers()->get_skipped()[0]['name'] );
+		$this->assertStringContainsString( 'added too late', $this->plugin->get_layers()->get_skipped()[0]['reason'] );
+	}
+
+	public function test_a_layer_of_the_plugin_added_after_run_throws(): void {
+		$this->turn_off_plugin_debug();
+		$this->plugin->run();
+
+		$this->expectException( \LogicException::class );
+
+		$this->plugin->add_layer( 'extras', $this->plugin_dir . '/extras' );
+	}
+
 	public function test_an_invalid_add_layer_in_the_entry_file_throws(): void {
 		$this->turn_off_plugin_debug();
 
