@@ -132,14 +132,7 @@ class PostTypes extends Module implements Bootable {
 				continue;
 			}
 
-			$result = \register_post_type( $name, $post_type->get_args() );
-
-			// An add-on's post type WordPress refuses is left out, outside plugin debug mode.
-			if ( $result instanceof \WP_Error && $this->get_plugin()->get_layers()->give_way( (string) ( new \ReflectionObject( $post_type ) )->getFileName() ) ) {
-				continue;
-			}
-
-			$this->assert_registered( $result, $name, 'post type' );
+			$this->assert_registered( \register_post_type( $name, $post_type->get_args() ), $name, 'post type' );
 		}
 
 		foreach ( $this->get_discovered_taxonomies() as $name => $taxonomy ) {
@@ -147,13 +140,11 @@ class PostTypes extends Module implements Bootable {
 				continue;
 			}
 
-			$result = \register_taxonomy( $name, $taxonomy->object_types(), $taxonomy->get_args() );
-
-			if ( $result instanceof \WP_Error && $this->get_plugin()->get_layers()->give_way( (string) ( new \ReflectionObject( $taxonomy ) )->getFileName() ) ) {
-				continue;
-			}
-
-			$this->assert_registered( $result, $name, 'taxonomy' );
+			$this->assert_registered(
+				\register_taxonomy( $name, $taxonomy->object_types(), $taxonomy->get_args() ),
+				$name,
+				'taxonomy'
+			);
 		}
 	}
 
@@ -186,11 +177,6 @@ class PostTypes extends Module implements Bootable {
 			$instance = require $found;
 
 			if ( ! $instance instanceof PostType ) {
-				// An add-on's broken file is left out, outside plugin debug mode.
-				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
-					continue;
-				}
-
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',
@@ -236,11 +222,6 @@ class PostTypes extends Module implements Bootable {
 			$instance = require $found;
 
 			if ( ! $instance instanceof Taxonomy ) {
-				// An add-on's broken file is left out, outside plugin debug mode.
-				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
-					continue;
-				}
-
 				throw new DiscoveryException(
 					\sprintf(
 						'The file "%s" must return an instance of %s. Got: %s',

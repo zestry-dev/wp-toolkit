@@ -539,10 +539,6 @@ class IconsLibrary extends Module implements Bootable {
 				$markup   = \trim( $included['buffer'] );
 
 				if ( '' === $markup ) {
-					if ( $this->get_plugin()->get_layers()->give_way( $path ) ) {
-						continue;
-					}
-
 					throw DiscoveryException::empty_icon_template( \esc_html( $file ) );
 				}
 			}
@@ -554,10 +550,6 @@ class IconsLibrary extends Module implements Bootable {
 			// charset with a _doing_it_wrong() that names no file, and nothing here
 			// rewrites the name to fit.
 			if ( ! $this->is_registrable_segment( $name ) ) {
-				if ( $this->get_plugin()->get_layers()->give_way( $path ) ) {
-					continue;
-				}
-
 				throw DiscoveryException::unregistrable_icon_name( \esc_html( $file ), \esc_html( $this->get_icon_name( $name, $collection ) ) );
 			}
 

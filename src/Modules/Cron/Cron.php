@@ -407,17 +407,8 @@ class Cron extends Module implements Bootable {
 
 		// Every layer's schedules. A folder no layer has gives none, which is not an error.
 		foreach ( $this->get_plugin()->get_layers()->find_files( self::SCHEDULES_ROOT, array( 'php' ), 1 ) as $file => $path ) {
-			$name = \basename( (string) $file, '.php' );
-			try {
-				$instance = $this->wire_schedule_file( $path );
-			} catch ( DiscoveryException $exception ) {
-				// An add-on's broken file is left out, outside plugin debug mode.
-				if ( $this->get_plugin()->get_layers()->give_way( $path ) ) {
-					continue;
-				}
-
-				throw $exception;
-			}
+			$name     = \basename( (string) $file, '.php' );
+			$instance = $this->wire_schedule_file( $path );
 
 			// Wired first, so is_enabled() can reach a module with `with()`. A schedule
 			// switched off is never registered, so nothing schedules its event.

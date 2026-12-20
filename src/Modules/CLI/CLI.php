@@ -363,11 +363,6 @@ class CLI extends Module implements Bootable {
 		$instance = require $class_path;
 
 		if ( ! $instance instanceof Command ) {
-			// An add-on's broken file is left out, outside plugin debug mode.
-			if ( $this->get_plugin()->get_layers()->give_way( $class_path ) ) {
-				return;
-			}
-
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',

@@ -124,16 +124,7 @@ class MetaBoxes extends Module implements Bootable {
 		$instances = array();
 
 		foreach ( $this->get_plugin()->get_layers()->find_files( self::BOXES_ROOT, array( 'php' ), 1 ) as $file => $found ) {
-			try {
-				$box = $this->wire_box_file( $found );
-			} catch ( DiscoveryException $exception ) {
-				// An add-on's broken file is left out, outside plugin debug mode.
-				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
-					continue;
-				}
-
-				throw $exception;
-			}
+			$box = $this->wire_box_file( $found );
 
 			// Wired first, so is_enabled() can reach a module with `with()`.
 			if ( ! $box->is_enabled() ) {

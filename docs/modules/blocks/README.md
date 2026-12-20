@@ -286,22 +286,6 @@ public function get_discovered_blocks(): array
 
 <br>
 
-### `render( $attributes, $content, $block )`
-
-Prints nothing.
-
-```php
-public function render( array $attributes, string $content, WP_Block $block ): string
-```
-
-|  | Details |
-|---|---|
-| **Parameters** | `$attributes` — The block's attributes<br>`$content` — The block's inner content<br>`$block` — The block |
-| **Return** | `string` |
-| **Throws** | — |
-
-<br>
-
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*

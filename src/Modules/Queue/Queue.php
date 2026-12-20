@@ -841,17 +841,8 @@ class Queue extends Module implements Bootable {
 		$instances = array();
 
 		foreach ( $this->get_plugin()->get_layers()->find_files( self::JOBS_ROOT, array( 'php' ), 1 ) as $file => $found ) {
-			$name = \basename( $file, '.php' );
-			try {
-				$instance = $this->wire_job_file( $found );
-			} catch ( DiscoveryException $exception ) {
-				// An add-on's broken file is left out, outside plugin debug mode.
-				if ( $this->get_plugin()->get_layers()->give_way( $found ) ) {
-					continue;
-				}
-
-				throw $exception;
-			}
+			$name     = \basename( $file, '.php' );
+			$instance = $this->wire_job_file( $found );
 
 			// Wire first, so is_enabled() can reach a module with `with()`. A job
 			// switched off is never claimed, and rows dispatched under its name wait.

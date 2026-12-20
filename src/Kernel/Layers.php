@@ -58,7 +58,9 @@ use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
  * - a file the plugin or an earlier layer also has;
  * - a name, such as a block or a command, that an earlier layer registers;
  * - a `paths.override` or `paths.remove` entry that names a path it cannot act on;
- * - a file a module cannot use, such as one that returns the wrong value;
+ * - a name another plugin registered, such as a block's;
+ * - a file this version of the plugin cannot read or place, such as an old
+ *   build manifest;
  * - its migrations, when one throws.
  *
  * Some conflicts show only when a module reads its folder. In plugin debug mode
