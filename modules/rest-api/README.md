@@ -60,7 +60,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A minimal route file
 
@@ -152,7 +152,7 @@ return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
 
 ## Changing the defaults
 
-`RestApi` takes no configuration. The entry above is all it needs — reach it with `$this->with( RestApi::class )` from any module or discovered file, or `$plugin->get( RestApi::class )` from your entry file.
+`RestApi` takes no configuration. Reach it with `$this->with( RestApi::class )` from any module or discovered file, or with `$plugin->get( RestApi::class )` from your entry file.
 
 ## Writing a Route
 
@@ -175,6 +175,24 @@ const ROUTES_ROOT = 'resources/routes';
 The plugin-relative directory of route files.
 
 ## Methods
+
+### `get_discovered_routes()`
+
+Every route the plugin's files declare, keyed by the file each came from.
+
+```php
+public function get_discovered_routes(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Routes keyed by absolute file path |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+The routes folder of every layer is read once. A route whose `is_enabled()` returns false is not here.
+
+Each `Route` says its method, version and pattern. Its `route` property is the wired instance that answers the request.
 
 ### `get_rest_namespace( $version )`
 

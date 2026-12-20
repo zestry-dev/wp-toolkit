@@ -36,7 +36,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Caching a large index
 
@@ -95,7 +95,7 @@ A write from WP-CLI, another server, or a host whose `opcache.restrict_api` bloc
 
 ## Changing the defaults
 
-`FileTransients` takes no configuration. The entry above is all it needs — reach it with `$this->with( FileTransients::class )` from any module or discovered file, or `$plugin->get( FileTransients::class )` from your entry file.
+`FileTransients` takes no configuration. Reach it with `$this->with( FileTransients::class )` from any module or discovered file, or with `$plugin->get( FileTransients::class )` from your entry file.
 
 ## Constants
 

@@ -111,7 +111,7 @@ $assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_hand
 
 ## Changing the defaults
 
-`Assets` takes no configuration. The entry above is all it needs — reach it with `$this->with( Assets::class )` from any module or discovered file, or `$plugin->get( Assets::class )` from your entry file.
+`Assets` takes no configuration. Reach it with `$this->with( Assets::class )` from any module or discovered file, or with `$plugin->get( Assets::class )` from your entry file.
 
 ## Constants
 
@@ -299,7 +299,9 @@ public function get_build_manifest(): array
 |---|---|
 | **Parameters** | — |
 | **Return** | `array` |
-| **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries |
+| **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries, or two layers build one entry, or one shared package without an override |
+
+It reads the build of every layer, and each row's `layer` names the one it came from. A layer replaces a shared package when its `paths.override` lists `build/shared/{name}`. An entry cannot be replaced, so two layers building one entry throw.
 
 It lists every entry and every shared package, and no blocks. WordPress registers blocks from their own `block.json`, so a row here would describe a block a second time.
 
@@ -370,6 +372,58 @@ public function enqueue_entry( string $name ): string
 | **Throws** | `InvalidArgumentException` — When no entry of that name was built |
 
 A classic script and an ES module are separate WordPress registries with separate enqueue functions. This method picks the right one, so changing an entry's kind is a one-line change in its own `package.json`.
+
+### `get_entry_css_path( $name )`
+
+The absolute path of the stylesheet an entry built.
+
+```php
+public function get_entry_css_path( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The path, or null when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built |
+
+On a right-to-left site it is the `-rtl` file, when the build wrote one. The stylesheets of shared packages the entry imports are not included.
+
+### `get_entry_css_url( $name )`
+
+The URL of the file `get_entry_css_path()` returns, unversioned.
+
+```php
+public function get_entry_css_url( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The URL, or null when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built |
+
+To load the stylesheet on a page, use `enqueue_entry()`.
+
+### `get_entry_css( $name )`
+
+The CSS of the file `get_entry_css_path()` returns, read from disk.
+
+```php
+public function get_entry_css( string $name ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The CSS, or an empty string when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built`RuntimeException` — When the manifest names a stylesheet that cannot be read |
+
+Use it where WordPress takes CSS as text, such as a block editor's `styles` setting. Enqueued stylesheets do not reach the editor's canvas iframe.
+
+```php
+$settings['styles'][] = array( 'css' => $assets->get_entry_css( 'form' ) );
+```
 
 ### `on_wp_init( $callback, $priority )`
 

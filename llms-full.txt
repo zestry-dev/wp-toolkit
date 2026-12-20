@@ -143,7 +143,7 @@ return array(
     },
 
     // A hook key: everything under it is built when that hook fires.
-    // acme-plugin_loaded is your plugin's own action, fired at the end of run().
+    // acme-plugin_loaded is your plugin's own action, fired once every module is built.
     'acme-plugin_loaded' => array(
         AdminPages::class,
     ),
@@ -449,7 +449,7 @@ return array(
 The keys:
 
 * **The top level** is for modules without `Bootable`: `Path`, `Options`, `Views`, `Validation`, `Request`, `Cookie` and `Transients`. They run only when your code calls them, and the modules below them reach them with `with()`.
-* **`acme-books_loaded`** is this plugin's own action, fired at the end of `run()`. `Activation` goes here because WordPress fires the activation hook right after the plugin file loads, and this is the last moment early enough.
+* **`acme-books_loaded`** is this plugin's own action, fired on `plugins_loaded` once every module is built. On the request that activates the plugin, it fires inside `run()`. `Activation` goes here because WordPress fires the activation hook right after the plugin file loads.
 * **`init`** is WordPress's, and is where the `book` post type, the REST routes and the script handles belong.
 
 `Assets` and `Activation` are not there yet. `wp zt add assets` appends the first in section 7, and `wp zt make activation` the second in section 8.
@@ -1013,11 +1013,171 @@ The build deletes a stylesheet that compiles to nothing, and the JavaScript webp
 
 ## Using another plugin's shared packages
 
-Your build only knows the packages under your own `src/shared/`, so a package another plugin built is bundled into your script unless you say otherwise, and nothing else does it for you. Three things are by hand:
+Your build only knows the packages under your own `src/shared/`. A package another plugin built is bundled into your script unless you say otherwise. Three things are by hand:
 
-* **Map it in `webpack.config.js`.** In the `DependencyExtractionWebpackPlugin` options, make `requestToExternal` return the package's global and `requestToHandle` its handle for that import, the way they do for yours. The owner's handle is `{their-slug}_shared-{name}` and its global is whatever its `package.json` and slug derive (`window.theirSlug.name`).
-* **The owner has to register it.** Your script lists the handle as a dependency, but only the other plugin registers it, so it must be active and have registered the package before yours is enqueued.
-* **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest, so a stylesheet that belongs to the other plugin's package is left alone: `wp_enqueue_style( 'their-slug_shared-name' )`.
+* **Map it in `webpack.config.js`.** Use the `DependencyExtractionWebpackPlugin` options, as they do for your packages. Make `requestToExternal` return the package's global, and `requestToHandle` its handle. The owner's handle is `{their-slug}_shared-{name}`. Its global comes from its `package.json` and slug, such as `window.theirSlug.name`.
+* **The owner has to register it.** Your script lists the handle as a dependency, and only the other plugin registers it. That plugin must be active, and register the package before yours is enqueued.
+* **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest. It leaves the other plugin's stylesheet alone, so call `wp_enqueue_style( 'their-slug_shared-name' )`.
+
+## Letting other scripts extend yours
+
+Another script of yours, an add-on or another plugin can change what your scripts do. It does that through hooks you place in your scripts. WordPress already loads the two packages involved, `@wordpress/hooks` and `@wordpress/components`.
+
+| The other script needs to | Your script | The other script |
+| --- | --- | --- |
+| change a value | calls `applyFilters( HOOKS.saveData, data )` | calls `addFilter( HOOKS.saveData, … )` |
+| change or replace a component | wraps it in `withFilters( HOOKS.backgroundControl )` | calls `addFilter` and returns a component |
+| add UI to a place | renders a `Slot` | renders a `Fill` |
+
+### Name every hook once
+
+Keep the hook names in a shared package, so both scripts import the same constants:
+
+```bash
+wp zt make script hooks --shared
+```
+
+```js
+// src/shared/hooks/index.js
+export const HOOKS = {
+	saveData: 'acme-plugin.saveData',
+	backgroundControl: 'acme-plugin.BackgroundControl',
+	settingsExtra: 'acme-plugin.settingsExtra',
+};
+```
+
+* **A hook name is your plugin slug, a dot and a name,** such as `acme-plugin.saveData`. `@wordpress/hooks` refuses a hook name that contains `/`.
+* **The second argument of `addFilter()` is a namespace:** `{plugin-slug}/{part or plugin}/{what it does}`, such as `acme-plugin/video/background-control`. `removeFilter( hook, namespace )` removes every callback with that namespace, so give each callback its own.
+* **A mistyped constant is `undefined`,** and `@wordpress/hooks` logs an error in the console. A mistyped string is a hook that nothing fires, and nothing reports it.
+
+### Change a component
+
+Wrap the component in `withFilters()` where you define it:
+
+```js
+// your script
+import { withFilters } from '@wordpress/components';
+import { HOOKS } from '@acme-plugin/hooks';
+
+export const BackgroundControl = withFilters( HOOKS.backgroundControl )( BasicBackgroundControl );
+```
+
+The other script receives your component and returns the component to render:
+
+```js
+// the other script
+import { addFilter } from '@wordpress/hooks';
+import { HOOKS } from '@acme-plugin/hooks';
+
+addFilter( HOOKS.backgroundControl, 'acme-plugin/video/background-control', ( Basic ) => ( props ) => (
+	<>
+		<Basic { ...props } />
+		<VideoBackgroundOptions { ...props } />
+	</>
+) );
+```
+
+Choose the smallest change that does the job, in this order:
+
+1. **Adjust:** render `Basic` with different props, such as `types={ [ ...props.types, 'video' ] }`.
+2. **Extend:** render `Basic` and add your own UI, as above.
+3. **Choose per use:** render your component for some props and `Basic` for the rest.
+4. **Replace:** return your own component. Do this only when it shares nothing with `Basic`.
+
+Several filters on one hook run in priority order. Each receives the component the previous one returned.
+
+> \[!IMPORTANT]
+> **Filter a component with `withFilters()`, never with `applyFilters()`.** At the top of a module, `applyFilters()` runs once. A script that loads later adds its filter too late. Inside a render, the filter creates a new component each time, so React remounts it and loses its state.
+
+`withFilters()` applies the filters when the component mounts, and renders again when a filter for its hook is added or removed.
+
+### Change a value
+
+Call `applyFilters()` where the value is used, inside a function or a render:
+
+```js
+import { applyFilters } from '@wordpress/hooks';
+
+function save( data ) {
+	return apiFetch( { path: '/acme-plugin/v1/settings', method: 'POST', data: applyFilters( HOOKS.saveData, data ) } );
+}
+```
+
+Never call `applyFilters()` at the top of a module. That value is computed once, when your script loads, before later scripts add their filters.
+
+### Add UI to a place
+
+`createSlotFill()` returns a `Slot` and a `Fill` with one name. Your script renders the `Slot`. The other script renders the `Fill`, and the content of the `Fill` appears where the `Slot` is.
+
+```js
+// your script
+import { createSlotFill, SlotFillProvider } from '@wordpress/components';
+import { PluginArea } from '@wordpress/plugins';
+
+const { Slot: SettingsExtraSlot } = createSlotFill( HOOKS.settingsExtra );
+
+function App() {
+	return (
+		<SlotFillProvider>
+			<Settings>
+				<SettingsExtraSlot />
+			</Settings>
+			<PluginArea scope="acme-plugin" />
+		</SlotFillProvider>
+	);
+}
+```
+
+```js
+// the other script
+import { createSlotFill } from '@wordpress/components';
+import { registerPlugin } from '@wordpress/plugins';
+
+const { Fill: SettingsExtra } = createSlotFill( HOOKS.settingsExtra );
+
+registerPlugin( 'acme-plugin-video-settings', {
+	scope: 'acme-plugin',
+	render: () => <SettingsExtra><VideoSettings /></SettingsExtra>,
+} );
+```
+
+* **A `Fill` from another script renders through `registerPlugin()`.** Your `PluginArea` renders every plugin registered with its `scope`. Each `Fill` it renders goes to the `Slot` with the same name.
+* **A `Slot` and a `Fill` need a `SlotFillProvider` above them.** The block editor has one. On your own admin page, wrap your app in `<SlotFillProvider>`, as above.
+* **A `registerPlugin()` name** contains only lowercase letters, digits and dashes, and starts with a letter.
+
+### The order the scripts load in
+
+Enqueue both scripts on the same screen. With the rules above, their order does not matter:
+
+* `withFilters()` renders again when a filter is added after the component mounted.
+* `applyFilters()` inside a function reads the filters that exist when it runs.
+* `PluginArea` renders a plugin registered after it mounted.
+
+### Your hooks are an API
+
+The other script builds on your hook names, the arguments you pass and the props of a filtered component. Renaming a prop or a hook can break the other script without an error.
+
+* **When the other script lives in your repository,** build and test with it and without it on every change.
+* **When another plugin uses your hooks,** keep the old name working for one release before you remove it.
+
+### Keep an optional folder out of the rest of your code
+
+Code the rest of your scripts must not depend on goes in its own folder, such as `extras/`. Stop the rest of your code from importing it, and it compiles with the folder or without it. Add this to your `eslint.config.mjs`:
+
+```js
+{
+	files: [ 'src/**' ],
+	rules: {
+		'no-restricted-imports': [ 'error', {
+			patterns: [ { group: [ '**/extras/**', 'extras/**' ], message: 'Reach this code through a hook instead.' } ],
+		} ],
+	},
+},
+```
+
+The rule matches relative paths, such as `../../extras/src/video`. It leaves a package such as `@acme-plugin/extras-utils` alone.
+
+A folder made a [layer](layers/README.md) builds its scripts on its own. [Scripts in a layer](layers/javascript.md) covers that build.
 
 ## Tips
 
@@ -1062,7 +1222,7 @@ PHPUnit (needs Docker for `wp-env`, below):
 | File | What it is |
 |---|---|
 | `phpunit.xml.dist` | Collects `tests/php/`. Support code sits in `tests/php/Support/` and is excluded from the suite. |
-| `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader. |
+| `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader and the plugins your plugin requires ([section 6](#a-plugin-your-plugin-requires)). |
 | `tests/php/Support/TestCase.php` | The base every test extends. Declares the modules you have installed. |
 | `tests/php/Support/PluginTestCase.php` | For tests about what you ship: extends the base and adds a second `Plugin` pointed at your real entry file, so every module walks `resources/` itself, under the test slug. |
 | `tests/php/Support/wp-cli-stubs.php` | Recording doubles for `WP_CLI` and `WP_CLI_Command`. |
@@ -1347,6 +1507,28 @@ Three ways to get an instance, and the difference matters in tests:
 
 You cannot swap a module for a fake. `$this->with( Views::class )` always returns the real `Views`, so a `FakeViews` declared beside it changes nothing. Where you need a seam, give the class under test a setter and call it after `wire()`.
 
+### A plugin your plugin requires
+
+`tests/php/bootstrap.php` loads each plugin your entry file's `Requires Plugins:` header names, from `wp-content/plugins/`. Its activation hook does not run. List the plugin in `.wp-env.test.json`, then run `npm run env:start`:
+
+```json
+"plugins": [ "https://downloads.wordpress.org/plugin/contact-form-7.zip" ]
+```
+
+To test your code with it, extend `PluginTestCase` and get your module from `$this->shipped_plugin`, after adding the module to the list in its `set_up()`:
+
+```php
+public function test_a_form_prints_one_response_box(): void {
+    $this->shipped_plugin->get( Integration::class ); // binds its hooks
+
+    $form = wpcf7_save_contact_form( array( 'form' => '[text your-name] [submit]' ) );
+
+    $this->assertSame( 1, substr_count( $form->form_html(), 'wpcf7-response-output' ) );
+}
+```
+
+A bootstrap generated before 0.7.0 lacks this step: copy the `tests_add_filter( 'muplugins_loaded', ... )` call from [the stub](https://github.com/zestry-dev/wp-toolkit/blob/main/src/DevTools/stubs/tests/bootstrap.php.stub), and replace `{{entry_file}}` with your entry file's name.
+
 ## 7. Things that bite
 
 * **`Options` writes only on `save()`.** Assert against the database only after calling it, and delete the row in `tear_down()`.
@@ -1474,6 +1656,7 @@ They are not the same list. `build/` and `vendor/` ship but are gitignored, so `
 | `node_modules/` | no | no |
 | `zestry.json`, `zestry.lock.json` | yes | optional — nothing reads them at runtime |
 | `tests/`, `phpcs.xml`, `eslint.config.mjs`, `package.json` | yes | no |
+| `dev-tools/`, `.dev-tools.config.php` | yes | no — [tooling for your modules](devtools.md), read only by `wp zt` |
 
 `init` writes a `.gitignore` covering `build/`, `vendor/`, `node_modules/`, `.DS_Store` and `*.log`, adding only what is missing — an existing `.gitignore` keeps everything already in it. `build/` and `vendor/` are in the zip but not in the repository, because each is reproducible from a build or a lockfile.
 
@@ -1507,6 +1690,8 @@ wp dist-archive .
 ```
 
 `vendor/` is not on the list, because your autoloader lives there. Add anything of your own that should not ship. Unzip the archive once and look before you upload it.
+
+A plugin with a [layer](layers/README.md) also runs `npm run build:{layer}` and `composer install --no-dev` in the layer's folder. A layer folder without its `vendor/` throws on every request.
 
 #### `npm run plugin-zip` instead
 
@@ -1591,6 +1776,37 @@ This page lists what that doesn't do for you: the changes you have to make yours
 The page lists releases newest first. Find the first release after yours, then work up the page to the new one, skipping none. A release with nothing to change by hand isn't listed.
 
 Each release starts with a table of its changes. The Change column links to the steps below it. A change you don't have the module for, or the situation in "Affects you if", needs nothing.
+
+## 0.7.0
+
+| Change | Affects you if | Do |
+| --- | --- | --- |
+| [The plugin starts on plugins loaded](#the-plugin-starts-on-plugins-loaded) | code calls `get()` on your plugin before `plugins_loaded`, such as right after `run()` in the entry file | Move that code into a callback on your plugin's loaded action. |
+| [Log sends records elsewhere through writers](#log-sends-records-elsewhere-through-writers) | you edited `write()` in your copy of `Log.php` | Move your code from `write()` into `add_writer()`, then replace `Log.php` with `wp zt update --force`. |
+| [A plugin slug with a digit keeps it in generated files](#a-plugin-slug-with-a-digit-keeps-it-in-generated-files) | your plugin slug has a digit, and you ran `wp zt add assets` or `wp zt make script --shared` | Write your slug where the files have it split, such as `cf-7-builder`, then rebuild. |
+
+### The plugin starts on plugins loaded
+
+Keep `run()` in your entry file. It now builds the modules on `plugins_loaded`, at priority 0, then fires `{slug}_loaded`. On the activation request it builds them at once, as before.
+
+Between `run()` and `plugins_loaded`, `get()` throws a `ModuleException`. Move such a call into a callback:
+
+```php
+add_action( 'acme-plugin_loaded', static function ( Plugin $plugin ): void {
+	$plugin->get( Options::class );
+} );
+```
+
+### Log sends records elsewhere through writers
+
+An edited `Log.php` is kept by `wp zt update`, so it does not get `add_writer()` or later fixes. A writer receives the level, the message, the context and the `Log` module. `format_line()` returns the line `error_log()` gets. See the Log page for a writer that adds each record to a file.
+
+### A plugin slug with a digit keeps it in generated files
+
+* `webpack.config.js`: set `PLUGIN_SLUG` to your slug, or run `wp zt add assets --force`. Until then, the Assets module refuses the build manifest with a `DiscoveryException`.
+* Each `src/shared/*/package.json`: rename `@cf-7-builder/fields` to `@cf7-builder/fields`, change every import of it, and run `npm install`.
+
+Then run `npm run build`.
 
 ## 0.6.0
 
@@ -2245,7 +2461,7 @@ $plugin->declare( Update::class, 'admin_init|cli_init' );  // whichever fires fi
 
 A `Bootable` module must name a hook, or it throws. Its `on_boot()` runs when that hook fires.
 
-`get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires while the plugin file loads when your entry file calls `run()` there. List a module under `'init'` when WordPress does not accept its work that early.
+`get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires on `plugins_loaded`, after every plugin's file has loaded. List a module under `'init'` when WordPress does not accept its work that early.
 
 Declare every module before `run()`. A declaration after it throws, because `run()` has already scheduled every module it knows.
 
@@ -2340,6 +2556,84 @@ return array(
 
 A missing file is not an error: the method returns the plugin unchanged. You can call it unconditionally and declare everything in the entry file instead, or mix both approaches.
 
+### `add_layer( $name, $dir, $config, $requires, $priority )`
+
+Adds a layer: a folder that adds to, replaces or removes parts of the plugin.
+
+```php
+public function add_layer( string $name, string $dir, ?\Closure $config = null, ?string $requires = null, int $priority = 10 ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name: lowercase letters and digits, starting with a letter, with single dashes. `base` is the plugin's own folder`$dir` — The layer's folder, absolute`$config` — A closure returning the layer's config`$requires` — The oldest version of this plugin the layer works with. Older, and an add-on is skipped with an admin notice. A layer inside the plugin throws`$priority` — The layer's place among the others. Lower comes first |
+| **Return** | `self` |
+| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action. Another plugin's late call skips its layer instead, outside plugin debug mode`InvalidArgumentException` — When the name is not valid or is `base`, or the folder is not an absolute path |
+
+A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares more modules, with the same entry shapes as the plugin's own file. A folder inside the plugin can be a layer, and an add-on adds one from its own folder.
+
+```php
+$plugin = ( new Plugin( __FILE__ ) )
+    ->add_layer(
+        'extras',
+        __DIR__ . '/extras',
+        static fn (): array => array(
+            'modules' => array(
+                'override' => array( CssCompiler::class => CustomCssCompiler::class ),
+                'remove'   => array( WelcomeNotices::class ),
+            ),
+        )
+    )
+    ->bootstrap();
+
+$plugin->run();
+```
+
+The config closure returns what the layer replaces or removes:
+
+* `modules.override` maps a declared class to a class the layer declares under the same hook key. Asking for the first class returns the second, which must extend it. Only the second class's configurator runs.
+* `modules.remove` lists declared classes the layer drops, so nothing builds them.
+* `paths.override` lists plugin-relative paths the layer has its own file for.
+* `paths.remove` lists plugin-relative paths the layer hides.
+
+[`Layer`](kernel/layer.md) has the rules for each list.
+
+**Call it in the entry file before `run()`, or on `get_before_run_hook()`.** Another plugin adds its layer from that action. A call anywhere else throws.
+
+[`Layers`](kernel/layers.md) gives the order the layers apply in. It also says what happens to a layer, or a part of one, that cannot apply.
+
+### `has_layer( $name )`
+
+Returns whether a layer is applied.
+
+```php
+public function has_layer( string $name ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name |
+| **Return** | `bool` |
+| **Throws** | — |
+
+The plugin's own folder is the layer `base`, so `has_layer( 'base' )` is always true. Inside a layer's config closure, it is true for every layer about to be applied.
+
+### `get_layers()`
+
+Returns the plugin's layers, to find files across them.
+
+```php
+public function get_layers(): Layers
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `Layers` |
+| **Throws** | — |
+
+`get_applied()` lists the layers that apply, and `get_skipped()` the ones that do not, with the reason. A layer whose folder does not exist is in neither list, as it was not deployed with the plugin.
+
 ### `set_languages_path( $path )`
 
 Tells WordPress where this plugin keeps its own translations.
@@ -2380,7 +2674,7 @@ public function get( string $name ): object
 |---|---|
 | **Parameters** | `$name` — The class name to get |
 | **Return** | The shared instance |
-| **Throws** | `ModuleException` — If the class was never declared, or has not reached the hook it is listed under`ModuleNotFoundException` — If the class does not exist or does not extend Module`CircularDependencyException` — If the dependency graph re-enters itself |
+| **Throws** | `ModuleException` — If the class was never declared, has not reached the hook it is listed under, or the plugin has not started`ModuleNotFoundException` — If the class does not exist or does not extend Module`CircularDependencyException` — If the dependency graph re-enters itself |
 
 Use `get()` from an entry file, a template or anywhere else that holds the plugin. Inside a module, `$this->with( X::class )` is shorter. Asking for a module that is not declared throws.
 
@@ -2660,7 +2954,7 @@ The method works the answer out once per request.
 
 ### `run()`
 
-Builds every declared module, then fires `get_loaded_hook()`.
+Starts the plugin on `plugins_loaded`, or at once when that has already fired.
 
 ```php
 public function run(): self
@@ -2672,9 +2966,22 @@ public function run(): self
 | **Return** | `self` |
 | **Throws** | `ModuleException` — When a declared class cannot be built, or a discovery module cannot read its root`LogicException` — When the plugin has already been run`Throwable` — Whatever a module's own `on_boot()` raises, unchanged |
 
-Call it from your entry file after you declare the modules. It runs synchronously, so you control the timing. Each declared class is built and booted as it goes, unless the class is listed under a hook.
+Call it from your entry file, as the file loads, after you declare the modules. It waits for `plugins_loaded` at priority 0, so every other plugin has loaded when your modules are built. It then does this, in order:
 
-Call it as the entry file loads if you use an `ActivationHandler`. WordPress fires `activate_{plugin}` right after the entry file loads. A later `run()` is too late to register the activation callback.
+1. fires `get_before_run_hook()`, with this plugin;
+2. builds every declared module that no hook key holds back;
+3. fires `get_loaded_hook()`.
+
+**It does the work at once in two cases:**
+
+* `plugins_loaded` has already fired.
+* WordPress is including the file to activate it (`WP_SANDBOX_SCRAPING`).
+
+An `ActivationHandler` then registers its callback before `activate_{plugin}` fires.
+
+Do not hook `run()` to `plugins_loaded` yourself. On the activation request that hook has passed, and `activate()` never runs.
+
+Until the plugin starts, `get()` throws. Ask for a module from `get_loaded_hook()` or later.
 
 **Modules boot in the order they are listed.**
 
@@ -2684,7 +2991,7 @@ Call it as the entry file loads if you use an `ActivationHandler`. WordPress fir
 
 ### `get_loaded_hook()`
 
-Returns the action that this plugin fires at the end of `run()`.
+Returns the action that this plugin fires once every module is built.
 
 ```php
 public function get_loaded_hook(): string
@@ -2713,9 +3020,29 @@ add_action( 'acme-plugin_loaded', function ( $plugin ) {
 ),
 ```
 
-The hook fires wherever `run()` is called, so it can fire before `init`. List a module whose work WordPress does not accept that early under `'init'`.
+The hook fires on `plugins_loaded`, before `init`. On the request that activates the plugin, and when `plugins_loaded` has passed, it fires inside `run()`. List a module whose work WordPress does not accept that early under `'init'`.
 
 `get_namespaced_name()` builds the name, like every other hook the plugin fires. The slug keeps its dashes.
+
+### `get_before_run_hook()`
+
+Returns the action that this plugin fires when it starts, before any module is built.
+
+```php
+public function get_before_run_hook(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The action name |
+| **Throws** | — |
+
+The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it passes this plugin.
+
+It fires on `plugins_loaded`, after the files of every active plugin have loaded. A plugin activated on this request loads later, so its listener first runs on the next request. On the request that activates this plugin, and when `plugins_loaded` has passed, it fires inside `run()`.
+
+Modules are not built yet, so `get()` throws inside a listener.
 
 ### `get_debug_constant( $slug )`
 
@@ -2734,6 +3061,22 @@ public static function get_debug_constant( string $slug ): string
 The name is `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores. A plugin slugged `acme-crm` reads `ACME_CRM_DEBUG`. `is_plugin_debug()` asks whether the constant is set.
 
 The method is static and takes the slug. Tooling can name the constant for a plugin that is not running. `wp zt debug` writes this name into `wp-config.php`.
+
+### `get_skip_layers_constant( $slug )`
+
+Returns the name of the constant that switches a plugin's layers off by name.
+
+```php
+public static function get_skip_layers_constant( string $slug ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$slug` — The plugin slug |
+| **Return** | `string` |
+| **Throws** | — |
+
+The name is `{SLUG}_SKIP_LAYERS`, upper-cased with dashes turned into underscores. Its value is a comma-separated list of layer names: `define( 'ACME_CRM_SKIP_LAYERS', 'extras' );`.
 
 ### `get_loaded_hook_of( $slug )`
 
@@ -3088,7 +3431,7 @@ or `'init' => array( Acme\Plugin\Modules\Shortcodes::class )` to wait for WordPr
 
 **What causes it.** The class implements `Bootable`, so the plugin must call its `on_boot()` when a hook fires. A class at the top level of `bootstrap.php` is built but never booted.
 
-**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired at the end of `run()` once every module exists. `init` is where anything WordPress will not accept earlier belongs.
+**What to do.** Move it under a hook key. `{slug}_loaded` is your own plugin's action, fired on `plugins_loaded` once every module exists. `init` is where anything WordPress will not accept earlier belongs.
 
 ### A module nothing declared
 
@@ -3481,12 +3824,12 @@ Run from inside your plugin's directory, with the plugin active.
 | Command | What it does |
 |---|---|
 | [`wp zt init`](commands/init.md) | Copies the kernel; writes `zestry.json`, `zestry.lock.json`, `bootstrap.php`, the PSR-4 entry, `.gitignore`, the linter configs, `AGENTS.md`, the test suites and `.distignore`. `--no-phpcs`, `--no-eslint`, `--no-prettier`, `--no-agents`, `--no-php-tests`, `--no-js-tests`, `--no-e2e-tests`, `--no-wp-env-test`, `--yes` |
-| [`wp zt add <name>...`](commands/add.md) | Copies modules and their dependencies; declares each in `bootstrap.php`. Skips what is already there, unless `--force` replaces it after one confirmation. `--force`, `--yes` |
-| [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 23 types below. `--yes` on every type; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
-| [`wp zt describe`](commands/describe.md) | Reports what this plugin has: each module installed, declared, the directory it reads and the base class a file there returns. `--format`, `--installed` |
-| [`wp zt doctor`](commands/doctor.md) | Reports the wiring mistakes that raise no error — chiefly a module on disk that nothing declares. `--format=report\|csv\|json\|yaml` |
+| [`wp zt add <name>...`](commands/add.md) | Copies modules and their dependencies; declares each in `bootstrap.php`. Skips what is already there, unless `--force` replaces it after one confirmation. `--layer=` declares them in a layer's `bootstrap.php` instead. `--force`, `--yes`, `--layer=` |
+| [`wp zt make <type> <name>`](commands/) | Generates one file from a stub — see the 25 types below. `--yes` on every type; `--layer=` on every type but `test`, `devtools` and `layer`; `--extends=` on every type whose file returns a base-class instance, except `route` and `block`, plus `abstract`, which also takes `--for=<type>` |
+| [`wp zt describe [<section>]`](commands/describe.md) | Reports what this plugin has: each module installed, declared, the directory it reads and the base class a file there returns. On a running plugin, also its layers and what each module registered. `--format`, `--installed`, `--module` |
+| [`wp zt doctor`](commands/doctor.md) | Reports the wiring mistakes that raise no error — chiefly a module on disk that nothing declares. `--overrides` describes what each layer replaces instead. `--format=report\|csv\|json\|yaml`, `--overrides` |
 | [`wp zt debug`](commands/debug.md) | Reports whether this plugin's debug mode is on, and why, or writes its `{SLUG}_DEBUG` constant to `wp-config.php`. Without the constant it is on where the environment type is `local` or `development`. Takes `on` or `off`; omit both to report. |
-| [`wp zt migrations squash`](commands/migrations-squash.md) | Writes `resources/migrations/baseline.php` from the schema this site's tables have, for a plugin using `migrations`. `--check`, `--yes` |
+| [`wp zt migrations squash`](commands/migrations-squash.md) | Writes `resources/migrations/baseline.php` from the schema this site's tables have, for a plugin using `migrations`. `--layer=` writes a layer's. `--check`, `--layer=`, `--tables=`, `--yes` |
 | [`wp zt update`](commands/update.md) | Re-copies everything under `lib/Core/` from the installed toolkit, keeping files you edited. `--dry-run`, `--diff`, `--force`, `--yes` |
 
 ### What `make` generates
@@ -3512,12 +3855,14 @@ Each type writes one file into the directory its module discovers, so the genera
 | [`job`](commands/make-job.md) | `resources/jobs/` | a background job. `--queue=` |
 | [`block`](commands/make-block.md) | `src/blocks/` | a block. `--dynamic`, `--view=none\|script\|module`, `--js` |
 | [`script`](commands/make-script.md) | `src/entries/`, or `src/shared/` with `--shared` | your own script, or a package your scripts share. `--shared`, `--kind=script\|module` |
-| [`module`](commands/make-module.md) | `lib/Modules/` | your own module, **declared in `bootstrap.php`**. `--bootable` |
+| [`module`](commands/make-module.md) | `lib/Modules/` | your own module, **declared in `bootstrap.php`**. `--bootable`, `--with-devtools` |
 | [`activation`](commands/make-activation.md) | `lib/Modules/` | an activation handler, **declared** too |
 | [`update-handler`](commands/make-update-handler.md) | `lib/Modules/` | an update handler, **declared** too |
 | [`rule`](commands/make-rule.md) | `lib/Rules/` | a validation rule, used as `#[Name]` on a property |
 | [`abstract`](commands/make-abstract.md) | `lib/Abstracts/` | a base your own files share. `--for=<type>`, `--extends=` |
 | [`test`](commands/make-test.md) | `tests/php/`, `tests/js/` | a test mirroring the file you name: PHPUnit for PHP, Jest for a script. A class name gives a PHPUnit test. PHP needs the suite [`wp zt init`](commands/init.md) writes |
+| [`devtools`](commands/make-devtools.md) | `dev-tools/`, mirroring the module's class | what `describe`, `doctor` and `make` know about a module of yours, **mapped in `.dev-tools.config.php`** and left out of the zip |
+| [`layer`](commands/make-layer.md) | `<name>/` | a layer's `bootstrap.php` and `composer.json`, plus its own build when the plugin builds JavaScript. Prints the `add_layer()` line |
 
 `module`, `activation`, `rule` and `abstract` land beside the copied `lib/Core/` tree, never inside it — that tree is what [`wp zt update`](commands/update.md) may replace. Every type writes to one directory, fixed by the module that reads it; a name with a slash nests inside it, so `make command reports/daily` writes `resources/commands/reports/daily.php`.
 
@@ -3572,7 +3917,7 @@ A string key in the `bootstrap.php` array that names a WordPress hook, such as `
 
 ## The loaded hook
 
-`{slug}_loaded`, for example `acme-plugin_loaded`: your plugin's own action, fired at the end of `run()` once every module exists. It is the default hook key for a `Bootable` module that needs nothing from WordPress's `init`. See [`Plugin`](plugin.md).
+`{slug}_loaded`, for example `acme-plugin_loaded`: your plugin's own action, fired on `plugins_loaded` once every module exists. It is the default hook key for a `Bootable` module that needs nothing from WordPress's `init`. See [`Plugin`](plugin.md).
 
 ## Priority (`:20`)
 
@@ -3641,6 +3986,14 @@ A worker's reservation of one job before it runs it. Only one worker can claim a
 ## Orphan
 
 A stored record whose file is gone, such as a scheduled event, a recorded migration or a queued job with no handler file. Each module reports its orphans and leaves them alone. See [`cron`](modules/cron/), [`migrations`](modules/migrations/) and [`queue`](modules/queue/).
+
+## Layer
+
+A folder inside the plugin that adds to, replaces or removes parts of it. The plugin's own folder is the layer `base`. See [Layers](layers/README.md).
+
+## Plugin debug mode
+
+The mode in which the toolkit runs its slower checks, and throws where it would otherwise warn. It is on when `{SLUG}_DEBUG` is `true`, or, without that constant, on a `local` or `development` site. See [`is_plugin_debug()`](plugin.md#is_plugin_debug) and [`wp zt debug`](commands/debug.md).
 
 ---
 
@@ -3741,7 +4094,7 @@ A toolkit for building WordPress plugins where a file in a directory *is* a feat
 | Security defaults | A route, an ability and an AJAX action must each write a `permission_check()`. An AJAX action checks a nonce and refuses logged-out visitors unless it opts out. The permission check runs before any rule can query the database. Admin pages check their nonce and capability. Cookies are encrypted. |
 | Tests | `wp zt init` writes a PHPUnit suite against a throwaway WordPress (`.wp-env.test.json`), a Jest suite and a Playwright suite, with the scripts that run them. `wp zt make test` adds a test. |
 | How it arrives | `composer require --dev`, then `wp zt init` and `wp zt add <module>`, run inside the active plugin. Each copies source into `lib/Core/`, so the shipped plugin needs nothing from `vendor/zestry-dev/`. |
-| Generators | `wp zt make <type> <name>` has 23 types, each writing a new file from a template, formatted with the plugin's own phpcs and ESLint when they are installed. |
+| Generators | `wp zt make <type> <name>` has 25 types, each writing a new file from a template, formatted with the plugin's own phpcs and ESLint when they are installed. |
 | Updates | `wp zt update` re-copies `lib/Core/` from a newer release and keeps any file the user edited, as long as `zestry.lock.json` is committed; without it, edits are replaced. A release never reaches a plugin on its own. |
 | Distribution | Each plugin carries its own namespaced copy, so two plugins built on different versions never collide. A plugin built with every module and generator passes wordpress.org's Plugin Check. |
 | Agents | `wp zt init` writes an `AGENTS.md` with the rules an agent working in the plugin should follow, and `wp zt describe --installed` reports what the plugin has and where each feature's files go. |
@@ -3928,9 +4281,11 @@ needs that plugin to have been initialized — see [Getting started](../getting-
 * [`wp zt make block`](make-block.md) — Generate a new editor block.
 * [`wp zt make command`](make-command.md) — Generate a new WP-CLI command.
 * [`wp zt make debug-section`](make-debug-section.md) — Generate a Site Health debug section.
+* [`wp zt make devtools`](make-devtools.md) — Generate the development tooling of one of your modules.
 * [`wp zt make field`](make-field.md) — Generate a meta field: post, term, user or comment meta.
 * [`wp zt make health-check`](make-health-check.md) — Generate a Site Health check.
 * [`wp zt make job`](make-job.md) — Generate a new background job.
+* [`wp zt make layer`](make-layer.md) — Set up a layer folder, which adds to, replaces or removes plugin parts.
 * [`wp zt make meta-box`](make-meta-box.md) — Generate a meta box for the post or comment edit screen.
 * [`wp zt make migration`](make-migration.md) — Generate a new database migration.
 * [`wp zt make module`](make-module.md) — Generate a new plain Module subclass.
@@ -4008,6 +4363,11 @@ It writes no `webpack.config.js`, because `wp-scripts` finds every block by glob
 * **`[--force]`**\
   Replace a module already present instead of skipping it, discarding any edits to its files. Asks first. Its dependencies are replaced with it; to replace one on its own, name it alone.
 
+* **`[--layer=<name>]`**\
+  Declare the modules in a layer's `bootstrap.php`, such as `extras/bootstrap.php`, so only that layer builds them. The files still go into `lib/Core/`.
+
+  A module the plugin's own `bootstrap.php` declares stays there. When the layer declares `queue`, `add` writes the table's migration into the layer's own migrations.
+
 * **`[--yes]`**\
   Answer the `--force` confirmation affirmatively, for an unattended run.
 
@@ -4032,6 +4392,14 @@ Success: Done.
 $ wp zt add cli
 Skipped cli (already present)
 `wp zt update` brings what is already present up to date, and `--force` replaces it.
+Success: Done.
+
+# Let only the extras layer build the queue. The plugin has its dependencies already.
+$ wp zt add queue --layer=extras
+Added queue
+Declared in extras/bootstrap.php: queue
+Created 19700101000000-create-queue-table.php
+Run your migrations to create the queue table, then write a job with `wp zt make job <name>`.
 Success: Done.
 
 # Put it back the way the toolkit writes it.
@@ -4117,11 +4485,30 @@ The command derives all of it from your `zestry.json`, your `bootstrap.php` and 
 
 The command edits no file and builds no module.
 
+The layers and the registrations come from the running plugin. Run the command where the plugin is active. Otherwise those two parts say they are unknown.
+
+Each registration row has a `layer` field. The report prints a layer's name after the file when it is not `base`.
+
+A module built after WP-CLI starts, such as on `admin_init`, shows no registrations.
+
+The modules report has one row per module. The columns are the module, its directory, the class a file there returns, and the command that makes one.
+
 ## What it cannot tell you
 
 A module marked `configured` has setup code in `bootstrap.php`, a function after the class name. The command does not run it, so it cannot say what the code changes. The report says where to look.
 
 ## Options
+
+* **`[<section>]`**\
+  Only one part of the report. Without it, the report has all three, and the other formats print `modules`:
+
+  * `modules`: what is installed, and where each module looks;
+  * `layers`: the plugin's layers;
+  * `registrations`: what each module registered, such as routes and pages.\
+    Accepts `modules`, `layers`, `registrations`.
+
+* **`[--module=<name>]`**\
+  Only this module, such as `rest-api`. The report then leaves the layers out, which belong to the whole plugin.
 
 * **`[--format=<format>]`**\
   Render output in a particular format. `report` is the default, for a person. The other formats print the same rows for a script.\
@@ -4133,24 +4520,39 @@ A module marked `configured` has setup code in `bootstrap.php`, a function after
 ## Examples
 
 ```bash
-The report has one row per module. The columns are the module, its
-directory, the class a file there returns, and the command that makes one.
-
 # What this plugin has.
 $ wp zt describe --installed
 Acme\Plugin -> lib/   text domain: acme-plugin   slug: acme-plugin
 Upstream under lib/Core/, yours under lib/
 
 MODULES
+  admin-pages    resources/admin-pages/     AdminPage     wp zt make page
   ajax           resources/actions/         AjaxAction    wp zt make action
   cli            resources/commands/        Command       wp zt make command
   cron           resources/schedules/       Schedule      wp zt make schedule   NOT DECLARED
   fields         resources/fields/          Field         wp zt make field
       resources/fields/ 40 files via Acme\Plugin\Abstracts\EntityField
   path           —
+  rest-api       resources/routes/          Route         wp zt make route
   views          resources/views/
 
 · = installable, not added. `wp zt add <name>` to add one.
+
+LAYERS
+  base           the plugin folder
+  extras         extras/          priority 10, overrides 1 path
+
+REGISTRATIONS
+  rest-api
+    route        GET /acme-plugin/v1/widgets       resources/routes/get-widgets.php
+    route        POST /acme-plugin/v1/widgets      extras/resources/routes/save.php  (extras)
+  admin-pages
+    page         acme-plugin_settings              "Settings", manage_options
+
+# Only the REST routes.
+$ wp zt describe registrations --module=rest-api --format=csv
+module,kind,name,detail,layer,file
+rest-api,route,"GET /acme-plugin/v1/widgets",,base,resources/routes/get-widgets.php
 
 # For a script, or an agent.
 $ wp zt describe --format=json --installed
@@ -4170,7 +4572,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/doctor.md
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Nine checks, each for a silent mistake. The mistake gives no error at runtime, or an error that does not say what is wrong:
+These checks each look for a silent mistake. The mistake gives no error at runtime, or an error that does not say what is wrong:
 
 * `bootstrap.php` declares modules, but the entry file never reached `->bootstrap()->run()`. Nothing built any module. Every hook is unbound and every directory unread.
 * A module is on disk but `bootstrap.php` does not list it. Nothing builds it, so `on_boot()` never runs.
@@ -4181,6 +4583,17 @@ Nine checks, each for a silent mistake. The mistake gives no error at runtime, o
 * A module needs a newer WordPress than the plugin promises. On an older site it registers against an API that is not there.
 * `zestry.lock.json` cannot be read. `wp zt update` stops on it and does not guess which copied files you changed.
 * A folder in a module's directory is named like a file the module loads, such as `resources/routes/reports.php/`. The module takes it for that file. Loading it fails with a PHP error that does not say it is a folder.
+* A layer inside the plugin still uses a name the plugin dropped. Each of these breaks without an error:
+  * It listens to a hook of the plugin's that the plugin no longer names.
+  * Its method is marked `#[\Override]`, and nothing it extends has the method.
+  * Its script uses a `HOOKS.*` key the plugin's `HOOKS` no longer has.
+
+A hook counts as named when code holds its name, or the part after the slug. A file under `resources/` named for it counts too.
+
+* A module reports a problem of its own on this site:
+  * A cron event whose schedule file is gone or switched off fires unanswered.
+  * A queued job whose file is gone or switched off is never claimed.
+  * A declared queue whose table is missing runs no job.
 
 Needs an initialized plugin. With no `zestry.json` in the current directory, the command exits non-zero and tells you to run `wp zt init`. It stops the same way when `bootstrap.php` does not parse.
 
@@ -4215,12 +4628,39 @@ It does not check whether a module's directory holds files. An empty one is a mo
   * `report` prints a summary, then each problem with what it causes and where. The summary lists the namespace and root, the debug mode and its cause, and the number of declared classes.
   * The other formats print only the problems, with a `file` and a `problem` field. They leave out the advice, which is for a reader.
 
-  Every format exits non-zero when it finds a problem, so any of them can gate a build.\
+  Every format exits non-zero when it finds a problem, so any of them can gate a build.
+
+  With `--overrides`, the other formats print one row per link of a chain. The fields are `kind`, `target`, `position`, `layer`, `value` and `in_effect`, so CI can compare two builds.
+
+  Position 0 of a module chain is the plugin's class, with an empty `layer`. Position 0 of a path chain is the first layer with a copy, usually `base`.\
   Accepts `report`, `csv`, `json`, `yaml`.
+
+* **`[--overrides]`**\
+  Describe what each layer replaces or removes, in place of the checks. Each replaced module or path is one chain: the layers in order, and what is in effect. Skipped layers and the parts of add-ons left out follow.
+
+  The plugin must be running. The command exits zero, as it reports no problem.
 
 ## Examples
 
 ```bash
+# What the layers change, and what wins.
+$ wp zt doctor --overrides
+layers  base, extras, reports (add-on)
+
+MODULES REPLACED
+  CssCompiler                         CssCompiler -> extras (CustomCssCompiler)   resolves to CustomCssCompiler
+
+PATHS REPLACED
+  resources/admin-pages/settings.php  base -> extras                              extras's file
+  resources/admin-pages/reports.php   extras -> reports                           reports's file
+    ! extras's file is not used.
+
+REMOVED
+  resources/admin-pages/welcome.php   removed by extras
+
+SKIPPED LAYERS
+  stats                               It requires version 2.3 of the plugin, and this is 2.1.
+
 # Check the plugin in the current directory.
 $ wp zt doctor
 zestry.json    Acme\Plugin -> lib/
@@ -4426,6 +4866,9 @@ The file comments both methods with what to weigh.
 * **`[--yes]`**\
   Skip every prompt: overwrite an existing file, and add the `abilities` module when the plugin has none.
 
+* **`[--layer=<name>]`**\
+  Write the ability into a layer's folder instead, such as `extras/resources/abilities/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
@@ -4468,6 +4911,9 @@ With neither flag, the abstract extends nothing and is a plain abstract class. I
 
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
+
+* **`[--layer=<name>]`**\
+  Write the class into a layer's `lib/Abstracts/`, under the layer's namespace, such as `Acme\Plugin\Extras\Abstracts`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -4516,6 +4962,9 @@ Needs the `ajax` module. If the plugin has none, the command offers to add it.
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
+* **`[--layer=<name>]`**\
+  Write the action into a layer's folder instead, such as `extras/resources/actions/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
@@ -4544,6 +4993,9 @@ The command lists it in `bootstrap.php`, so the plugin builds it as the entry fi
 
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
+
+* **`[--layer=<name>]`**\
+  Write the class into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -4608,6 +5060,9 @@ WordPress matches both halves of a block name against `^[a-z0-9-]+$`. The comman
 
 * **`[--yes]`**\
   Overwrite an existing file without asking, and take the default for `--dynamic` and `--view` rather than asking. The defaults give a static block with no front-end script. Pass those flags to choose otherwise.
+
+* **`[--layer=<name>]`**\
+  Write the block into a layer's `src/blocks/` instead, which the layer's own build compiles. `wp zt make layer` sets the layer up.
 
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
@@ -4677,6 +5132,9 @@ Needs the `cli` module. If the plugin has none, the command offers to add it.
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
+* **`[--layer=<name>]`**\
+  Write the command into a layer's folder instead, such as `extras/resources/commands/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
@@ -4709,12 +5167,75 @@ A debug section is a block of facts on the Info tab of Site Health, under Tools.
 * **`[--yes]`**\
   Skip every prompt: overwrite an existing file, and add the `site-health` module when the plugin has none.
 
+* **`[--layer=<name>]`**\
+  Write the section into a layer's folder instead, such as `extras/resources/debug-sections/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
 # Generate resources/debug-sections/status.php.
 $ wp zt make debug-section status
 Success: Created resources/debug-sections/status.php
+```
+
+---
+
+---
+url: https://zestry-dev.github.io/wp-toolkit/commands/make-devtools.md
+---
+# wp zt make devtools
+
+Generate the development tooling of one of your modules.
+
+The `wp zt` commands ask each module's tooling class about it:
+
+* `wp zt describe registrations` lists what the module registered.
+* `wp zt doctor` reports what is wrong with it on this site.
+* `wp zt make` gains the types the module adds.
+
+The toolkit's modules have theirs. This command writes one for a module of your own. Each method returns an empty array until you write it.
+
+The tooling mirrors the module's class under `DevTools`, so two modules never share one file:
+
+| Module | Tooling |
+| --- | --- |
+| `Acme\Plugin\Modules\Reports` | `dev-tools/Modules/ReportsDevTools.php` |
+| `Acme\Plugin\Modules\Admin\Reports` | `dev-tools/Modules/Admin/ReportsDevTools.php` |
+| `Acme\Plugin\Extras\Modules\Reports` | `dev-tools/Extras/Modules/ReportsDevTools.php` |
+
+The command also does three things, each only when it is missing:
+
+* It maps the module to the class in `.dev-tools.config.php`.
+* It adds `dev-tools/` to `autoload-dev` in `composer.json`. Run `composer dump-autoload` afterwards.
+* It adds `/dev-tools` and `/.dev-tools.config.php` to `.distignore`, so no release zip carries them. With no `.distignore`, it prints a reminder.
+
+A module the map already gives another class keeps it, with a warning.
+
+For a toolkit module's copy, the class extends the toolkit's own tooling, so its rows, checks and `make` types stay.
+
+## Options
+
+* **`<name>`**\
+  The module. `Reports` and `Admin/Reports` mean a class under `Modules` in your namespace, as `wp zt make module` takes them.
+
+  For a layer's module, give its class in full, such as `Acme\Plugin\Extras\Modules\Reports`. For a toolkit module, give its copied class in full to replace its tooling.
+
+* **`[--yes]`**\
+  Overwrite an existing file without asking, for an unattended run.
+
+## Examples
+
+```bash
+# Tooling for lib/Modules/Reports.php.
+$ wp zt make devtools Reports
+Mapped Acme\Plugin\Modules\Reports in .dev-tools.config.php.
+Added autoload-dev: Acme\Plugin\DevTools\ => dev-tools/
+Added /dev-tools and /.dev-tools.config.php to .distignore.
+Success: Created dev-tools/Modules/ReportsDevTools.php
+
+# Tooling for a layer's own Reports module.
+$ wp zt make devtools 'Acme\Plugin\Extras\Modules\Reports'
+Success: Created dev-tools/Extras/Modules/ReportsDevTools.php
 ```
 
 ---
@@ -4756,6 +5277,9 @@ Move a file whenever the grouping stops helping.
 
 * **`[--yes]`**\
   Skip every prompt. Use the default object type and subtypes, overwrite an existing file, and add the `fields` module if it is missing.
+
+* **`[--layer=<name>]`**\
+  Write the field into a layer's folder instead, such as `extras/resources/fields/`. `wp zt make layer` sets the layer up.
 
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
@@ -4808,6 +5332,9 @@ A health check is one test on the Status tab of Site Health, under Tools. The fi
 * **`[--yes]`**\
   Skip every prompt: overwrite an existing file, and add the `site-health` module when the plugin has none.
 
+* **`[--layer=<name>]`**\
+  Write the check into a layer's folder instead, such as `extras/resources/health-checks/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
@@ -4850,6 +5377,9 @@ Needs the `queue` module. If the plugin has none, the command offers to add it. 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
+* **`[--layer=<name>]`**\
+  Write the job into a layer's folder instead, such as `extras/resources/jobs/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
@@ -4860,6 +5390,54 @@ Success: Created resources/jobs/send-receipt.php
 # Generate one on its own queue, to drain on its own schedule.
 $ wp zt make job rebuild-report --queue=reports
 Success: Created resources/jobs/rebuild-report.php
+```
+
+---
+
+---
+url: https://zestry-dev.github.io/wp-toolkit/commands/make-layer.md
+---
+# wp zt make layer
+
+Set up a layer folder, which adds to, replaces or removes plugin parts.
+
+The folder mirrors the plugin's layout. The command writes what a layer needs before its first file:
+
+* `bootstrap.php`, which declares the layer's modules and loads its autoloader.
+* `composer.json`, which maps the layer's namespace to its own `lib/`. The plugin's `composer.json` is left alone.
+
+When the plugin builds JavaScript, which `wp zt add assets` sets up, the layer gets a build of its own:
+
+* `webpack.config.js` and `package.json` in the layer's folder. The plugin's shared packages stay external to it, so a page loads one copy.
+* The `build:<name>` and `start:<name>` npm scripts.
+* The `<name>/src/shared/*` npm workspace.
+* `/<name>/src` in `.distignore`, when there is one.
+
+A file that exists is left alone, so running the command twice changes nothing. The command prints the `add_layer()` line for your entry file, and does not edit that file.
+
+## Options
+
+* **`<name>`**\
+  The layer's name and folder. Lowercase letters and digits, starting with a letter, with single dashes, such as `extras`.
+
+* **`[--yes]`**\
+  Answer yes to every prompt.
+
+## Examples
+
+```bash
+$ wp zt make layer extras
+Wrote extras/webpack.config.js
+Declared the extras/src/shared/* npm workspace in package.json
+Added npm scripts: build:extras, start:extras
+Added /extras/src to .distignore.
+Next:
+  1. Run `composer install` in extras/.
+  2. Add the layer in your entry file, before run():
+     ->add_layer( 'extras', __DIR__ . '/extras' )
+  3. Stop the plugin's scripts importing from the layer, in eslint.config.mjs:
+     { files: [ 'src/**' ], rules: { 'no-restricted-imports': [ ... ] } }
+Success: Created extras (3 files)
 ```
 
 ---
@@ -4885,6 +5463,9 @@ The file's `title()` and `screens()` say what the box is called and where it sho
 
 * **`[--yes]`**\
   Skip every prompt: overwrite an existing file, and add the `meta-boxes` module when the plugin has none.
+
+* **`[--layer=<name>]`**\
+  Write the meta box into a layer's folder instead, such as `extras/resources/meta-boxes/`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -4924,6 +5505,9 @@ Needs the `migrations` module. If the plugin has none, the command offers to add
 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
+
+* **`[--layer=<name>]`**\
+  Write the migration into a layer's `resources/migrations/`. A layer's migrations run and are recorded apart from the plugin's. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -4983,8 +5567,14 @@ The command writes the module to your own `lib/Modules/` directory, which `wp zt
 
   The module then boots after every other module the plugin has. Leave the flag off for a module that your code calls itself.
 
+* **`[--with-devtools]`**\
+  Also write the module's development tooling, the way `wp zt make devtools` does for the same name.
+
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
+
+* **`[--layer=<name>]`**\
+  Write the module into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5004,6 +5594,12 @@ Success: Created lib/Modules/Services/Mailer.php
 $ wp zt make module Shortcodes --bootable
 Declared in bootstrap.php under `acme-plugin_loaded`.
 Success: Created lib/Modules/Shortcodes.php
+
+# With its tooling, for describe, doctor and make.
+$ wp zt make module Reports --with-devtools
+Declared in bootstrap.php, so the plugin builds it.
+Success: Created dev-tools/Modules/ReportsDevTools.php
+Success: Created lib/Modules/Reports.php
 ```
 
 ---
@@ -5046,6 +5642,9 @@ The page opens and draws as it stands. `handle_submit()` throws until you write 
 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
+
+* **`[--layer=<name>]`**\
+  Write the page and its template into a layer's folder instead, such as `extras/resources/admin-pages/`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5092,6 +5691,9 @@ Needs the `post-types` module. If the plugin has none, the command offers to add
 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
+
+* **`[--layer=<name>]`**\
+  Write the post type into a layer's folder instead, such as `extras/resources/post-types/`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5140,6 +5742,9 @@ Needs the `rest-api` module. If the plugin has none, the command offers to add i
 * **`[--yes]`**\
   Overwrite an existing file without asking and take each prompt's default, for an unattended run.
 
+* **`[--layer=<name>]`**\
+  Write the route into a layer's folder instead, such as `extras/resources/routes/`. `wp zt make layer` sets the layer up.
+
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
 >
@@ -5178,6 +5783,9 @@ Put the rule's name on a property as an attribute, such as `#[Slug]`, and it app
 
 * **`[--yes]`**\
   Overwrite an existing rule without asking, for an unattended run.
+
+* **`[--layer=<name>]`**\
+  Write the rule into a layer's `lib/Rules/`, under the layer's namespace, such as `Acme\Plugin\Extras\Rules`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5220,6 +5828,9 @@ Needs the `cron` module. If the plugin has none, the command offers to add it.
 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
+
+* **`[--layer=<name>]`**\
+  Write the schedule into a layer's folder instead, such as `extras/resources/schedules/`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5296,6 +5907,9 @@ An entry defaults to `script`. A shared package asks when you omit the flag.
 * **`[--yes]`**\
   Overwrite an existing file without asking, and take `script` for an omitted `--kind` rather than asking.
 
+* **`[--layer=<name>]`**\
+  Write the script into a layer's `src/` instead, which the layer's own build compiles. `wp zt make layer` sets the layer up.
+
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
 >
@@ -5356,6 +5970,9 @@ Needs the `post-types` module. If the plugin has none, the command offers to add
 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
+
+* **`[--layer=<name>]`**\
+  Write the taxonomy into a layer's folder instead, such as `extras/resources/taxonomies/`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5443,6 +6060,9 @@ WordPress has no hook for "this plugin was updated". The handler compares your `
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
 
+* **`[--layer=<name>]`**\
+  Write the class into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
@@ -5474,6 +6094,9 @@ Needs the `views` module: `wp zt add views`. `wp zt add admin-pages` adds it too
 
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
+
+* **`[--layer=<name>]`**\
+  Write the template into a layer's folder instead, such as `extras/resources/views/`. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -5507,7 +6130,9 @@ Run the command from your plugin's directory, on a development site. The plugin 
 
 Review and commit that file like any other source file.
 
-There is one baseline, and squashing again rewrites it in place.
+There is one baseline per layer, and squashing again rewrites it in place.
+
+Each layer keeps its own migrations and its own baseline. The tables of every layer share the plugin's prefix, so the command cannot tell them apart. When more than one layer has migrations, `--tables` names the layer's own.
 
 Forgetting to squash is safe, because a migration the baseline does not name still runs. A fresh install is only slower. `--check` is how a build notices.
 
@@ -5515,6 +6140,12 @@ Forgetting to squash is safe, because a migration the baseline does not name sti
 
 * **`[--check]`**\
   Report whether the committed baseline still covers every migration, and exit non-zero when it does not. Reads files only and runs no query. A plugin with no baseline passes, because squashing is opt-in.
+
+* **`[--layer=<name>]`**\
+  Squash a layer's migrations into its own `resources/migrations/baseline.php`, such as `extras`. Without it, the command squashes the plugin's own.
+
+* **`[--tables=<names>]`**\
+  The tables the baseline creates, by their name without any prefix, such as `books,authors`. Required when more than one layer has migrations. Without it, the baseline creates every table with the plugin's prefix.
 
 * **`[--yes]`**\
   Replace an existing baseline without asking, for an unattended run.
@@ -5526,6 +6157,11 @@ Forgetting to squash is safe, because a migration the baseline does not name sti
 $ wp zt migrations squash
 Dumped 3 tables. 12 migrations are now subsumed.
 Success: Wrote resources/migrations/baseline.php
+
+# Squash a layer's migrations, which created one table.
+$ wp zt migrations squash --layer=extras --tables=reports
+Dumped 1 table. 4 migrations are now subsumed.
+Success: Wrote extras/resources/migrations/baseline.php
 
 # Fail a build when the committed baseline has fallen behind.
 $ wp zt migrations squash --check
@@ -6810,6 +7446,22 @@ This is not WordPress's `_wpnonce`. A list table on the page posts its own nonce
 
 In a form you write yourself, pass the name as the second argument of `wp_nonce_field()`.
 
+### `get_form_target()`
+
+What a form on another screen needs to post to this page.
+
+```php
+final public function get_form_target(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+`action` is the page's URL; `nonce_name` and `nonce_value` are the hidden nonce field, for the current user. The AdminPages page has an example.
+
 ### `nonce_field()`
 
 Output a hidden nonce field for this page's forms.
@@ -7097,6 +7749,7 @@ Everything else works as on [`AdminPage`](admin-page.md). The methods are:
 * `get_flash( $fallback )`
 * `get_nonce_action()`
 * `get_nonce_field_name()`
+* `get_form_target()`
 * `nonce_field()`
 * `get_page_slug( $page )`
 * `get_page_url( $page, $args )`
@@ -14062,7 +14715,8 @@ Extend it for installation and cleanup work: creating tables, seeding options, f
 
 **Your entry file must call `run()` as it loads.** To activate a plugin, WordPress includes its file and fires `activate_{plugin}` right after. That request has already passed `plugins_loaded` and `init`.
 
-* If your entry file defers `run()` to `plugins_loaded` or `init`, `activate()` never runs, and nothing warns you. The last example shows the working shape.
+* `run()` waits for `plugins_loaded` by itself. On the activation request that hook has passed, so `run()` builds the modules at once, in time.
+* If your entry file hooks `run()` to `plugins_loaded` or `init` itself, `activate()` never runs, and nothing warns you. The last example shows the working shape.
 * Deactivation still works, because that hook fires on a later request.
 
 **On a network, activation sets up the site it runs on. Every other site sets itself up on its first request afterwards.** No loop runs over the sites, so a network of any size activates without a timeout.
@@ -14386,9 +15040,9 @@ return array(
 
 ## Doing something on `init`
 
-WordPress registers a post type, a block or a taxonomy on `init`. The build time of a module depends on the hook key it is listed under. The plugin fires `{slug}_loaded` when its entry file calls `run()`, so `acme-plugin_loaded` is the hook of a plugin slugged `acme-plugin`:
+WordPress registers a post type, a block or a taxonomy on `init`. The build time of a module depends on the hook key it is listed under. The plugin fires `{slug}_loaded` on `plugins_loaded`, so `acme-plugin_loaded` is the hook of a plugin slugged `acme-plugin`:
 
-* Under `acme-plugin_loaded`, the module is built as the plugin file loads, before `init`.
+* Under `acme-plugin_loaded`, the module is built on `plugins_loaded`, before `init`.
 * Under `init`, the plugin builds it on `init`.
 
 `on_wp_init()` works under either hook key. It runs the callback on `init`, or at once when `init` has fired. A plain `add_action( 'init', ... )` would never run if the module is built after `init`.
@@ -14882,8 +15536,13 @@ one. You rarely use these classes directly. Read them when something fails.
 * [`PluginAware`](plugin-aware.md) — The contract for an object the plugin hands itself to
 * [`WithPlugin`](with-plugin.md) — The trait that satisfies it
 * [`Bootable`](bootable.md) — Makes the plugin call a module's on_boot() when a hook fires
-* [`WithFolderWalker`](with-folder-walker.md) — How every discovery module reads its directory
+* [`WithFolderWalker`](with-folder-walker.md) — The walk under one folder, which `Layers::find_files()` runs in every layer
 * [`WithEnablement`](with-enablement.md) — Let a discovered file say it should not register
+
+## Layers
+
+* [`Layers`](layers.md) — A plugin's layers, and the files found across them
+* [`Layer`](layer.md) — One folder that adds to a plugin, or replaces and removes parts of it
 
 ## Helpers
 
@@ -15223,7 +15882,7 @@ public function on_boot(): void
 ```
 
 > \[!IMPORTANT]
-> **Under the plugin's loaded hook, `on_boot()` can run before `pluggable.php` and `init`.** The loaded hook is `{plugin-slug}_loaded`, which your entry file fires when it calls `run()`. Then there is no current user, and `current_user_can()`, `wp_mail()` and the nonce functions are undefined.
+> **Under the plugin's loaded hook, `on_boot()` runs before `init`.** The loaded hook is `{plugin-slug}_loaded`, which fires on `plugins_loaded`. WordPress sets up the current user on `init`, so check a capability inside a hook that fires then or later.
 
 Add your hooks in `on_boot()` and do the work inside them.
 
@@ -15245,6 +15904,56 @@ Only `Plugin::make()` throws it. The plugin tracks the modules it is building an
 
 Use `get()` for the one shared instance. Use `make()` for a fresh copy.
 
+## Methods
+
+### `not_started_yet( $module, $loaded_hook )`
+
+Returns the exception for a module asked for before the plugin starts.
+
+```php
+public static function not_started_yet( string $module, string $loaded_hook ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$module` — The module class asked for`$loaded_hook` — The plugin's loaded action, which fires once every module is built |
+| **Return** | `self` |
+| **Throws** | — |
+
+`run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.
+
+### `layer_refused( $layer, $reason )`
+
+Returns the exception for a layer whose config or `bootstrap.php` cannot apply.
+
+```php
+public static function layer_refused( string $layer, string $reason ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name`$reason` — What is wrong, as one or more sentences |
+| **Return** | `self` |
+| **Throws** | — |
+
+A layer inside the plugin's folder throws it, because a release carries the mistake. A layer from another plugin is skipped instead, and throws it only in plugin debug mode.
+
+### `override_not_subclass( $override, $current )`
+
+Returns the exception for a layer's module override that does not extend what it replaces.
+
+```php
+public static function override_not_subclass( string $override, string $current ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$override` — The class a layer redirects to`$current` — The class it replaces |
+| **Return** | `self` |
+| **Throws** | — |
+
+Code that asks for the replaced class relies on its methods. Only a subclass can stand in for it.
+
 ---
 
 ---
@@ -15254,16 +15963,23 @@ url: https://zestry-dev.github.io/wp-toolkit/kernel/discovery-exception.md
 
 Thrown when a module's file-based discovery cannot proceed.
 
-Catch this to handle a malformed discovery layout in any module that reads files, without catching unrelated failures. It is thrown in these cases:
+Catch it to handle a malformed layout in any module that reads files. Unrelated failures pass through. It is thrown in these cases:
 
 * **A discovered file returned the wrong thing.** The usual cause is a missing `return`, because `require` yields `1` for a file that returns nothing. End the file with `return new ...;`.
 * **Two files make one name.** `reports.php` and `reports/index.php` both make the admin page `reports`. Keep one.
-* **An admin page sits where no menu can list it.** Its folder has no page of its own, or its parent is hidden or in the other admin menu. Add `index.php` in the folder, add `<folder>.php` beside it, or return a `parent()`.
+* **An admin page sits where no menu can list it.** Its folder has no page of its own. Or its parent is hidden, or in the other admin menu.
+
+Add `index.php` in the folder, add `<folder>.php` beside it, or return a `parent()`.
+
 * **A filename the destination cannot carry.** These names fail:
   * an admin page slug that a URL would have to encode
   * an ability name outside `[a-z0-9-]`
   * an icon name outside `[a-z0-9_-]`, or one that starts or ends with `-` or `_`
 * **An SVG icon that WordPress would change.** WordPress strips part of it, so it registers and then draws incomplete.
+* **Two layers have one file.** A layer replaces a file only when its `paths.override` lists it. A layer listing a path wrongly throws too.
+
+An add-on outside plugin debug mode does not throw: its part is left out.
+
 * **A folder named like a file.** A directory called `reports.php` is handed to discovery as a file. Only the plugin's debug mode checks for this.
 * **An icon that draws nothing.** Its file produces no output, or it names an icon collection that nothing has registered.
 * **WordPress refused the registration.** The `register_*` call returned `false`, `null` or a `WP_Error` and did not throw.
@@ -15287,6 +16003,550 @@ public static function name_collision( string $label, string $name, string $firs
 | **Parameters** | `$label` — What the module discovers, e.g. `commands``$name` — The name both files resolved to`$first` — The file that claimed it`$other` — The file that collided with it |
 | **Return** | `self` |
 | **Throws** | — |
+
+### `not_started_yet( $module, $loaded_hook )`
+
+Returns the exception for a module asked for before the plugin starts.
+
+```php
+public static function not_started_yet( string $module, string $loaded_hook ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$module` — The module class asked for`$loaded_hook` — The plugin's loaded action, which fires once every module is built |
+| **Return** | `self` |
+| **Throws** | — |
+
+`run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.
+
+### `layer_refused( $layer, $reason )`
+
+Returns the exception for a layer whose config or `bootstrap.php` cannot apply.
+
+```php
+public static function layer_refused( string $layer, string $reason ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name`$reason` — What is wrong, as one or more sentences |
+| **Return** | `self` |
+| **Throws** | — |
+
+A layer inside the plugin's folder throws it, because a release carries the mistake. A layer from another plugin is skipped instead, and throws it only in plugin debug mode.
+
+### `override_not_subclass( $override, $current )`
+
+Returns the exception for a layer's module override that does not extend what it replaces.
+
+```php
+public static function override_not_subclass( string $override, string $current ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$override` — The class a layer redirects to`$current` — The class it replaces |
+| **Return** | `self` |
+| **Throws** | — |
+
+Code that asks for the replaced class relies on its methods. Only a subclass can stand in for it.
+
+---
+
+---
+url: https://zestry-dev.github.io/wp-toolkit/kernel/layer.md
+---
+# Layer
+
+A folder that adds to the plugin, replaces parts of it, or removes them.
+
+`Plugin::add_layer()` creates it, and `Layers::get_applied()` returns the layers the plugin applied. A layer's folder mirrors the plugin's own layout: its `bootstrap.php` declares more modules, and its `resources/` holds more files.
+
+Your config closure, given to `add_layer()`, returns the paths and modules the layer replaces or removes:
+
+```php
+array(
+    'paths'   => array(
+        'override' => array( 'resources/admin-pages/settings.php' ),
+        'remove'   => array( 'resources/admin-pages/welcome.php' ),
+    ),
+    'modules' => array(
+        'override' => array( CssCompiler::class => CustomCssCompiler::class ),
+        'remove'   => array( WelcomeNotices::class ),
+    ),
+)
+```
+
+## What each list needs
+
+* **`paths.override`** needs a file at the path in an earlier layer and in this one. A folder entry replaces the whole folder with this layer's.
+* **`paths.remove`** needs a file at the path in an earlier layer, and none in this one. To replace a file, list it under `paths.override`.
+* **`modules.override`** needs both classes declared under one hook key. The second class extends the first.
+* **`modules.remove`** needs the class declared, and not built yet.
+
+A `modules` entry that breaks its rule throws when the plugin starts. A `paths` entry throws when a module reads that folder.
+
+## Constants
+
+### `CONFIG_KEYS`
+
+```php
+const CONFIG_KEYS = array( 'paths' => array( 'override', 'remove' ), 'modules' => array( 'override', 'remove' ), );
+```
+
+The keys a config may hold: the two groups, and the two lists in each.
+
+## Methods
+
+### `get_name()`
+
+Returns the layer's name.
+
+```php
+public function get_name(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `string` |
+| **Throws** | — |
+
+### `get_dir()`
+
+Returns the layer's folder, absolute, without a trailing slash.
+
+```php
+public function get_dir(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `string` |
+| **Throws** | — |
+
+### `get_requires()`
+
+Returns the oldest version of the plugin this layer works with, or null for any.
+
+```php
+public function get_requires(): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `?string` |
+| **Throws** | — |
+
+### `get_priority()`
+
+Returns the layer's priority. Lower comes first.
+
+```php
+public function get_priority(): int
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `int` |
+| **Throws** | — |
+
+### `get_order()`
+
+Returns when the layer was added, counted from 0.
+
+```php
+public function get_order(): int
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `int` |
+| **Throws** | — |
+
+### `is_inside()`
+
+Returns whether the layer's folder is inside the plugin's own folder.
+
+```php
+public function is_inside(): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `bool` |
+| **Throws** | — |
+
+A layer inside the plugin ships with it, such as `extras/`. A layer outside it belongs to another plugin, an add-on.
+
+### `get_bootstrap_file()`
+
+Returns the path of the layer's own `bootstrap.php`, which may not exist.
+
+```php
+public function get_bootstrap_file(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `string` |
+| **Throws** | — |
+
+### `get_overridden_paths()`
+
+Returns the plugin-relative paths this layer supplies its own file for.
+
+```php
+public function get_overridden_paths(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+### `get_removed_paths()`
+
+Returns the plugin-relative paths this layer removes.
+
+```php
+public function get_removed_paths(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+### `get_overridden_modules()`
+
+Returns the module classes this layer redirects, each to the class replacing it.
+
+```php
+public function get_overridden_modules(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+### `get_removed_modules()`
+
+Returns the module classes this layer removes.
+
+```php
+public function get_removed_modules(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+---
+
+---
+url: https://zestry-dev.github.io/wp-toolkit/kernel/layers.md
+---
+# Layers
+
+[Finding files in every layer](#finding-files-in-every-layer)  ·  [Constants](#constants)  ·  [Methods](#methods)
+
+Holds the layers of one plugin, and finds files across them.
+
+`Plugin::get_layers()` returns it, and `Plugin::add_layer()` adds to it. The plugin's own folder is the first layer, named `BASE`.
+
+A module that reads a folder of files asks for them here, with `find_files()`. Each layer's files then add to the plugin's own. A layer replaces or hides one of them only when its config lists the path under `paths.override` or `paths.remove`.
+
+## The order the layers apply in
+
+The layers apply when the plugin starts, in priority order, lower first:
+
+* Layers with the same priority keep the order they were added in.
+* A layer whose folder does not exist is ignored, such as one not deployed. `get_skipped()` does not list it.
+* A name is added once. A second layer with that name is skipped.
+* The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
+
+## A layer that cannot apply
+
+A layer inside the plugin's folder throws a `ModuleException`. An add-on is skipped with an admin notice, and throws in plugin debug mode. So is an add-on whose config or `bootstrap.php` throws.
+
+An add-on is also skipped whole when a later layer of the plugin contradicts one of its entries. One example is a module the add-on replaces and that layer removes.
+
+## A part of an add-on that conflicts
+
+Outside plugin debug mode, a part of an add-on that conflicts is left out with an admin notice. The rest of the add-on loads. These parts can be left out:
+
+* a file the plugin or an earlier layer also has;
+* a name, such as a block or a command, that an earlier layer registers;
+* a `paths.override` or `paths.remove` entry that names a path it cannot act on;
+* a name another plugin registered, such as a block's;
+* a file this version of the plugin cannot read or place, such as an old build manifest;
+* its migrations, when one throws.
+
+Some conflicts show only when a module reads its folder. In plugin debug mode a conflict throws, and in a layer inside the plugin it always throws. `get_conflicts()` lists what was left out.
+
+## Finding files in every layer
+
+```php
+$layers = $this->get_plugin()->get_layers();
+
+// Every report file, from the plugin and each layer:
+foreach ( $layers->find_files( 'resources/reports' ) as $name => $file ) {
+    $reports[ $name ] = require $file;
+}
+
+// One template, from whichever layer has it:
+$template = $layers->locate( 'resources/emails/receipt.php' );
+```
+
+## Constants
+
+### `BASE`
+
+```php
+const BASE = 'base';
+```
+
+The name of the layer that is the plugin's own folder.
+
+### `NAME_PATTERN`
+
+```php
+const NAME_PATTERN = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
+```
+
+What a layer name may be: lowercase letters and digits, with single dashes.
+
+## Methods
+
+### `has( $name )`
+
+Returns whether a layer is applied.
+
+```php
+public function has( string $name ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name |
+| **Return** | `bool` |
+| **Throws** | — |
+
+Inside a layer's config closure, it is true for every layer about to be applied.
+
+### `get_applied()`
+
+Returns the applied layers by name, in layer order, the base layer first.
+
+```php
+public function get_applied(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+### `get_skipped()`
+
+Returns the layers that were not applied, with the reason for each.
+
+```php
+public function get_skipped(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+### `get_conflicts()`
+
+Returns what each applied add-on lost to a conflict, by layer name.
+
+```php
+public function get_conflicts(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The reasons, by layer name |
+| **Throws** | — |
+
+Outside plugin debug mode, a part of an add-on that conflicts is left out. The class description lists those parts. The rest of the add-on still loads.
+
+In plugin debug mode, the conflict throws.
+
+The reasons are translated, so ask on `init` or later.
+
+### `get_paths( $path )`
+
+Returns where a path sits in each layer, keyed by layer name.
+
+```php
+public function get_paths( string $path = '' ): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$path` — A path relative to the plugin, or empty for each layer's folder |
+| **Return** | Absolute paths, by layer name |
+| **Throws** | `InvalidArgumentException` — When the path leaves the plugin's folder`LogicException` — When layers were added and have not applied yet |
+
+The plugin's own folder comes first, then each layer in the order they apply. A returned path may not exist.
+
+### `get_url( $layer, $path )`
+
+Returns the URL of a path in one layer.
+
+```php
+public function get_url( string $layer, string $path = '' ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name`$path` — A path relative to the layer's folder, or empty for the folder |
+| **Return** | The URL, each path segment encoded |
+| **Throws** | `InvalidArgumentException` — When the layer is not applied, or the path leaves its folder |
+
+The plugin's own layer gives the plugin's URL. Another layer's URL comes from its own folder, so an add-on's files are served from the add-on.
+
+A folder outside the plugins and must-use plugins folders gets a wrong URL. `plugins_url()` cannot point at it.
+
+### `find_files( $dir, $extensions, $depth )`
+
+Returns the files below a folder, combined across every layer.
+
+```php
+public function find_files( string $dir, array $extensions = array( 'php' ), int $depth = 0 ): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$dir` — The folder, relative to the plugin`$extensions` — The extensions to find, without the dot`$depth` — How many folder levels to read: `1` reads `$dir` only, and `0` reads every level |
+| **Return** | Absolute paths, by path relative to `$dir` |
+| **Throws** | `InvalidArgumentException` — When the folder leaves the plugin's folder`DiscoveryException` — When two layers have a file that no override lists, or a layer lists a path it cannot override or remove. An add-on outside plugin debug mode does not throw: its part is left out`LogicException` — When layers were added and have not applied yet`UnexpectedValueException` — When a folder cannot be read |
+
+Each key is the file's path relative to `$dir`, and each value is the absolute path to load. The keys are sorted, so a leaf comes before its own folder (`a.php` before `a/b.php`).
+
+Files and folders whose names start with `.` or `-` are private and skipped. A folder that no layer has gives an empty array.
+
+### `locate( $path )`
+
+Returns the file a path names, from whichever layer has it.
+
+```php
+public function locate( string $path ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$path` — A file, relative to the plugin |
+| **Return** | The absolute path, or null when no layer has the file |
+| **Throws** | `InvalidArgumentException` — When the path leaves the plugin's folder`DiscoveryException` — When two layers have the file and no override lists it, or a layer lists it but cannot override or remove it. An add-on outside plugin debug mode does not throw: its part is left out |
+
+A layer that lists the path under `paths.override` replaces an earlier layer's file. One that lists it under `paths.remove` hides it, and this method returns null.
+
+### `locate_all( $path )`
+
+Returns every layer's copy of a file, in layer order, keyed by layer name.
+
+```php
+public function locate_all( string $path ): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$path` — A file, relative to the plugin |
+| **Return** | Absolute paths, by layer name |
+| **Throws** | `InvalidArgumentException` — When the path leaves the plugin's folder`DiscoveryException` — When a layer lists the path but cannot override or remove it. An add-on outside plugin debug mode does not throw: its entry is left out |
+
+The copies of one file of many entries, such as defaults, can be merged. Merge them in the returned order, so a later layer's values win. `Arr::replace_recursive()` does that.
+
+Two layers may have the file without `paths.override`. A layer that lists it under `paths.override` drops the earlier copies. One that lists it under `paths.remove` drops them and adds none.
+
+### `choose_layer( $path, $copies )`
+
+Returns which layer's copy of a path is used, given the layers that have one.
+
+```php
+public function choose_layer( string $path, array $copies ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$path` — A file or folder, relative to the plugin`$copies` — What each layer has there, by layer name. The value names it in an error message |
+| **Return** | The layer whose copy is used, or null when one removed it |
+| **Throws** | `DiscoveryException` — When two layers have it and no override lists it, or a layer lists it but cannot override or remove it |
+
+The path can name a thing that is not a file, such as a row of a build manifest. `Assets` asks it about `build/shared/{name}`, once for each package that two layers build.
+
+### `settle_name_clash( $kept, $other, $name )`
+
+Picks the file to keep when two files of different layers reach one name.
+
+```php
+public function settle_name_clash( string $kept, string $other, string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$kept` — The file found first, absolute`$other` — The file reaching the same name, absolute`$name` — The name both reach, for the warning |
+| **Return** | The file to keep, or null when the module should throw |
+| **Throws** | — |
+
+A module asks this before it throws for two files with one name. One example is `reports.php` and `reports/index.php` for one admin page.
+
+Outside plugin debug mode, an add-on's file is left out for the plugin's. A later add-on's is left out for an earlier one's. The add-on's other files still load.
+
+### `give_way( $file )`
+
+Returns whether an add-on's file is left out, and records it.
+
+```php
+public function give_way( string $file ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — The file, absolute |
+| **Return** | True when the module should leave the file out and carry on |
+| **Throws** | — |
+
+A module asks this before it throws for a file it cannot use, such as a build manifest. Only an add-on outside plugin debug mode is left out.
+
+### `give_way_layer( $name, $reason )`
+
+Returns whether an add-on's failed step is passed over, and records it.
+
+```php
+public function give_way_layer( string $name, string $reason ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name`$reason` — What failed, for the add-on's developer |
+| **Return** | True when the module should carry on without that layer's step |
+| **Throws** | — |
+
+A module asks this before it throws for work a whole layer does, such as running its migrations. Only an add-on outside plugin debug mode is passed over.
 
 ---
 
@@ -15385,6 +16645,56 @@ Catch this to handle any error while declaring, building or booting a module, wi
 
 Building a module throws the subclasses `ModuleNotFoundException` and `CircularDependencyException`. File-discovery modules throw `DiscoveryException`.
 
+## Methods
+
+### `not_started_yet( $module, $loaded_hook )`
+
+Returns the exception for a module asked for before the plugin starts.
+
+```php
+public static function not_started_yet( string $module, string $loaded_hook ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$module` — The module class asked for`$loaded_hook` — The plugin's loaded action, which fires once every module is built |
+| **Return** | `self` |
+| **Throws** | — |
+
+`run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.
+
+### `layer_refused( $layer, $reason )`
+
+Returns the exception for a layer whose config or `bootstrap.php` cannot apply.
+
+```php
+public static function layer_refused( string $layer, string $reason ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name`$reason` — What is wrong, as one or more sentences |
+| **Return** | `self` |
+| **Throws** | — |
+
+A layer inside the plugin's folder throws it, because a release carries the mistake. A layer from another plugin is skipped instead, and throws it only in plugin debug mode.
+
+### `override_not_subclass( $override, $current )`
+
+Returns the exception for a layer's module override that does not extend what it replaces.
+
+```php
+public static function override_not_subclass( string $override, string $current ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$override` — The class a layer redirects to`$current` — The class it replaces |
+| **Return** | `self` |
+| **Throws** | — |
+
+Code that asks for the replaced class relies on its methods. Only a subclass can stand in for it.
+
 ---
 
 ---
@@ -15397,6 +16707,56 @@ Thrown when a requested module class cannot be built.
 The class does not exist, or it is not a `Module`, so no instance can be created.
 
 The plugin checks this first, before it looks up the declaration.
+
+## Methods
+
+### `not_started_yet( $module, $loaded_hook )`
+
+Returns the exception for a module asked for before the plugin starts.
+
+```php
+public static function not_started_yet( string $module, string $loaded_hook ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$module` — The module class asked for`$loaded_hook` — The plugin's loaded action, which fires once every module is built |
+| **Return** | `self` |
+| **Throws** | — |
+
+`run()` builds the modules on `plugins_loaded`. Code that runs earlier, such as another plugin's file as it loads, finds no module yet.
+
+### `layer_refused( $layer, $reason )`
+
+Returns the exception for a layer whose config or `bootstrap.php` cannot apply.
+
+```php
+public static function layer_refused( string $layer, string $reason ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name`$reason` — What is wrong, as one or more sentences |
+| **Return** | `self` |
+| **Throws** | — |
+
+A layer inside the plugin's folder throws it, because a release carries the mistake. A layer from another plugin is skipped instead, and throws it only in plugin debug mode.
+
+### `override_not_subclass( $override, $current )`
+
+Returns the exception for a layer's module override that does not extend what it replaces.
+
+```php
+public static function override_not_subclass( string $override, string $current ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$override` — The class a layer redirects to`$current` — The class it replaces |
+| **Return** | `self` |
+| **Throws** | — |
+
+Code that asks for the replaced class relies on its methods. Only a subclass can stand in for it.
 
 ---
 
@@ -15572,11 +16932,11 @@ public static function slug( string $value, string $separator = '-' ): string
 The method works in this order:
 
 1. It transliterates accents with `remove_accents()`.
-2. It converts to kebab-case, so `SendInvoice` comes apart into two words.
-3. It drops everything outside ASCII letters, digits and dashes.
-4. It collapses runs of dashes and trims dashes from both ends.
+2. It splits words before a capital, so `SendInvoice` comes apart into two words.
+3. It lowercases, and turns every run of other characters into one dash.
+4. It trims dashes from both ends.
 
-`kebab()` alone keeps accented and CJK letters, which an npm package name, a block name and an ability name refuse. `slug()` drops CJK letters, so `slug( '漢字' )` returns an empty string.
+A valid slug comes back unchanged.
 
 This method loses characters, unlike the other case methods. Use it only for names that must be ASCII, such as a block name.
 
@@ -15729,9 +17089,9 @@ url: https://zestry-dev.github.io/wp-toolkit/kernel/with-folder-walker.md
 ---
 # WithFolderWalker
 
-Finds the files under a module's folder.
+Finds the files under one folder.
 
-Discovery modules use it, so you write no list of files. Drop a file in the folder and the module finds it.
+Discovery modules read their folder through `Layers::find_files()`, which walks it in every layer with this trait. Drop a file in the folder and the module finds it.
 
 **A file or directory whose name begins with `.` or `-` is private.** The walk skips it. Ship a folder such as `-partials/` or `.disabled/` and no module picks it up.
 
@@ -16191,7 +17551,7 @@ The pages directory holds PHP files named after the page, such as `resources/adm
 
 When the page is viewed, the module checks the page capability and then calls the page's render(). `handle_submit()` runs before any output, so a page can still redirect after saving.
 
-[Adding it](#adding-it)  ·  [A minimal page file](#a-minimal-page-file)  ·  [Where the markup goes](#where-the-markup-goes)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing an AdminPage](#writing-an-adminpage)  ·  [Related classes](#related-classes)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [A minimal page file](#a-minimal-page-file)  ·  [Where the markup goes](#where-the-markup-goes)  ·  [A form on another screen that posts to your page](#a-form-on-another-screen-that-posts-to-your-page)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing an AdminPage](#writing-an-adminpage)  ·  [Related classes](#related-classes)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -16211,7 +17571,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A minimal page file
 
@@ -16271,9 +17631,31 @@ Only the keys you pass in the `render()` call are available in the template.
 
 To use a new name in the template, add a key to the `render()` call above. Inside a template, `$this->render()` renders another template.
 
+## A form on another screen that posts to your page
+
+The form's POST runs the page's `handle_submit()`, after the module checks the nonce and the capability. `get_form_target()` gives the form what it needs:
+
+```php
+$report = $this->with( AdminPages::class )->get_page( 'report' );
+
+if ( null !== $report && current_user_can( $report->capability() ) ) {
+    $target = $report->get_form_target();
+
+    printf(
+        '<form method="post" action="%s"><input type="hidden" name="%s" value="%s"><button>%s</button></form>',
+        esc_url( $target['action'] ),
+        esc_attr( $target['nonce_name'] ),
+        esc_attr( $target['nonce_value'] ),
+        esc_html__( 'New report', 'acme-plugin' )
+    );
+}
+```
+
+Print the form on `admin_notices` or later: before `admin_menu`, `get_page()` returns null.
+
 ## Changing the defaults
 
-`AdminPages` takes no configuration. The entry above is all it needs — reach it with `$this->with( AdminPages::class )` from any module or discovered file, or `$plugin->get( AdminPages::class )` from your entry file.
+`AdminPages` takes no configuration. Reach it with `$this->with( AdminPages::class )` from any module or discovered file, or with `$plugin->get( AdminPages::class )` from your entry file.
 
 ## Writing an AdminPage
 
@@ -16365,6 +17747,24 @@ public function get_pages(): array
 | **Return** | `array` |
 | **Throws** | — |
 
+### `get_page( $name )`
+
+One of this plugin's pages, by the name of its file.
+
+```php
+public function get_page( string $name ): ?AdminPage
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The page's own name |
+| **Return** | The page, or null when no page of that name was discovered |
+| **Throws** | — |
+
+`settings` for `settings.php`, `dashboard-settings` for `dashboard/settings.php`, `''` for the root `index.php`.
+
+Pages are discovered on `admin_menu`, on admin requests only. Before that, and on other requests, it returns null.
+
 ### `get_slug_of( $page )`
 
 The full plugin slug of a given page.
@@ -16396,6 +17796,22 @@ public function get_nonce_field_name(): string
 | **Throws** | — |
 
 This is not WordPress's `_wpnonce`, because a `WP_List_Table` on the page posts its own nonce under that name.
+
+### `get_discovered_pages()`
+
+Every enabled page, keyed by its full slug, without touching the menu.
+
+```php
+public function get_discovered_pages(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+The pages folder of every layer is read the first time a request needs it. On an admin screen that is when the menu is built. Anywhere else, such as WP-CLI, it is the first call to this method.
 
 ### `get_flash( $fallback )`
 
@@ -16554,7 +17970,7 @@ return array(
 
 ## Changing the defaults
 
-`Ajax` takes no configuration. The entry above is all it needs — reach it with `$this->with( Ajax::class )` from any module or discovered file, or `$plugin->get( Ajax::class )` from your entry file.
+`Ajax` takes no configuration. Reach it with `$this->with( Ajax::class )` from any module or discovered file, or with `$plugin->get( Ajax::class )` from your entry file.
 
 ## Writing an AjaxAction
 
@@ -16862,7 +18278,7 @@ $assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_hand
 
 ## Changing the defaults
 
-`Assets` takes no configuration. The entry above is all it needs — reach it with `$this->with( Assets::class )` from any module or discovered file, or `$plugin->get( Assets::class )` from your entry file.
+`Assets` takes no configuration. Reach it with `$this->with( Assets::class )` from any module or discovered file, or with `$plugin->get( Assets::class )` from your entry file.
 
 ## Constants
 
@@ -17050,7 +18466,9 @@ public function get_build_manifest(): array
 |---|---|
 | **Parameters** | — |
 | **Return** | `array` |
-| **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries |
+| **Throws** | `DiscoveryException` — When a manifest is present but does not describe entries, or two layers build one entry, or one shared package without an override |
+
+It reads the build of every layer, and each row's `layer` names the one it came from. A layer replaces a shared package when its `paths.override` lists `build/shared/{name}`. An entry cannot be replaced, so two layers building one entry throw.
 
 It lists every entry and every shared package, and no blocks. WordPress registers blocks from their own `block.json`, so a row here would describe a block a second time.
 
@@ -17121,6 +18539,58 @@ public function enqueue_entry( string $name ): string
 | **Throws** | `InvalidArgumentException` — When no entry of that name was built |
 
 A classic script and an ES module are separate WordPress registries with separate enqueue functions. This method picks the right one, so changing an entry's kind is a one-line change in its own `package.json`.
+
+### `get_entry_css_path( $name )`
+
+The absolute path of the stylesheet an entry built.
+
+```php
+public function get_entry_css_path( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The path, or null when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built |
+
+On a right-to-left site it is the `-rtl` file, when the build wrote one. The stylesheets of shared packages the entry imports are not included.
+
+### `get_entry_css_url( $name )`
+
+The URL of the file `get_entry_css_path()` returns, unversioned.
+
+```php
+public function get_entry_css_url( string $name ): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The URL, or null when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built |
+
+To load the stylesheet on a page, use `enqueue_entry()`.
+
+### `get_entry_css( $name )`
+
+The CSS of the file `get_entry_css_path()` returns, read from disk.
+
+```php
+public function get_entry_css( string $name ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The entry's local name, e.g. `form` |
+| **Return** | The CSS, or an empty string when the entry built no stylesheet |
+| **Throws** | `InvalidArgumentException` — When no entry of that name was built`RuntimeException` — When the manifest names a stylesheet that cannot be read |
+
+Use it where WordPress takes CSS as text, such as a block editor's `styles` setting. Enqueued stylesheets do not reach the editor's canvas iframe.
+
+```php
+$settings['styles'][] = array( 'css' => $assets->get_entry_css( 'form' ) );
+```
 
 ### `on_wp_init( $callback, $priority )`
 
@@ -17216,7 +18686,7 @@ This custom `supports` key in `block.json` tells the module where the PHP file i
 | WordPress's own `render` field | leaves the render alone |
 | neither | registers a static block |
 
-[Adding it](#adding-it)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Block](#writing-a-block)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [Your own block editor screen](#your-own-block-editor-screen)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Block](#writing-a-block)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -17235,6 +18705,41 @@ return array(
     ),
 );
 ```
+
+## Your own block editor screen
+
+Your entry's JavaScript renders a `BlockEditorProvider` on your admin page. The page's PHP gives it the blocks, their scripts and the settings:
+
+```php
+// resources/admin-pages/report.php
+public function enqueue_assets(): void {
+    $blocks  = $this->with( Blocks::class );
+    $assets  = $this->with( Assets::class );
+    $context = new WP_Block_Editor_Context( array( 'name' => 'acme-plugin/report' ) );
+
+    $settings = get_block_editor_settings(
+        array( 'allowedBlockTypes' => $blocks->get_block_names() ),
+        $context
+    );
+
+    // The canvas is an iframe: it gets CSS as text, not as a handle.
+    $settings['styles'][] = array( 'css' => $assets->get_entry_css( 'report-canvas' ) );
+
+    wp_add_inline_script(
+        'wp-blocks',
+        sprintf( 'wp.blocks.setCategories( %s );', wp_json_encode( get_block_categories( $context ) ) ),
+        'after'
+    );
+
+    $blocks->enqueue_editor_assets();
+    wp_enqueue_style( 'wp-edit-blocks' );
+
+    $handle = $assets->enqueue_entry( 'report-editor' );
+    wp_add_inline_script( $handle, 'acmeReportEditor.initialize( ' . wp_json_encode( $settings ) . ' );', 'after' );
+}
+```
+
+To keep these blocks out of the post editor, see `limit_to_editor()`.
 
 ## Changing the defaults
 
@@ -17338,6 +18843,70 @@ Categories appear in the inserter after WordPress's own, in the order declared. 
 
 > \[!IMPORTANT]
 > **Call `add_categories()` from the entry's callback, as the example does.** The callback runs as the module is built, on `init` for an entry under `'init'`, where `__()` works. A call while the plugin file loads logs `_load_textdomain_just_in_time` on every request.
+
+### `get_block_names()`
+
+The names of this plugin's registered blocks: every block in your slug's namespace.
+
+```php
+public function get_block_names(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Block names, such as `acme-plugin/sales` |
+| **Throws** | — |
+
+Call it on `init` or later. Before `init`, the list is empty.
+
+### `enqueue_editor_assets()`
+
+Enqueue the editor scripts and styles of every block of this plugin.
+
+```php
+public function enqueue_editor_assets(): void
+```
+
+The post editor does this by itself. A block editor on your own admin page calls it from `enqueue_assets()`. A block's `viewScript` is left out.
+
+### `limit_to_editor( $context_name )`
+
+Offer this plugin's blocks only in the editor whose context has this name.
+
+```php
+public function limit_to_editor( string $context_name ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$context_name` — The editor context's name |
+| **Return** | — |
+| **Throws** | — |
+
+Every other editor, the post editor included, leaves them out of its inserter. Call it from the module's entry in `bootstrap.php`:
+
+```php
+Blocks::class => static function ( Blocks $blocks ): void {
+    $blocks->limit_to_editor( 'acme-plugin/report' );
+},
+```
+
+Pass the same name to `new WP_Block_Editor_Context()` on your editor screen.
+
+### `get_editor_context()`
+
+The editor context set by `limit_to_editor()`.
+
+```php
+public function get_editor_context(): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The context's name, or null when every editor offers the blocks |
+| **Throws** | — |
 
 ### `get_discovered_blocks()`
 
@@ -17487,7 +19056,7 @@ A discovered file that returns anything other than a `Command` throws `Discovery
 
 ## Changing the defaults
 
-`CLI` takes no configuration. The entry above is all it needs — reach it with `$this->with( CLI::class )` from any module or discovered file, or `$plugin->get( CLI::class )` from your entry file.
+`CLI` takes no configuration. Reach it with `$this->with( CLI::class )` from any module or discovered file, or with `$plugin->get( CLI::class )` from your entry file.
 
 ## Writing a Command
 
@@ -17524,6 +19093,24 @@ For module authors. Registers a command a module built in PHP, with no file in `
 `$name` is relative to the plugin: pass the command's own name or namespace, never the slug. An instance of another type than `Command` registers as it is. It must expose a compatible `handle()` method that reaches no module.
 
 This method wraps `register_command_for()`. From another module, prefer the static form, which needs no CLI instance.
+
+### `get_registered_commands()`
+
+Every command this plugin registered, with what registered it.
+
+```php
+public function get_registered_commands(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Full command name => file or class |
+| **Throws** | — |
+
+A name is the full command, slug included, such as `acme sync`. What registered it is the command file, or the class of the module that registered it in PHP.
+
+Commands register only under WP-CLI, so the list is empty anywhere else.
 
 ### `register_command_for( $plugin, $name, $instance )`
 
@@ -17705,7 +19292,7 @@ In an `AdminPage`, call `$this->set_flash()` and `$this->get_flash()` directly: 
 
 ## Changing the defaults
 
-`Cookie` takes no configuration. The entry above is all it needs — reach it with `$this->with( Cookie::class )` from any module or discovered file, or `$plugin->get( Cookie::class )` from your entry file.
+`Cookie` takes no configuration. Reach it with `$this->with( Cookie::class )` from any module or discovered file, or with `$plugin->get( Cookie::class )` from your entry file.
 
 ## Constants
 
@@ -18119,7 +19706,7 @@ This method reports. `unschedule_orphaned()` clears.
 What counts as an orphan:
 
 * Only events this module scheduled, because it records each one.
-* Never another plugin's event, even when its hook starts with this plugin's slug. `acme` and `acme-pro` both build `acme-pro-sync`, from `pro-sync` and `sync`.
+* Never another plugin's event, even when its hook starts with this plugin's slug. A plugin slugged `acme-reports` builds `acme-reports_sync`, which starts with `acme`.
 * An event scheduled before the module kept that record is recorded the next time its file is checked.
 * An event whose file was already gone by then is not recorded. Delete it once with `wp cron event delete`.
 * A hook due several times is reported once, at its first occurrence.
@@ -18153,6 +19740,20 @@ public function get_slug_of( Schedule $schedule ): string
 | **Parameters** | `$schedule` — The instance to look up |
 | **Return** | The `{plugin-slug}_{name}` hook it is scheduled under |
 | **Throws** | `InvalidArgumentException` — When the instance was not discovered by this module |
+
+### `get_discovered_schedules()`
+
+Every schedule file, wired, keyed by its local name.
+
+```php
+public function get_discovered_schedules(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Wired instances keyed by local schedule name |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
 
 ### `on_wp_init( $callback, $priority )`
 
@@ -18576,7 +20177,7 @@ A `MetaBox` saves its fields through this module, so the field's `validate()` an
 
 ## Changing the defaults
 
-`Fields` takes no configuration. The entry above is all it needs — reach it with `$this->with( Fields::class )` from any module or discovered file, or `$plugin->get( Fields::class )` from your entry file.
+`Fields` takes no configuration. Reach it with `$this->with( Fields::class )` from any module or discovered file, or with `$plugin->get( Fields::class )` from your entry file.
 
 ## Writing a Field
 
@@ -18869,7 +20470,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Caching a large index
 
@@ -18928,7 +20529,7 @@ A write from WP-CLI, another server, or a host whose `opcache.restrict_api` bloc
 
 ## Changing the defaults
 
-`FileTransients` takes no configuration. The entry above is all it needs — reach it with `$this->with( FileTransients::class )` from any module or discovered file, or `$plugin->get( FileTransients::class )` from your entry file.
+`FileTransients` takes no configuration. Reach it with `$this->with( FileTransients::class )` from any module or discovered file, or with `$plugin->get( FileTransients::class )` from your entry file.
 
 ## Constants
 
@@ -19231,7 +20832,7 @@ $mode = $globals->get( 'render_mode', 'default' );
 
 ## Changing the defaults
 
-`Globals` takes no configuration. The entry above is all it needs — reach it with `$this->with( Globals::class )` from any module or discovered file, or `$plugin->get( Globals::class )` from your entry file.
+`Globals` takes no configuration. Reach it with `$this->with( Globals::class )` from any module or discovered file, or with `$plugin->get( Globals::class )` from your entry file.
 
 ## Methods
 
@@ -19699,6 +21300,137 @@ final public function with( string $name ): object
 ---
 
 ---
+url: https://zestry-dev.github.io/wp-toolkit/layers.md
+---
+# Layers
+
+A layer is a folder that adds to, replaces or removes parts of a plugin. Its folder mirrors the plugin's own layout: a `bootstrap.php`, a `lib/`, a `resources/`, and a `src/` when it builds scripts.
+
+The plugin's own folder is the first layer, named `base`. Every other layer is a folder inside the plugin, such as `extras/`, which the entry file adds. Each applies on top of the ones before it.
+
+Each module reads its folder in every layer. A page in `extras/resources/admin-pages/` is a page of the plugin. A module declared in `extras/bootstrap.php` is built like any other.
+
+## Set one up
+
+```bash
+wp zt make layer extras
+cd extras && composer install
+```
+
+[`wp zt make layer`](../commands/make-layer.md) writes `extras/bootstrap.php` and `extras/composer.json`. The layer's classes live in `extras/lib/`, under your namespace and the layer's name, such as `Acme\Plugin\Extras`. A plugin that builds scripts also gets a build for the layer: see [Scripts in a layer](javascript.md).
+
+Then add the layer in your entry file, before `run()`:
+
+```php
+$plugin = ( new Plugin( __FILE__ ) )
+    ->add_layer( 'extras', __DIR__ . '/extras' )
+    ->bootstrap();
+
+$plugin->run();
+```
+
+A layer whose folder is missing is ignored, so a build of the plugin without `extras/` runs without it.
+
+## Ship it
+
+A release installs and builds each layer as well as the plugin:
+
+```bash
+npm run build && npm run build:extras
+composer install --no-dev
+( cd extras && composer install --no-dev )
+wp dist-archive .
+```
+
+`vendor/` is gitignored in every folder, so a fresh clone has no `extras/vendor/`. A layer folder without `vendor/autoload.php` throws a `RuntimeException` on every request. To ship the plugin without the layer, leave the whole `extras/` folder out.
+
+## Put files in it
+
+Every `make` type that writes into a module's folder takes `--layer`:
+
+```bash
+wp zt make page reports --layer=extras        # extras/resources/admin-pages/reports.php
+wp zt make module Reports --layer=extras      # extras/lib/Modules/Reports.php, declared in extras/bootstrap.php
+wp zt add queue --layer=extras                # lib/Core/Modules/Queue/, declared in extras/bootstrap.php
+```
+
+`wp zt add` copies the module into `lib/Core/` as always, since the plugin keeps one copy of the toolkit. The declaration goes into the layer, so only the layer builds the module. A module the plugin declares already stays the plugin's.
+
+`add queue --layer=extras` also writes the queue table's migration into `extras/resources/migrations/`. A module the file needs, such as `rest-api` for a route, is declared in the layer too.
+
+A layer's file adds to the plugin's. A layer with a file at a path the plugin also has throws. To replace the plugin's file, list its path under `paths.override`.
+
+## Replace or remove a part
+
+The third argument of `add_layer()` returns what the layer replaces or removes:
+
+```php
+->add_layer(
+    'extras',
+    __DIR__ . '/extras',
+    static fn (): array => array(
+        'paths'   => array(
+            'override' => array( 'resources/admin-pages/settings.php' ),
+            'remove'   => array( 'resources/admin-pages/welcome.php' ),
+        ),
+        'modules' => array(
+            'override' => array( CssCompiler::class => CustomCssCompiler::class ),
+            'remove'   => array( WelcomeNotices::class ),
+        ),
+    )
+)
+```
+
+* **`paths.override`** uses the layer's file in place of the plugin's. A folder listed there replaces the whole folder.
+* **`paths.remove`** hides the plugin's file or folder.
+* **`modules.override`** builds the layer's class whenever the plugin's is asked for. To write one:
+  1. Run `wp zt make module CustomCssCompiler --layer=extras`.
+  2. Change `extends Module` to `extends CssCompiler`.
+  3. In `extras/bootstrap.php`, list `CustomCssCompiler` under the hook key `CssCompiler` has in the plugin's `bootstrap.php`.
+* **`modules.remove`** drops a module, so nothing builds it.
+
+A `modules` entry that names no declared class throws when the plugin starts. A `paths` entry that matches nothing throws when a module reads that folder. For `resources/admin-pages/`, that is the first admin request. Run `wp zt doctor --overrides` before a release to see every entry and what it replaces. [`Layer`](../kernel/layer.md) has the rules for each list.
+
+Only the class that is built is configured. When a layer replaces a module, configure the layer's class in the layer's `bootstrap.php`. In plugin debug mode, a configurator left unused raises a notice.
+
+Plugin debug mode is on when `ACME_PLUGIN_DEBUG` is `true`. Without that constant, it is on for a site whose environment type is `local` or `development`. [`wp zt debug`](../commands/debug.md) shows it and sets it.
+
+## Order
+
+Layers apply in priority order, lower first, and the order they were added in breaks a tie. The fifth argument of `add_layer()` is the priority, 10 by default. A later layer can replace an earlier layer's file or class.
+
+The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, which helps when you look for the layer behind a problem:
+
+```php
+define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras,reports' );
+```
+
+## Migrations
+
+Each layer keeps its own migrations. A layer's `resources/migrations/` runs in its own order, with its own record of what ran and its own baseline. `run_pending()` runs the plugin's first, then each layer's.
+
+Nothing runs migrations by itself, and a plugin update fires no activation hook. So run `wp acme-plugin migrations run` as a deploy step, or call `run_pending()` from an `UpdateHandler`. On a site that already has the plugin, the first run after adding a layer runs that layer's baseline.
+
+A layer's record is kept under its name, so renaming a layer runs its migrations again. Squash a layer with [`wp zt migrations squash`](../commands/migrations-squash.md) `--layer=extras --tables=...`, naming the tables its migrations create.
+
+## Keep a layer working as the plugin changes
+
+A layer builds on names the plugin owns: its hooks, its classes' methods, and the keys of its script hooks. When the plugin renames one, the layer's code stops running, with no error.
+
+* Mark each method that replaces one of the plugin's with `#[\Override]`.
+* Use the plugin's own hook names, or the `HOOKS` constants of its scripts.
+* Run [`wp zt doctor`](../commands/doctor.md) in CI with the plugin active. It reports each of these in a layer:
+  * a listener on a hook the plugin no longer names;
+  * an `#[\Override]` method with nothing to override;
+  * a `HOOKS` key the plugin dropped.
+
+A hook counts as named when code holds its name, or the part after the slug, or when a file under `resources/` is named for it. A hook built any other way is reported, so fire it by a name written in full. On PHP 8.3 and later, PHP checks `#[\Override]` itself, and doctor reads only the classes already loaded.
+
+`wp zt doctor --overrides` shows what each layer replaces and which copy is in effect. [`wp zt describe layers`](../commands/describe.md) lists the layers, and `describe registrations` names the layer each route, page or schedule came from.
+
+---
+
+---
 url: https://zestry-dev.github.io/wp-toolkit/modules/log/README.md
 ---
 # Log
@@ -19711,7 +21443,7 @@ Every line carries the plugin slug and the level. One plugin's records stay grep
 
 Level names follow the PSR-3 standard: `debug` up to `emergency`.
 
-[Adding it](#adding-it)  ·  [Recording something](#recording-something)  ·  [Sending records somewhere else](#sending-records-somewhere-else)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [Recording something](#recording-something)  ·  [Sending records somewhere else](#sending-records-somewhere-else)  ·  [Writing records to a file](#writing-records-to-a-file)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -19731,7 +21463,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Recording something
 
@@ -19748,18 +21480,48 @@ $log->debug( 'Raw gateway response', array( 'body' => $body ) );
 
 ## Sending records somewhere else
 
-The toolkit copies this module into your plugin, so you can edit it. Add your code to the private `write()` method, and every record goes wherever it says. Add to the method and do not replace it, or the records you did not name are no longer written.
+Add a writer in the module's entry in `bootstrap.php`. Every record that passes the level check reaches each writer, after it is written to `error_log()`.
 
 ```php
-private function write( string $level, string $message, array $context = array() ): void {
-    if ( self::LEVEL_ERROR === $level ) {
-        Sentry::captureMessage( $message, $context );
-    }
-
-    // Leave the rest of the method as it is, so every record still
-    // reaches error_log() as well.
-}
+// bootstrap.php
+Log::class => static function ( Log $log ): void {
+    $log->add_writer(
+        static function ( string $level, string $message, array $context ): void {
+            if ( Log::LEVEL_ERROR === $level ) {
+                Sentry::captureMessage( $message, $context );
+            }
+        }
+    );
+},
 ```
+
+## Writing records to a file
+
+A writer also receives the `Log` module, so it can reach other modules with `with()`. This one adds each record to a file per day in the protected directory, creating the folder when missing.
+
+When the file cannot be written, `append_file()` throws, and `Log` writes the exception's message to `error_log()`.
+
+```php
+// bootstrap.php
+Log::class => static function ( Log $log ): void {
+    $log->add_writer(
+        static function ( string $level, string $message, array $context, Log $log ): void {
+            $path = $log->with( Path::class );
+
+            $path->append_file(
+                Str::join_path(
+                    $path->get_plugin_protected_dir( 'logs' ),
+                    gmdate( 'd-m-Y' ) . '-' . substr( wp_hash( 'log' ), 0, 16 ) . '.log'
+                ),
+                '[' . gmdate( 'H:i:s' ) . '] ' . $log->format_line( $level, $message, $context ) . "\n"
+            );
+        }
+    );
+},
+```
+
+> \[!CAUTION]
+> **Keep the hash in the log file's name.** Without it, anyone who guesses the URL can read the log on nginx, which ignores `.htaccess`. The hash comes from the site's salts, and a salt change starts a new file.
 
 Other modules, such as `Cron`, report failures through the `{plugin-slug}_log` action. They work for a plugin that never added this module. When nothing listens, `Cron` falls back to `error_log()`.
 
@@ -19767,7 +21529,7 @@ You can fire the action too: `do_action( $log->get_hook(), ... )`.
 
 ## Changing the defaults
 
-Add a callback only to change what gets through. By default `info` and higher are logged, and `debug` too when `WP_DEBUG` is on.
+Add a callback to change what gets through, or to send records somewhere else too. By default `info` and higher are logged, and `debug` too when `WP_DEBUG` is on.
 
 ```php
 // bootstrap.php
@@ -19871,6 +21633,27 @@ public function set_min_level( string $level ): void
 | **Throws** | `InvalidArgumentException` — When the level is not one this module knows |
 
 Call this from the module's entry in `bootstrap.php`, as its callback. A record below the given level is dropped before it is written, so it costs nothing.
+
+### `add_writer( $writer )`
+
+Send every accepted record to a callback as well.
+
+```php
+public function add_writer( callable $writer ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$writer` — The callback |
+| **Return** | — |
+| **Throws** | — |
+
+Call this from the module's entry in `bootstrap.php`, as its callback. The writer receives the level, the message, the context and this module: `function ( string $level, string $message, array $context, Log $log )`. It may declare only the first parameters it needs.
+
+* Each record is written to `error_log()` first, then sent to each writer in the order they were added.
+* A record below the minimum level reaches no writer.
+* A record made inside a writer goes to `error_log()` only. A writer that logs cannot call itself again.
+* A writer that throws does not stop the request or the other writers. The exception's message is written to `error_log()`.
 
 ### `emergency( $message, $context )`
 
@@ -20018,6 +21801,24 @@ public function get_hook(): string
 
 The name is your slug, an underscore and `log`: the plugin `acme-plugin` gets `acme-plugin_log`. Call this method to get the hook this module listens to, and do not compose the name yourself: `do_action( $log->get_hook(), ... )`.
 
+### `format_line( $level, $message, $context )`
+
+Build the line this module writes for a record, without a timestamp.
+
+```php
+public function format_line( string $level, string $message, array $context = array() ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$level` — The record's level`$message` — What happened`$context` — Values that make the message worth reading |
+| **Return** | The line, without a line break at the end |
+| **Throws** | — |
+
+The line is the plugin slug, the level, the message and the context as JSON: `acme-plugin.ERROR: Payment failed {"order":42}`. Control characters in the message are escaped, so a line break a visitor sent cannot start a second record.
+
+Call it from a writer that stores lines of its own. Its file then reads like the rest of the log.
+
 ### `on_wp_init( $callback, $priority )`
 
 *Inherited from [`Module`](../module.md).*
@@ -20108,7 +21909,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A box
 
@@ -20153,7 +21954,7 @@ The comment screen has no autosaves and no revisions, so the nonce and the capab
 
 ## Changing the defaults
 
-`MetaBoxes` takes no configuration. The entry above is all it needs — reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or `$plugin->get( MetaBoxes::class )` from your entry file.
+`MetaBoxes` takes no configuration. Reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or with `$plugin->get( MetaBoxes::class )` from your entry file.
 
 ## Writing a MetaBox
 
@@ -20333,7 +22134,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Triggering a run
 
@@ -20374,13 +22175,34 @@ The module records the file name without `.php` in the database, so a later run 
 
 If you renamed the file, rename it back. If you deleted it, there is nothing to do.
 
+## Layers
+
+Each layer keeps its migrations apart from every other layer's:
+
+* its own `resources/migrations/` folder;
+* its own record of what ran, so one identifier may exist in two layers;
+* its own run order and its own baseline.
+
+`run_pending()` runs the plugin's own layer first, then each layer in the order the layers apply. The timestamps order migrations inside one layer only. So a layer's migration that changes one of the plugin's tables runs after every pending migration of the plugin.
+
+The record is kept under the layer's name. Renaming a layer runs all its migrations again, so keep a layer's name once it has shipped.
+
+A layer added to a site that already has the plugin has no record yet. The next `run_pending()` runs its baseline there. Nothing calls it by itself, and a plugin update fires no activation hook, so run it from an `UpdateHandler`.
+
+A layer cannot replace or remove another layer's migration:
+
+* A `paths` entry inside the migrations folder throws when a migrations method runs. An add-on's entry has no effect outside plugin debug mode.
+* A wider folder entry, such as `resources`, leaves migrations alone.
+
+The methods that read one layer's migrations take its name, the plugin's own by default. `get_migration_layers()` lists the names.
+
 ## Squashing old migrations
 
-`wp zt migrations squash` is a toolkit dev command, not shipped with your plugin. It merges old migrations into a [`Baseline`](baseline.md) from the schema they produced.
+[`wp zt migrations squash`](../../commands/migrations-squash.md) is a toolkit dev command, not shipped with your plugin. It merges old migrations into a [`Baseline`](baseline.md) from the schema they produced.
 
 ## Changing the defaults
 
-`Migrations` takes no configuration. The entry above is all it needs — reach it with `$this->with( Migrations::class )` from any module or discovered file, or `$plugin->get( Migrations::class )` from your entry file.
+`Migrations` takes no configuration. Reach it with `$this->with( Migrations::class )` from any module or discovered file, or with `$plugin->get( Migrations::class )` from your entry file.
 
 ## Writing a Migration
 
@@ -20410,28 +22232,28 @@ The plugin-relative directory of migration files.
 
 ## Methods
 
-### `get_ran_migrations()`
+### `get_ran_migrations( $layer )`
 
 Return the identifiers recorded as run, in the order they ran.
 
 ```php
-public function get_ran_migrations(): array
+public function get_ran_migrations( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | `array` |
 | **Throws** | — |
 
 An identifier is the filename without `.php`, such as `20260115120000-create-books-table`.
 
-### `get_discovered_migrations()`
+### `get_migration_layers()`
 
-Return every migration identifier in the migrations directory, in filename order.
+Return the name of every layer, in the order their migrations run.
 
 ```php
-public function get_discovered_migrations(): array
+public function get_migration_layers(): array
 ```
 
 |  | Details |
@@ -20440,39 +22262,55 @@ public function get_discovered_migrations(): array
 | **Return** | `array` |
 | **Throws** | — |
 
-The list includes migrations that have already run. `ListMigrationsCommand` uses it. It requires no migration file, so listing cannot run one.
+The plugin's own layer comes first. A layer with no migrations folder is listed too.
 
-### `get_pending_migrations()`
+### `get_discovered_migrations( $layer )`
 
-Return every discovered migration that has not run on this site.
+Return every migration identifier in one layer's migrations folder, in filename order.
 
 ```php
-public function get_pending_migrations(): array
+public function get_discovered_migrations( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
+| **Return** | `array` |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
+
+The list includes migrations that have already run. It requires no migration file, so listing cannot run one.
+
+### `get_pending_migrations( $layer )`
+
+Return every discovered migration that has not run on this site.
+
+```php
+public function get_pending_migrations( string $layer = Layers::BASE ): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | Pending identifiers, in run order |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
 The result is what the next `run_pending()` would run, in run order. It is empty when the database is level with the code. The method compares filenames against the recorded list and requires no migration file.
 
 An [`UpdateHandler`](../update-handler.md) compares plugin versions, which says whether the code changed and not whether the schema is behind. This method says whether the schema is behind. The two differ when a migration is added without a version bump.
 
-### `get_orphaned_migrations()`
+### `get_orphaned_migrations( $layer )`
 
 Return every identifier recorded as run for which no file exists.
 
 ```php
-public function get_orphaned_migrations(): array
+public function get_orphaned_migrations( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | `array` |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
 An orphan's file was renamed or deleted, and this method cannot tell which:
 
@@ -20481,37 +22319,37 @@ An orphan's file was renamed or deleted, and this method cannot tell which:
 
 The identifiers come in the order they ran.
 
-### `get_baseline()`
+### `get_baseline( $layer )`
 
 Return the baseline on disk, if the plugin has one.
 
 ```php
-public function get_baseline(): ?string
+public function get_baseline( string $layer = Layers::BASE ): ?string
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | The baseline's identifier, or null when there is none |
-| **Throws** | `DiscoveryException` — When a file returns the wrong value`ManyBaselinesException` — When the plugin has more than one baseline |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value`ManyBaselinesException` — When the layer has more than one baseline |
 
 Unlike `get_discovered_migrations()`, this requires every migration file. A baseline is found by its class, not its name.
 
 The method reads no database, so it works in a build with no MySQL.
 
-### `get_migrations_after_baseline()`
+### `get_migrations_after_baseline( $layer )`
 
 Return every migration the baseline does not stand in for.
 
 ```php
-public function get_migrations_after_baseline(): array
+public function get_migrations_after_baseline( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | Identifiers the baseline does not cover, in run order |
-| **Throws** | `DiscoveryException` — When a file returns the wrong value`ManyBaselinesException` — When the plugin has more than one baseline |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value`ManyBaselinesException` — When the layer has more than one baseline |
 
 A fresh install runs these one by one after the baseline: everything on disk that `Baseline::subsumes()` does not name.
 
@@ -20521,19 +22359,19 @@ A fresh install runs these one by one after the baseline: everything on disk tha
 
 It reads no database, so a build can check it.
 
-### `get_probable_renames()`
+### `get_probable_renames( $layer )`
 
 Return the pending migrations that look like a rename of one that has run.
 
 ```php
-public function get_probable_renames(): array
+public function get_probable_renames( string $layer = Layers::BASE ): array
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
+| **Parameters** | `$layer` — The layer's name, the plugin's own by default |
 | **Return** | Each pending identifier, mapped to the orphan it probably renames |
-| **Throws** | — |
+| **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
 A pending migration is a probable rename when an orphan has the same timestamp prefix and a different rest. `get_orphaned_migrations()` lists the orphans. A rename usually keeps the prefix and edits the description.
 
@@ -20541,7 +22379,7 @@ The match is a heuristic, because two migrations authored in the same second wou
 
 ### `run_pending( $force )`
 
-Run every pending migration in filename order, once each.
+Run every pending migration of every layer, in filename order, once each.
 
 ```php
 public function run_pending( bool $force = false ): bool
@@ -20556,11 +22394,13 @@ public function run_pending( bool $force = false ): bool
 Nothing calls this method automatically. Call it from an `ActivationHandler::activate()`, a reviewed admin action, a deploy script, `wp {slug} migrations run`, or a hook of your own.
 
 > \[!IMPORTANT]
-> **A failing migration stops the batch, and its exception propagates.** Later migrations likely build on the failed one, so continuing would compound the damage silently. Cron's dispatch catches and logs instead, because one failed schedule must not stop the others.
+> **A failing migration stops the batch, and its exception propagates.** Later migrations likely build on the failed one, so continuing would compound the damage silently.
 
 Special cases:
 
-* A probable rename (`get_probable_renames()`) stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
+* Each layer runs its own batch, the plugin's own layer first. A layer's baseline is judged by that layer's record alone.
+* An add-on whose migration throws, or that has a probable rename, is left out with an admin notice. In plugin debug mode it throws. The next call to `run_pending()` tries it again, and `maybe_resume_interrupted_run()` does not.
+* A probable rename (`get_probable_renames()`) in any layer stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
 * A `Baseline` changes the run only on a site where nothing has ever run. The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
 * Two runs never overlap. A call made while another request is running migrations runs nothing and returns false.
 * A run whose request was killed holds its place after its last migration finished. It holds it for five minutes, or what `set_stale_run_threshold()` set. The next call after that takes over.
@@ -21044,6 +22884,9 @@ wp_enqueue_script( 'app', $path->get_plugin_url( 'assets/app.js' ) );
 // The plugin's own directory inside wp-content/uploads:
 $dir = $path->get_plugin_uploads_dir();
 
+// Write a file there, creating its folder when missing. Throws when it cannot:
+$path->write_file( Str::join_path( $dir, 'exports/orders.csv' ), $csv );
+
 // A value kept as a PHP file in wp-content/<slug>/protected, which OPcache
 // holds in memory. See put_protected_file() below.
 $path->put_protected_file( 'catalog', $catalog );
@@ -21052,7 +22895,7 @@ $catalog = $path->get_protected_file( 'catalog', array() );
 
 ## Changing the defaults
 
-`Path` takes no configuration. The entry above is all it needs — reach it with `$this->with( Path::class )` from any module or discovered file, or `$plugin->get( Path::class )` from your entry file.
+`Path` takes no configuration. Reach it with `$this->with( Path::class )` from any module or discovered file, or with `$plugin->get( Path::class )` from your entry file.
 
 ## Methods
 
@@ -21176,23 +23019,27 @@ Builds the URL of a resource in the plugin uploads directory:
 
 Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
 
-### `get_plugin_protected_dir()`
+### `get_plugin_protected_dir( $folder )`
 
 Get the directory for PHP files that only your plugin loads, never a visitor's browser.
 
 ```php
-public function get_plugin_protected_dir(): string
+public function get_plugin_protected_dir( string $folder = '' ): string
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
-| **Return** | The plugin protected directory path |
-| **Throws** | `RuntimeException` — When the directory cannot be created |
+| **Parameters** | `$folder` — Optional folder inside the protected directory, such as `logs` |
+| **Return** | The plugin protected directory path, or the folder's path inside it |
+| **Throws** | `InvalidArgumentException` — When the folder is absolute or escapes the protected directory`RuntimeException` — When the directory cannot be created |
 
 The path is `wp-content/<slug>/protected`, without a trailing slash. On multisite it adds a folder per site (`protected/<blog id>`). The method creates the directory if it does not exist.
 
 An `.htaccess` protects it on Apache. On nginx, which ignores `.htaccess`, each file exits unless WordPress loaded it. `put_protected_file()` writes every file that way.
+
+Pass `$folder`, such as `logs`, to get a folder inside it. The method creates that folder too, with an `index.php` in each level so none can be listed.
+
+`$folder` must stay inside the protected directory. The method throws for an absolute path, a `..` segment and a NUL byte.
 
 See "Writing outside uploads" above for the wordpress.org rule.
 
@@ -21323,6 +23170,66 @@ Builds the URL of a resource in the plugin's wp-content directory (see get_plugi
 * The method does not create the directory.
 
 Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
+
+### `make_dir( $dir )`
+
+Create a directory and any missing parent directories.
+
+```php
+public function make_dir( string $dir ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$dir` — Absolute path to the directory |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the directory cannot be created |
+
+A directory that already exists counts as created.
+
+### `write_file( $file, $contents )`
+
+Replace a file's contents, creating the file and its directory when missing.
+
+```php
+public function write_file( string $file, string $contents ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — Absolute path to the file`$contents` — The new contents |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the directory or the file cannot be written |
+
+### `append_file( $file, $contents )`
+
+Add contents to the end of a file, creating it and its directory when missing.
+
+```php
+public function append_file( string $file, string $contents ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — Absolute path to the file`$contents` — The contents to add |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the directory or the file cannot be written |
+
+The file is locked while it is written. Two requests that append at the same time take turns, so their contents never mix.
+
+### `read_file( $file )`
+
+Read a whole file.
+
+```php
+public function read_file( string $file ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — Absolute path to the file |
+| **Return** | The file's contents |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the file is missing or cannot be read |
 
 ### `read_file_header( $file, $header )`
 
@@ -21470,7 +23377,7 @@ return array(
 
 ## Changing the defaults
 
-`PostTypes` takes no configuration. The entry above is all it needs — reach it with `$this->with( PostTypes::class )` from any module or discovered file, or `$plugin->get( PostTypes::class )` from your entry file.
+`PostTypes` takes no configuration. Reach it with `$this->with( PostTypes::class )` from any module or discovered file, or with `$plugin->get( PostTypes::class )` from your entry file.
 
 ## Writing a PostType
 
@@ -21727,7 +23634,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Changing the defaults
 
@@ -22283,7 +24190,7 @@ return array(
 
 ## Changing the defaults
 
-`Request` takes no configuration. The entry above is all it needs — reach it with `$this->with( Request::class )` from any module or discovered file, or `$plugin->get( Request::class )` from your entry file.
+`Request` takes no configuration. Reach it with `$this->with( Request::class )` from any module or discovered file, or with `$plugin->get( Request::class )` from your entry file.
 
 ## Related classes
 
@@ -22433,7 +24340,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A minimal route file
 
@@ -22525,7 +24432,7 @@ return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
 
 ## Changing the defaults
 
-`RestApi` takes no configuration. The entry above is all it needs — reach it with `$this->with( RestApi::class )` from any module or discovered file, or `$plugin->get( RestApi::class )` from your entry file.
+`RestApi` takes no configuration. Reach it with `$this->with( RestApi::class )` from any module or discovered file, or with `$plugin->get( RestApi::class )` from your entry file.
 
 ## Writing a Route
 
@@ -22548,6 +24455,24 @@ const ROUTES_ROOT = 'resources/routes';
 The plugin-relative directory of route files.
 
 ## Methods
+
+### `get_discovered_routes()`
+
+Every route the plugin's files declare, keyed by the file each came from.
+
+```php
+public function get_discovered_routes(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Routes keyed by absolute file path |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+The routes folder of every layer is read once. A route whose `is_enabled()` returns false is not here.
+
+Each `Route` says its method, version and pattern. Its `route` property is the wired instance that answers the request.
 
 ### `get_rest_namespace( $version )`
 
@@ -22645,6 +24570,74 @@ final public function with( string $name ): object
 ---
 
 ---
+url: https://zestry-dev.github.io/wp-toolkit/layers/javascript.md
+---
+# Scripts in a layer
+
+A layer builds its own scripts from its own `src/`, into its own `build/`. The plugin's build never reads the layer, so a build of the plugin without the layer's folder still works.
+
+This page assumes the plugin builds scripts with the `assets` module. [JavaScript](../javascript.md) covers that build.
+
+## What `make layer` sets up
+
+When the plugin has a `webpack.config.js`, [`wp zt make layer extras`](../commands/make-layer.md) also writes:
+
+* `extras/webpack.config.js`, which builds `extras/src/blocks/`, `extras/src/entries/` and `extras/src/shared/` into `extras/build/`;
+* `extras/package.json`;
+* the `build:extras` and `start:extras` npm scripts in the plugin's `package.json`;
+* the `extras/src/shared/*` npm workspace;
+* `/extras/src` in `.distignore`, as the release zip carries the build and not the source.
+
+Build both before a release:
+
+```bash
+npm run build && npm run build:extras
+```
+
+Write the layer's scripts with `--layer`, as for PHP files:
+
+```bash
+wp zt make script editor-extras --layer=extras     # extras/src/entries/editor-extras/
+wp zt make block hero --layer=extras        # extras/src/blocks/hero/
+```
+
+## How the plugin loads them
+
+`Assets` reads the manifest of every layer's `build/`. A layer's entry is enqueued by its name, like the plugin's:
+
+```php
+$this->with( Assets::class )->enqueue_entry( 'editor-extras' );
+```
+
+Blocks register from each layer's `build/blocks/`, as the plugin's do.
+
+An entry name is used once across all layers. A layer's entry named like the plugin's throws a `DiscoveryException` when `Assets` reads the manifests. A layer replaces a shared package of the plugin's only when its `paths.override` lists `build/shared/{name}`.
+
+## One copy of each shared package
+
+The layer's build keeps the plugin's shared packages external. A layer's script that imports `@acme-plugin/hooks` uses the copy the plugin registered, so a page loads it once.
+
+A layer's own shared packages, in `extras/src/shared/`, work the same way for the layer's other scripts. They take the plugin's scope, such as `@acme-plugin/extras-utils`.
+
+## Keep the plugin's scripts out of the layer
+
+The plugin's scripts must never import from a layer, or the plugin breaks when the layer is absent. `make layer` prints an ESLint rule for `eslint.config.mjs`. [Keep an optional folder out of the rest of your code](../javascript.md#keep-an-optional-folder-out-of-the-rest-of-your-code) has a fuller version:
+
+```js
+{ files: [ 'src/**' ], rules: { 'no-restricted-imports': [ 'error', { patterns: [ '**/extras/**' ] } ] } }
+```
+
+The patterns match paths only. Name each of the layer's shared packages too, beside `patterns`: `paths: [ '@acme-plugin/extras-utils' ]`.
+
+## Extend the plugin's scripts
+
+A layer's script changes the plugin's through hooks, `withFilters()` and SlotFill, as any other script would. [Letting other scripts extend yours](../javascript.md#letting-other-scripts-extend-yours) shows each.
+
+Keep the hook names in the plugin's `HOOKS` constants, and use them in the layer. [`wp zt doctor`](../commands/doctor.md) reports a `HOOKS` key the layer uses that the plugin no longer has.
+
+---
+
+---
 url: https://zestry-dev.github.io/wp-toolkit/modules/site-health/README.md
 ---
 # SiteHealth
@@ -22682,7 +24675,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A health check
 
@@ -22724,7 +24717,7 @@ return new class extends DebugSection {
 
 ## Changing the defaults
 
-`SiteHealth` takes no configuration. The entry above is all it needs — reach it with `$this->with( SiteHealth::class )` from any module or discovered file, or `$plugin->get( SiteHealth::class )` from your entry file.
+`SiteHealth` takes no configuration. Reach it with `$this->with( SiteHealth::class )` from any module or discovered file, or with `$plugin->get( SiteHealth::class )` from your entry file.
 
 ## Writing a HealthCheck
 
@@ -22893,6 +24886,146 @@ final public function with( string $name ): object
 ---
 
 ---
+url: https://zestry-dev.github.io/wp-toolkit/devtools.md
+---
+# Tooling for your own modules
+
+The `wp zt` commands know the toolkit's modules. [`wp zt describe`](commands/describe.md) lists the routes, pages and schedules a plugin registered. [`wp zt doctor`](commands/doctor.md) reports a cron event whose file is gone.
+
+Your own modules can tell the commands the same things. Each one gets a **DevTools class**, and a map file names it. Neither ships in the release zip.
+
+## What a DevTools class answers
+
+A DevTools class extends `ModuleDevTools` and answers up to three questions. Leave out any it has no answer to.
+
+| Method | Read by | Returns |
+|---|---|---|
+| `get_registrations( $module )` | `wp zt describe registrations` | one row per name the module registered |
+| `get_problems( $module )` | `wp zt doctor` | one row per thing that fails silently on this site |
+| `get_make_commands()` | `wp zt make` | the `make` types the module adds |
+
+`$module` is your plugin's live instance of the module. The commands read it from the running plugin, so run them where the plugin is active.
+
+`describe` names your module by its path under your namespace: `Modules\Installs\Reports` is `installs/reports`. Pass that to `--module`.
+
+## Write one
+
+Say the plugin has a `Reports` module, written with [`wp zt make module Reports`](commands/make-module.md). Generate its tooling:
+
+```bash
+wp zt make devtools Reports
+composer dump-autoload
+```
+
+For a new module, `wp zt make module Reports --with-devtools` writes both at once.
+
+[`wp zt make devtools`](commands/make-devtools.md) writes `dev-tools/Modules/ReportsDevTools.php`. The tooling mirrors the module's class, so `Modules\Installs\Reports` and `Modules\Activation\Reports` each get their own. The command also does three things, each only when missing:
+
+* It maps the module to the class in `.dev-tools.config.php`.
+* It adds `dev-tools/` to `autoload-dev` in `composer.json`.
+* It adds `/dev-tools` and `/.dev-tools.config.php` to `.distignore`. With no `.distignore`, it prints a reminder.
+
+Then fill in the methods:
+
+```php
+final class ReportsDevTools extends ModuleDevTools {
+
+	public function get_registrations( object $module ): array {
+		$rows = array();
+
+		foreach ( $module->get_discovered_reports() as $name => $report ) {
+			$rows[] = $this->row( 'report', $name, $report->recurrence(), $this->get_file_of( $report ) );
+		}
+
+		return $rows;
+	}
+
+	public function get_problems( object $module ): array {
+		$problems = array();
+
+		foreach ( $module->get_discovered_reports() as $name => $report ) {
+			if ( array() === $report->recipients() ) {
+				$problems[] = $this->problem( "The report $name has no recipients.", 'It runs and sends nothing. Add one in recipients().' );
+			}
+		}
+
+		return $problems;
+	}
+
+	public function get_make_commands(): array {
+		return array( MakeReport::class );
+	}
+}
+```
+
+Two helpers build the rows:
+
+* `row( $kind, $name, $detail, $file )` is one registration. Pass the file it came from, and `describe` names its [layer](kernel/layers.md).
+* `problem( $title, $detail, $where )` is one problem. The title names what is wrong. The detail says what it causes and what to do.
+
+`get_file_of( $instance )` returns the file a discovered instance was declared in.
+
+## The map
+
+`.dev-tools.config.php` sits at the plugin's root:
+
+```php
+return array(
+	'modules' => array(
+		\Acme\Plugin\Modules\Reports::class => \Acme\Plugin\DevTools\Modules\ReportsDevTools::class,
+	),
+);
+```
+
+Key each entry by the module's class, as your plugin names it. `make devtools` never changes an entry that is already there. If the module maps to another class, it warns and leaves the entry.
+
+To change the tooling of a toolkit module, give its copied class in full: `wp zt make devtools 'Acme\Plugin\Core\Modules\RestApi\RestApi'`. Your class extends the toolkit's tooling, so its rows, checks and `make` types stay until you change them.
+
+## A `make` type of your own
+
+A `make` type is a class extending `MakeCommand`. Its `handle()` docblock is what `wp help` prints:
+
+```php
+final class MakeReport extends MakeCommand {
+
+	/**
+	 * Generate a report.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <name>
+	 * : The report's name. Becomes `resources/reports/{name}.php`.
+	 */
+	public function handle( array $args, array $assoc_args ): void {
+		parent::handle( $args, $assoc_args );
+	}
+
+	public static function get_type(): string {
+		return 'report';
+	}
+
+	protected function get_stub(): string {
+		return __DIR__ . '/stubs/report.php.stub';
+	}
+
+	protected function get_default_dir( array $config ): string {
+		return 'resources/reports';
+	}
+}
+```
+
+The stub is the file to write, with `{{namespace}}`, `{{name}}`, `{{title}}` and `{{text_domain}}` filled in. Add placeholders of your own by overriding `get_extra_values()`.
+
+A type takes `--layer` once its docblock lists `[--layer=<name>]` under `## OPTIONS`, as WP-CLI reads the flags from there. A type that writes nothing a layer holds returns `false` from `supports_layers()`.
+
+Run `wp zt make` from inside the plugin, and `report` is among its types. `report weekly` writes `resources/reports/weekly.php`. If two types share a word, `wp` warns and names both classes. It then registers only the toolkit's types until you rename one.
+
+> \[!NOTE]
+> A broken `.dev-tools.config.php` never stops `wp`. The command warns, and the toolkit's own `make` types stay available.
+
+---
+
+---
 url: https://zestry-dev.github.io/wp-toolkit/modules/transients/README.md
 ---
 # Transients
@@ -22954,7 +25087,7 @@ $this->with( Transients::class )->delete( 'rates' );
 
 ## Changing the defaults
 
-`Transients` takes no configuration. The entry above is all it needs — reach it with `$this->with( Transients::class )` from any module or discovered file, or `$plugin->get( Transients::class )` from your entry file.
+`Transients` takes no configuration. Reach it with `$this->with( Transients::class )` from any module or discovered file, or with `$plugin->get( Transients::class )` from your entry file.
 
 ## Constants
 
@@ -23263,7 +25396,7 @@ return array(
 
 ## Changing the defaults
 
-`Validation` takes no configuration. The entry above is all it needs — reach it with `$this->with( Validation::class )` from any module or discovered file, or `$plugin->get( Validation::class )` from your entry file.
+`Validation` takes no configuration. Reach it with `$this->with( Validation::class )` from any module or discovered file, or with `$plugin->get( Validation::class )` from your entry file.
 
 ## Related classes
 
@@ -23523,7 +25656,7 @@ public function render(): void {
 
 ## Changing the defaults
 
-`Views` takes no configuration. The entry above is all it needs — reach it with `$this->with( Views::class )` from any module or discovered file, or `$plugin->get( Views::class )` from your entry file.
+`Views` takes no configuration. Reach it with `$this->with( Views::class )` from any module or discovered file, or with `$plugin->get( Views::class )` from your entry file.
 
 ## Constants
 

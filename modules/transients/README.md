@@ -60,7 +60,7 @@ $this->with( Transients::class )->delete( 'rates' );
 
 ## Changing the defaults
 
-`Transients` takes no configuration. The entry above is all it needs — reach it with `$this->with( Transients::class )` from any module or discovered file, or `$plugin->get( Transients::class )` from your entry file.
+`Transients` takes no configuration. Reach it with `$this->with( Transients::class )` from any module or discovered file, or with `$plugin->get( Transients::class )` from your entry file.
 
 ## Constants
 

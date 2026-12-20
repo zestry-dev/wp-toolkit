@@ -47,8 +47,14 @@ The command writes the module to your own `lib/Modules/` directory, which `wp zt
 
   The module then boots after every other module the plugin has. Leave the flag off for a module that your code calls itself.
 
+* **`[--with-devtools]`**\
+  Also write the module's development tooling, the way `wp zt make devtools` does for the same name.
+
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
+
+* **`[--layer=<name>]`**\
+  Write the module into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
 
 ## Examples
 
@@ -68,4 +74,10 @@ Success: Created lib/Modules/Services/Mailer.php
 $ wp zt make module Shortcodes --bootable
 Declared in bootstrap.php under `acme-plugin_loaded`.
 Success: Created lib/Modules/Shortcodes.php
+
+# With its tooling, for describe, doctor and make.
+$ wp zt make module Reports --with-devtools
+Declared in bootstrap.php, so the plugin builds it.
+Success: Created dev-tools/Modules/ReportsDevTools.php
+Success: Created lib/Modules/Reports.php
 ```

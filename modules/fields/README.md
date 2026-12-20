@@ -81,7 +81,7 @@ A `MetaBox` saves its fields through this module, so the field's `validate()` an
 
 ## Changing the defaults
 
-`Fields` takes no configuration. The entry above is all it needs — reach it with `$this->with( Fields::class )` from any module or discovered file, or `$plugin->get( Fields::class )` from your entry file.
+`Fields` takes no configuration. Reach it with `$this->with( Fields::class )` from any module or discovered file, or with `$plugin->get( Fields::class )` from your entry file.
 
 ## Writing a Field
 

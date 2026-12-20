@@ -51,6 +51,9 @@ WordPress matches both halves of a block name against `^[a-z0-9-]+$`. The comman
 * **`[--yes]`**\
   Overwrite an existing file without asking, and take the default for `--dynamic` and `--view` rather than asking. The defaults give a static block with no front-end script. Pass those flags to choose otherwise.
 
+* **`[--layer=<name>]`**\
+  Write the block into a layer's `src/blocks/` instead, which the layer's own build compiles. `wp zt make layer` sets the layer up.
+
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
 >

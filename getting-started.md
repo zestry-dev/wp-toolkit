@@ -143,7 +143,7 @@ return array(
     },
 
     // A hook key: everything under it is built when that hook fires.
-    // acme-plugin_loaded is your plugin's own action, fired at the end of run().
+    // acme-plugin_loaded is your plugin's own action, fired once every module is built.
     'acme-plugin_loaded' => array(
         AdminPages::class,
     ),

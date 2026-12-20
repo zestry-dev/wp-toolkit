@@ -26,7 +26,7 @@ PHPUnit (needs Docker for `wp-env`, below):
 | File | What it is |
 |---|---|
 | `phpunit.xml.dist` | Collects `tests/php/`. Support code sits in `tests/php/Support/` and is excluded from the suite. |
-| `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader. |
+| `tests/php/bootstrap.php` | Finds WordPress's test suite, then loads your autoloader and the plugins your plugin requires ([section 6](#a-plugin-your-plugin-requires)). |
 | `tests/php/Support/TestCase.php` | The base every test extends. Declares the modules you have installed. |
 | `tests/php/Support/PluginTestCase.php` | For tests about what you ship: extends the base and adds a second `Plugin` pointed at your real entry file, so every module walks `resources/` itself, under the test slug. |
 | `tests/php/Support/wp-cli-stubs.php` | Recording doubles for `WP_CLI` and `WP_CLI_Command`. |
@@ -310,6 +310,28 @@ Three ways to get an instance, and the difference matters in tests:
 * **`wire()`** gives the plugin to an object you built yourself.
 
 You cannot swap a module for a fake. `$this->with( Views::class )` always returns the real `Views`, so a `FakeViews` declared beside it changes nothing. Where you need a seam, give the class under test a setter and call it after `wire()`.
+
+### A plugin your plugin requires
+
+`tests/php/bootstrap.php` loads each plugin your entry file's `Requires Plugins:` header names, from `wp-content/plugins/`. Its activation hook does not run. List the plugin in `.wp-env.test.json`, then run `npm run env:start`:
+
+```json
+"plugins": [ "https://downloads.wordpress.org/plugin/contact-form-7.zip" ]
+```
+
+To test your code with it, extend `PluginTestCase` and get your module from `$this->shipped_plugin`, after adding the module to the list in its `set_up()`:
+
+```php
+public function test_a_form_prints_one_response_box(): void {
+    $this->shipped_plugin->get( Integration::class ); // binds its hooks
+
+    $form = wpcf7_save_contact_form( array( 'form' => '[text your-name] [submit]' ) );
+
+    $this->assertSame( 1, substr_count( $form->form_html(), 'wpcf7-response-output' ) );
+}
+```
+
+A bootstrap generated before 0.7.0 lacks this step: copy the `tests_add_filter( 'muplugins_loaded', ... )` call from [the stub](https://github.com/zestry-dev/wp-toolkit/blob/main/src/DevTools/stubs/tests/bootstrap.php.stub), and replace `{{entry_file}}` with your entry file's name.
 
 ## 7. Things that bite
 

@@ -33,7 +33,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A box
 
@@ -78,7 +78,7 @@ The comment screen has no autosaves and no revisions, so the nonce and the capab
 
 ## Changing the defaults
 
-`MetaBoxes` takes no configuration. The entry above is all it needs — reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or `$plugin->get( MetaBoxes::class )` from your entry file.
+`MetaBoxes` takes no configuration. Reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or with `$plugin->get( MetaBoxes::class )` from your entry file.
 
 ## Writing a MetaBox
 

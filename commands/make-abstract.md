@@ -31,6 +31,9 @@ With neither flag, the abstract extends nothing and is a plain abstract class. I
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
 
+* **`[--layer=<name>]`**\
+  Write the class into a layer's `lib/Abstracts/`, under the layer's namespace, such as `Acme\Plugin\Extras\Abstracts`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

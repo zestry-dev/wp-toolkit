@@ -20,6 +20,9 @@ A debug section is a block of facts on the Info tab of Site Health, under Tools.
 * **`[--yes]`**\
   Skip every prompt: overwrite an existing file, and add the `site-health` module when the plugin has none.
 
+* **`[--layer=<name>]`**\
+  Write the section into a layer's folder instead, such as `extras/resources/debug-sections/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

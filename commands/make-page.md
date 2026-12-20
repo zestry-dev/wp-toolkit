@@ -37,6 +37,9 @@ The page opens and draws as it stands. `handle_submit()` throws until you write 
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
+* **`[--layer=<name>]`**\
+  Write the page and its template into a layer's folder instead, such as `extras/resources/admin-pages/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

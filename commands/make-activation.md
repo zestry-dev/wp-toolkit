@@ -17,6 +17,9 @@ The command lists it in `bootstrap.php`, so the plugin builds it as the entry fi
 * **`[--yes]`**\
   Overwrite an existing file without asking, for an unattended run.
 
+* **`[--layer=<name>]`**\
+  Write the class into a layer's `lib/Modules/`, under the layer's namespace. The layer's `bootstrap.php` declares it. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

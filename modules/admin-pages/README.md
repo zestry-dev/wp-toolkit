@@ -15,7 +15,7 @@ The pages directory holds PHP files named after the page, such as `resources/adm
 
 When the page is viewed, the module checks the page capability and then calls the page's render(). `handle_submit()` runs before any output, so a page can still redirect after saving.
 
-[Adding it](#adding-it)  ·  [A minimal page file](#a-minimal-page-file)  ·  [Where the markup goes](#where-the-markup-goes)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing an AdminPage](#writing-an-adminpage)  ·  [Related classes](#related-classes)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [A minimal page file](#a-minimal-page-file)  ·  [Where the markup goes](#where-the-markup-goes)  ·  [A form on another screen that posts to your page](#a-form-on-another-screen-that-posts-to-your-page)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing an AdminPage](#writing-an-adminpage)  ·  [Related classes](#related-classes)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -35,7 +35,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A minimal page file
 
@@ -95,9 +95,31 @@ Only the keys you pass in the `render()` call are available in the template.
 
 To use a new name in the template, add a key to the `render()` call above. Inside a template, `$this->render()` renders another template.
 
+## A form on another screen that posts to your page
+
+The form's POST runs the page's `handle_submit()`, after the module checks the nonce and the capability. `get_form_target()` gives the form what it needs:
+
+```php
+$report = $this->with( AdminPages::class )->get_page( 'report' );
+
+if ( null !== $report && current_user_can( $report->capability() ) ) {
+    $target = $report->get_form_target();
+
+    printf(
+        '<form method="post" action="%s"><input type="hidden" name="%s" value="%s"><button>%s</button></form>',
+        esc_url( $target['action'] ),
+        esc_attr( $target['nonce_name'] ),
+        esc_attr( $target['nonce_value'] ),
+        esc_html__( 'New report', 'acme-plugin' )
+    );
+}
+```
+
+Print the form on `admin_notices` or later: before `admin_menu`, `get_page()` returns null.
+
 ## Changing the defaults
 
-`AdminPages` takes no configuration. The entry above is all it needs — reach it with `$this->with( AdminPages::class )` from any module or discovered file, or `$plugin->get( AdminPages::class )` from your entry file.
+`AdminPages` takes no configuration. Reach it with `$this->with( AdminPages::class )` from any module or discovered file, or with `$plugin->get( AdminPages::class )` from your entry file.
 
 ## Writing an AdminPage
 
@@ -189,6 +211,24 @@ public function get_pages(): array
 | **Return** | `array` |
 | **Throws** | — |
 
+### `get_page( $name )`
+
+One of this plugin's pages, by the name of its file.
+
+```php
+public function get_page( string $name ): ?AdminPage
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The page's own name |
+| **Return** | The page, or null when no page of that name was discovered |
+| **Throws** | — |
+
+`settings` for `settings.php`, `dashboard-settings` for `dashboard/settings.php`, `''` for the root `index.php`.
+
+Pages are discovered on `admin_menu`, on admin requests only. Before that, and on other requests, it returns null.
+
 ### `get_slug_of( $page )`
 
 The full plugin slug of a given page.
@@ -220,6 +260,22 @@ public function get_nonce_field_name(): string
 | **Throws** | — |
 
 This is not WordPress's `_wpnonce`, because a `WP_List_Table` on the page posts its own nonce under that name.
+
+### `get_discovered_pages()`
+
+Every enabled page, keyed by its full slug, without touching the menu.
+
+```php
+public function get_discovered_pages(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | `DiscoveryException` — When a file returns the wrong value |
+
+The pages folder of every layer is read the first time a request needs it. On an admin screen that is when the menu is built. Anywhere else, such as WP-CLI, it is the first call to this method.
 
 ### `get_flash( $fallback )`
 

@@ -181,7 +181,7 @@ return array(
 The keys:
 
 * **The top level** is for modules without `Bootable`: `Path`, `Options`, `Views`, `Validation`, `Request`, `Cookie` and `Transients`. They run only when your code calls them, and the modules below them reach them with `with()`.
-* **`acme-books_loaded`** is this plugin's own action, fired at the end of `run()`. `Activation` goes here because WordPress fires the activation hook right after the plugin file loads, and this is the last moment early enough.
+* **`acme-books_loaded`** is this plugin's own action, fired on `plugins_loaded` once every module is built. On the request that activates the plugin, it fires inside `run()`. `Activation` goes here because WordPress fires the activation hook right after the plugin file loads.
 * **`init`** is WordPress's, and is where the `book` post type, the REST routes and the script handles belong.
 
 `Assets` and `Activation` are not there yet. `wp zt add assets` appends the first in section 7, and `wp zt make activation` the second in section 8.

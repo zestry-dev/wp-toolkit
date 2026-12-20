@@ -11,7 +11,7 @@ Every line carries the plugin slug and the level. One plugin's records stay grep
 
 Level names follow the PSR-3 standard: `debug` up to `emergency`.
 
-[Adding it](#adding-it)  ·  [Recording something](#recording-something)  ·  [Sending records somewhere else](#sending-records-somewhere-else)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [Recording something](#recording-something)  ·  [Sending records somewhere else](#sending-records-somewhere-else)  ·  [Writing records to a file](#writing-records-to-a-file)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -31,7 +31,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## Recording something
 
@@ -48,18 +48,48 @@ $log->debug( 'Raw gateway response', array( 'body' => $body ) );
 
 ## Sending records somewhere else
 
-The toolkit copies this module into your plugin, so you can edit it. Add your code to the private `write()` method, and every record goes wherever it says. Add to the method and do not replace it, or the records you did not name are no longer written.
+Add a writer in the module's entry in `bootstrap.php`. Every record that passes the level check reaches each writer, after it is written to `error_log()`.
 
 ```php
-private function write( string $level, string $message, array $context = array() ): void {
-    if ( self::LEVEL_ERROR === $level ) {
-        Sentry::captureMessage( $message, $context );
-    }
-
-    // Leave the rest of the method as it is, so every record still
-    // reaches error_log() as well.
-}
+// bootstrap.php
+Log::class => static function ( Log $log ): void {
+    $log->add_writer(
+        static function ( string $level, string $message, array $context ): void {
+            if ( Log::LEVEL_ERROR === $level ) {
+                Sentry::captureMessage( $message, $context );
+            }
+        }
+    );
+},
 ```
+
+## Writing records to a file
+
+A writer also receives the `Log` module, so it can reach other modules with `with()`. This one adds each record to a file per day in the protected directory, creating the folder when missing.
+
+When the file cannot be written, `append_file()` throws, and `Log` writes the exception's message to `error_log()`.
+
+```php
+// bootstrap.php
+Log::class => static function ( Log $log ): void {
+    $log->add_writer(
+        static function ( string $level, string $message, array $context, Log $log ): void {
+            $path = $log->with( Path::class );
+
+            $path->append_file(
+                Str::join_path(
+                    $path->get_plugin_protected_dir( 'logs' ),
+                    gmdate( 'd-m-Y' ) . '-' . substr( wp_hash( 'log' ), 0, 16 ) . '.log'
+                ),
+                '[' . gmdate( 'H:i:s' ) . '] ' . $log->format_line( $level, $message, $context ) . "\n"
+            );
+        }
+    );
+},
+```
+
+> \[!CAUTION]
+> **Keep the hash in the log file's name.** Without it, anyone who guesses the URL can read the log on nginx, which ignores `.htaccess`. The hash comes from the site's salts, and a salt change starts a new file.
 
 Other modules, such as `Cron`, report failures through the `{plugin-slug}_log` action. They work for a plugin that never added this module. When nothing listens, `Cron` falls back to `error_log()`.
 
@@ -67,7 +97,7 @@ You can fire the action too: `do_action( $log->get_hook(), ... )`.
 
 ## Changing the defaults
 
-Add a callback only to change what gets through. By default `info` and higher are logged, and `debug` too when `WP_DEBUG` is on.
+Add a callback to change what gets through, or to send records somewhere else too. By default `info` and higher are logged, and `debug` too when `WP_DEBUG` is on.
 
 ```php
 // bootstrap.php
@@ -171,6 +201,27 @@ public function set_min_level( string $level ): void
 | **Throws** | `InvalidArgumentException` — When the level is not one this module knows |
 
 Call this from the module's entry in `bootstrap.php`, as its callback. A record below the given level is dropped before it is written, so it costs nothing.
+
+### `add_writer( $writer )`
+
+Send every accepted record to a callback as well.
+
+```php
+public function add_writer( callable $writer ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$writer` — The callback |
+| **Return** | — |
+| **Throws** | — |
+
+Call this from the module's entry in `bootstrap.php`, as its callback. The writer receives the level, the message, the context and this module: `function ( string $level, string $message, array $context, Log $log )`. It may declare only the first parameters it needs.
+
+* Each record is written to `error_log()` first, then sent to each writer in the order they were added.
+* A record below the minimum level reaches no writer.
+* A record made inside a writer goes to `error_log()` only. A writer that logs cannot call itself again.
+* A writer that throws does not stop the request or the other writers. The exception's message is written to `error_log()`.
 
 ### `emergency( $message, $context )`
 
@@ -317,6 +368,24 @@ public function get_hook(): string
 | **Throws** | — |
 
 The name is your slug, an underscore and `log`: the plugin `acme-plugin` gets `acme-plugin_log`. Call this method to get the hook this module listens to, and do not compose the name yourself: `do_action( $log->get_hook(), ... )`.
+
+### `format_line( $level, $message, $context )`
+
+Build the line this module writes for a record, without a timestamp.
+
+```php
+public function format_line( string $level, string $message, array $context = array() ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$level` — The record's level`$message` — What happened`$context` — Values that make the message worth reading |
+| **Return** | The line, without a line break at the end |
+| **Throws** | — |
+
+The line is the plugin slug, the level, the message and the context as JSON: `acme-plugin.ERROR: Payment failed {"order":42}`. Control characters in the message are escaped, so a line break a visitor sent cannot start a second record.
+
+Call it from a writer that stores lines of its own. Its file then reads like the rest of the log.
 
 ### `on_wp_init( $callback, $priority )`
 

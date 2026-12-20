@@ -75,7 +75,7 @@ A discovered file that returns anything other than a `Command` throws `Discovery
 
 ## Changing the defaults
 
-`CLI` takes no configuration. The entry above is all it needs — reach it with `$this->with( CLI::class )` from any module or discovered file, or `$plugin->get( CLI::class )` from your entry file.
+`CLI` takes no configuration. Reach it with `$this->with( CLI::class )` from any module or discovered file, or with `$plugin->get( CLI::class )` from your entry file.
 
 ## Writing a Command
 
@@ -112,6 +112,24 @@ For module authors. Registers a command a module built in PHP, with no file in `
 `$name` is relative to the plugin: pass the command's own name or namespace, never the slug. An instance of another type than `Command` registers as it is. It must expose a compatible `handle()` method that reaches no module.
 
 This method wraps `register_command_for()`. From another module, prefer the static form, which needs no CLI instance.
+
+### `get_registered_commands()`
+
+Every command this plugin registered, with what registered it.
+
+```php
+public function get_registered_commands(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Full command name => file or class |
+| **Throws** | — |
+
+A name is the full command, slug included, such as `acme sync`. What registered it is the command file, or the class of the module that registered it in PHP.
+
+Commands register only under WP-CLI, so the list is empty anywhere else.
 
 ### `register_command_for( $plugin, $name, $instance )`
 

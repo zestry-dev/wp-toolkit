@@ -498,6 +498,22 @@ This is not WordPress's `_wpnonce`. A list table on the page posts its own nonce
 
 In a form you write yourself, pass the name as the second argument of `wp_nonce_field()`.
 
+### `get_form_target()`
+
+What a form on another screen needs to post to this page.
+
+```php
+final public function get_form_target(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `array` |
+| **Throws** | — |
+
+`action` is the page's URL; `nonce_name` and `nonce_value` are the hidden nonce field, for the current user. The AdminPages page has an example.
+
 ### `nonce_field()`
 
 Output a hidden nonce field for this page's forms.

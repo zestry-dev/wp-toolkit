@@ -47,7 +47,7 @@ return array(
 
 ## Changing the defaults
 
-`Request` takes no configuration. The entry above is all it needs — reach it with `$this->with( Request::class )` from any module or discovered file, or `$plugin->get( Request::class )` from your entry file.
+`Request` takes no configuration. Reach it with `$this->with( Request::class )` from any module or discovered file, or with `$plugin->get( Request::class )` from your entry file.
 
 ## Related classes
 

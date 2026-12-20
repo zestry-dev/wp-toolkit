@@ -1,0 +1,61 @@
+---
+url: https://zestry-dev.github.io/wp-toolkit/v0.7/rules.md
+---
+# Rules
+
+Every absolute in this toolkit, on one page. Each links to the page that explains it, and terms like *module* and *hook key* are in the [glossary](glossary.md). Read it once, then use it to check yourself.
+
+## What a plugin is made of
+
+1. **Everything is a `Module`.** One base class for everything a plugin is made of. — [Modules](modules/)
+2. **A module that implements `Bootable` has its `on_boot()` run by the plugin.** It runs once, when the hook the module is listed under fires. A module without it runs only when your code calls it. — [`Bootable`](kernel/bootable.md)
+3. **`bootstrap.php` is the whole inventory.** Every module is listed there, and nothing outside it is ever built. — [Getting started](getting-started.md)
+4. **Asking for an undeclared module throws.** That is what keeps the inventory true. — [Errors](errors.md)
+5. **An entry is a class name, or a class name keyed to a [configurator](glossary.md#configurator) function.** The array key says when a module is built: `'init' => array( … )`, optionally `'init:20'`. — [`Plugin`](plugin.md)
+
+## Building and wiring
+
+6. **One `Plugin` per plugin**, built in the entry file from `__FILE__`. — [`Plugin`](plugin.md)
+7. **Your slug is a lowercase letter, then lowercase letters and digits, single dashes between them.** It defaults to the directory name; pass a second argument when that name is spelled otherwise. It is at most 32 characters long. Anything else throws, because every registered name is built from it. — [`Plugin`](plugin.md)
+8. **A module may not declare a constructor.** `Module::__construct()` is `final` and takes nothing. Any other class you write may have one. — [`Module`](modules/module.md)
+9. **`$this->with( X::class )` is how anything reaches anything.** The same instance every time, in a module and in every discovered file. — [`WithPlugin`](kernel/with-plugin.md)
+10. **A module listed under a hook key cannot be reached before that hook fires.** Asking early throws, naming the hook. — [Errors](errors.md)
+11. **A `Bootable` module must be under a hook key.** Left at the top level it throws, since no hook would start it. — [`Bootable`](kernel/bootable.md)
+
+## Files that are features
+
+12. **A discovered file returns an instance of that module's base class.** Returning anything else throws. — [Modules](modules/)
+13. **The filename is the identifier of whatever the file registers, exactly as written.** Renaming the file renames the thing. A *built* name (a hook, a page slug, a command) is your slug plus the filename. A *taken* name (a post type, a taxonomy, a meta key) is yours alone. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+14. **A name a destination cannot carry is refused, never repaired.** An admin page, ability or icon with an unusable filename throws when it is discovered. Use lowercase letters, digits and dashes. — [`DiscoveryException`](kernel/discovery-exception.md)
+15. **A file or directory whose name begins with `.` or `-` is skipped.** A leading `_` is not: WordPress gives it meaning. — [Modules](modules/)
+16. **The directory each module reads is fixed**, and one that does not exist discovers nothing and says nothing. — [Modules](modules/)
+17. **Code that runs while a file registers, `is_enabled()` included, runs on every request.** Keep it cheap: no database query, no remote request. — [`WithEnablement`](kernel/with-enablement.md)
+
+## Names
+
+18. **Your plugin slug is prefixed onto names that land somewhere every plugin shares** — admin pages, cron hooks, AJAX actions, Site Health checks, abilities, REST namespaces, WP-CLI commands. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+19. **It is not prefixed onto names that are your own public API**: post types, taxonomies, meta keys. Put your prefix in the filename yourself. A block goes the other way: the namespace in `block.json` must be exactly your plugin slug, or its PHP render never runs. — [Cheat sheet](cheat-sheet.md#which-names-get-your-plugin-slug)
+
+## What is yours
+
+20. **Everything under `lib/Core/` came from upstream**, and [`wp zt update`](commands/update.md) or [`wp zt add --force`](commands/add.md) may replace any of it. — [Getting started](getting-started.md)
+21. **Everything else under `lib/` is yours**, and no command touches it. — [Getting started](getting-started.md)
+22. **`zestry.lock.json` is committed.** Without it an update cannot tell your edit from an upstream change. — [`wp zt init`](commands/init.md)
+
+## When it fails
+
+23. **`ModuleException` is the base of every declaration, resolution and boot failure**, so one `catch` covers all of them. — [Errors](errors.md)
+24. **A bad argument is an `InvalidArgumentException`**, not a `ModuleException`. — [Errors](errors.md)
+
+## The rest
+
+25. **All JavaScript lives under `src/`** — `src/blocks/`, `src/entries/`, `src/shared/`. — [JavaScript](javascript.md)
+26. **A plugin shipped without `npm run build` has no JavaScript.** `build/` is gitignored, so build before you package. — [JavaScript](javascript.md)
+27. **Inside a view template, `$this` is the `views` module**, so a subview is `$this->render( … )`. — [`views`](modules/views/)
+28. **A migration runs at most once per site, identified by its filename, and never triggers itself.** — [`migrations`](modules/migrations/)
+
+## See also
+
+* [Cheat sheet](cheat-sheet.md) — the same ground with the tables, examples and exceptions.
+* [Getting started](getting-started.md) — the order these come up in.
+* [Errors](errors.md) — what each exception means when you hit one.

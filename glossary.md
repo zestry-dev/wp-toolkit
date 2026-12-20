@@ -39,7 +39,7 @@ A string key in the `bootstrap.php` array that names a WordPress hook, such as `
 
 ## The loaded hook
 
-`{slug}_loaded`, for example `acme-plugin_loaded`: your plugin's own action, fired at the end of `run()` once every module exists. It is the default hook key for a `Bootable` module that needs nothing from WordPress's `init`. See [`Plugin`](plugin.md).
+`{slug}_loaded`, for example `acme-plugin_loaded`: your plugin's own action, fired on `plugins_loaded` once every module exists. It is the default hook key for a `Bootable` module that needs nothing from WordPress's `init`. See [`Plugin`](plugin.md).
 
 ## Priority (`:20`)
 
@@ -108,3 +108,11 @@ A worker's reservation of one job before it runs it. Only one worker can claim a
 ## Orphan
 
 A stored record whose file is gone, such as a scheduled event, a recorded migration or a queued job with no handler file. Each module reports its orphans and leaves them alone. See [`cron`](modules/cron/), [`migrations`](modules/migrations/) and [`queue`](modules/queue/).
+
+## Layer
+
+A folder inside the plugin that adds to, replaces or removes parts of it. The plugin's own folder is the layer `base`. See [Layers](layers/README.md).
+
+## Plugin debug mode
+
+The mode in which the toolkit runs its slower checks, and throws where it would otherwise warn. It is on when `{SLUG}_DEBUG` is `true`, or, without that constant, on a `local` or `development` site. See [`is_plugin_debug()`](plugin.md#is_plugin_debug) and [`wp zt debug`](commands/debug.md).

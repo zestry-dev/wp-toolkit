@@ -59,6 +59,9 @@ An entry defaults to `script`. A shared package asks when you omit the flag.
 * **`[--yes]`**\
   Overwrite an existing file without asking, and take `script` for an omitted `--kind` rather than asking.
 
+* **`[--layer=<name>]`**\
+  Write the script into a layer's `src/` instead, which the layer's own build compiles. `wp zt make layer` sets the layer up.
+
 > \[!NOTE]
 > **This generator asks for anything you leave out.** Give every option above and it never stops.
 >

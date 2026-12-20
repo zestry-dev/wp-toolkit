@@ -50,7 +50,7 @@ return array(
 
 ## Changing the defaults
 
-`Ajax` takes no configuration. The entry above is all it needs — reach it with `$this->with( Ajax::class )` from any module or discovered file, or `$plugin->get( Ajax::class )` from your entry file.
+`Ajax` takes no configuration. Reach it with `$this->with( Ajax::class )` from any module or discovered file, or with `$plugin->get( Ajax::class )` from your entry file.
 
 ## Writing an AjaxAction
 

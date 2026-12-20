@@ -126,7 +126,7 @@ return array(
 
 ## Changing the defaults
 
-`Validation` takes no configuration. The entry above is all it needs — reach it with `$this->with( Validation::class )` from any module or discovered file, or `$plugin->get( Validation::class )` from your entry file.
+`Validation` takes no configuration. Reach it with `$this->with( Validation::class )` from any module or discovered file, or with `$plugin->get( Validation::class )` from your entry file.
 
 ## Related classes
 

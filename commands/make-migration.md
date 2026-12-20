@@ -27,6 +27,9 @@ Needs the `migrations` module. If the plugin has none, the command offers to add
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
+* **`[--layer=<name>]`**\
+  Write the migration into a layer's `resources/migrations/`. A layer's migrations run and are recorded apart from the plugin's. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash

@@ -36,7 +36,7 @@ return array(
 );
 ```
 
-`acme-plugin_loaded` is your plugin's own action, fired at the end of `run()` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
+`acme-plugin_loaded` is your plugin's own action, fired on `plugins_loaded` once every module is built. It is `{slug}_loaded`, so a plugin slugged `acme-crm` spells it `acme-crm_loaded`. It is the earliest hook key that still has the whole plugin behind it.
 
 ## A health check
 
@@ -78,7 +78,7 @@ return new class extends DebugSection {
 
 ## Changing the defaults
 
-`SiteHealth` takes no configuration. The entry above is all it needs — reach it with `$this->with( SiteHealth::class )` from any module or discovered file, or `$plugin->get( SiteHealth::class )` from your entry file.
+`SiteHealth` takes no configuration. Reach it with `$this->with( SiteHealth::class )` from any module or discovered file, or with `$plugin->get( SiteHealth::class )` from your entry file.
 
 ## Writing a HealthCheck
 

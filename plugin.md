@@ -215,7 +215,7 @@ $plugin->declare( Update::class, 'admin_init|cli_init' );  // whichever fires fi
 
 A `Bootable` module must name a hook, or it throws. Its `on_boot()` runs when that hook fires.
 
-`get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires while the plugin file loads when your entry file calls `run()` there. List a module under `'init'` when WordPress does not accept its work that early.
+`get_loaded_hook()` is the earliest hook that has the whole plugin behind it. It fires on `plugins_loaded`, after every plugin's file has loaded. List a module under `'init'` when WordPress does not accept its work that early.
 
 Declare every module before `run()`. A declaration after it throws, because `run()` has already scheduled every module it knows.
 
@@ -310,6 +310,84 @@ return array(
 
 A missing file is not an error: the method returns the plugin unchanged. You can call it unconditionally and declare everything in the entry file instead, or mix both approaches.
 
+### `add_layer( $name, $dir, $config, $requires, $priority )`
+
+Adds a layer: a folder that adds to, replaces or removes parts of the plugin.
+
+```php
+public function add_layer( string $name, string $dir, ?\Closure $config = null, ?string $requires = null, int $priority = 10 ): self
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name: lowercase letters and digits, starting with a letter, with single dashes. `base` is the plugin's own folder`$dir` — The layer's folder, absolute`$config` — A closure returning the layer's config`$requires` — The oldest version of this plugin the layer works with. Older, and an add-on is skipped with an admin notice. A layer inside the plugin throws`$priority` — The layer's place among the others. Lower comes first |
+| **Return** | `self` |
+| **Throws** | `LogicException` — When called after the plugin started, or after run() outside the before-run action. Another plugin's late call skips its layer instead, outside plugin debug mode`InvalidArgumentException` — When the name is not valid or is `base`, or the folder is not an absolute path |
+
+A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares more modules, with the same entry shapes as the plugin's own file. A folder inside the plugin can be a layer, and an add-on adds one from its own folder.
+
+```php
+$plugin = ( new Plugin( __FILE__ ) )
+    ->add_layer(
+        'extras',
+        __DIR__ . '/extras',
+        static fn (): array => array(
+            'modules' => array(
+                'override' => array( CssCompiler::class => CustomCssCompiler::class ),
+                'remove'   => array( WelcomeNotices::class ),
+            ),
+        )
+    )
+    ->bootstrap();
+
+$plugin->run();
+```
+
+The config closure returns what the layer replaces or removes:
+
+* `modules.override` maps a declared class to a class the layer declares under the same hook key. Asking for the first class returns the second, which must extend it. Only the second class's configurator runs.
+* `modules.remove` lists declared classes the layer drops, so nothing builds them.
+* `paths.override` lists plugin-relative paths the layer has its own file for.
+* `paths.remove` lists plugin-relative paths the layer hides.
+
+[`Layer`](kernel/layer.md) has the rules for each list.
+
+**Call it in the entry file before `run()`, or on `get_before_run_hook()`.** Another plugin adds its layer from that action. A call anywhere else throws.
+
+[`Layers`](kernel/layers.md) gives the order the layers apply in. It also says what happens to a layer, or a part of one, that cannot apply.
+
+### `has_layer( $name )`
+
+Returns whether a layer is applied.
+
+```php
+public function has_layer( string $name ): bool
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$name` — The layer's name |
+| **Return** | `bool` |
+| **Throws** | — |
+
+The plugin's own folder is the layer `base`, so `has_layer( 'base' )` is always true. Inside a layer's config closure, it is true for every layer about to be applied.
+
+### `get_layers()`
+
+Returns the plugin's layers, to find files across them.
+
+```php
+public function get_layers(): Layers
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | `Layers` |
+| **Throws** | — |
+
+`get_applied()` lists the layers that apply, and `get_skipped()` the ones that do not, with the reason. A layer whose folder does not exist is in neither list, as it was not deployed with the plugin.
+
 ### `set_languages_path( $path )`
 
 Tells WordPress where this plugin keeps its own translations.
@@ -350,7 +428,7 @@ public function get( string $name ): object
 |---|---|
 | **Parameters** | `$name` — The class name to get |
 | **Return** | The shared instance |
-| **Throws** | `ModuleException` — If the class was never declared, or has not reached the hook it is listed under`ModuleNotFoundException` — If the class does not exist or does not extend Module`CircularDependencyException` — If the dependency graph re-enters itself |
+| **Throws** | `ModuleException` — If the class was never declared, has not reached the hook it is listed under, or the plugin has not started`ModuleNotFoundException` — If the class does not exist or does not extend Module`CircularDependencyException` — If the dependency graph re-enters itself |
 
 Use `get()` from an entry file, a template or anywhere else that holds the plugin. Inside a module, `$this->with( X::class )` is shorter. Asking for a module that is not declared throws.
 
@@ -630,7 +708,7 @@ The method works the answer out once per request.
 
 ### `run()`
 
-Builds every declared module, then fires `get_loaded_hook()`.
+Starts the plugin on `plugins_loaded`, or at once when that has already fired.
 
 ```php
 public function run(): self
@@ -642,9 +720,22 @@ public function run(): self
 | **Return** | `self` |
 | **Throws** | `ModuleException` — When a declared class cannot be built, or a discovery module cannot read its root`LogicException` — When the plugin has already been run`Throwable` — Whatever a module's own `on_boot()` raises, unchanged |
 
-Call it from your entry file after you declare the modules. It runs synchronously, so you control the timing. Each declared class is built and booted as it goes, unless the class is listed under a hook.
+Call it from your entry file, as the file loads, after you declare the modules. It waits for `plugins_loaded` at priority 0, so every other plugin has loaded when your modules are built. It then does this, in order:
 
-Call it as the entry file loads if you use an `ActivationHandler`. WordPress fires `activate_{plugin}` right after the entry file loads. A later `run()` is too late to register the activation callback.
+1. fires `get_before_run_hook()`, with this plugin;
+2. builds every declared module that no hook key holds back;
+3. fires `get_loaded_hook()`.
+
+**It does the work at once in two cases:**
+
+* `plugins_loaded` has already fired.
+* WordPress is including the file to activate it (`WP_SANDBOX_SCRAPING`).
+
+An `ActivationHandler` then registers its callback before `activate_{plugin}` fires.
+
+Do not hook `run()` to `plugins_loaded` yourself. On the activation request that hook has passed, and `activate()` never runs.
+
+Until the plugin starts, `get()` throws. Ask for a module from `get_loaded_hook()` or later.
 
 **Modules boot in the order they are listed.**
 
@@ -654,7 +745,7 @@ Call it as the entry file loads if you use an `ActivationHandler`. WordPress fir
 
 ### `get_loaded_hook()`
 
-Returns the action that this plugin fires at the end of `run()`.
+Returns the action that this plugin fires once every module is built.
 
 ```php
 public function get_loaded_hook(): string
@@ -683,9 +774,29 @@ add_action( 'acme-plugin_loaded', function ( $plugin ) {
 ),
 ```
 
-The hook fires wherever `run()` is called, so it can fire before `init`. List a module whose work WordPress does not accept that early under `'init'`.
+The hook fires on `plugins_loaded`, before `init`. On the request that activates the plugin, and when `plugins_loaded` has passed, it fires inside `run()`. List a module whose work WordPress does not accept that early under `'init'`.
 
 `get_namespaced_name()` builds the name, like every other hook the plugin fires. The slug keeps its dashes.
+
+### `get_before_run_hook()`
+
+Returns the action that this plugin fires when it starts, before any module is built.
+
+```php
+public function get_before_run_hook(): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The action name |
+| **Throws** | — |
+
+The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it passes this plugin.
+
+It fires on `plugins_loaded`, after the files of every active plugin have loaded. A plugin activated on this request loads later, so its listener first runs on the next request. On the request that activates this plugin, and when `plugins_loaded` has passed, it fires inside `run()`.
+
+Modules are not built yet, so `get()` throws inside a listener.
 
 ### `get_debug_constant( $slug )`
 
@@ -704,6 +815,22 @@ public static function get_debug_constant( string $slug ): string
 The name is `{SLUG}_DEBUG`, upper-cased with dashes turned into underscores. A plugin slugged `acme-crm` reads `ACME_CRM_DEBUG`. `is_plugin_debug()` asks whether the constant is set.
 
 The method is static and takes the slug. Tooling can name the constant for a plugin that is not running. `wp zt debug` writes this name into `wp-config.php`.
+
+### `get_skip_layers_constant( $slug )`
+
+Returns the name of the constant that switches a plugin's layers off by name.
+
+```php
+public static function get_skip_layers_constant( string $slug ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$slug` — The plugin slug |
+| **Return** | `string` |
+| **Throws** | — |
+
+The name is `{SLUG}_SKIP_LAYERS`, upper-cased with dashes turned into underscores. Its value is a comma-separated list of layer names: `define( 'ACME_CRM_SKIP_LAYERS', 'extras' );`.
 
 ### `get_loaded_hook_of( $slug )`
 

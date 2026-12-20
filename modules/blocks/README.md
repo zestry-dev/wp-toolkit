@@ -36,7 +36,7 @@ This custom `supports` key in `block.json` tells the module where the PHP file i
 | WordPress's own `render` field | leaves the render alone |
 | neither | registers a static block |
 
-[Adding it](#adding-it)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Block](#writing-a-block)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
+[Adding it](#adding-it)  ·  [Your own block editor screen](#your-own-block-editor-screen)  ·  [Changing the defaults](#changing-the-defaults)  ·  [Writing a Block](#writing-a-block)  ·  [Constants](#constants)  ·  [Methods](#methods)  ·  [See also](#see-also)
 
 ## Adding it
 
@@ -55,6 +55,41 @@ return array(
     ),
 );
 ```
+
+## Your own block editor screen
+
+Your entry's JavaScript renders a `BlockEditorProvider` on your admin page. The page's PHP gives it the blocks, their scripts and the settings:
+
+```php
+// resources/admin-pages/report.php
+public function enqueue_assets(): void {
+    $blocks  = $this->with( Blocks::class );
+    $assets  = $this->with( Assets::class );
+    $context = new WP_Block_Editor_Context( array( 'name' => 'acme-plugin/report' ) );
+
+    $settings = get_block_editor_settings(
+        array( 'allowedBlockTypes' => $blocks->get_block_names() ),
+        $context
+    );
+
+    // The canvas is an iframe: it gets CSS as text, not as a handle.
+    $settings['styles'][] = array( 'css' => $assets->get_entry_css( 'report-canvas' ) );
+
+    wp_add_inline_script(
+        'wp-blocks',
+        sprintf( 'wp.blocks.setCategories( %s );', wp_json_encode( get_block_categories( $context ) ) ),
+        'after'
+    );
+
+    $blocks->enqueue_editor_assets();
+    wp_enqueue_style( 'wp-edit-blocks' );
+
+    $handle = $assets->enqueue_entry( 'report-editor' );
+    wp_add_inline_script( $handle, 'acmeReportEditor.initialize( ' . wp_json_encode( $settings ) . ' );', 'after' );
+}
+```
+
+To keep these blocks out of the post editor, see `limit_to_editor()`.
 
 ## Changing the defaults
 
@@ -158,6 +193,70 @@ Categories appear in the inserter after WordPress's own, in the order declared. 
 
 > \[!IMPORTANT]
 > **Call `add_categories()` from the entry's callback, as the example does.** The callback runs as the module is built, on `init` for an entry under `'init'`, where `__()` works. A call while the plugin file loads logs `_load_textdomain_just_in_time` on every request.
+
+### `get_block_names()`
+
+The names of this plugin's registered blocks: every block in your slug's namespace.
+
+```php
+public function get_block_names(): array
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | Block names, such as `acme-plugin/sales` |
+| **Throws** | — |
+
+Call it on `init` or later. Before `init`, the list is empty.
+
+### `enqueue_editor_assets()`
+
+Enqueue the editor scripts and styles of every block of this plugin.
+
+```php
+public function enqueue_editor_assets(): void
+```
+
+The post editor does this by itself. A block editor on your own admin page calls it from `enqueue_assets()`. A block's `viewScript` is left out.
+
+### `limit_to_editor( $context_name )`
+
+Offer this plugin's blocks only in the editor whose context has this name.
+
+```php
+public function limit_to_editor( string $context_name ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$context_name` — The editor context's name |
+| **Return** | — |
+| **Throws** | — |
+
+Every other editor, the post editor included, leaves them out of its inserter. Call it from the module's entry in `bootstrap.php`:
+
+```php
+Blocks::class => static function ( Blocks $blocks ): void {
+    $blocks->limit_to_editor( 'acme-plugin/report' );
+},
+```
+
+Pass the same name to `new WP_Block_Editor_Context()` on your editor screen.
+
+### `get_editor_context()`
+
+The editor context set by `limit_to_editor()`.
+
+```php
+public function get_editor_context(): ?string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | — |
+| **Return** | The context's name, or null when every editor offers the blocks |
+| **Throws** | — |
 
 ### `get_discovered_blocks()`
 

@@ -7,7 +7,7 @@ url: https://zestry-dev.github.io/wp-toolkit/commands/doctor.md
 
 Check this plugin's module wiring for silent misconfiguration.
 
-Nine checks, each for a silent mistake. The mistake gives no error at runtime, or an error that does not say what is wrong:
+These checks each look for a silent mistake. The mistake gives no error at runtime, or an error that does not say what is wrong:
 
 * `bootstrap.php` declares modules, but the entry file never reached `->bootstrap()->run()`. Nothing built any module. Every hook is unbound and every directory unread.
 * A module is on disk but `bootstrap.php` does not list it. Nothing builds it, so `on_boot()` never runs.
@@ -18,6 +18,17 @@ Nine checks, each for a silent mistake. The mistake gives no error at runtime, o
 * A module needs a newer WordPress than the plugin promises. On an older site it registers against an API that is not there.
 * `zestry.lock.json` cannot be read. `wp zt update` stops on it and does not guess which copied files you changed.
 * A folder in a module's directory is named like a file the module loads, such as `resources/routes/reports.php/`. The module takes it for that file. Loading it fails with a PHP error that does not say it is a folder.
+* A layer inside the plugin still uses a name the plugin dropped. Each of these breaks without an error:
+  * It listens to a hook of the plugin's that the plugin no longer names.
+  * Its method is marked `#[\Override]`, and nothing it extends has the method.
+  * Its script uses a `HOOKS.*` key the plugin's `HOOKS` no longer has.
+
+A hook counts as named when code holds its name, or the part after the slug. A file under `resources/` named for it counts too.
+
+* A module reports a problem of its own on this site:
+  * A cron event whose schedule file is gone or switched off fires unanswered.
+  * A queued job whose file is gone or switched off is never claimed.
+  * A declared queue whose table is missing runs no job.
 
 Needs an initialized plugin. With no `zestry.json` in the current directory, the command exits non-zero and tells you to run `wp zt init`. It stops the same way when `bootstrap.php` does not parse.
 
@@ -52,12 +63,39 @@ It does not check whether a module's directory holds files. An empty one is a mo
   * `report` prints a summary, then each problem with what it causes and where. The summary lists the namespace and root, the debug mode and its cause, and the number of declared classes.
   * The other formats print only the problems, with a `file` and a `problem` field. They leave out the advice, which is for a reader.
 
-  Every format exits non-zero when it finds a problem, so any of them can gate a build.\
+  Every format exits non-zero when it finds a problem, so any of them can gate a build.
+
+  With `--overrides`, the other formats print one row per link of a chain. The fields are `kind`, `target`, `position`, `layer`, `value` and `in_effect`, so CI can compare two builds.
+
+  Position 0 of a module chain is the plugin's class, with an empty `layer`. Position 0 of a path chain is the first layer with a copy, usually `base`.\
   Accepts `report`, `csv`, `json`, `yaml`.
+
+* **`[--overrides]`**\
+  Describe what each layer replaces or removes, in place of the checks. Each replaced module or path is one chain: the layers in order, and what is in effect. Skipped layers and the parts of add-ons left out follow.
+
+  The plugin must be running. The command exits zero, as it reports no problem.
 
 ## Examples
 
 ```bash
+# What the layers change, and what wins.
+$ wp zt doctor --overrides
+layers  base, extras, reports (add-on)
+
+MODULES REPLACED
+  CssCompiler                         CssCompiler -> extras (CustomCssCompiler)   resolves to CustomCssCompiler
+
+PATHS REPLACED
+  resources/admin-pages/settings.php  base -> extras                              extras's file
+  resources/admin-pages/reports.php   extras -> reports                           reports's file
+    ! extras's file is not used.
+
+REMOVED
+  resources/admin-pages/welcome.php   removed by extras
+
+SKIPPED LAYERS
+  stats                               It requires version 2.3 of the plugin, and this is 2.1.
+
 # Check the plugin in the current directory.
 $ wp zt doctor
 zestry.json    Acme\Plugin -> lib/

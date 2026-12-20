@@ -134,11 +134,171 @@ The build deletes a stylesheet that compiles to nothing, and the JavaScript webp
 
 ## Using another plugin's shared packages
 
-Your build only knows the packages under your own `src/shared/`, so a package another plugin built is bundled into your script unless you say otherwise, and nothing else does it for you. Three things are by hand:
+Your build only knows the packages under your own `src/shared/`. A package another plugin built is bundled into your script unless you say otherwise. Three things are by hand:
 
-* **Map it in `webpack.config.js`.** In the `DependencyExtractionWebpackPlugin` options, make `requestToExternal` return the package's global and `requestToHandle` its handle for that import, the way they do for yours. The owner's handle is `{their-slug}_shared-{name}` and its global is whatever its `package.json` and slug derive (`window.theirSlug.name`).
-* **The owner has to register it.** Your script lists the handle as a dependency, but only the other plugin registers it, so it must be active and have registered the package before yours is enqueued.
-* **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest, so a stylesheet that belongs to the other plugin's package is left alone: `wp_enqueue_style( 'their-slug_shared-name' )`.
+* **Map it in `webpack.config.js`.** Use the `DependencyExtractionWebpackPlugin` options, as they do for your packages. Make `requestToExternal` return the package's global, and `requestToHandle` its handle. The owner's handle is `{their-slug}_shared-{name}`. Its global comes from its `package.json` and slug, such as `window.theirSlug.name`.
+* **The owner has to register it.** Your script lists the handle as a dependency, and only the other plugin registers it. That plugin must be active, and register the package before yours is enqueued.
+* **Enqueue its stylesheet yourself.** `Assets` follows only the packages in *your* manifest. It leaves the other plugin's stylesheet alone, so call `wp_enqueue_style( 'their-slug_shared-name' )`.
+
+## Letting other scripts extend yours
+
+Another script of yours, an add-on or another plugin can change what your scripts do. It does that through hooks you place in your scripts. WordPress already loads the two packages involved, `@wordpress/hooks` and `@wordpress/components`.
+
+| The other script needs to | Your script | The other script |
+| --- | --- | --- |
+| change a value | calls `applyFilters( HOOKS.saveData, data )` | calls `addFilter( HOOKS.saveData, … )` |
+| change or replace a component | wraps it in `withFilters( HOOKS.backgroundControl )` | calls `addFilter` and returns a component |
+| add UI to a place | renders a `Slot` | renders a `Fill` |
+
+### Name every hook once
+
+Keep the hook names in a shared package, so both scripts import the same constants:
+
+```bash
+wp zt make script hooks --shared
+```
+
+```js
+// src/shared/hooks/index.js
+export const HOOKS = {
+	saveData: 'acme-plugin.saveData',
+	backgroundControl: 'acme-plugin.BackgroundControl',
+	settingsExtra: 'acme-plugin.settingsExtra',
+};
+```
+
+* **A hook name is your plugin slug, a dot and a name,** such as `acme-plugin.saveData`. `@wordpress/hooks` refuses a hook name that contains `/`.
+* **The second argument of `addFilter()` is a namespace:** `{plugin-slug}/{part or plugin}/{what it does}`, such as `acme-plugin/video/background-control`. `removeFilter( hook, namespace )` removes every callback with that namespace, so give each callback its own.
+* **A mistyped constant is `undefined`,** and `@wordpress/hooks` logs an error in the console. A mistyped string is a hook that nothing fires, and nothing reports it.
+
+### Change a component
+
+Wrap the component in `withFilters()` where you define it:
+
+```js
+// your script
+import { withFilters } from '@wordpress/components';
+import { HOOKS } from '@acme-plugin/hooks';
+
+export const BackgroundControl = withFilters( HOOKS.backgroundControl )( BasicBackgroundControl );
+```
+
+The other script receives your component and returns the component to render:
+
+```js
+// the other script
+import { addFilter } from '@wordpress/hooks';
+import { HOOKS } from '@acme-plugin/hooks';
+
+addFilter( HOOKS.backgroundControl, 'acme-plugin/video/background-control', ( Basic ) => ( props ) => (
+	<>
+		<Basic { ...props } />
+		<VideoBackgroundOptions { ...props } />
+	</>
+) );
+```
+
+Choose the smallest change that does the job, in this order:
+
+1. **Adjust:** render `Basic` with different props, such as `types={ [ ...props.types, 'video' ] }`.
+2. **Extend:** render `Basic` and add your own UI, as above.
+3. **Choose per use:** render your component for some props and `Basic` for the rest.
+4. **Replace:** return your own component. Do this only when it shares nothing with `Basic`.
+
+Several filters on one hook run in priority order. Each receives the component the previous one returned.
+
+> \[!IMPORTANT]
+> **Filter a component with `withFilters()`, never with `applyFilters()`.** At the top of a module, `applyFilters()` runs once. A script that loads later adds its filter too late. Inside a render, the filter creates a new component each time, so React remounts it and loses its state.
+
+`withFilters()` applies the filters when the component mounts, and renders again when a filter for its hook is added or removed.
+
+### Change a value
+
+Call `applyFilters()` where the value is used, inside a function or a render:
+
+```js
+import { applyFilters } from '@wordpress/hooks';
+
+function save( data ) {
+	return apiFetch( { path: '/acme-plugin/v1/settings', method: 'POST', data: applyFilters( HOOKS.saveData, data ) } );
+}
+```
+
+Never call `applyFilters()` at the top of a module. That value is computed once, when your script loads, before later scripts add their filters.
+
+### Add UI to a place
+
+`createSlotFill()` returns a `Slot` and a `Fill` with one name. Your script renders the `Slot`. The other script renders the `Fill`, and the content of the `Fill` appears where the `Slot` is.
+
+```js
+// your script
+import { createSlotFill, SlotFillProvider } from '@wordpress/components';
+import { PluginArea } from '@wordpress/plugins';
+
+const { Slot: SettingsExtraSlot } = createSlotFill( HOOKS.settingsExtra );
+
+function App() {
+	return (
+		<SlotFillProvider>
+			<Settings>
+				<SettingsExtraSlot />
+			</Settings>
+			<PluginArea scope="acme-plugin" />
+		</SlotFillProvider>
+	);
+}
+```
+
+```js
+// the other script
+import { createSlotFill } from '@wordpress/components';
+import { registerPlugin } from '@wordpress/plugins';
+
+const { Fill: SettingsExtra } = createSlotFill( HOOKS.settingsExtra );
+
+registerPlugin( 'acme-plugin-video-settings', {
+	scope: 'acme-plugin',
+	render: () => <SettingsExtra><VideoSettings /></SettingsExtra>,
+} );
+```
+
+* **A `Fill` from another script renders through `registerPlugin()`.** Your `PluginArea` renders every plugin registered with its `scope`. Each `Fill` it renders goes to the `Slot` with the same name.
+* **A `Slot` and a `Fill` need a `SlotFillProvider` above them.** The block editor has one. On your own admin page, wrap your app in `<SlotFillProvider>`, as above.
+* **A `registerPlugin()` name** contains only lowercase letters, digits and dashes, and starts with a letter.
+
+### The order the scripts load in
+
+Enqueue both scripts on the same screen. With the rules above, their order does not matter:
+
+* `withFilters()` renders again when a filter is added after the component mounted.
+* `applyFilters()` inside a function reads the filters that exist when it runs.
+* `PluginArea` renders a plugin registered after it mounted.
+
+### Your hooks are an API
+
+The other script builds on your hook names, the arguments you pass and the props of a filtered component. Renaming a prop or a hook can break the other script without an error.
+
+* **When the other script lives in your repository,** build and test with it and without it on every change.
+* **When another plugin uses your hooks,** keep the old name working for one release before you remove it.
+
+### Keep an optional folder out of the rest of your code
+
+Code the rest of your scripts must not depend on goes in its own folder, such as `extras/`. Stop the rest of your code from importing it, and it compiles with the folder or without it. Add this to your `eslint.config.mjs`:
+
+```js
+{
+	files: [ 'src/**' ],
+	rules: {
+		'no-restricted-imports': [ 'error', {
+			patterns: [ { group: [ '**/extras/**', 'extras/**' ], message: 'Reach this code through a hook instead.' } ],
+		} ],
+	},
+},
+```
+
+The rule matches relative paths, such as `../../extras/src/video`. It leaves a package such as `@acme-plugin/extras-utils` alone.
+
+A folder made a [layer](layers/README.md) builds its scripts on its own. [Scripts in a layer](layers/javascript.md) covers that build.
 
 ## Tips
 

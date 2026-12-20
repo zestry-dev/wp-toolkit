@@ -52,6 +52,9 @@ wp_enqueue_script( 'app', $path->get_plugin_url( 'assets/app.js' ) );
 // The plugin's own directory inside wp-content/uploads:
 $dir = $path->get_plugin_uploads_dir();
 
+// Write a file there, creating its folder when missing. Throws when it cannot:
+$path->write_file( Str::join_path( $dir, 'exports/orders.csv' ), $csv );
+
 // A value kept as a PHP file in wp-content/<slug>/protected, which OPcache
 // holds in memory. See put_protected_file() below.
 $path->put_protected_file( 'catalog', $catalog );
@@ -60,7 +63,7 @@ $catalog = $path->get_protected_file( 'catalog', array() );
 
 ## Changing the defaults
 
-`Path` takes no configuration. The entry above is all it needs — reach it with `$this->with( Path::class )` from any module or discovered file, or `$plugin->get( Path::class )` from your entry file.
+`Path` takes no configuration. Reach it with `$this->with( Path::class )` from any module or discovered file, or with `$plugin->get( Path::class )` from your entry file.
 
 ## Methods
 
@@ -184,23 +187,27 @@ Builds the URL of a resource in the plugin uploads directory:
 
 Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
 
-### `get_plugin_protected_dir()`
+### `get_plugin_protected_dir( $folder )`
 
 Get the directory for PHP files that only your plugin loads, never a visitor's browser.
 
 ```php
-public function get_plugin_protected_dir(): string
+public function get_plugin_protected_dir( string $folder = '' ): string
 ```
 
 |  | Details |
 |---|---|
-| **Parameters** | — |
-| **Return** | The plugin protected directory path |
-| **Throws** | `RuntimeException` — When the directory cannot be created |
+| **Parameters** | `$folder` — Optional folder inside the protected directory, such as `logs` |
+| **Return** | The plugin protected directory path, or the folder's path inside it |
+| **Throws** | `InvalidArgumentException` — When the folder is absolute or escapes the protected directory`RuntimeException` — When the directory cannot be created |
 
 The path is `wp-content/<slug>/protected`, without a trailing slash. On multisite it adds a folder per site (`protected/<blog id>`). The method creates the directory if it does not exist.
 
 An `.htaccess` protects it on Apache. On nginx, which ignores `.htaccess`, each file exits unless WordPress loaded it. `put_protected_file()` writes every file that way.
+
+Pass `$folder`, such as `logs`, to get a folder inside it. The method creates that folder too, with an `index.php` in each level so none can be listed.
+
+`$folder` must stay inside the protected directory. The method throws for an absolute path, a `..` segment and a NUL byte.
 
 See "Writing outside uploads" above for the wordpress.org rule.
 
@@ -331,6 +338,66 @@ Builds the URL of a resource in the plugin's wp-content directory (see get_plugi
 * The method does not create the directory.
 
 Pass the returned URL through `esc_url()` or `esc_url_raw()` at output time.
+
+### `make_dir( $dir )`
+
+Create a directory and any missing parent directories.
+
+```php
+public function make_dir( string $dir ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$dir` — Absolute path to the directory |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the directory cannot be created |
+
+A directory that already exists counts as created.
+
+### `write_file( $file, $contents )`
+
+Replace a file's contents, creating the file and its directory when missing.
+
+```php
+public function write_file( string $file, string $contents ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — Absolute path to the file`$contents` — The new contents |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the directory or the file cannot be written |
+
+### `append_file( $file, $contents )`
+
+Add contents to the end of a file, creating it and its directory when missing.
+
+```php
+public function append_file( string $file, string $contents ): void
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — Absolute path to the file`$contents` — The contents to add |
+| **Return** | — |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the directory or the file cannot be written |
+
+The file is locked while it is written. Two requests that append at the same time take turns, so their contents never mix.
+
+### `read_file( $file )`
+
+Read a whole file.
+
+```php
+public function read_file( string $file ): string
+```
+
+|  | Details |
+|---|---|
+| **Parameters** | `$file` — Absolute path to the file |
+| **Return** | The file's contents |
+| **Throws** | `InvalidArgumentException` — When the path is not absolute, or holds a `..` segment or a NUL byte`RuntimeException` — When the file is missing or cannot be read |
 
 ### `read_file_header( $file, $header )`
 

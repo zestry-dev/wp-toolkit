@@ -121,6 +121,7 @@ Everything else works as on [`AdminPage`](admin-page.md). The methods are:
 * `get_flash( $fallback )`
 * `get_nonce_action()`
 * `get_nonce_field_name()`
+* `get_form_target()`
 * `nonce_field()`
 * `get_page_slug( $page )`
 * `get_page_url( $page, $args )`

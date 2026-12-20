@@ -26,6 +26,9 @@ Needs the `cli` module. If the plugin has none, the command offers to add it.
 * **`[--extends=<class>]`**\
   Base the file on a class from `wp zt make abstract`, such as `EntityField`. A bare name is looked for in your `Abstracts` namespace. The file stubs only the methods that class leaves abstract.
 
+* **`[--layer=<name>]`**\
+  Write the command into a layer's folder instead, such as `extras/resources/commands/`. `wp zt make layer` sets the layer up.
+
 ## Examples
 
 ```bash
