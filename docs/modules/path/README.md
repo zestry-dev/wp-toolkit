@@ -65,7 +65,7 @@ $catalog = $path->get_protected_file( 'catalog', array() );
 
 ## Changing the defaults
 
-`Path` takes no configuration. The entry above is all it needs — reach it with `$this->with( Path::class )` from any module or discovered file, or `$plugin->get( Path::class )` from your entry file.
+`Path` takes no configuration. Reach it with `$this->with( Path::class )` from any module or discovered file, or with `$plugin->get( Path::class )` from your entry file.
 
 ## Methods
 

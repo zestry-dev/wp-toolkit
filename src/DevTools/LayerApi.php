@@ -71,13 +71,27 @@ final class LayerApi {
 		$toolkit = \dirname( (string) ( new \ReflectionClass( $plugin ) )->getFileName(), 2 );
 		$strings = self::get_php_strings( \array_merge( self::get_files( $base, array( 'php' ), $own ), self::get_files( $toolkit, array( 'php' ), array() ) ) );
 
+		// A layer may fire a hook another layer listens to, so every layer's code counts, but never a listener's own name.
+		foreach ( $own as $dir ) {
+			$strings += self::get_php_strings( self::get_files( $dir, array( 'php' ), array() ), true );
+		}
+
+		// The toolkit names some hooks after a file, such as a schedule's, and core builds some from a registered name.
+		$names = array();
+
+		foreach ( \array_merge( array( $base ), $own ) as $dir ) {
+			foreach ( self::get_files( Str::join_path( $dir, 'resources' ), array( 'php', 'json' ), array() ) as $file ) {
+				$names[ \basename( $file, '.' . \pathinfo( $file, \PATHINFO_EXTENSION ) ) ] = true;
+			}
+		}
+
 		$problems = array();
 
 		foreach ( $own as $name => $dir ) {
 			$files    = self::get_files( $dir, array( 'php' ), array() );
 			$problems = \array_merge(
 				$problems,
-				self::check_php_hooks( $name, $dir, $files, $base, (string) $plugin->get_slug(), $strings ),
+				self::check_php_hooks( $name, $dir, $files, $base, (string) $plugin->get_slug(), $strings, $names ),
 				self::check_overrides( $name, $dir, $files, $base ),
 				self::check_script_hooks( $name, $dir, $base, $own )
 			);
@@ -89,24 +103,31 @@ final class LayerApi {
 	/**
 	 * Hooks of the plugin's a layer listens to, which the plugin never names.
 	 *
-	 * The plugin names a hook when its code holds the whole name. The part after
-	 * the slug counts too, as `get_namespaced_name()` takes it.
+	 * A hook counts as named when any of these holds:
+	 *
+	 * - code holds the whole name, or the part after the slug;
+	 * - a literal ends the name after the slug, as in `$slug . '_saved'`;
+	 * - a file under `resources/` is named for it, as a schedule's hook is;
+	 * - a file named with the slug starts it, as a taxonomy's core hooks do.
+	 *
+	 * A name built any other way is reported, and a layer then fires it itself.
 	 *
 	 * @param string              $layer   The layer's name.
 	 * @param string              $dir     The layer's folder.
 	 * @param string[]            $files   The layer's PHP files.
 	 * @param string              $base    The plugin's folder.
 	 * @param string              $slug    The plugin's slug.
-	 * @param array<string, bool> $strings Every string literal in the plugin's code and the toolkit's.
+	 * @param array<string, bool> $strings Every string literal in the plugin's code, the layers' and the toolkit's.
+	 * @param array<string, bool> $names   The names of the files under each `resources/` folder.
 	 * @return array<int, array{title: string, detail: string, where: string}>
 	 */
-	private static function check_php_hooks( string $layer, string $dir, array $files, string $base, string $slug, array $strings ): array {
+	private static function check_php_hooks( string $layer, string $dir, array $files, string $base, string $slug, array $strings, array $names ): array {
 		$problems = array();
 		$prefix   = $slug . '_';
 
 		foreach ( $files as $file ) {
 			foreach ( self::get_listened_hooks( $file ) as $hook ) {
-				if ( ! \str_starts_with( $hook, $prefix ) || isset( $strings[ $hook ] ) || isset( $strings[ \substr( $hook, \strlen( $prefix ) ) ] ) ) {
+				if ( ! \str_starts_with( $hook, $prefix ) || self::is_named( $hook, \substr( $hook, \strlen( $prefix ) ), $strings, $names ) ) {
 					continue;
 				}
 
@@ -117,7 +138,7 @@ final class LayerApi {
 
 				$problems[] = array(
 					'title'  => \sprintf( 'The %1$s layer listens to %2$s, which the plugin never names.', $layer, $hook ),
-					'detail' => 'The callback never runs, and nothing says so. Use the hook\'s new name in the layer, or fire the old one again.',
+					'detail' => 'The callback never runs, with no notice or error. Use the hook\'s new name in the layer, or fire the old one again.',
 					'where'  => self::relative( $file, $base ),
 				);
 			}
@@ -139,8 +160,9 @@ final class LayerApi {
 	 * @return array<int, array{title: string, detail: string, where: string}>
 	 */
 	private static function check_overrides( string $layer, string $dir, array $files, string $base ): array {
-		// Load the layer's named classes, so a class no request has needed yet is checked too.
-		foreach ( $files as $file ) {
+		// Load the layer's named classes, so a class no request has needed yet is checked too. From PHP 8.3 PHP checks
+		// the attribute itself, with an error no try catches, so only classes already loaded are read there.
+		foreach ( \PHP_VERSION_ID >= 80300 ? array() : $files as $file ) {
 			if ( \str_starts_with( $file, $dir . '/lib/' ) ) {
 				foreach ( self::get_declared_classes( $file ) as $class_name ) {
 					try {
@@ -242,11 +264,33 @@ final class LayerApi {
 	 * @return string[]|null
 	 */
 	private static function get_hooks_keys( string $source ): ?array {
-		if ( 1 !== \preg_match( '/export\s+const\s+HOOKS\s*=\s*(?:Object\.freeze\(\s*)?\{([^}]*)\}/', $source, $match ) ) {
+		// A TypeScript type may sit between the name and `=`.
+		if ( 1 !== \preg_match( '/export\s+const\s+HOOKS\s*(?::[^=]+)?=\s*(?:Object\.freeze\(\s*)?\{/', $source, $match, \PREG_OFFSET_CAPTURE ) ) {
 			return null;
 		}
 
-		\preg_match_all( '/(?:^|[,{\s])([A-Za-z_$][\w$]*)\s*:/', $match[1], $keys );
+		// Only the top level holds the keys, so the body is read to its own closing brace.
+		$start = $match[0][1] + \strlen( $match[0][0] );
+		$depth = 1;
+		$top   = '';
+
+		for ( $index = $start, $length = \strlen( $source ); $index < $length && $depth > 0; $index++ ) {
+			$char   = $source[ $index ];
+			$depth += '{' === $char ? 1 : ( '}' === $char ? -1 : 0 );
+
+			if ( 1 === $depth && '{' !== $char ) {
+				$top .= $char;
+			} elseif ( 1 === $depth ) {
+				$top .= ' ';
+			}
+		}
+
+		// A spread brings in keys this cannot read, so the check stays quiet rather than guess.
+		if ( \str_contains( $top, '...' ) ) {
+			return null;
+		}
+
+		\preg_match_all( '/(?:^|[,\s])[\'"]?([A-Za-z_$][\w$]*)[\'"]?\s*:/', $top, $keys );
 
 		return $keys[1];
 	}
@@ -261,7 +305,8 @@ final class LayerApi {
 	private static function is_inherited( \ReflectionClass $reflection, string $name ): bool {
 		$parent = $reflection->getParentClass();
 
-		if ( false !== $parent && $parent->hasMethod( $name ) ) {
+		// PHP refuses #[\Override] over a private method, which a child cannot override.
+		if ( false !== $parent && $parent->hasMethod( $name ) && ! $parent->getMethod( $name )->isPrivate() ) {
 			return true;
 		}
 
@@ -341,18 +386,64 @@ final class LayerApi {
 	 * @param string[] $files PHP files.
 	 * @return array<string, bool>
 	 */
-	private static function get_php_strings( array $files ): array {
+	private static function get_php_strings( array $files, bool $skip_listened = false ): array {
 		$strings = array();
 
 		foreach ( $files as $file ) {
-			foreach ( self::get_tokens( $file ) as $token ) {
-				if ( \is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] ) {
+			$tokens  = self::get_tokens( $file );
+			$skipped = array();
+
+			if ( $skip_listened ) {
+				foreach ( $tokens as $index => $token ) {
+					if ( \is_array( $token ) && \in_array( \ltrim( \strtolower( $token[1] ), '\\' ), self::LISTENERS, true ) && '(' === ( $tokens[ self::get_next( $tokens, $index ) ] ?? null ) ) {
+						$skipped[ self::get_next( $tokens, self::get_next( $tokens, $index ) ) ] = true;
+					}
+				}
+			}
+
+			foreach ( $tokens as $index => $token ) {
+				if ( ! \is_array( $token ) || isset( $skipped[ $index ] ) ) {
+					continue;
+				}
+
+				if ( T_CONSTANT_ENCAPSED_STRING === $token[0] ) {
 					$strings[ \stripslashes( \substr( $token[1], 1, -1 ) ) ] = true;
+				} elseif ( T_ENCAPSED_AND_WHITESPACE === $token[0] ) {
+					// The literal part of "{$slug}_saved".
+					$strings[ $token[1] ] = true;
 				}
 			}
 		}
 
 		return $strings;
+	}
+
+	/**
+	 * Returns whether a hook of the plugin is named in code or by a file.
+	 *
+	 * @param string              $hook    The hook.
+	 * @param string              $suffix  The part after the slug.
+	 * @param array<string, bool> $strings Every string literal read.
+	 * @param array<string, bool> $names   The names of the resource files.
+	 * @return bool
+	 */
+	private static function is_named( string $hook, string $suffix, array $strings, array $names ): bool {
+		foreach ( array( $hook, $suffix, '_' . $suffix, '%s_' . $suffix ) as $literal ) {
+			if ( isset( $strings[ $literal ] ) ) {
+				return true;
+			}
+		}
+
+		$prefix = \substr( $hook, 0, -\strlen( $suffix ) );
+
+		// A start counts only for a name that carries the slug, such as a taxonomy's, so `settings.php` hides no `{slug}_settings_saved`.
+		foreach ( \array_keys( $names ) as $name ) {
+			if ( $name === $suffix || $name === $hook || ( \str_starts_with( $name, $prefix ) && \str_starts_with( $hook, $name . '_' ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

@@ -103,7 +103,7 @@ In an `AdminPage`, call `$this->set_flash()` and `$this->get_flash()` directly: 
 
 ## Changing the defaults
 
-`Cookie` takes no configuration. The entry above is all it needs — reach it with `$this->with( Cookie::class )` from any module or discovered file, or `$plugin->get( Cookie::class )` from your entry file.
+`Cookie` takes no configuration. Reach it with `$this->with( Cookie::class )` from any module or discovered file, or with `$plugin->get( Cookie::class )` from your entry file.
 
 ## Constants
 

@@ -115,7 +115,8 @@ use Zestry\WPToolkit\Modules\Options;
  * migrations again, so keep a layer's name once it has shipped.
  *
  * A layer added to a site that already has the plugin has no record yet. The
- * next `run_pending()` runs its baseline there.
+ * next `run_pending()` runs its baseline there. Nothing calls it by itself, and a
+ * plugin update fires no activation hook, so run it from an `UpdateHandler`.
  *
  * A layer cannot replace or remove another layer's migration:
  *
@@ -128,9 +129,9 @@ use Zestry\WPToolkit\Modules\Options;
  *
  * ## Squashing old migrations
  *
- * `wp zt migrations squash` is a toolkit dev command, not shipped with your
- * plugin. It merges old migrations into a [`Baseline`](baseline.md) from the
- * schema they produced.
+ * [`wp zt migrations squash`](../../commands/migrations-squash.md) is a
+ * toolkit dev command, not shipped with your plugin. It merges old migrations
+ * into a [`Baseline`](baseline.md) from the schema they produced.
  */
 class Migrations extends Module implements Bootable {
 
@@ -194,9 +195,8 @@ class Migrations extends Module implements Bootable {
 	/**
 	 * Return every migration identifier in one layer's migrations folder, in filename order.
 	 *
-	 * The list includes migrations that have already run.
-	 * {@see ListMigrationsCommand} uses it. It requires no migration file, so
-	 * listing cannot run one.
+	 * The list includes migrations that have already run. It requires no migration
+	 * file, so listing cannot run one.
 	 *
 	 * @param string $layer The layer's name, the plugin's own by default.
 	 * @return string[]
@@ -359,16 +359,15 @@ class Migrations extends Module implements Bootable {
 	 * > [!IMPORTANT]
 	 * > **A failing migration stops the batch, and its exception propagates.**
 	 * > Later migrations likely build on the failed one, so continuing would
-	 * > compound the damage silently. Cron's dispatch catches and logs instead,
-	 * > because one failed schedule must not stop the others.
+	 * > compound the damage silently.
 	 *
 	 * Special cases:
 	 *
 	 * - Each layer runs its own batch, the plugin's own layer first. A layer's
 	 *   baseline is judged by that layer's record alone.
 	 * - An add-on whose migration throws, or that has a probable rename, is left
-	 *   out with an admin notice. The next run tries it again. In plugin debug mode
-	 *   it throws.
+	 *   out with an admin notice. In plugin debug mode it throws. The next call to
+	 *   `run_pending()` tries it again, and `maybe_resume_interrupted_run()` does not.
 	 * - A probable rename ({@see get_probable_renames()}) in any layer stops the batch before
 	 *   anything runs. Running a renamed migration a second time is the damage
 	 *   itself. Pass `$force` to go ahead: the rename then runs as a new migration,

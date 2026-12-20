@@ -71,6 +71,9 @@ return new class() extends Command {
 	 *   - It listens to a hook of the plugin's that the plugin no longer names.
 	 *   - Its method is marked `#[\Override]`, and nothing it extends has the method.
 	 *   - Its script uses a `HOOKS.*` key the plugin's `HOOKS` no longer has.
+	 *
+	 *   A hook counts as named when code holds its name, or the part after the
+	 *   slug. A file under `resources/` named for it counts too.
 	 * - A module reports a problem of its own on this site:
 	 *   - A cron event whose schedule file is gone or switched off fires unanswered.
 	 *   - A queued job whose file is gone or switched off is never claimed.
@@ -125,6 +128,9 @@ return new class() extends Command {
 	 * With `--overrides`, the other formats print one row per link of a chain.
 	 * The fields are `kind`, `target`, `position`, `layer`, `value` and
 	 * `in_effect`, so CI can compare two builds.
+	 *
+	 * Position 0 of a module chain is the plugin's class, with an empty `layer`.
+	 * Position 0 of a path chain is the first layer with a copy, usually `base`.
 	 * ---
 	 * default: report
 	 * options:
@@ -1009,8 +1015,9 @@ return new class() extends Command {
 			return;
 		}
 
-		$steps  = array();
-		$effect = null;
+		$steps   = array();
+		$effect  = null;
+		$effects = array();
 
 		foreach ( $links as $link ) {
 			if ( 'modules.override' === $link['kind'] ) {
@@ -1021,7 +1028,8 @@ return new class() extends Command {
 			}
 
 			if ( $link['in_effect'] ) {
-				$effect = $link;
+				$effect    = $link;
+				$effects[] = $link['layer'] . "'s " . $link['value'];
 			}
 		}
 
@@ -1030,7 +1038,8 @@ return new class() extends Command {
 		} elseif ( 'modules.override' === $first['kind'] ) {
 			$result = 'resolves to ' . substr( (string) strrchr( '\\' . $effect['value'], '\\' ), 1 );
 		} else {
-			$result = $effect['layer'] . "'s " . $effect['value'];
+			// A folder is read from each layer that adds files to it.
+			$result = implode( ', ', $effects );
 		}
 
 		$this->log( sprintf( '  %s  %s   %s', $target, implode( ' -> ', $steps ), $result ) );

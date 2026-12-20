@@ -50,7 +50,7 @@ It writes no `webpack.config.js`, because `wp-scripts` finds every block by glob
 - **`[--layer=<name>]`**  
   Declare the modules in a layer's `bootstrap.php`, such as `extras/bootstrap.php`, so only that layer builds them. The files still go into `lib/Core/`.
 
-  A module the plugin's own `bootstrap.php` declares stays there. `add queue` writes the table's migration into the layer's own migrations.
+  A module the plugin's own `bootstrap.php` declares stays there. When the layer declares `queue`, `add` writes the table's migration into the layer's own migrations.
 
 - **`[--yes]`**  
   Answer the `--force` confirmation affirmatively, for an unattended run.
@@ -78,10 +78,12 @@ Skipped cli (already present)
 `wp zt update` brings what is already present up to date, and `--force` replaces it.
 Success: Done.
 
-# Let only the extras layer build the queue.
+# Let only the extras layer build the queue. The plugin has its dependencies already.
 $ wp zt add queue --layer=extras
 Added queue
 Declared in extras/bootstrap.php: queue
+Created 19700101000000-create-queue-table.php
+Run your migrations to create the queue table, then write a job with `wp zt make job <name>`.
 Success: Done.
 
 # Put it back the way the toolkit writes it.

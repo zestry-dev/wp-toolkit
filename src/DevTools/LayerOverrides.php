@@ -83,13 +83,17 @@ final class LayerOverrides {
 		$redirects = array();
 		$chains    = array();
 		$root_of   = array();
+		$removed   = array();
 
 		foreach ( $applied as $name => $layer ) {
 			foreach ( $layer->get_overridden_modules() as $from => $to ) {
 				$current = (string) $from;
+				$seen    = array();
 
-				while ( isset( $redirects[ $current ] ) ) {
-					$current = $redirects[ $current ];
+				// The plugin refuses a loop before it runs. The guard keeps a report from hanging on one anyway.
+				while ( isset( $redirects[ $current ] ) && ! isset( $seen[ $current ] ) ) {
+					$seen[ $current ] = true;
+					$current          = $redirects[ $current ];
 				}
 
 				if ( $current === $to ) {
@@ -103,6 +107,15 @@ final class LayerOverrides {
 				$chains[ $root ] ??= array( array( '', $root ) );
 				$chains[ $root ][] = array( (string) $name, (string) $to );
 			}
+
+			// A removal drops the redirects to and from the class, as the plugin does, so its chain no longer resolves.
+			foreach ( $layer->get_removed_modules() as $class_name ) {
+				$class_name = (string) $class_name;
+
+				$removed[ $root_of[ $class_name ] ?? $class_name ] = true;
+				unset( $redirects[ $class_name ] );
+				$redirects = \array_filter( $redirects, static fn ( string $to ): bool => $to !== $class_name );
+			}
 		}
 
 		$rows = array();
@@ -111,7 +124,7 @@ final class LayerOverrides {
 			$last = \count( $links ) - 1;
 
 			foreach ( $links as $position => [ $layer, $class_name ] ) {
-				$rows[] = self::row( 'modules.override', (string) $target, $position, $layer, $class_name, $position === $last );
+				$rows[] = self::row( 'modules.override', (string) $target, $position, $layer, $class_name, $position === $last && ! isset( $removed[ $target ] ) );
 			}
 		}
 
@@ -138,7 +151,7 @@ final class LayerOverrides {
 
 		foreach ( \array_keys( $targets ) as $path ) {
 			$path      = (string) $path;
-			$in_effect = self::get_layer_in_effect( $layers, $applied, $path );
+			$in_effect = self::get_layers_in_effect( $layers, $applied, $path );
 			$position  = 0;
 
 			foreach ( $applied as $name => $layer ) {
@@ -148,7 +161,7 @@ final class LayerOverrides {
 					continue;
 				}
 
-				$rows[] = self::row( 'paths.override', $path, $position++, (string) $name, \is_dir( $copy ) ? 'folder' : 'file', $name === $in_effect );
+				$rows[] = self::row( 'paths.override', $path, $position++, (string) $name, \is_dir( $copy ) ? 'folder' : 'file', \in_array( (string) $name, $in_effect, true ) );
 			}
 		}
 
@@ -156,31 +169,38 @@ final class LayerOverrides {
 	}
 
 	/**
-	 * The layer whose copy of a path is used, or null when none is.
+	 * The layers whose copy of a path is used.
 	 *
-	 * A file is found as the plugin finds it. A folder is taken from the last
-	 * layer overriding it with a folder of its own. A later removal clears it.
+	 * A file is found as the plugin finds it, so one layer at most. A folder is
+	 * the last layer that overrides it, with every later layer that adds files
+	 * to it. A removal clears the list, and an entry for a parent folder counts.
 	 *
 	 * @param object                $layers  The running plugin's `Layers`.
 	 * @param array<string, object> $applied The applied layers, by name, in order.
 	 * @param string                $path    The path, relative to the plugin.
-	 * @return string|null
+	 * @return string[] The layer names.
 	 */
-	private static function get_layer_in_effect( object $layers, array $applied, string $path ): ?string {
-		$in_effect = null;
+	private static function get_layers_in_effect( object $layers, array $applied, string $path ): array {
+		$covers = static fn ( array $entries ): bool => array() !== \array_filter(
+			$entries,
+			static fn ( string $entry ): bool => $entry === $path || \str_starts_with( $path, $entry . '/' )
+		);
+		$used   = array();
 
 		foreach ( $applied as $name => $layer ) {
-			$copy = $layer->get_dir() . '/' . $path;
+			$has = \file_exists( $layer->get_dir() . '/' . $path );
 
-			if ( \in_array( $path, $layer->get_removed_paths(), true ) ) {
-				$in_effect = null;
-			} elseif ( \file_exists( $copy ) && ( null === $in_effect || \in_array( $path, $layer->get_overridden_paths(), true ) ) ) {
-				$in_effect = (string) $name;
+			if ( $covers( $layer->get_removed_paths() ) ) {
+				$used = array();
+			} elseif ( $covers( $layer->get_overridden_paths() ) ) {
+				$used = $has ? array( (string) $name ) : array();
+			} elseif ( $has ) {
+				$used[] = (string) $name;
 			}
 		}
 
-		if ( null === $in_effect || \is_dir( $applied[ $in_effect ]->get_dir() . '/' . $path ) ) {
-			return $in_effect;
+		if ( array() === $used || \is_dir( $applied[ $used[0] ]->get_dir() . '/' . $path ) ) {
+			return $used;
 		}
 
 		// A file: ask the plugin, which also applies the add-on rules.
@@ -188,16 +208,16 @@ final class LayerOverrides {
 			$found = $layers->locate( $path );
 		} catch ( \RuntimeException $exception ) {
 			unset( $exception );
-			return null;
+			return array();
 		}
 
 		foreach ( $applied as $name => $layer ) {
 			if ( $found === $layer->get_dir() . '/' . $path ) {
-				return (string) $name;
+				return array( (string) $name );
 			}
 		}
 
-		return null;
+		return array();
 	}
 
 	/**

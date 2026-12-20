@@ -47,7 +47,7 @@ $mode = $globals->get( 'render_mode', 'default' );
 
 ## Changing the defaults
 
-`Globals` takes no configuration. The entry above is all it needs — reach it with `$this->with( Globals::class )` from any module or discovered file, or `$plugin->get( Globals::class )` from your entry file.
+`Globals` takes no configuration. Reach it with `$this->with( Globals::class )` from any module or discovered file, or with `$plugin->get( Globals::class )` from your entry file.
 
 ## Methods
 

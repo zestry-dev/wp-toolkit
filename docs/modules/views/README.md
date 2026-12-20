@@ -82,7 +82,7 @@ public function render(): void {
 
 ## Changing the defaults
 
-`Views` takes no configuration. The entry above is all it needs — reach it with `$this->with( Views::class )` from any module or discovered file, or `$plugin->get( Views::class )` from your entry file.
+`Views` takes no configuration. Reach it with `$this->with( Views::class )` from any module or discovered file, or with `$plugin->get( Views::class )` from your entry file.
 
 ## Constants
 

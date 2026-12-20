@@ -91,7 +91,7 @@ Each layer keeps its migrations apart from every other layer's:
 
 The record is kept under the layer's name. Renaming a layer runs all its migrations again, so keep a layer's name once it has shipped.
 
-A layer added to a site that already has the plugin has no record yet. The next `run_pending()` runs its baseline there.
+A layer added to a site that already has the plugin has no record yet. The next `run_pending()` runs its baseline there. Nothing calls it by itself, and a plugin update fires no activation hook, so run it from an `UpdateHandler`.
 
 A layer cannot replace or remove another layer's migration:
 
@@ -102,11 +102,11 @@ The methods that read one layer's migrations take its name, the plugin's own by 
 
 ## Squashing old migrations
 
-`wp zt migrations squash` is a toolkit dev command, not shipped with your plugin. It merges old migrations into a [`Baseline`](baseline.md) from the schema they produced.
+[`wp zt migrations squash`](../../commands/migrations-squash.md) is a toolkit dev command, not shipped with your plugin. It merges old migrations into a [`Baseline`](baseline.md) from the schema they produced.
 
 ## Changing the defaults
 
-`Migrations` takes no configuration. The entry above is all it needs — reach it with `$this->with( Migrations::class )` from any module or discovered file, or `$plugin->get( Migrations::class )` from your entry file.
+`Migrations` takes no configuration. Reach it with `$this->with( Migrations::class )` from any module or discovered file, or with `$plugin->get( Migrations::class )` from your entry file.
 
 ## Writing a Migration
 
@@ -186,7 +186,7 @@ public function get_discovered_migrations( string $layer = Layers::BASE ): array
 | **Return** | `array` |
 | **Throws** | `DiscoveryException` — When a layer lists a path inside the migrations folder |
 
-The list includes migrations that have already run. `ListMigrationsCommand` uses it. It requires no migration file, so listing cannot run one.
+The list includes migrations that have already run. It requires no migration file, so listing cannot run one.
 
 <br>
 
@@ -314,12 +314,12 @@ public function run_pending( bool $force = false ): bool
 Nothing calls this method automatically. Call it from an `ActivationHandler::activate()`, a reviewed admin action, a deploy script, `wp {slug} migrations run`, or a hook of your own.
 
 > [!IMPORTANT]
-> **A failing migration stops the batch, and its exception propagates.** Later migrations likely build on the failed one, so continuing would compound the damage silently. Cron's dispatch catches and logs instead, because one failed schedule must not stop the others.
+> **A failing migration stops the batch, and its exception propagates.** Later migrations likely build on the failed one, so continuing would compound the damage silently.
 
 Special cases:
 
 - Each layer runs its own batch, the plugin's own layer first. A layer's baseline is judged by that layer's record alone.
-- An add-on whose migration throws, or that has a probable rename, is left out with an admin notice. The next run tries it again. In plugin debug mode it throws.
+- An add-on whose migration throws, or that has a probable rename, is left out with an admin notice. In plugin debug mode it throws. The next call to `run_pending()` tries it again, and `maybe_resume_interrupted_run()` does not.
 - A probable rename (`get_probable_renames()`) in any layer stops the batch before anything runs. Running a renamed migration a second time is the damage itself. Pass `$force` to go ahead: the rename then runs as a new migration, and the old identifier stays recorded.
 - A `Baseline` changes the run only on a site where nothing has ever run. The baseline runs first, and every migration it `Baseline::subsumes()` names is recorded without being executed. On a site with a history, the baseline is recorded without being executed, and everything else runs one by one.
 - Two runs never overlap. A call made while another request is running migrations runs nothing and returns false.

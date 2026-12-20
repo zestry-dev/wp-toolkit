@@ -339,7 +339,7 @@ public function add_layer( string $name, string $dir, ?\Closure $config = null, 
 A layer's folder mirrors the plugin's own layout. Its `bootstrap.php` declares more modules, with the same entry shapes as the plugin's own file. A folder inside the plugin can be a layer, and an add-on adds one from its own folder.
 
 ```php
-$plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
+$plugin = ( new Plugin( __FILE__ ) )
     ->add_layer(
         'extras',
         __DIR__ . '/extras',
@@ -350,8 +350,9 @@ $plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
             ),
         )
     )
-    ->bootstrap()
-    ->run();
+    ->bootstrap();
+
+$plugin->run();
 ```
 
 The config closure returns what the layer replaces or removes:
@@ -361,7 +362,7 @@ The config closure returns what the layer replaces or removes:
 - `paths.override` lists plugin-relative paths the layer has its own file for.
 - `paths.remove` lists plugin-relative paths the layer hides.
 
-[`Layer`](kernel/layer.md) describes each key.
+[`Layer`](kernel/layer.md) has the rules for each list.
 
 **Call it in the entry file before `run()`, or on `get_before_run_hook()`.** Another plugin adds its layer from that action. A call anywhere else throws.
 
@@ -849,7 +850,7 @@ public function get_before_run_hook(): string
 
 The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it passes this plugin.
 
-It fires on `plugins_loaded`, after every plugin's file has loaded. A listener added by any plugin is therefore in place. On the request that activates the plugin, and when `plugins_loaded` has passed, it fires inside `run()`.
+It fires on `plugins_loaded`, after the files of every active plugin have loaded. A plugin activated on this request loads later, so its listener first runs on the next request. On the request that activates this plugin, and when `plugins_loaded` has passed, it fires inside `run()`.
 
 Modules are not built yet, so `get()` throws inside a listener.
 

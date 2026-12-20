@@ -171,7 +171,7 @@ class CLI extends Module implements Bootable {
 	/**
 	 * Discover and register WP-CLI commands from the configured directory.
 	 *
-	 * Runs only under WP-CLI. On a normal request it does nothing.
+	 * Runs only under WP-CLI, on `wp_loaded`. On a normal request it does nothing.
 	 *
 	 * @return void
 	 *
@@ -182,7 +182,13 @@ class CLI extends Module implements Bootable {
 			return;
 		}
 
-		$this->register_commands();
+		// Modules built after this one register their commands in PHP. Walking the files once WordPress
+		// has loaded lets those names be claimed first, so an add-on's file gives way before WP-CLI sees it.
+		if ( \did_action( 'wp_loaded' ) ) {
+			$this->register_commands();
+		} else {
+			\add_action( 'wp_loaded', $this->register_commands( ... ) );
+		}
 	}
 
 	/**

@@ -476,7 +476,16 @@ class Fields extends Module implements Bootable {
 			$key      = $field->key();
 			$subtypes = $field->subtypes();
 
-			$this->assert_array_has_items( $field );
+			try {
+				$this->assert_array_has_items( $field );
+			} catch ( DiscoveryException $exception ) {
+				// An add-on's field WordPress cannot describe is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( (string) ( new \ReflectionObject( $field ) )->getFileName() ) ) {
+					continue;
+				}
+
+				throw $exception;
+			}
 
 			// No subtype means every subtype. WordPress reads an empty
 			// `object_subtype` that way, and it is the only shape user meta has.

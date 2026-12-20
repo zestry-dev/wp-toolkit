@@ -113,7 +113,7 @@ $assets->register_script( 'legacy', 'legacy.js', array( $assets->get_shared_hand
 
 ## Changing the defaults
 
-`Assets` takes no configuration. The entry above is all it needs — reach it with `$this->with( Assets::class )` from any module or discovered file, or `$plugin->get( Assets::class )` from your entry file.
+`Assets` takes no configuration. Reach it with `$this->with( Assets::class )` from any module or discovered file, or with `$plugin->get( Assets::class )` from your entry file.
 
 ## Constants
 

@@ -121,7 +121,7 @@ Print the form on `admin_notices` or later: before `admin_menu`, `get_page()` re
 
 ## Changing the defaults
 
-`AdminPages` takes no configuration. The entry above is all it needs — reach it with `$this->with( AdminPages::class )` from any module or discovered file, or `$plugin->get( AdminPages::class )` from your entry file.
+`AdminPages` takes no configuration. Reach it with `$this->with( AdminPages::class )` from any module or discovered file, or with `$plugin->get( AdminPages::class )` from your entry file.
 
 ## Writing an AdminPage
 

@@ -35,7 +35,8 @@ use Zestry\WPToolkit\Kernel\Traits\WithFolderWalker;
  * The layers apply when the plugin starts, in priority order, lower first:
  *
  * - Layers with the same priority keep the order they were added in.
- * - A layer whose folder does not exist is skipped, such as one not deployed.
+ * - A layer whose folder does not exist is ignored, such as one not deployed.
+ *   {@see get_skipped()} does not list it.
  * - A name is added once. A second layer with that name is skipped.
  * - The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as
  *   `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
@@ -886,8 +887,8 @@ final class Layers {
 						continue;
 					}
 
-					// An entry inside the plugin's listed folder leaves it the plugin's other files to act on.
-					if ( $meets && \str_starts_with( $removed, $listed . '/' ) && $this->has_file_outside( $listed, $removed ) ) {
+					// An entry inside the plugin's listed folder leaves that entry what it met, as a removed copy still counts.
+					if ( $meets && \str_starts_with( $removed, $listed . '/' ) ) {
 						continue;
 					}
 
@@ -915,33 +916,6 @@ final class Layers {
 		}
 
 		return $problems;
-	}
-
-	/**
-	 * Returns whether the plugin has a file under a folder, outside a narrower path.
-	 *
-	 * @param string $path   A folder, relative to the plugin.
-	 * @param string $narrow A path inside it.
-	 * @return bool
-	 */
-	private function has_file_outside( string $path, string $narrow ): bool {
-		$dir = $this->applied[ self::BASE ]->get_dir() . '/' . $path;
-
-		if ( ! \is_dir( $dir ) ) {
-			return false;
-		}
-
-		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ) );
-
-		foreach ( $files as $file ) {
-			$relative = $path . '/' . \substr( \wp_normalize_path( (string) $file ), \strlen( \wp_normalize_path( $dir ) ) + 1 );
-
-			if ( $relative !== $narrow && ! \str_starts_with( $relative, $narrow . '/' ) ) {
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 	/**
@@ -1400,6 +1374,9 @@ final class Layers {
 	private function combine_copies( string $path, array $found, bool $merge, array &$hits ): array {
 		$kept = array();
 
+		// A copy an add-on removed still counts as met for a later layer's entry, so add-ons cannot leave it with nothing.
+		$taken = false;
+
 		foreach ( $this->applied as $name => $layer ) {
 			$own     = $found[ $name ] ?? null;
 			$removed = $this->get_matching_entries( $layer->get_removed_paths(), $path );
@@ -1419,9 +1396,10 @@ final class Layers {
 					throw DiscoveryException::layer_path_refused( \esc_html( $name ), 'remove', \esc_html( $removed[0] ), \esc_html( $reason ) );
 				}
 
-				$this->record_hits( $hits, $name, 'remove', $removed, $path, array() !== $kept, false );
+				$this->record_hits( $hits, $name, 'remove', $removed, $path, array() !== $kept || $taken, false );
 
-				$kept = array();
+				$taken = $taken || ( array() !== $kept && $this->is_left_out_on_conflict( $layer ) );
+				$kept  = array();
 				continue;
 			}
 
@@ -1434,7 +1412,9 @@ final class Layers {
 			}
 
 			if ( array() !== $overridden ) {
-				$this->record_hits( $hits, $name, 'override', $overridden, $path, array() !== $kept, null !== $own );
+				$this->record_hits( $hits, $name, 'override', $overridden, $path, array() !== $kept || $taken, null !== $own );
+
+				$taken = $taken || ( array() !== $kept && $this->is_left_out_on_conflict( $layer ) );
 
 				$kept = null === $own ? array() : array( $name => $own );
 				continue;

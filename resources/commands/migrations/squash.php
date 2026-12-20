@@ -42,6 +42,13 @@ return new class() extends Command {
 	private string $migrations_dir = '';
 
 	/**
+	 * The migrations folder of every layer, by layer name.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $layer_dirs = array();
+
+	/**
 	 * The plugin's own migrations directory, relative to the plugin, for messages.
 	 *
 	 * @var string
@@ -176,6 +183,12 @@ return new class() extends Command {
 			? null
 			: \array_values( \array_filter( \array_map( 'trim', \explode( ',', (string) $tables ) ), 'strlen' ) );
 
+		if ( array() === $this->tables ) {
+			$this->error( '--tables names no table. List them, such as --tables=books,loans.' );
+
+			return;
+		}
+
 		if ( (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'check', false ) ) {
 			$this->check();
 
@@ -246,6 +259,7 @@ return new class() extends Command {
 		$this->db              = $db;
 		$this->layer           = $layer;
 		$this->migrations_dir  = $dir;
+		$this->layer_dirs      = \array_map( 'strval', $migrations->get_plugin()->get_layers()->get_paths( $root ) );
 		$this->migrations_root = \str_starts_with( $dir, $base ) ? \substr( $dir, \strlen( $base ) ) : $dir;
 		$this->baseline_class  = $namespace . '\\' . \substr( Baseline::class, (int) \strrpos( Baseline::class, '\\' ) + 1 );
 		$this->slug            = (string) $runtime->get_slug( $plugin_root );
@@ -425,7 +439,44 @@ return new class() extends Command {
 			);
 		}
 
+		// A table belongs to one layer's baseline. Another layer's migrations naming it means that layer creates it.
+		foreach ( $this->tables as $table ) {
+			$owner = $this->get_other_owner( $table );
+
+			if ( null !== $owner ) {
+				throw new \RuntimeException(
+					\sprintf( 'The %1$s layer\'s migrations name the table %2$s, so its baseline creates it. Leave it out of --tables.', \esc_html( $owner ), \esc_html( $table ) )
+				);
+			}
+		}
+
 		return \array_intersect_key( $definitions, \array_flip( $this->tables ) );
+	}
+
+	/**
+	 * The other layer whose migrations name a table, or null.
+	 *
+	 * A migration names its table as a quoted string, such as `get_table( 'books' )`.
+	 *
+	 * @param string $table The table, without any prefix.
+	 * @return string|null The layer's name.
+	 */
+	private function get_other_owner( string $table ): ?string {
+		foreach ( $this->layer_dirs as $layer => $dir ) {
+			if ( $layer === $this->layer || ! \is_dir( $dir ) ) {
+				continue;
+			}
+
+			foreach ( (array) \glob( $dir . '/*.php' ) as $file ) {
+				$source = (string) \file_get_contents( (string) $file );
+
+				if ( \str_contains( $source, "'" . $table . "'" ) || \str_contains( $source, '"' . $table . '"' ) ) {
+					return (string) $layer;
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**

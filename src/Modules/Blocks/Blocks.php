@@ -18,6 +18,7 @@ namespace Zestry\WPToolkit\Modules\Blocks;
 use Zestry\WPToolkit\Kernel\Contracts\Bootable;
 use Zestry\WPToolkit\Kernel\Abstracts\Module;
 use Zestry\WPToolkit\Kernel\Exceptions\DiscoveryException;
+use WP_Block;
 use WP_Block_Type_Registry;
 
 /**
@@ -946,6 +947,11 @@ class Blocks extends Module implements Bootable {
 		}
 
 		if ( ! $instance instanceof Block ) {
+			// An add-on's broken file renders nothing, outside plugin debug mode.
+			if ( $this->get_plugin()->get_layers()->give_way( $file ) ) {
+				return $this->get_empty_renderer( $file );
+			}
+
 			throw new DiscoveryException(
 				\sprintf(
 					'The file "%s" must return an instance of %s. Got: %s',
@@ -957,6 +963,36 @@ class Blocks extends Module implements Bootable {
 		}
 
 		// Kept so every later occurrence skips the require entirely.
+		$this->renderer_classes[ $file ] = $instance::class;
+
+		$this->get_plugin()->wire( $instance );
+
+		return $instance;
+	}
+
+	/**
+	 * A renderer that prints nothing, for an add-on's block file left out.
+	 *
+	 * @param string $file Absolute path to the render file.
+	 * @return Block
+	 */
+	private function get_empty_renderer( string $file ): Block {
+		$instance = new class() extends Block {
+			/**
+			 * Prints nothing.
+			 *
+			 * @param array<string, mixed> $attributes The block's attributes.
+			 * @param string               $content    The block's inner content.
+			 * @param WP_Block             $block      The block.
+			 * @return string
+			 */
+			public function render( array $attributes, string $content, WP_Block $block ): string {
+				unset( $attributes, $content, $block );
+
+				return '';
+			}
+		};
+
 		$this->renderer_classes[ $file ] = $instance::class;
 
 		$this->get_plugin()->wire( $instance );

@@ -73,9 +73,11 @@ final class MakeDevTools extends MakeCommand {
 	 *
 	 * <name>
 	 * : The module. `Reports` and `Admin/Reports` mean a class under `Modules`
-	 * in your namespace, as `wp zt make module` takes them. Give any other
-	 * module's class in full, such as a layer's, or a toolkit module's copy to
-	 * replace its tooling.
+	 * in your namespace, as `wp zt make module` takes them.
+	 *
+	 * For a layer's module, give its class in full, such as
+	 * `Acme\Plugin\Extras\Modules\Reports`. For a toolkit module, give its copied
+	 * class in full to replace its tooling.
 	 *
 	 * [--yes]
 	 * : Overwrite an existing file without asking, for an unattended run.

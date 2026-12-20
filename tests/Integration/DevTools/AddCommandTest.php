@@ -498,6 +498,28 @@ final class AddCommandTest extends TestCase {
 		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/resources/migrations/' . AddCommand::QUEUE_TABLE_MIGRATION . '.php' );
 	}
 
+	/**
+	 * A layer adding the queue the plugin declares already writes no second table migration.
+	 */
+	public function test_layer_adding_the_plugins_queue_writes_no_table_migration(): void {
+		\file_put_contents( $this->target_plugin_dir . '/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+		$this->run_add( array( 'queue' ) );
+		mkdir( $this->target_plugin_dir . '/extras' );
+		\file_put_contents( $this->target_plugin_dir . '/extras/bootstrap.php', "<?php\n\nreturn array(\n);\n" );
+
+		$this->run_add(
+			array( 'queue' ),
+			array(
+				'layer' => 'extras',
+				'force' => true,
+				'yes'   => true,
+			)
+		);
+
+		$this->assertFileExists( $this->target_plugin_dir . '/resources/migrations/' . AddCommand::QUEUE_TABLE_MIGRATION . '.php' );
+		$this->assertFileDoesNotExist( $this->target_plugin_dir . '/extras/resources/migrations/' . AddCommand::QUEUE_TABLE_MIGRATION . '.php' );
+	}
+
 	public function test_layer_without_its_folder_is_refused(): void {
 		$this->run_add( array( 'path' ), array( 'layer' => 'extras' ) );
 

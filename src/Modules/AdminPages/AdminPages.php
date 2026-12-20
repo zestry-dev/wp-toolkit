@@ -795,6 +795,11 @@ class AdminPages extends Module implements Bootable {
 			// is reachable by URL and listed nowhere. A parent() that names a slug of
 			// another plugin is left alone, because it may be that plugin's menu.
 			if ( null === $page->parent() && \is_string( $placement ) && ! isset( $this->pages[ $placement ] ) ) {
+				// An add-on's page placed where it cannot be listed is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( (string) ( new \ReflectionObject( $page ) )->getFileName() ) ) {
+					continue;
+				}
+
 				throw new DiscoveryException(
 					\sprintf(
 						'The page "%1$s" is nested by its folder under "%2$s", but no page has that slug. Add the folder\'s own page as index.php inside it, or return a parent() from "%1$s".',
@@ -809,6 +814,11 @@ class AdminPages extends Module implements Bootable {
 				// submenu of nothing, reachable by URL and listed nowhere, which is the
 				// failure of the cross-menu case below.
 				if ( $this->pages[ $placement ]->is_hidden() ) {
+					// An add-on's page placed where it cannot be listed is left out, outside plugin debug mode.
+					if ( $this->get_plugin()->get_layers()->give_way( (string) ( new \ReflectionObject( $page ) )->getFileName() ) ) {
+						continue;
+					}
+
 					throw new DiscoveryException(
 						\sprintf(
 							'The page "%s" is nested under "%s", which is hidden and therefore on no menu for it to appear in.',
@@ -822,6 +832,11 @@ class AdminPages extends Module implements Bootable {
 				// WordPress would register the page under a menu file that is not
 				// there, so the page is reachable by URL and listed nowhere.
 				if ( $this->pages[ $placement ]->menu() !== $page->menu() ) {
+					// An add-on's page placed where it cannot be listed is left out, outside plugin debug mode.
+					if ( $this->get_plugin()->get_layers()->give_way( (string) ( new \ReflectionObject( $page ) )->getFileName() ) ) {
+						continue;
+					}
+
 					throw new DiscoveryException(
 						\sprintf(
 							'The page "%s" is nested under "%s", which is in the %s admin menu instead of the %s one.',

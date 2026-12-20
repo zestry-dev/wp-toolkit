@@ -77,7 +77,7 @@ A discovered file that returns anything other than a `Command` throws `Discovery
 
 ## Changing the defaults
 
-`CLI` takes no configuration. The entry above is all it needs — reach it with `$this->with( CLI::class )` from any module or discovered file, or `$plugin->get( CLI::class )` from your entry file.
+`CLI` takes no configuration. Reach it with `$this->with( CLI::class )` from any module or discovered file, or with `$plugin->get( CLI::class )` from your entry file.
 
 ## Writing a Command
 

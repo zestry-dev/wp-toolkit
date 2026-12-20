@@ -472,6 +472,13 @@ final class MigrationsBaselineTest extends TestCase {
 		$this->run_squash( array( 'layer' => 'extras', 'tables' => 'books,nope' ) );
 		$this->assertStringContainsString( 'No table named nope here.', (string) \WP_CLI::last( 'error' )[0] );
 
+		// The plugin's own migrations create books, so it belongs to the plugin's baseline.
+		$this->run_squash( array( 'layer' => 'extras', 'tables' => 'books' ) );
+		$this->assertStringContainsString( "The base layer's migrations name the table books", (string) \WP_CLI::last( 'error' )[0] );
+
+		$this->run_squash( array( 'layer' => 'extras', 'tables' => '' ) );
+		$this->assertStringContainsString( '--tables names no table.', (string) \WP_CLI::last( 'error' )[0] );
+
 		$this->run_squash(
 			array(
 				'layer'  => 'extras',

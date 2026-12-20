@@ -97,7 +97,7 @@ A write from WP-CLI, another server, or a host whose `opcache.restrict_api` bloc
 
 ## Changing the defaults
 
-`FileTransients` takes no configuration. The entry above is all it needs — reach it with `$this->with( FileTransients::class )` from any module or discovered file, or `$plugin->get( FileTransients::class )` from your entry file.
+`FileTransients` takes no configuration. Reach it with `$this->with( FileTransients::class )` from any module or discovered file, or with `$plugin->get( FileTransients::class )` from your entry file.
 
 ## Constants
 

@@ -24,6 +24,8 @@ These checks each look for a silent mistake. The mistake gives no error at runti
   - It listens to a hook of the plugin's that the plugin no longer names.
   - Its method is marked `#[\Override]`, and nothing it extends has the method.
   - Its script uses a `HOOKS.*` key the plugin's `HOOKS` no longer has.
+
+A hook counts as named when code holds its name, or the part after the slug. A file under `resources/` named for it counts too.
 - A module reports a problem of its own on this site:
   - A cron event whose schedule file is gone or switched off fires unanswered.
   - A queued job whose file is gone or switched off is never claimed.
@@ -64,7 +66,9 @@ It does not check whether a module's directory holds files. An empty one is a mo
 
   Every format exits non-zero when it finds a problem, so any of them can gate a build.
 
-  With `--overrides`, the other formats print one row per link of a chain. The fields are `kind`, `target`, `position`, `layer`, `value` and `in_effect`, so CI can compare two builds.  
+  With `--overrides`, the other formats print one row per link of a chain. The fields are `kind`, `target`, `position`, `layer`, `value` and `in_effect`, so CI can compare two builds.
+
+  Position 0 of a module chain is the plugin's class, with an empty `layer`. Position 0 of a path chain is the first layer with a copy, usually `base`.  
   Accepts `report`, `csv`, `json`, `yaml`.
 
 - **`[--overrides]`**  

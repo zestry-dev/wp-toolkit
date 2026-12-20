@@ -164,6 +164,8 @@ final class LayerAddOnTest extends TestCase {
 			$this->assertSame( array(), $instance->get_discovered_routes() );
 		} elseif ( $instance instanceof AdminPages ) {
 			$this->assertSame( array(), $instance->get_discovered_pages() );
+		} elseif ( $instance instanceof \Zestry\WPToolkit\Modules\Queue\Queue ) {
+			$this->assertSame( array(), $instance->get_discovered_jobs() );
 		}
 
 		$this->assertStringContainsString( 'broken.php', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
@@ -181,7 +183,126 @@ final class LayerAddOnTest extends TestCase {
 			'ability'   => array( 'resources/abilities', Abilities::class ),
 			'route'     => array( 'resources/routes', \Zestry\WPToolkit\Modules\RestApi\RestApi::class ),
 			'page'      => array( 'resources/admin-pages', AdminPages::class ),
+			'job'       => array( 'resources/jobs', \Zestry\WPToolkit\Modules\Queue\Queue::class ),
+			'schedule'  => array( 'resources/schedules', \Zestry\WPToolkit\Modules\Cron\Cron::class ),
 		);
+	}
+
+	/**
+	 * Add-ons that remove the plugin's files leave a later layer's folder entry what it met.
+	 *
+	 * @dataProvider provide_files_beside_the_removed_one
+	 *
+	 * @param array<string, string> $plugin_files The plugin's files under the folder.
+	 * @param string[]              $removed      What each add-on removes, one add-on each.
+	 */
+	public function test_add_ons_removing_files_never_leave_a_later_entry_with_nothing( array $plugin_files, array $removed ): void {
+		foreach ( $plugin_files as $file => $contents ) {
+			$this->write_plugin_file( 'resources/x/sub/' . $file, $contents );
+		}
+
+		mkdir( $this->plugin_dir . '/extras' );
+		$this->turn_off_plugin_debug();
+
+		foreach ( $removed as $index => $path ) {
+			$this->plugin->add_layer( 'addon' . $index, $this->outside_dir(), static fn (): array => array( 'paths' => array( 'remove' => array( $path ) ) ), null, 5 + $index );
+		}
+
+		$this->plugin->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x/sub' ) ) ) )->run();
+
+		$this->assertSame( array(), $this->plugin->get_layers()->get_skipped() );
+		$this->assertSame( array(), $this->plugin->get_layers()->find_files( 'resources/x', array( 'php' ), 0 ) );
+	}
+
+	/**
+	 * The cases for the test above.
+	 *
+	 * @return array<string, array{0: array<string, string>, 1: string[]}>
+	 */
+	public static function provide_files_beside_the_removed_one(): array {
+		return array(
+			'two add-ons'          => array( array( 'a.php' => '<?php', 'b.php' => '<?php' ), array( 'resources/x/sub/a.php', 'resources/x/sub/b.php' ) ),
+			'a pruned file'        => array( array( 'a.php' => '<?php', '-draft.php' => '<?php' ), array( 'resources/x/sub/a.php' ) ),
+			'another extension'    => array( array( 'a.php' => '<?php', 'notes.txt' => 'n' ), array( 'resources/x/sub/a.php' ) ),
+		);
+	}
+
+	public function test_an_add_on_meta_box_that_returns_the_wrong_value_is_left_out_on_save(): void {
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/meta-boxes/broken.php', "<?php\nreturn 42;\n" );
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$this->plugin->get( \Zestry\WPToolkit\Modules\MetaBoxes\MetaBoxes::class );
+
+		$this->assertIsInt( wp_insert_post( array( 'post_title' => 'x', 'post_status' => 'publish' ) ) );
+		$this->assertStringContainsString( 'broken.php', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_array_field_without_items_is_left_out(): void {
+		$addon = $this->outside_dir();
+		$this->put(
+			$addon . '/resources/fields/tags.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Fields\\Field {\n"
+				. "public function subtypes(): array { return array( 'post' ); }\n"
+				. "public function type(): string { return 'array'; }\n"
+				. "public function is_shown_in_rest(): bool|array { return true; }\n};\n"
+		);
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+		$this->plugin->get( Fields::class );
+
+		$this->assertArrayNotHasKey( 'tags', get_registered_meta_keys( 'post', 'post' ) );
+		$this->assertStringContainsString( 'tags.php', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_post_type_wordpress_refuses_is_left_out(): void {
+		$addon = $this->outside_dir();
+		$this->put(
+			$addon . '/resources/post-types/a-very-long-post-type-name.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\PostTypes\\PostType {\n"
+				. "public function singular_name(): string { return 'Thing'; }\n"
+				. "public function plural_name(): string { return 'Things'; }\n};\n"
+		);
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		// WordPress reports the refused name itself.
+		$this->setExpectedIncorrectUsage( 'register_post_type' );
+		$this->plugin->get( \Zestry\WPToolkit\Modules\PostTypes\PostTypes::class );
+
+		$this->assertStringContainsString( 'a-very-long-post-type-name.php', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_route_with_an_unbound_token_is_left_out(): void {
+		$addon = $this->outside_dir();
+		$this->put(
+			$addon . '/resources/routes/widgets.php',
+			"<?php\nuse Zestry\\WPToolkit\\Modules\\RestApi\\Route;\nuse Zestry\\WPToolkit\\Modules\\RestApi\\RestRoute;\n"
+				. "return Route::get( 'v1', '/widgets/{id}', new class extends RestRoute {\n"
+				. "public function permission_check( WP_REST_Request \$request ): bool { return true; }\n"
+				. "public function handle( WP_REST_Request \$request ): WP_REST_Response { return new WP_REST_Response( array() ); }\n"
+				. "} );\n"
+		);
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->plugin->get( \Zestry\WPToolkit\Modules\RestApi\RestApi::class )->register_routes();
+
+		$this->assertStringContainsString( 'widgets.php', $this->plugin->get_layers()->get_conflicts()['addon'][0] );
+	}
+
+	public function test_an_add_on_broken_job_leaves_the_plugins_dispatch_working(): void {
+		$this->write_plugin_file(
+			'resources/jobs/send.php',
+			"<?php\nreturn new class extends \\Zestry\\WPToolkit\\Modules\\Queue\\Job {\n"
+				. "public function handle( array \$payload ): bool|\\WP_Error { return true; }\n};\n"
+		);
+		$addon = $this->outside_dir();
+		$this->put( $addon . '/resources/jobs/broken.php', "<?php\nreturn 42;\n" );
+		$this->turn_off_plugin_debug();
+		$this->plugin->add_layer( 'addon', $addon )->run();
+
+		$this->assertSame( array( 'send' ), array_keys( $this->plugin->get( \Zestry\WPToolkit\Modules\Queue\Queue::class )->get_discovered_jobs() ) );
 	}
 
 	public function test_an_add_on_ability_named_like_the_plugins_gives_way(): void {
@@ -335,7 +456,7 @@ final class LayerAddOnTest extends TestCase {
 		$this->assertArrayHasKey( 'addon', $this->plugin->get_layers()->get_applied() );
 	}
 
-	public function test_an_add_on_removing_the_only_file_of_a_folder_a_later_layer_removes_is_skipped(): void {
+	public function test_an_add_on_removing_the_only_file_of_a_folder_a_later_layer_removes_applies(): void {
 		$this->write_plugin_file( 'resources/x/a.php', '<?php' );
 		mkdir( $this->plugin_dir . '/extras' );
 		$addon = $this->outside_dir();
@@ -346,7 +467,8 @@ final class LayerAddOnTest extends TestCase {
 			->add_layer( 'extras', $this->plugin_dir . '/extras', static fn (): array => array( 'paths' => array( 'remove' => array( 'resources/x' ) ) ) )
 			->run();
 
-		$this->assertSame( array( 'addon' ), array_column( $this->plugin->get_layers()->get_skipped(), 'name' ) );
+		$this->assertSame( array(), $this->plugin->get_layers()->get_skipped() );
+		$this->assertSame( array(), $this->plugin->get_layers()->find_files( 'resources/x', array( 'php' ), 0 ) );
 	}
 
 	public function test_an_add_on_folder_override_without_the_plugins_file_is_skipped(): void {

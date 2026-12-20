@@ -80,7 +80,7 @@ The comment screen has no autosaves and no revisions, so the nonce and the capab
 
 ## Changing the defaults
 
-`MetaBoxes` takes no configuration. The entry above is all it needs — reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or `$plugin->get( MetaBoxes::class )` from your entry file.
+`MetaBoxes` takes no configuration. Reach it with `$this->with( MetaBoxes::class )` from any module or discovered file, or with `$plugin->get( MetaBoxes::class )` from your entry file.
 
 ## Writing a MetaBox
 

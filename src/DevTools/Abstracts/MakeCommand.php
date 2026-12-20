@@ -190,7 +190,8 @@ abstract class MakeCommand extends Command {
 			$values = \array_merge( $values, $parent );
 		}
 
-		$dir = $this->get_default_dir( $config );
+		// A layer's composer.json maps its classes to its own lib/, whatever root the plugin's zestry.json names.
+		$dir = $this->get_default_dir( null === $this->layer ? $config : \array_merge( $config, array( 'root' => ZestryConfig::ROOT ) ) );
 
 		/*
 		 * Once a parent is named, every type uses one shared stub. The type's own
@@ -851,8 +852,14 @@ abstract class MakeCommand extends Command {
 
 		// The method answers the prompt and does not ask it again. You already answered
 		// the question that led here, and a dependency is not a second decision.
-		$command->set_arguments( array( $module ), array( 'yes' => true ) );
-		$command->handle( array( $module ), array( 'yes' => true ) );
+		// With --layer, the module is declared in the layer, as `wp zt add --layer` declares it.
+		$assoc_args = null === $this->layer ? array( 'yes' => true ) : array(
+			'yes'   => true,
+			'layer' => $this->layer,
+		);
+
+		$command->set_arguments( array( $module ), $assoc_args );
+		$command->handle( array( $module ), $assoc_args );
 	}
 
 	/**

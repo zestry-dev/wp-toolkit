@@ -26,7 +26,9 @@ The layers and the registrations come from the running plugin. Run the command w
 
 Each registration row has a `layer` field. The report prints a layer's name after the file when it is not `base`.
 
-A module built later than WP-CLI starts, such as on `admin_init`, has none to list.
+A module built after WP-CLI starts, such as on `admin_init`, shows no registrations.
+
+The modules report has one row per module. The columns are the module, its directory, the class a file there returns, and the command that makes one.
 
 ## What it cannot tell you
 
@@ -55,21 +57,20 @@ A module marked `configured` has setup code in `bootstrap.php`, a function after
 ## Examples
 
 ```bash
-The report has one row per module. The columns are the module, its
-directory, the class a file there returns, and the command that makes one.
-
 # What this plugin has.
 $ wp zt describe --installed
 Acme\Plugin -> lib/   text domain: acme-plugin   slug: acme-plugin
 Upstream under lib/Core/, yours under lib/
 
 MODULES
+  admin-pages    resources/admin-pages/     AdminPage     wp zt make page
   ajax           resources/actions/         AjaxAction    wp zt make action
   cli            resources/commands/        Command       wp zt make command
   cron           resources/schedules/       Schedule      wp zt make schedule   NOT DECLARED
   fields         resources/fields/          Field         wp zt make field
       resources/fields/ 40 files via Acme\Plugin\Abstracts\EntityField
   path           —
+  rest-api       resources/routes/          Route         wp zt make route
   views          resources/views/
 
 · = installable, not added. `wp zt add <name>` to add one.

@@ -126,6 +126,8 @@ final class MakeReport extends MakeCommand {
 
 The stub is the file to write, with `{{namespace}}`, `{{name}}`, `{{title}}` and `{{text_domain}}` filled in. Add placeholders of your own by overriding `get_extra_values()`.
 
+A type takes `--layer` once its docblock lists `[--layer=<name>]` under `## OPTIONS`, as WP-CLI reads the flags from there. A type that writes nothing a layer holds returns `false` from `supports_layers()`.
+
 Run `wp zt make` from inside the plugin, and `report` is among its types. `report weekly` writes `resources/reports/weekly.php`. If two types share a word, `wp` warns and names both classes. It then registers only the toolkit's types until you rename one.
 
 > [!NOTE]

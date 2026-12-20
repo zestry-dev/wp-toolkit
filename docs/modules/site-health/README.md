@@ -80,7 +80,7 @@ return new class extends DebugSection {
 
 ## Changing the defaults
 
-`SiteHealth` takes no configuration. The entry above is all it needs — reach it with `$this->with( SiteHealth::class )` from any module or discovered file, or `$plugin->get( SiteHealth::class )` from your entry file.
+`SiteHealth` takes no configuration. Reach it with `$this->with( SiteHealth::class )` from any module or discovered file, or with `$plugin->get( SiteHealth::class )` from your entry file.
 
 ## Writing a HealthCheck
 

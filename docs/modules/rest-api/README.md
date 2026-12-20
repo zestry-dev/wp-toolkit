@@ -154,7 +154,7 @@ return Route::delete( 'v1', '/widgets/{id}', new class extends RestRoute {
 
 ## Changing the defaults
 
-`RestApi` takes no configuration. The entry above is all it needs — reach it with `$this->with( RestApi::class )` from any module or discovered file, or `$plugin->get( RestApi::class )` from your entry file.
+`RestApi` takes no configuration. Reach it with `$this->with( RestApi::class )` from any module or discovered file, or with `$plugin->get( RestApi::class )` from your entry file.
 
 ## Writing a Route
 

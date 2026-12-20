@@ -37,6 +37,19 @@ namespace Zestry\WPToolkit\Kernel;
  *     ),
  * )
  * ```
+ *
+ * ## What each list needs
+ *
+ * - **`paths.override`** needs a file at the path in an earlier layer and in
+ *   this one. A folder entry replaces the whole folder with this layer's.
+ * - **`paths.remove`** needs a file at the path in an earlier layer, and none in
+ *   this one. To replace a file, list it under `paths.override`.
+ * - **`modules.override`** needs both classes declared under one hook key. The
+ *   second class extends the first.
+ * - **`modules.remove`** needs the class declared, and not built yet.
+ *
+ * A `modules` entry that breaks its rule throws when the plugin starts. A `paths`
+ * entry throws when a module reads that folder.
  */
 final class Layer {
 

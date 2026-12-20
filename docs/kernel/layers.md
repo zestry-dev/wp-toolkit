@@ -18,7 +18,7 @@ A module that reads a folder of files asks for them here, with `find_files()`. E
 The layers apply when the plugin starts, in priority order, lower first:
 
 - Layers with the same priority keep the order they were added in.
-- A layer whose folder does not exist is skipped, such as one not deployed.
+- A layer whose folder does not exist is ignored, such as one not deployed. `get_skipped()` does not list it.
 - A name is added once. A second layer with that name is skipped.
 - The constant `{SLUG}_SKIP_LAYERS` switches layers off by name, such as `define( 'ACME_PLUGIN_SKIP_LAYERS', 'extras' );`.
 

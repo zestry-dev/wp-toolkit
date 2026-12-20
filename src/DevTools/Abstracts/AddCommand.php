@@ -251,7 +251,9 @@ abstract class AddCommand extends Command {
 	 */
 	protected function after_copy( array $copied, string $plugin_root, bool $force = false ): void {
 		// A layer declares every module it asked for that the plugin does not declare already.
-		$this->declare_in_bootstrap( null === $this->layer ? $copied : $this->get_undeclared( $plugin_root ), $plugin_root );
+		$declared = null === $this->layer ? $copied : $this->get_undeclared( $plugin_root );
+
+		$this->declare_in_bootstrap( $declared, $plugin_root );
 
 		/*
 		 * The method formats the declarations and not the copied files. The lock records
@@ -269,7 +271,9 @@ abstract class AddCommand extends Command {
 		}
 
 		// The layer that declares the queue creates its table, as its migrations are its own.
-		if ( \in_array( 'queue', $copied, true ) ) {
+		// A layer writes it whenever it declares the queue, copied now or before. When the plugin declares
+		// the queue, the plugin's migration owns the table.
+		if ( \in_array( 'queue', $declared, true ) ) {
 			$this->set_up_queue_table( $plugin_root, $this->get_declaring_root( $plugin_root ) );
 		}
 	}

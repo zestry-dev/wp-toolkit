@@ -41,6 +41,13 @@ use Zestry\WPToolkit\Kernel\Layers;
 class ConsumerPlugin extends Module {
 
 	/**
+	 * Folder names a layer cannot take: the plugin's own folders, and the copied toolkit's segment.
+	 *
+	 * @var string[]
+	 */
+	public const RESERVED_LAYER_NAMES = array( 'assets', 'build', 'core', 'dev-tools', 'languages', 'lib', 'node_modules', 'resources', 'src', 'tests', 'vendor' );
+
+	/**
 	 * Resolve the absolute root directory of the plugin to operate on.
 	 *
 	 * @return string Absolute path to the target plugin's root directory.
@@ -146,7 +153,11 @@ class ConsumerPlugin extends Module {
 	 */
 	public function get_layer_problem( string $layer, string $plugin_root ): ?string {
 		if ( 1 !== \preg_match( Layers::NAME_PATTERN, $layer ) ) {
-			return \sprintf( '"%s" is not a layer name. Use lowercase letters and digits, with single dashes.', \esc_html( $layer ) );
+			return \sprintf( '"%s" is not a layer name. Use lowercase letters and digits, with single dashes.', $layer );
+		}
+
+		if ( \in_array( $layer, self::RESERVED_LAYER_NAMES, true ) ) {
+			return \sprintf( '%s/ is a folder the plugin uses already, not a layer.', $layer );
 		}
 
 		if ( ! \is_dir( Str::join_path( $plugin_root, $layer ) ) ) {

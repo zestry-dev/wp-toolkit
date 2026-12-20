@@ -237,7 +237,16 @@ class RestApi extends Module implements Bootable {
 
 			$rest_namespace = $this->get_rest_namespace( $definition->version );
 			$placeholders   = $this->get_placeholders( $definition->pattern );
-			$this->assert_placeholders_are_bound( $route_file, $placeholders, $instance );
+			try {
+				$this->assert_placeholders_are_bound( $route_file, $placeholders, $instance );
+			} catch ( \InvalidArgumentException $exception ) {
+				// An add-on's route that cannot bind its tokens is left out, outside plugin debug mode.
+				if ( $this->get_plugin()->get_layers()->give_way( $route_file ) ) {
+					continue;
+				}
+
+				throw $exception;
+			}
 			$pattern = $this->get_regex_pattern( $definition->pattern, $instance );
 
 			$options = array(

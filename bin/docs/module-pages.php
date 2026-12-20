@@ -1115,7 +1115,7 @@ function zestry_generate_module_pages( string $root ): int {
 			 * a reader to an uninitialised typed property.
 			 */
 			$page[] = sprintf(
-				'`%s` takes no configuration. The entry above is all it needs — reach it with `$this->with( %1$s::class )` from any module or discovered file, or `$plugin->get( %1$s::class )` from your entry file.',
+				'`%s` takes no configuration. Reach it with `$this->with( %1$s::class )` from any module or discovered file, or with `$plugin->get( %1$s::class )` from your entry file.',
 				$module['class']
 			);
 			$page[] = '';

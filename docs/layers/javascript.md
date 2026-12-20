@@ -23,7 +23,7 @@ npm run build && npm run build:extras
 Write the layer's scripts with `--layer`, as for PHP files:
 
 ```bash
-wp zt make script editor --layer=extras     # extras/src/entries/editor/
+wp zt make script editor-extras --layer=extras     # extras/src/entries/editor-extras/
 wp zt make block hero --layer=extras        # extras/src/blocks/hero/
 ```
 
@@ -32,18 +32,18 @@ wp zt make block hero --layer=extras        # extras/src/blocks/hero/
 `Assets` reads the manifest of every layer's `build/`. A layer's entry is enqueued by its name, like the plugin's:
 
 ```php
-$this->with( Assets::class )->enqueue_entry( 'editor' );
+$this->with( Assets::class )->enqueue_entry( 'editor-extras' );
 ```
 
 Blocks register from each layer's `build/blocks/`, as the plugin's do.
 
-Two layers cannot build one entry name. A layer replaces a shared package of the plugin's only when its `paths.override` lists `build/shared/{name}`.
+An entry name is used once across all layers. A layer's entry named like the plugin's throws a `DiscoveryException` when `Assets` reads the manifests. A layer replaces a shared package of the plugin's only when its `paths.override` lists `build/shared/{name}`.
 
 ## One copy of each shared package
 
 The layer's build keeps the plugin's shared packages external. A layer's script that imports `@acme-plugin/hooks` uses the copy the plugin registered, so a page loads it once.
 
-A layer's own shared packages, in `extras/src/shared/`, work the same way for the layer's other scripts.
+A layer's own shared packages, in `extras/src/shared/`, work the same way for the layer's other scripts. They take the plugin's scope, such as `@acme-plugin/extras-utils`.
 
 ## Keep the plugin's scripts out of the layer
 
@@ -52,6 +52,8 @@ The plugin's scripts must never import from a layer, or the plugin breaks when t
 ```js
 { files: [ 'src/**' ], rules: { 'no-restricted-imports': [ 'error', { patterns: [ '**/extras/**' ] } ] } }
 ```
+
+The patterns match paths only. Name each of the layer's shared packages too, beside `patterns`: `paths: [ '@acme-plugin/extras-utils' ]`.
 
 ## Extend the plugin's scripts
 

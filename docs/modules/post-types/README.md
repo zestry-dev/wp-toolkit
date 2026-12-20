@@ -41,7 +41,7 @@ return array(
 
 ## Changing the defaults
 
-`PostTypes` takes no configuration. The entry above is all it needs — reach it with `$this->with( PostTypes::class )` from any module or discovered file, or `$plugin->get( PostTypes::class )` from your entry file.
+`PostTypes` takes no configuration. Reach it with `$this->with( PostTypes::class )` from any module or discovered file, or with `$plugin->get( PostTypes::class )` from your entry file.
 
 ## Writing a PostType
 

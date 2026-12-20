@@ -545,7 +545,7 @@ class Plugin {
 	 * inside the plugin can be a layer, and an add-on adds one from its own folder.
 	 *
 	 * ```
-	 * $plugin ??= ( new Plugin( __FILE__, 'acme-plugin' ) )
+	 * $plugin = ( new Plugin( __FILE__ ) )
 	 *     ->add_layer(
 	 *         'extras',
 	 *         __DIR__ . '/extras',
@@ -556,8 +556,9 @@ class Plugin {
 	 *             ),
 	 *         )
 	 *     )
-	 *     ->bootstrap()
-	 *     ->run();
+	 *     ->bootstrap();
+	 *
+	 * $plugin->run();
 	 * ```
 	 *
 	 * The config closure returns what the layer replaces or removes:
@@ -569,7 +570,7 @@ class Plugin {
 	 * - `paths.override` lists plugin-relative paths the layer has its own file for.
 	 * - `paths.remove` lists plugin-relative paths the layer hides.
 	 *
-	 * [`Layer`](kernel/layer.md) describes each key.
+	 * [`Layer`](kernel/layer.md) has the rules for each list.
 	 *
 	 * **Call it in the entry file before {@see run()}, or on {@see get_before_run_hook()}.**
 	 * Another plugin adds its layer from that action. A call anywhere else throws.
@@ -1104,9 +1105,10 @@ class Plugin {
 	 * The action is `{slug}_before_run`, such as `acme-plugin_before_run`, and it
 	 * passes this plugin.
 	 *
-	 * It fires on `plugins_loaded`, after every plugin's file has loaded. A listener
-	 * added by any plugin is therefore in place. On the request that activates the
-	 * plugin, and when `plugins_loaded` has passed, it fires inside {@see run()}.
+	 * It fires on `plugins_loaded`, after the files of every active plugin have
+	 * loaded. A plugin activated on this request loads later, so its listener first
+	 * runs on the next request. On the request that activates this plugin, and when
+	 * `plugins_loaded` has passed, it fires inside {@see run()}.
 	 *
 	 * Modules are not built yet, so {@see get()} throws inside a listener.
 	 *

@@ -35,7 +35,7 @@ final class MakeLayer extends MakeCommand {
 	 *
 	 * @var string[]
 	 */
-	const RESERVED = array( 'assets', 'build', 'dev-tools', 'languages', 'lib', 'resources', 'src', 'tests', 'vendor' );
+	const RESERVED = ConsumerPlugin::RESERVED_LAYER_NAMES;
 
 	/**
 	 * The layer being written, for the per-file checks.

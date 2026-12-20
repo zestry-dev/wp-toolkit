@@ -86,6 +86,8 @@ wp dist-archive .
 
 `vendor/` is not on the list, because your autoloader lives there. Add anything of your own that should not ship. Unzip the archive once and look before you upload it.
 
+A plugin with a [layer](layers/README.md) also runs `npm run build:{layer}` and `composer install --no-dev` in the layer's folder. A layer folder without its `vendor/` throws on every request.
+
 #### `npm run plugin-zip` instead
 
 `wp zt add blocks` also added `npm run plugin-zip`, which wraps `wp-scripts plugin-zip`. It needs a `files` list first.
