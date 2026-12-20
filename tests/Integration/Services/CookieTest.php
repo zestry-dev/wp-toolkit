@@ -58,10 +58,8 @@ final class CookieTest extends TestCase {
 	 */
 	private function seal( string $plain ): string {
 		$context = new \ReflectionMethod( Cookie::class, 'get_context' );
-		$context->setAccessible( true );
 
 		$encrypt = new \ReflectionMethod( Cookie::class, 'encrypt' );
-		$encrypt->setAccessible( true );
 
 		return (string) $encrypt->invoke( $this->cookies(), $plain, $context->invoke( $this->cookies(), 'flash', Cookie::FLASH_COOKIE ) );
 	}

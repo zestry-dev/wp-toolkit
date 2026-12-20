@@ -460,7 +460,6 @@ final class PluginTest extends TestCase {
 		$this->assertSame( $this->plugin, $returned, 'set_languages_path() returns the plugin for chaining.' );
 
 		$paths = new \ReflectionProperty( $wp_textdomain_registry, 'custom_paths' );
-		$paths->setAccessible( true );
 		$registered = $paths->getValue( $wp_textdomain_registry );
 
 		$this->assertArrayHasKey( 'zestry-test', $registered, 'The text domain defaults to the plugin slug.' );
@@ -479,7 +478,6 @@ final class PluginTest extends TestCase {
 		$this->plugin->set_languages_path( 'languages' );
 
 		$paths = new \ReflectionProperty( $wp_textdomain_registry, 'custom_paths' );
-		$paths->setAccessible( true );
 		$registered = $paths->getValue( $wp_textdomain_registry );
 
 		$this->assertArrayHasKey( 'acme-header', $registered );

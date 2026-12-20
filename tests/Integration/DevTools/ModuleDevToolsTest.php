@@ -959,6 +959,45 @@ final class ModuleDevToolsTest extends TestCase {
 	}
 
 	/**
+	 * From PHP 8.3 a stale `#[\Override]` is an uncatchable compile error, so doctor leaves an unloaded layer class
+	 * alone and still reports every other problem.
+	 */
+	public function test_doctor_survives_an_unloaded_stale_override_from_php_8_3(): void {
+		if ( PHP_VERSION_ID < 80300 ) {
+			$this->markTestSkipped( 'Before PHP 8.3 doctor loads the class and reports it.' );
+		}
+
+		$this->write(
+			'extras/lib/ToolsTestLayerStale.php',
+			"<?php\nnamespace Acme\\Plugin\\Extras;\nclass ToolsTestLayerStale extends \\" . Module::class . " {\n"
+				. "#[\\Override]\npublic function get_columns(): array { return array(); }\n}\n"
+		);
+		$this->write( 'extras/resources/hooks.php', "<?php\nadd_filter( 'zestry-test_report_columns', '__return_empty_array' );\n" );
+
+		// What the layer's own Composer autoloader does, so loading the class is one class_exists() away.
+		$lib      = $this->target_dir . '/extras/lib/';
+		$autoload = static function ( string $class_name ) use ( $lib ): void {
+			if ( str_starts_with( $class_name, 'Acme\\Plugin\\Extras\\' ) && is_file( $lib . substr( $class_name, 19 ) . '.php' ) ) {
+				require $lib . substr( $class_name, 19 ) . '.php';
+			}
+		};
+		spl_autoload_register( $autoload );
+
+		try {
+			$this->start( true );
+			$this->doctor();
+		} finally {
+			spl_autoload_unregister( $autoload );
+		}
+
+		$log = implode( "\n", $this->logged() );
+
+		$this->assertFalse( class_exists( 'Acme\\Plugin\\Extras\\ToolsTestLayerStale', false ) );
+		$this->assertStringContainsString( 'The extras layer listens to zestry-test_report_columns, which the plugin never names.', $log );
+		$this->assertStringNotContainsString( 'get_columns()', $log );
+	}
+
+	/**
 	 * A layer's script using a `HOOKS` key the plugin's `HOOKS` dropped is reported.
 	 */
 	public function test_doctor_reports_a_hooks_key_the_plugin_dropped(): void {

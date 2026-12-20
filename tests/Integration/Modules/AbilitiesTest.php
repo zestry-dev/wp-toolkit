@@ -56,7 +56,6 @@ final class AbilitiesTest extends TestCase {
 	private function reset_registries(): void {
 		foreach ( array( \WP_Abilities_Registry::class, \WP_Ability_Categories_Registry::class ) as $registry ) {
 			$instance = new \ReflectionProperty( $registry, 'instance' );
-			$instance->setAccessible( true );
 			$instance->setValue( null, null );
 		}
 	}

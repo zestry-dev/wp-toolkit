@@ -264,7 +264,6 @@ final class IconsLibraryTest extends TestCase {
 	private function reset_registries(): void {
 		foreach ( array( \WP_Icons_Registry::class, \WP_Icon_Collections_Registry::class ) as $registry ) {
 			$instance = new \ReflectionProperty( $registry, 'instance' );
-			$instance->setAccessible( true );
 			$instance->setValue( null, null );
 		}
 	}

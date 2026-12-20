@@ -746,7 +746,6 @@ return new class() extends Command {
 		foreach ( $commands as $type => $class_name ) {
 			try {
 				$dir = new \ReflectionMethod( $class_name, 'get_default_dir' );
-				$dir->setAccessible( true );
 				$dir = trim( (string) $dir->invoke( new $class_name(), $config ), '/\\' );
 			} catch ( \Throwable $exception ) {
 				$this->warning( sprintf( '`make %1$s` cannot say where it writes: %2$s', $type, $exception->getMessage() ) );
