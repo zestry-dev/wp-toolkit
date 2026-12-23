@@ -372,4 +372,11 @@ final class HelpersArrStrTest extends TestCase {
 		$this->assertLessThanOrEqual( 12, mb_strlen( $short ), 'The suffix counts towards the limit.' );
 		$this->assertSame( 'The quick…', $short );
 	}
+
+	public function test_limit_truncates_a_suffix_that_exceeds_the_budget(): void {
+		$this->assertSame( '', Str::limit( 'Example', 0 ) );
+		$this->assertSame( '..', Str::limit( 'Example', 2, '...' ) );
+		$this->assertSame( '続', Str::limit( 'Example', 1, '続き' ) );
+		$this->assertSame( 'OK', Str::limit( 'OK', 2, '...' ) );
+	}
 }

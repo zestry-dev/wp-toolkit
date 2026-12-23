@@ -176,7 +176,12 @@ final class Str {
 			return $value;
 		}
 
-		$kept  = \mb_substr( $value, 0, \max( 0, $limit - \mb_strlen( $suffix ) ) );
+		$budget = $limit - \mb_strlen( $suffix );
+		if ( $budget <= 0 ) {
+			return \mb_substr( $suffix, 0, \max( 0, $limit ) );
+		}
+
+		$kept  = \mb_substr( $value, 0, $budget );
 		$space = \mb_strrpos( $kept, ' ' );
 
 		if ( false !== $space && $space > 0 ) {
